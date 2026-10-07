@@ -1,0 +1,184 @@
+import { ActivityBar } from './components/activity_bar/activity_bar.js';
+import { Explorer } from './components/explorer/explorer.js';
+import { TabBar } from './components/editor/tab_bar.js';
+import { Editor } from './components/editor/editor.js';
+import { OutputPanel } from './components/output_panel/output_panel.js';
+import { StatusBar } from './components/status_bar/status_bar.js';
+import { AuthModal } from './components/auth/auth_modal.js';
+
+class App {
+  constructor() {
+    this.activityBarContainer = document.getElementById('activity-bar-mount');
+    this.sidebarContainer = document.getElementById('sidebar-mount');
+    this.tabBarContainer = document.getElementById('tab-bar-mount');
+    this.editorContainer = document.getElementById('editor-mount');
+    this.outputPanelContainer = document.getElementById('output-panel-mount');
+    this.statusBarContainer = document.getElementById('status-bar-mount');
+
+    this.activeScript = null;
+    this.activeProject = null;
+
+    this.init();
+  }
+
+  async init() {
+    // 1. Auth initialisieren
+    this.authModal = new AuthModal((user) => {
+      this.handleAuthChange(user);
+    });
+
+    // 2. Activity Bar initialisieren
+    this.activityBar = new ActivityBar(
+      (viewId, toggle) => this.handleViewChange(viewId, toggle),
+      (anchorEl) => this.handleProfileClick(anchorEl)
+    );
+    this.activityBar.render(this.activityBarContainer);
+
+    // 3. Explorer initialisieren
+    this.explorer = new Explorer((script, project) => {
+      this.handleScriptSelect(script, project);
+    });
+    this.explorer.render(this.sidebarContainer);
+
+    // 4. Tab Bar initialisieren
+    this.tabBar = new TabBar(
+      (tab) => this.handleTabChange(tab),
+      (tab) => this.handleSave(tab),
+      (tab) => this.handleRun1VU(tab)
+    );
+    this.tabBar.render(this.tabBarContainer);
+
+    // 5. Monaco Editor initialisieren
+    this.editor = new Editor(
+      (newCode) => this.handleEditorContentChanged(newCode),
+      () => this.handleSave()
+    );
+    this.editor.render(this.editorContainer);
+
+    // 6. Output Panel initialisieren
+    this.outputPanel = new OutputPanel();
+    this.outputPanel.render(this.outputPanelContainer);
+
+    // 7. Status Bar ganz unten initialisieren
+    this.statusBar = new StatusBar();
+    this.statusBar.render(this.statusBarContainer);
+
+    console.log('🚀 luprunner VS-Code Frontend erfolgreich initialisiert.');
+
+    // 8. Session prüfen
+    await this.authModal.checkSession();
+    if (this.authModal.currentUser) {
+      this.activityBar.updateUser(this.authModal.currentUser);
+      await this.explorer.loadProjects();
+    } else {
+      this.authModal.open('login');
+    }
+  }
+
+  handleProfileClick(anchorEl) {
+    if (!this.authModal.currentUser) {
+      this.authModal.open('login');
+    } else {
+      this.authModal.showProfileMenu(anchorEl, () => {
+        this.authModal.logout();
+      });
+    }
+  }
+
+  async handleAuthChange(user) {
+    this.activityBar.updateUser(user);
+    if (user) {
+      console.log(`👤 Angemeldet als ${user.name} (${user.email})`);
+      await this.explorer.loadProjects();
+    } else {
+      console.log('👤 Benutzer abgemeldet.');
+      this.explorer.projects = [];
+      this.explorer.activeProject = null;
+      this.explorer.render();
+      this.tabBar.tabs = [];
+      this.tabBar.render();
+      this.editor.setContent('// Bitte anmelden um Skripte zu bearbeiten', 'info.js');
+    }
+  }
+
+  handleScriptSelect(script, project) {
+    this.activeScript = script;
+    this.activeProject = project;
+    this.tabBar.openTab(script);
+  }
+
+  handleTabChange(tab) {
+    if (!tab) {
+      this.activeScript = null;
+      this.editor.setContent('// Kein Skript geöffnet', 'readme.txt');
+      return;
+    }
+    this.activeScript = tab.script;
+    this.editor.setContent(tab.content, tab.name);
+  }
+
+  handleEditorContentChanged(newCode) {
+    const activeTab = this.tabBar.getActiveTab();
+    if (activeTab) {
+      activeTab.content = newCode;
+      this.tabBar.markDirty(activeTab.id, true);
+    }
+  }
+
+  async handleSave(targetTab = null) {
+    const tab = targetTab || this.tabBar.getActiveTab();
+    if (!tab || !this.activeProject) return;
+
+    const token = localStorage.getItem('luprunner_token');
+    if (!token) return;
+
+    const content = this.editor.getValue();
+    try {
+      const res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts/${tab.id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ content })
+      });
+
+      if (res.ok) {
+        const updated = await res.json();
+        tab.content = updated.content;
+        tab.script.version = updated.version;
+        this.tabBar.markDirty(tab.id, false);
+        this.explorer.render();
+        console.log(`💾 Skript ${tab.name} erfolgreich gespeichert (v${updated.version}).`);
+      }
+    } catch (e) {
+      console.error('Fehler beim Speichern:', e);
+    }
+  }
+
+  handleRun1VU(tab) {
+    console.log('1-VU Probelauf gestartet für:', tab?.name);
+    // Öffne das Terminal falls zugeklappt
+    const panel = document.getElementById('output-terminal');
+    if (panel && panel.classList.contains('hidden')) {
+      panel.classList.remove('hidden');
+    }
+    // Terminal Log schreiben
+    if (window.outputTerminalAddLog) {
+      window.outputTerminalAddLog(`[1-VU Start] Starte Probelauf für ${tab?.name}...`);
+    }
+  }
+
+  handleViewChange(viewId, toggle) {
+    if (toggle) {
+      this.sidebarContainer.classList.toggle('hidden');
+    } else {
+      this.sidebarContainer.classList.remove('hidden');
+    }
+  }
+}
+
+// Start der Anwendung sobald DOM geladen ist
+document.addEventListener('DOMContentLoaded', () => {
+  new App();
+});

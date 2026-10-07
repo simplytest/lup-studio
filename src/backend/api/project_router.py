@@ -1,0 +1,218 @@
+import uuid
+from typing import List
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+
+from src.backend.db.connection import get_db
+from src.backend.db.repositories.project_repo import ProjectRepository
+from src.backend.db.repositories.script_repo import ScriptRepository
+from src.backend.api.auth_router import get_current_user
+from src.backend.models.auth_dto import UserResponse
+from src.backend.models.project_dto import (
+    ProjectCreateRequest,
+    ProjectResponse,
+    FolderCreateRequest,
+    FolderResponse,
+    ScriptCreateRequest,
+    ScriptResponse,
+    ScriptUpdateRequest
+)
+from src.backend.services.git_workspace_service import GitWorkspaceService
+
+router = APIRouter(prefix="/api/v1/projects", tags=["Projects"])
+
+@router.get("", response_model=List[ProjectResponse])
+def list_projects(
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    repo = ProjectRepository(db)
+    projects = repo.list_by_owner(current_user.id)
+    return [ProjectResponse.model_validate(p) for p in projects]
+
+@router.post("", response_model=ProjectResponse, status_code=status.HTTP_201_CREATED)
+def create_project(
+    req: ProjectCreateRequest,
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    project_repo = ProjectRepository(db)
+    script_repo = ScriptRepository(db)
+
+    # 1. Physisches Git-Workspace auf Festplatte erzeugen
+    workspace_path = current_user.local_workspace_path or "~/.luprunner/workspaces"
+    project_dir, script_name, script_content = GitWorkspaceService.initialize_project_workspace(
+        base_workspace_path=workspace_path,
+        project_name=req.name,
+        engine_type=req.engine_type,
+        description=req.description or ""
+    )
+
+    # 2. In PostgreSQL persistieren
+    cfg = req.config_json or {}
+    cfg["local_disk_path"] = str(project_dir)
+
+    project = project_repo.create(
+        owner_id=current_user.id,
+        name=req.name,
+        description=req.description,
+        engine_type=req.engine_type,
+        config_json=cfg
+    )
+
+    # 3. Standard-Startskript in PostgreSQL erfassen
+    script_repo.create_script(
+        project_id=project.id,
+        name=script_name,
+        content=script_content
+    )
+
+    # Neu laden inklusive Verknüpfungen
+    full_project = project_repo.get_by_id(project.id, current_user.id)
+    return ProjectResponse.model_validate(full_project)
+
+@router.get("/{project_id}", response_model=ProjectResponse)
+def get_project(
+    project_id: uuid.UUID,
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    repo = ProjectRepository(db)
+    project = repo.get_by_id(project_id, current_user.id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
+    return ProjectResponse.model_validate(project)
+
+@router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_project(
+    project_id: uuid.UUID,
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    repo = ProjectRepository(db)
+    deleted = repo.delete(project_id, current_user.id)
+    if not deleted:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
+    return None
+
+# ==========================================
+# ORDNER ENDPOINTS
+# ==========================================
+@router.post("/{project_id}/folders", response_model=FolderResponse, status_code=status.HTTP_201_CREATED)
+def create_folder(
+    project_id: uuid.UUID,
+    req: FolderCreateRequest,
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    p_repo = ProjectRepository(db)
+    project = p_repo.get_by_id(project_id, current_user.id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
+
+    s_repo = ScriptRepository(db)
+    folder = s_repo.create_folder(project_id, req.name)
+    return FolderResponse.model_validate(folder)
+
+@router.delete("/{project_id}/folders/{folder_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_folder(
+    project_id: uuid.UUID,
+    folder_id: uuid.UUID,
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    p_repo = ProjectRepository(db)
+    project = p_repo.get_by_id(project_id, current_user.id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
+
+    s_repo = ScriptRepository(db)
+    if not s_repo.delete_folder(folder_id, project_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ordner nicht gefunden.")
+    return None
+
+# ==========================================
+# SKRIPT ENDPOINTS
+# ==========================================
+@router.post("/{project_id}/scripts", response_model=ScriptResponse, status_code=status.HTTP_201_CREATED)
+def create_script(
+    project_id: uuid.UUID,
+    req: ScriptCreateRequest,
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    p_repo = ProjectRepository(db)
+    project = p_repo.get_by_id(project_id, current_user.id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
+
+    s_repo = ScriptRepository(db)
+    script = s_repo.create_script(
+        project_id=project_id,
+        name=req.name,
+        content=req.content or "",
+        folder_id=req.folder_id,
+        script_options_json=req.script_options_json
+    )
+    return ScriptResponse.model_validate(script)
+
+@router.get("/{project_id}/scripts/{script_id}", response_model=ScriptResponse)
+def get_script(
+    project_id: uuid.UUID,
+    script_id: uuid.UUID,
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    p_repo = ProjectRepository(db)
+    project = p_repo.get_by_id(project_id, current_user.id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
+
+    s_repo = ScriptRepository(db)
+    script = s_repo.get_script(script_id, project_id)
+    if not script:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skript nicht gefunden.")
+    return ScriptResponse.model_validate(script)
+
+@router.put("/{project_id}/scripts/{script_id}", response_model=ScriptResponse)
+def update_script(
+    project_id: uuid.UUID,
+    script_id: uuid.UUID,
+    req: ScriptUpdateRequest,
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    p_repo = ProjectRepository(db)
+    project = p_repo.get_by_id(project_id, current_user.id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
+
+    s_repo = ScriptRepository(db)
+    updated = s_repo.update_script(
+        script_id=script_id,
+        project_id=project_id,
+        content=req.content,
+        name=req.name,
+        folder_id=req.folder_id,
+        script_options_json=req.script_options_json
+    )
+    if not updated:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skript nicht gefunden.")
+    return ScriptResponse.model_validate(updated)
+
+@router.delete("/{project_id}/scripts/{script_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_script(
+    project_id: uuid.UUID,
+    script_id: uuid.UUID,
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    p_repo = ProjectRepository(db)
+    project = p_repo.get_by_id(project_id, current_user.id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
+
+    s_repo = ScriptRepository(db)
+    if not s_repo.delete_script(script_id, project_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skript nicht gefunden.")
+    return None

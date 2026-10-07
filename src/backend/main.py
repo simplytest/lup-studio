@@ -1,0 +1,39 @@
+from pathlib import Path
+from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.cors import CORSMiddleware
+
+app = FastAPI(
+    title="luprunner API",
+    description="Enterprise Distributed Load Testing Platform",
+    version="2.0.0"
+)
+
+# CORS
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Healthcheck
+@app.get("/api/health")
+def health():
+    return {"status": "ok", "version": "2.0.0"}
+
+# API Router registrieren
+from src.backend.api.auth_router import router as auth_router
+from src.backend.api.project_router import router as project_router
+app.include_router(auth_router)
+app.include_router(project_router)
+
+# Statisches modulares Frontend ausliefern
+FRONTEND_DIR = Path(__file__).parent.parent / "frontend"
+if FRONTEND_DIR.exists():
+    app.mount("/", StaticFiles(directory=str(FRONTEND_DIR), html=True), name="frontend")
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run("src.backend.main:app", host="0.0.0.0", port=9100, reload=True)

@@ -1,0 +1,2561 @@
+<!DOCTYPE html>
+<html lang="de" class="h-full bg-slate-900 text-slate-100">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>luprunner // Enterprise k6 Load Studio & Controller</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- Monaco Editor Loader -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs/loader.min.js"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    .editor-container { height: calc(100vh - 280px); }
+    .console-scroll { scroll-behavior: smooth; }
+  </style>
+</head>
+<body class="h-full flex flex-col font-sans antialiased select-none">
+
+  <!-- TOP HEADER -->
+  <header class="h-14 bg-slate-950 border-b border-slate-800 flex items-center justify-between px-4 shrink-0">
+    <!-- BRAND LOGO -->
+    <div class="flex items-center space-x-3">
+      <div class="bg-indigo-600 text-white p-1.5 rounded-lg flex items-center justify-center shadow-lg shadow-indigo-600/30">
+        <i data-lucide="zap" class="w-5 h-5"></i>
+      </div>
+      <div>
+        <span class="font-bold text-lg tracking-tight bg-gradient-to-r from-indigo-400 to-cyan-400 bg-clip-text text-transparent">luprunner</span>
+        <span class="text-xs text-slate-400 ml-2 px-2 py-0.5 rounded bg-slate-800 border border-slate-700">Studio & Controller</span>
+      </div>
+    </div>
+
+    <!-- MAIN MODE TABS -->
+    <div class="flex items-center bg-slate-900 border border-slate-800 rounded-lg p-1 space-x-1">
+      <button id="tab-btn-studio" onclick="switchMode('studio')" class="flex items-center space-x-2 px-3 py-1.5 rounded-md text-sm font-medium transition bg-indigo-600 text-white shadow">
+        <i data-lucide="code-2" class="w-4 h-4"></i>
+        <span>VuGen Studio</span>
+      </button>
+      <button id="tab-btn-backlog" onclick="switchMode('backlog')" class="flex items-center space-x-2 px-3 py-1.5 rounded-md text-sm font-medium text-slate-400 hover:text-white transition">
+        <i data-lucide="check-square" class="w-4 h-4"></i>
+        <span>Projekt-Backlog</span>
+      </button>
+      <button id="tab-btn-datapools" onclick="switchMode('datapools')" class="flex items-center space-x-2 px-3 py-1.5 rounded-md text-sm font-medium text-slate-400 hover:text-white transition">
+        <i data-lucide="database" class="w-4 h-4"></i>
+        <span>Testdaten-Pools</span>
+      </button>
+      <button id="tab-btn-controller" onclick="switchMode('controller')" class="flex items-center space-x-2 px-3 py-1.5 rounded-md text-sm font-medium text-slate-400 hover:text-white transition">
+        <i data-lucide="sliders" class="w-4 h-4"></i>
+        <span>Lasttest Controller</span>
+      </button>
+      <button id="tab-btn-monitoring" onclick="switchMode('monitoring')" class="flex items-center space-x-2 px-3 py-1.5 rounded-md text-sm font-medium text-slate-400 hover:text-white transition">
+        <i data-lucide="activity" class="w-4 h-4"></i>
+        <span>Live Dashboards</span>
+      </button>
+    </div>
+
+    <!-- CLUSTER & AGENT STATUS -->
+    <div class="flex items-center space-x-3">
+      <div class="flex items-center space-x-2 text-xs bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-full">
+        <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+        <span class="text-slate-300">Cluster Status:</span>
+        <span class="font-semibold text-emerald-400" id="agent-count-badge">4 Agenten aktiv</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN APPLICATION CONTENT -->
+  <div class="flex-1 flex overflow-hidden">
+
+    <!-- ============================================================== -->
+    <!-- MODE 1: VUGEN STUDIO (PROJECTS, SCRIPTS, RECORDER, 1-VU RUN)   -->
+    <!-- ============================================================== -->
+    <div id="view-studio" class="flex-1 flex overflow-hidden">
+      <!-- SIDEBAR: PROJECT EXPLORER & FILES -->
+      <aside class="w-72 bg-slate-950 border-r border-slate-800 flex flex-col shrink-0">
+        <!-- PROJECT SELECTOR & ACTIONS -->
+        <div class="p-3 border-b border-slate-800 space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Projekt</label>
+            <div class="flex items-center space-x-1 relative">
+              <!-- 1. NEUES PROJEKT -->
+              <button onclick="openNewProjectModal()" class="p-1 text-slate-400 hover:text-emerald-400 rounded hover:bg-slate-900 transition" title="Neues Projekt anlegen">
+                <i data-lucide="folder-plus" class="w-3.5 h-3.5"></i>
+              </button>
+              <!-- 2. PROJEKT KLONEN -->
+              <button onclick="cloneCurrentProject()" class="p-1 text-slate-400 hover:text-indigo-400 rounded hover:bg-slate-900 transition" title="Projekt klonen (Deep Copy)">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+              </button>
+              <!-- 3. PROJEKT UMBENENNEN / EDITIEREN -->
+              <button onclick="renameCurrentProjectPrompt()" class="p-1 text-slate-400 hover:text-indigo-400 rounded hover:bg-slate-900 transition" title="Projekt umbenennen">
+                <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
+              </button>
+              
+              <!-- 4. PLUS DROPDOWN (ZWISCHEN EDITIEREN UND LÖSCHEN) -->
+              <button onclick="toggleScriptAddMenu()" id="btn-script-add" class="p-1 text-slate-400 hover:text-indigo-400 rounded hover:bg-slate-900 transition flex items-center" title="Hinzufügen (Skript, Ordner, Record, HAR, Import)">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              </button>
+
+              <!-- DROPDOWN MENU -->
+              <div id="dropdown-script-add" class="hidden absolute right-0 top-7 w-52 bg-slate-950 border border-slate-800 rounded-lg shadow-2xl py-1 z-30 text-xs">
+                <button onclick="openNewFolderModal(); closeScriptAddMenu();" class="w-full text-left px-3 py-1.5 text-slate-200 hover:bg-slate-900 hover:text-amber-300 flex items-center space-x-2">
+                  <i data-lucide="folder-plus" class="w-3.5 h-3.5 text-amber-400"></i>
+                  <span>Neuer Skript-Ordner...</span>
+                </button>
+                <div class="border-t border-slate-800 my-1"></div>
+                <button onclick="createNewScriptPrompt(); closeScriptAddMenu();" class="w-full text-left px-3 py-1.5 text-slate-200 hover:bg-slate-900 hover:text-indigo-300 flex items-center space-x-2">
+                  <i data-lucide="file-plus" class="w-3.5 h-3.5 text-indigo-400"></i>
+                  <span>Neues Skript (Boilerplate)</span>
+                </button>
+                <button onclick="openRecorderModal(); closeScriptAddMenu();" class="w-full text-left px-3 py-1.5 text-slate-200 hover:bg-slate-900 hover:text-indigo-300 flex items-center space-x-2">
+                  <i data-lucide="video" class="w-3.5 h-3.5 text-indigo-400"></i>
+                  <span>Browser-Aufzeichnung (Record)</span>
+                </button>
+                <button onclick="openHarImportModal(); closeScriptAddMenu();" class="w-full text-left px-3 py-1.5 text-slate-200 hover:bg-slate-900 hover:text-indigo-300 flex items-center space-x-2">
+                  <i data-lucide="file-up" class="w-3.5 h-3.5 text-indigo-400"></i>
+                  <span>HAR-Datei importieren</span>
+                </button>
+                <div class="border-t border-slate-800 my-1"></div>
+                <button onclick="importJsScriptPrompt(); closeScriptAddMenu();" class="w-full text-left px-3 py-1.5 text-slate-200 hover:bg-slate-900 hover:text-indigo-300 flex items-center space-x-2">
+                  <i data-lucide="upload" class="w-3.5 h-3.5 text-slate-400"></i>
+                  <span>k6 .js Datei importieren</span>
+                </button>
+                <button onclick="exportCurrentScript(); closeScriptAddMenu();" class="w-full text-left px-3 py-1.5 text-slate-200 hover:bg-slate-900 hover:text-indigo-300 flex items-center space-x-2">
+                  <i data-lucide="download" class="w-3.5 h-3.5 text-slate-400"></i>
+                  <span>Aktuelles Skript exportieren</span>
+                </button>
+              </div>
+
+              <!-- 5. PROJEKT LÖSCHEN -->
+              <button onclick="deleteCurrentProjectPrompt()" class="p-1 text-slate-400 hover:text-rose-400 rounded hover:bg-slate-900 transition" title="Projekt löschen">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+          <div class="relative">
+            <select id="project-selector" onchange="loadProject(this.value)" class="w-full bg-slate-900 border border-slate-700 text-sm text-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-indigo-500 font-medium">
+              <!-- Dynamisch via JS -->
+            </select>
+          </div>
+          <!-- LOKALES GIT STATUS & KONTEXT-MENÜ -->
+          <div class="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs">
+            <div class="flex items-center space-x-1.5 font-mono text-[11px] text-slate-300 cursor-pointer hover:text-white transition" onclick="openGitStatusModal()" title="Klicken für Git Status">
+              <i data-lucide="git-branch" class="w-3.5 h-3.5 text-indigo-400"></i>
+              <span id="git-branch-label" class="font-semibold text-slate-200">main</span>
+              <span id="git-status-dot" class="w-2 h-2 rounded-full bg-emerald-500 inline-block" title="Working Tree sauber"></span>
+            </div>
+            <div class="relative">
+              <button onclick="toggleGitMenu()" id="btn-git-menu" class="px-2 py-0.5 bg-slate-900 hover:bg-slate-800 border border-slate-700 rounded text-[11px] text-slate-300 flex items-center space-x-1 transition shadow-sm" title="Lokale Git Aktionen">
+                <i data-lucide="git-commit" class="w-3 h-3 text-indigo-400"></i>
+                <span>Git ▾</span>
+              </button>
+              <div id="dropdown-git-menu" class="hidden absolute right-0 top-6 w-48 bg-slate-950 border border-slate-800 rounded-lg shadow-2xl py-1 z-30 text-xs">
+                <button onclick="openGitStatusModal(); closeGitMenu();" class="w-full text-left px-3 py-1.5 text-slate-200 hover:bg-slate-900 hover:text-emerald-300 flex items-center space-x-2">
+                  <i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-400"></i>
+                  <span>Git Status (Änderungen)</span>
+                </button>
+                <button onclick="openGitCommitModal(); closeGitMenu();" class="w-full text-left px-3 py-1.5 text-slate-200 hover:bg-slate-900 hover:text-indigo-300 flex items-center space-x-2">
+                  <i data-lucide="git-commit" class="w-3.5 h-3.5 text-indigo-400"></i>
+                  <span>Commit erstellen...</span>
+                </button>
+                <button onclick="openGitBranchModal(); closeGitMenu();" class="w-full text-left px-3 py-1.5 text-slate-200 hover:bg-slate-900 hover:text-indigo-300 flex items-center space-x-2">
+                  <i data-lucide="git-branch" class="w-3.5 h-3.5 text-indigo-400"></i>
+                  <span>Branch wechseln / neu...</span>
+                </button>
+                <div class="border-t border-slate-800 my-1"></div>
+                <button onclick="openGitLogModal(); closeGitMenu();" class="w-full text-left px-3 py-1.5 text-slate-200 hover:bg-slate-900 hover:text-indigo-300 flex items-center space-x-2">
+                  <i data-lucide="clock" class="w-3.5 h-3.5 text-slate-400"></i>
+                  <span>Commit-Historie (Log)</span>
+                </button>
+                <button onclick="openGitDiffModal(); closeGitMenu();" class="w-full text-left px-3 py-1.5 text-slate-200 hover:bg-slate-900 hover:text-indigo-300 flex items-center space-x-2">
+                  <i data-lucide="file-diff" class="w-3.5 h-3.5 text-slate-400"></i>
+                  <span>Diff ansehen</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SCRIPT LIST HEADER (SCHLANK & CLEAN) -->
+        <div class="px-3 py-2 text-xs text-slate-400 font-semibold uppercase tracking-wider flex items-center justify-between border-b border-slate-800 shrink-0">
+          <span class="flex items-center space-x-1.5">
+            <i data-lucide="folder-code" class="w-3.5 h-3.5 text-indigo-400"></i>
+            <span>k6 Testskripte</span>
+          </span>
+          <span class="text-[10px] bg-slate-800 px-1.5 py-0.5 rounded text-slate-300 font-mono" id="script-count-badge">0</span>
+        </div>
+
+        <!-- AKTIVER ZIELORDNER ANZEIGE & RESET -->
+        <div id="active-folder-bar" class="px-3 py-1.5 bg-slate-950/70 border-b border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400 shrink-0">
+          <div class="flex items-center space-x-1.5 truncate">
+            <span class="text-slate-500">Zielordner:</span>
+            <span id="active-folder-label" class="font-mono font-semibold text-amber-400 truncate">Root (/)</span>
+          </div>
+          <button id="btn-reset-folder" onclick="selectFolder('')" class="hidden text-[10px] text-slate-400 hover:text-amber-300 px-1.5 py-0.5 rounded hover:bg-slate-900 border border-slate-800 transition" title="Zurück zum Root-Hauptverzeichnis">
+            ✕ Root
+          </button>
+        </div>
+
+        <!-- SCRIPT LIST DYNAMIC ITEMS -->
+        <div class="flex-1 overflow-y-auto p-2 space-y-1" id="scripts-list-container">
+          <!-- Dynamisch via JS -->
+        </div>
+
+        <!-- GLOBAL PROJECT CONFIG PANEL TRIGGER -->
+        <div class="p-3 border-t border-slate-800 bg-slate-950/80">
+          <button onclick="openConfigModal()" class="w-full flex items-center justify-between text-xs text-slate-400 hover:text-slate-200 py-1.5 px-2 rounded hover:bg-slate-900 transition">
+            <span class="flex items-center space-x-2">
+              <i data-lucide="settings" class="w-3.5 h-3.5 text-slate-500"></i>
+              <span>Projekt-Konfiguration (Global)</span>
+            </span>
+            <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      </aside>
+
+      <!-- CENTER: MONACO CODE EDITOR & CONTROLS -->
+      <main class="flex-1 flex flex-col min-w-0 bg-slate-900">
+        <!-- SCRIPT ACTION BAR (SPEICHERN & 1-VU RUN & RELEASE) -->
+        <div class="h-12 bg-slate-950/95 border-b border-slate-800 flex items-center justify-between px-4 shrink-0">
+          <!-- LINKS: AKTUELLES SKRIPT -->
+          <div class="flex items-center space-x-3">
+            <i data-lucide="file-code" class="w-4 h-4 text-indigo-400"></i>
+            <span id="current-script-name" class="font-semibold text-sm text-slate-200">checkout_flow.js</span>
+            <span id="current-script-folder-badge" class="hidden text-[10px] text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded font-mono">root</span>
+            <span class="text-[10px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 px-2 py-0.5 rounded">Bereit</span>
+          </div>
+
+          <!-- RECHTS: SPEICHERN, 1-VU RUN & FREIGABE IN DB -->
+          <div class="flex items-center space-x-2">
+            <button onclick="saveCurrentScript()" class="flex items-center space-x-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-700 transition" title="Lokal auf Festplatte speichern">
+              <i data-lucide="save" class="w-3.5 h-3.5"></i>
+              <span>Speichern</span>
+            </button>
+            <button id="run-1vu-btn" onclick="startSingleVuRun()" class="flex items-center space-x-1.5 bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold shadow-lg shadow-emerald-600/30 transition">
+              <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
+              <span>Testlauf (1 VU)</span>
+            </button>
+            <button onclick="openReleaseModal()" class="flex items-center space-x-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-1.5 rounded-lg text-xs font-semibold shadow-lg shadow-indigo-600/30 transition" title="Unveränderlichen Snapshot in DB für Controller freigeben">
+              <i data-lucide="send" class="w-3.5 h-3.5"></i>
+              <span>In DB freigeben (Release)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- MONACO EDITOR WRAPPER -->
+        <div id="monaco-editor" class="flex-1 w-full bg-[#1e1e1e]"></div>
+
+        <!-- BOTTOM CONSOLE / OUTPUT PANEL (COLLAPSIBLE) -->
+        <div class="h-56 bg-slate-950 border-t border-slate-800 flex flex-col shrink-0">
+          <div class="h-8 bg-slate-900/90 border-b border-slate-800 flex items-center justify-between px-4">
+            <div class="flex items-center space-x-2 text-xs font-semibold text-slate-400">
+              <i data-lucide="terminal" class="w-3.5 h-3.5 text-indigo-400"></i>
+              <span>Ausgabe-Konsole & Probelauf-Ergebnisse (1 VU)</span>
+            </div>
+            <div class="flex items-center space-x-2">
+              <button onclick="clearConsole()" class="text-[11px] text-slate-400 hover:text-slate-200 px-2 py-0.5 rounded hover:bg-slate-800">Leeren</button>
+            </div>
+          </div>
+          <div id="sandbox-console" class="flex-1 p-3 overflow-y-auto font-mono text-xs text-slate-300 space-y-1 console-scroll select-text">
+            <div class="text-slate-500 italic">// Klicken Sie auf 'Testlauf (1 VU Probelauf)', um das k6-Skript vorab interaktiv zu validieren...</div>
+          </div>
+        </div>
+      </main>
+    </div>
+
+    <!-- ============================================================== -->
+    <!-- MODE 1.2: PROJEKT-BACKLOG (ANFORDERUNGEN & GEDANKEN-BOARD)     -->
+    <!-- ============================================================== -->
+    <div id="view-backlog" class="flex-1 hidden overflow-y-auto p-6 bg-slate-900 space-y-6">
+      <div class="max-w-6xl mx-auto space-y-6">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-4">
+          <div>
+            <h1 class="text-xl font-bold text-slate-100 flex items-center space-x-2">
+              <i data-lucide="check-square" class="w-5 h-5 text-indigo-400"></i>
+              <span>Projekt-Backlog & Gedanken-Sammlung</span>
+            </h1>
+            <p class="text-xs text-slate-400 mt-1">Zentrales Festhalten von Testanforderungen, Korrelations-Notizen und offenen To-Dos direkt im Projekt-Topf.</p>
+          </div>
+          <button onclick="openNewBacklogPrompt()" class="flex items-center space-x-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow transition">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            <span>Neuer Backlog-Eintrag</span>
+          </button>
+        </div>
+
+        <!-- BACKLOG BOARD (3 KANBAN-STYLE COLUMNS) -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <!-- COLUMN 1: TO DO -->
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 flex flex-col space-y-3">
+            <div class="flex items-center justify-between pb-2 border-b border-slate-800">
+              <div class="flex items-center space-x-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-slate-500"></span>
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-300">Offen (To Do)</span>
+              </div>
+              <span class="text-[10px] bg-slate-800 px-2 py-0.5 rounded text-slate-400" id="backlog-count-todo">0</span>
+            </div>
+            <div id="backlog-col-todo" class="space-y-2.5 overflow-y-auto max-h-[600px]">
+              <!-- Dynamisch via JS -->
+            </div>
+          </div>
+
+          <!-- COLUMN 2: IN PROGRESS -->
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 flex flex-col space-y-3">
+            <div class="flex items-center justify-between pb-2 border-b border-slate-800">
+              <div class="flex items-center space-x-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse"></span>
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-300">In Bearbeitung</span>
+              </div>
+              <span class="text-[10px] bg-slate-800 px-2 py-0.5 rounded text-slate-400" id="backlog-count-inprogress">0</span>
+            </div>
+            <div id="backlog-col-inprogress" class="space-y-2.5 overflow-y-auto max-h-[600px]">
+              <!-- Dynamisch via JS -->
+            </div>
+          </div>
+
+          <!-- COLUMN 3: DONE -->
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 flex flex-col space-y-3">
+            <div class="flex items-center justify-between pb-2 border-b border-slate-800">
+              <div class="flex items-center space-x-2">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-300">Erledigt (Done)</span>
+              </div>
+              <span class="text-[10px] bg-slate-800 px-2 py-0.5 rounded text-slate-400" id="backlog-count-done">0</span>
+            </div>
+            <div id="backlog-col-done" class="space-y-2.5 overflow-y-auto max-h-[600px]">
+              <!-- Dynamisch via JS -->
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ============================================================== -->
+    <!-- MODE 1.5: TESTDATEN-POOLS (CSV/JSON UPLOAD, SLICING, QUOTAS)   -->
+    <!-- ============================================================== -->
+    <div id="view-datapools" class="flex-1 hidden overflow-y-auto p-6 bg-slate-900 space-y-6">
+      <div class="max-w-6xl mx-auto space-y-6">
+        
+        <!-- HEADER -->
+        <div class="flex items-center justify-between border-b border-slate-800 pb-4">
+          <div>
+            <h1 class="text-xl font-bold text-slate-100 flex items-center space-x-2">
+              <i data-lucide="database" class="w-5 h-5 text-amber-400"></i>
+              <span>Testdaten-Management & Kollisionsvermeidung</span>
+            </h1>
+            <p class="text-xs text-slate-400 mt-1">Verwaltung globaler Datenpools (CSV/JSON), Vorab-Inspektion und Slicing-Regeln für Agenten-RAM-Redis.</p>
+          </div>
+          <div class="flex space-x-2">
+            <button onclick="alert('Upload-Dialog: CSV/JSON-Dateien werden direkt in den Master-Pool geparst und partitioniert.')" class="flex items-center space-x-1.5 bg-amber-600 hover:bg-amber-500 text-white px-4 py-2 rounded-lg text-xs font-semibold shadow transition">
+              <i data-lucide="upload" class="w-4 h-4"></i>
+              <span>Neuen Datenpool hochladen (CSV / JSON)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- POOLS LIST & DETAILS -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-4 space-y-3">
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Aktive Pools im Projekt</h3>
+            <div id="datapools-list" class="space-y-2">
+              <!-- Dynamisch via JS -->
+            </div>
+          </div>
+
+          <!-- POOL DETAILS & INSPECTOR -->
+          <div class="md:col-span-2 bg-slate-950 border border-slate-800 rounded-xl p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="text-sm font-semibold text-slate-100" id="selected-pool-name">customer_accounts.csv</h3>
+                <span class="text-[11px] text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded mt-1 inline-block">Modus: UNIQUE_CONSUME (Keine Wiederverwendung)</span>
+              </div>
+              <div class="text-right">
+                <div class="text-xs text-slate-400">Gesamtbestand:</div>
+                <div class="text-sm font-mono font-bold text-emerald-400" id="selected-pool-count">50.000 Datensätze</div>
+              </div>
+            </div>
+
+            <!-- QUOTA STRATEGY SIMULATOR -->
+            <div class="p-3.5 bg-slate-900 border border-slate-800 rounded-lg text-xs space-y-2">
+              <div class="font-semibold text-slate-300 flex items-center space-x-2">
+                <i data-lucide="split" class="w-4 h-4 text-indigo-400"></i>
+                <span>Automatisches Quoten-Slicing für 4 Agenten:</span>
+              </div>
+              <div class="grid grid-cols-4 gap-2 text-center pt-1 font-mono text-[11px]">
+                <div class="bg-slate-950 p-2 rounded border border-slate-800">
+                  <div class="text-slate-400 text-[10px]">Node 01</div>
+                  <div class="text-indigo-400 font-bold">12.500 Rows</div>
+                </div>
+                <div class="bg-slate-950 p-2 rounded border border-slate-800">
+                  <div class="text-slate-400 text-[10px]">Node 02</div>
+                  <div class="text-indigo-400 font-bold">12.500 Rows</div>
+                </div>
+                <div class="bg-slate-950 p-2 rounded border border-slate-800">
+                  <div class="text-slate-400 text-[10px]">Node 03</div>
+                  <div class="text-indigo-400 font-bold">12.500 Rows</div>
+                </div>
+                <div class="bg-slate-950 p-2 rounded border border-slate-800">
+                  <div class="text-slate-400 text-[10px]">Node 04</div>
+                  <div class="text-indigo-400 font-bold">12.500 Rows</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- SAMPLE DATA TABLE -->
+            <div class="space-y-2">
+              <h4 class="text-xs font-semibold text-slate-300">Vorschau der ersten Datensätze:</h4>
+              <div class="overflow-x-auto border border-slate-800 rounded-lg">
+                <table class="w-full text-left text-xs font-mono">
+                  <thead class="bg-slate-900 text-slate-400 text-[10px] uppercase border-b border-slate-800" id="datapool-table-head">
+                    <!-- Head via JS -->
+                  </thead>
+                  <tbody class="divide-y divide-slate-800 text-slate-300" id="datapool-table-body">
+                    <!-- Body via JS -->
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ============================================================== -->
+    <!-- MODE 2: LASTTEST CONTROLLER (LOADRUNNER STYLE ORCHESTRATION)   -->
+    <!-- ============================================================== -->
+    <div id="view-controller" class="flex-1 hidden overflow-y-auto p-6 bg-slate-900 space-y-6">
+      <div class="max-w-6xl mx-auto space-y-6">
+        
+        <!-- HEADER -->
+        <div class="flex items-center justify-between border-b border-slate-800 pb-4">
+          <div>
+            <h1 class="text-xl font-bold text-slate-100 flex items-center space-x-2">
+              <i data-lucide="sliders" class="w-5 h-5 text-indigo-400"></i>
+              <span>Lasttest Controller & Orchestrierung</span>
+            </h1>
+            <p class="text-xs text-slate-400 mt-1">Verteilung von virtuellen Benutzern (VUs), Ramp-Up-Stadien und Datenkontingenten auf den Agenten-Cluster.</p>
+          </div>
+          <button onclick="triggerDistributedRun()" class="flex items-center space-x-2 bg-gradient-to-r from-indigo-600 to-indigo-500 hover:from-indigo-500 hover:to-indigo-400 text-white px-5 py-2 rounded-lg text-sm font-semibold shadow-lg shadow-indigo-600/30 transition">
+            <i data-lucide="rocket" class="w-4 h-4"></i>
+            <span>Verteilten Lasttest starten</span>
+          </button>
+        </div>
+
+        <!-- RUN CONFIGURATION GRID -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <!-- CARD 1: VUS & WORKLOAD -->
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-5 space-y-4">
+            <h3 class="text-sm font-semibold text-slate-200 flex items-center space-x-2">
+              <i data-lucide="users" class="w-4 h-4 text-indigo-400"></i>
+              <span>Workload-Profil</span>
+            </h3>
+            <div class="space-y-3 text-xs">
+              <div>
+                <label class="text-slate-400 block mb-1">Ziel-VUs gesamt (Cluster):</label>
+                <input type="number" id="ctrl-target-vus" value="50000" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-200 text-sm font-mono focus:border-indigo-500 outline-none">
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="text-slate-400 block mb-1">Ramp-Up Dauer:</label>
+                  <input type="text" value="3m" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-slate-200 font-mono">
+                </div>
+                <div>
+                  <label class="text-slate-400 block mb-1">Plateau (Dauer):</label>
+                  <input type="text" value="10m" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-slate-200 font-mono">
+                </div>
+              </div>
+              <div>
+                <label class="text-slate-400 block mb-1">Zugeordnetes k6-Skript:</label>
+                <select id="ctrl-script-select" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-slate-200"></select>
+              </div>
+            </div>
+          </div>
+
+          <!-- CARD 2: AGENT ALLOCATION -->
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-5 space-y-4">
+            <h3 class="text-sm font-semibold text-slate-200 flex items-center space-x-2">
+              <i data-lucide="server" class="w-4 h-4 text-emerald-400"></i>
+              <span>Agenten-Verteilung</span>
+            </h3>
+            <div class="space-y-2 text-xs" id="ctrl-agent-list">
+              <div class="p-2.5 bg-slate-900 rounded-lg border border-slate-800 flex items-center justify-between">
+                <div>
+                  <div class="font-semibold text-slate-200">agent-eu-node-01</div>
+                  <div class="text-[10px] text-slate-400">10.0.1.14 · 16 Cores · 32GB RAM</div>
+                </div>
+                <div class="text-right">
+                  <span class="text-indigo-400 font-mono font-semibold">12.500 VUs</span>
+                  <div class="text-[10px] text-emerald-400">Bereit (STAGED)</div>
+                </div>
+              </div>
+              <div class="p-2.5 bg-slate-900 rounded-lg border border-slate-800 flex items-center justify-between">
+                <div>
+                  <div class="font-semibold text-slate-200">agent-eu-node-02</div>
+                  <div class="text-[10px] text-slate-400">10.0.1.15 · 16 Cores · 32GB RAM</div>
+                </div>
+                <div class="text-right">
+                  <span class="text-indigo-400 font-mono font-semibold">12.500 VUs</span>
+                  <div class="text-[10px] text-emerald-400">Bereit (STAGED)</div>
+                </div>
+              </div>
+              <div class="p-2.5 bg-slate-900 rounded-lg border border-slate-800 flex items-center justify-between">
+                <div>
+                  <div class="font-semibold text-slate-200">agent-us-node-01</div>
+                  <div class="text-[10px] text-slate-400">10.0.2.20 · 16 Cores · 32GB RAM</div>
+                </div>
+                <div class="text-right">
+                  <span class="text-indigo-400 font-mono font-semibold">12.500 VUs</span>
+                  <div class="text-[10px] text-emerald-400">Bereit (STAGED)</div>
+                </div>
+              </div>
+              <div class="p-2.5 bg-slate-900 rounded-lg border border-slate-800 flex items-center justify-between">
+                <div>
+                  <div class="font-semibold text-slate-200">agent-us-node-02</div>
+                  <div class="text-[10px] text-slate-400">10.0.2.21 · 16 Cores · 32GB RAM</div>
+                </div>
+                <div class="text-right">
+                  <span class="text-indigo-400 font-mono font-semibold">12.500 VUs</span>
+                  <div class="text-[10px] text-emerald-400">Bereit (STAGED)</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- CARD 3: DATA COLLISION & RAM REDIS ENGINE -->
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-5 space-y-4">
+            <h3 class="text-sm font-semibold text-slate-200 flex items-center space-x-2">
+              <i data-lucide="database" class="w-4 h-4 text-amber-400"></i>
+              <span>Testdaten & RAM-Redis</span>
+            </h3>
+            <div class="space-y-3 text-xs">
+              <div class="p-3 bg-amber-500/10 border border-amber-500/20 rounded-lg text-amber-300">
+                <div class="font-semibold mb-0.5">Kollisionsfreier Modus aktiv</div>
+                <p class="text-[11px] text-amber-400/80">Datensätze werden atomar aus dem Master-Pool in agentenspezifische RAM-Redis-Puffer verschoben.</p>
+              </div>
+              <div class="flex justify-between py-1 border-b border-slate-800">
+                <span class="text-slate-400">Master Pool Bestand:</span>
+                <span class="font-mono text-slate-200">250.000 Datensätze</span>
+              </div>
+              <div class="flex justify-between py-1 border-b border-slate-800">
+                <span class="text-slate-400">Quote pro Agent:</span>
+                <span class="font-mono text-indigo-400 font-semibold">62.500 Records</span>
+              </div>
+              <div class="flex justify-between py-1">
+                <span class="text-slate-400">Lokale Abruf-Latenz:</span>
+                <span class="font-mono text-emerald-400 font-semibold">&lt; 0.08 ms (RAM)</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RECENT TEST RUNS AUDIT TABLE -->
+        <div class="bg-slate-950 border border-slate-800 rounded-xl overflow-hidden">
+          <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+            <h3 class="text-sm font-semibold text-slate-200">Testlauf-Historie (PostgreSQL Audit)</h3>
+            <span class="text-xs text-slate-400">Zuletzt durchgeführte Läufe</span>
+          </div>
+          <table class="w-full text-left text-xs text-slate-300">
+            <thead class="bg-slate-900/60 text-slate-400 uppercase text-[10px] tracking-wider border-b border-slate-800">
+              <tr>
+                <th class="py-3 px-4">Run-ID</th>
+                <th class="py-3 px-4">Szenario</th>
+                <th class="py-3 px-4">Ziel-VUs</th>
+                <th class="py-3 px-4">Status</th>
+                <th class="py-3 px-4">Anfragen</th>
+                <th class="py-3 px-4">Fehler %</th>
+                <th class="py-3 px-4">p95 Latenz</th>
+                <th class="py-3 px-4">Aktion</th>
+              </tr>
+            </thead>
+            <tbody id="test-runs-tbody" class="divide-y divide-slate-800">
+              <!-- Dynamisch via JS -->
+            </tbody>
+          </table>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ============================================================== -->
+    <!-- MODE 3: LIVE DASHBOARDS & MONITORING (INFLUXDB & GRAFANA)     -->
+    <!-- ============================================================== -->
+    <div id="view-monitoring" class="flex-1 hidden overflow-y-auto p-6 bg-slate-900 space-y-6">
+      <div class="max-w-6xl mx-auto space-y-6">
+        <div class="flex items-center justify-between border-b border-slate-800 pb-4">
+          <div>
+            <h1 class="text-xl font-bold text-slate-100 flex items-center space-x-2">
+              <i data-lucide="activity" class="w-5 h-5 text-indigo-400"></i>
+              <span>Live Cluster-Monitoring (InfluxDB & Grafana)</span>
+            </h1>
+            <p class="text-xs text-slate-400 mt-1">Zweischichtiges Metrik-Streaming: Lokale Agent-InfluxDB → Zentrale InfluxDB Consolidation</p>
+          </div>
+          <div class="flex space-x-3">
+            <span class="inline-flex items-center text-xs text-slate-300 bg-slate-800 border border-slate-700 px-3 py-1.5 rounded-lg">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 mr-2 animate-ping"></span>
+              Live-Ingest: 18.420 req/s
+            </span>
+          </div>
+        </div>
+
+        <!-- CHARTS GRID -->
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-5">
+            <h3 class="text-sm font-semibold text-slate-200 mb-3 flex items-center justify-between">
+              <span>Virtuelle Benutzer (VUs über Zeit)</span>
+              <span class="text-xs text-indigo-400 font-mono">50.000 VUs</span>
+            </h3>
+            <canvas id="chart-vus" height="160"></canvas>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-5">
+            <h3 class="text-sm font-semibold text-slate-200 mb-3 flex items-center justify-between">
+              <span>Antwortzeiten & p95 Latenz (ms)</span>
+              <span class="text-xs text-emerald-400 font-mono">p95: 142ms</span>
+            </h3>
+            <canvas id="chart-latencies" height="160"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ============================================================== -->
+  <!-- MODAL 1: BROWSER RECORDER (HAR TO K6 VUGEN RECORDER)           -->
+  <!-- ============================================================== -->
+  <div id="modal-recorder" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-slate-950 border border-slate-800 rounded-xl max-w-lg w-full shadow-2xl overflow-hidden">
+      <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-slate-200 flex items-center space-x-2">
+          <i data-lucide="video" class="w-4 h-4 text-indigo-400"></i>
+          <span>Browser-Recorder (HAR $\rightarrow$ k6 Konverter)</span>
+        </h3>
+        <button onclick="closeRecorderModal()" class="text-slate-400 hover:text-slate-200">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-4 text-xs">
+        <p class="text-slate-400">Geben Sie eine Ziel-URL ein. luprunner zeichnet den HTTP-Verkehr auf, filtert statische Ressourcen und generiert ein sofort ausführbares k6-Szenario.</p>
+        <div>
+          <label class="text-slate-300 block mb-1 font-medium">Ziel-URL:</label>
+          <input type="url" id="rec-target-url" value="https://httpbin.org/get" placeholder="https://example.com/checkout" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 text-sm focus:border-indigo-500 outline-none">
+        </div>
+        <div>
+          <label class="text-slate-300 block mb-1 font-medium">Skript-Dateiname (.js):</label>
+          <input type="text" id="rec-script-name" value="recorded_flow.js" placeholder="z. B. checkout_flow.js" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 font-mono text-xs focus:border-indigo-500 outline-none">
+        </div>
+        <div class="flex items-center space-x-2">
+          <input type="checkbox" id="rec-filter-assets" checked class="rounded bg-slate-900 border-slate-700 text-indigo-600 focus:ring-0">
+          <label for="rec-filter-assets" class="text-slate-300">Bilder, Fonts & Tracker automatisch herausfiltern</label>
+        </div>
+        <div>
+          <label class="text-slate-300 block mb-1 font-medium">Ziel-Ordner:</label>
+          <select id="rec-folder-select" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-100 font-mono text-xs focus:border-indigo-500 outline-none">
+            <option value="">Root (Hauptverzeichnis)</option>
+          </select>
+        </div>
+      </div>
+      <div class="p-4 bg-slate-900/60 border-t border-slate-800 flex justify-end space-x-2">
+        <button onclick="closeRecorderModal()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800">Abbrechen</button>
+        <button onclick="submitRecorderAction()" id="btn-rec-start" class="flex items-center space-x-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-1.5 rounded-lg text-xs font-semibold shadow">
+          <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
+          <span>Aufzeichnen & in Editor laden</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================== -->
+  <!-- MODAL 2: PROJECT GLOBAL CONFIGURATION                          -->
+  <!-- ============================================================== -->
+  <div id="modal-config" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-slate-950 border border-slate-800 rounded-xl max-w-lg w-full shadow-2xl overflow-hidden">
+      <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-slate-200 flex items-center space-x-2">
+          <i data-lucide="settings" class="w-4 h-4 text-indigo-400"></i>
+          <span>Globale Projekt-Konfiguration</span>
+        </h3>
+        <button onclick="closeConfigModal()" class="text-slate-400 hover:text-slate-200">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-4 text-xs">
+        <div>
+          <label class="text-slate-300 block mb-1 font-medium">Standard Basis-URL:</label>
+          <input type="text" id="cfg-base-url" value="https://httpbin.org" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 font-mono">
+        </div>
+        <div>
+          <label class="text-slate-300 block mb-1 font-medium">Globale Umgebungsvariablen (JSON):</label>
+          <textarea id="cfg-env-json" rows="4" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-slate-100 font-mono text-xs">{ "ENVIRONMENT": "staging", "LOG_LEVEL": "debug" }</textarea>
+        </div>
+      </div>
+      <div class="p-4 bg-slate-900/60 border-t border-slate-800 flex justify-end space-x-2">
+        <button onclick="closeConfigModal()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800">Schließen</button>
+        <button onclick="saveProjectConfig()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-1.5 rounded-lg text-xs font-semibold shadow">Speichern</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================== -->
+  <!-- MODAL 3: NEUES PROJEKT ANLEGEN                                 -->
+  <!-- ============================================================== -->
+  <div id="modal-new-project" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-slate-950 border border-slate-800 rounded-xl max-w-md w-full shadow-2xl overflow-hidden">
+      <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-slate-200 flex items-center space-x-2">
+          <i data-lucide="folder-plus" class="w-4 h-4 text-emerald-400"></i>
+          <span>Neues Lasttest-Projekt erstellen</span>
+        </h3>
+        <button onclick="closeNewProjectModal()" class="text-slate-400 hover:text-slate-200">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-4 text-xs">
+        <div>
+          <label class="text-slate-300 block mb-1 font-medium">Projektname:</label>
+          <input type="text" id="new-proj-name" placeholder="z. B. CRM Portal Load Test" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 text-sm focus:border-indigo-500 outline-none">
+        </div>
+        <div>
+          <label class="text-slate-300 block mb-1 font-medium">Beschreibung:</label>
+          <textarea id="new-proj-desc" rows="3" placeholder="Zweck, Zielumgebung, Verantwortliche..." class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-slate-100"></textarea>
+        </div>
+      </div>
+      <div class="p-4 bg-slate-900/60 border-t border-slate-800 flex justify-end space-x-2">
+        <button onclick="closeNewProjectModal()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800">Abbrechen</button>
+        <button onclick="submitNewProject()" class="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-1.5 rounded-lg text-xs font-semibold shadow">Projekt anlegen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================== -->
+  <!-- MODAL 4: HAR DATEI-IMPORT (ECHTER EXPLORER / FINDER)           -->
+  <!-- ============================================================== -->
+  <div id="modal-har-import" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-slate-950 border border-slate-800 rounded-xl max-w-lg w-full shadow-2xl overflow-hidden">
+      <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-slate-200 flex items-center space-x-2">
+          <i data-lucide="file-up" class="w-4 h-4 text-indigo-400"></i>
+          <span>HAR-Datei importieren (Browser-Aufzeichnung)</span>
+        </h3>
+        <button onclick="closeHarImportModal()" class="text-slate-400 hover:text-slate-200">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-4 text-xs">
+        <p class="text-slate-400 leading-relaxed">Wählen Sie eine im Browser (Chrome DevTools, Firefox) oder Proxy (Charles, Fiddler) exportierte <code>.har</code>-Datei von Ihrer Festplatte aus.</p>
+        
+        <div>
+          <label class="text-slate-300 block mb-1 font-medium">Skript-Name im Projekt:</label>
+          <input type="text" id="har-script-name" value="imported_scenario.js" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-100">
+        </div>
+
+        <div>
+          <label class="text-slate-300 block mb-1 font-medium">HAR-Datei von Festplatte wählen:</label>
+          <input type="file" id="har-file-input" accept=".har,application/json" onchange="handleHarFileSelected(this)" class="w-full text-slate-300 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 file:mr-3 file:py-1 file:px-2.5 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-500 cursor-pointer">
+        </div>
+
+        <div>
+          <label class="text-slate-300 block mb-1 font-medium">Ziel-Ordner:</label>
+          <select id="har-folder-select" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-100 font-mono text-xs focus:border-indigo-500 outline-none">
+            <option value="">Root (Hauptverzeichnis)</option>
+          </select>
+        </div>
+
+        <div id="har-file-summary" class="hidden p-3 bg-indigo-500/10 border border-indigo-500/20 rounded-lg text-indigo-300 space-y-1">
+          <div class="font-semibold flex items-center space-x-1.5">
+            <i data-lucide="check-circle" class="w-3.5 h-3.5 text-indigo-400"></i>
+            <span id="har-summary-filename">datei.har</span>
+          </div>
+          <div class="text-[11px] text-slate-400" id="har-summary-details">Größe: 24 KB</div>
+        </div>
+      </div>
+      <div class="p-4 bg-slate-900/60 border-t border-slate-800 flex justify-end space-x-2">
+        <button onclick="closeHarImportModal()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800">Abbrechen</button>
+        <button onclick="submitHarImport()" id="btn-submit-har" disabled class="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white px-4 py-1.5 rounded-lg text-xs font-semibold shadow">Importieren & Konvertieren</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================== -->
+  <!-- MODAL 5: VOLLWERTIGER BACKLOG-DIALOG                           -->
+  <!-- ============================================================== -->
+  <div id="modal-backlog-item" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-slate-950 border border-slate-800 rounded-xl max-w-lg w-full shadow-2xl overflow-hidden">
+      <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-slate-200 flex items-center space-x-2">
+          <i data-lucide="check-square" class="w-4 h-4 text-indigo-400"></i>
+          <span>Neuer Backlog-Eintrag / Testanforderung</span>
+        </h3>
+        <button onclick="closeBacklogModal()" class="text-slate-400 hover:text-slate-200">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-4 text-xs">
+        <div>
+          <label class="text-slate-300 block mb-1 font-medium">Titel / Kurzbeschreibung:</label>
+          <input type="text" id="bl-title" placeholder="z. B. JWT Token Refresh korrelieren" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 text-sm focus:border-indigo-500 outline-none">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-slate-300 block mb-1 font-medium">Kategorie:</label>
+            <select id="bl-category" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-100">
+              <option value="REQUIREMENT">Fachliche Anforderung</option>
+              <option value="SCRIPT_ISSUE">Skript / Korrelation / Bug</option>
+              <option value="NOTE">Allgemeine Notiz / Beobachtung</option>
+            </select>
+          </div>
+          <div>
+            <label class="text-slate-300 block mb-1 font-medium">Priorität:</label>
+            <select id="bl-priority" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-100">
+              <option value="HIGH">Hoch (Blocker / Kritisch)</option>
+              <option value="MEDIUM" selected>Mittel</option>
+              <option value="LOW">Niedrig</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="text-slate-300 block mb-1 font-medium">Detaillierte Beschreibung / Notizen:</label>
+          <textarea id="bl-desc" rows="4" placeholder="Schritte, betroffene URLs, Fehlermeldungen oder Korrelationshinweise..." class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-slate-100"></textarea>
+        </div>
+      </div>
+      <div class="p-4 bg-slate-900/60 border-t border-slate-800 flex justify-end space-x-2">
+        <button onclick="closeBacklogModal()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800">Abbrechen</button>
+        <button onclick="submitBacklogItem()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-1.5 rounded-lg text-xs font-semibold shadow">Eintrag speichern</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================== -->
+  <!-- MODAL 6: NEUER SKRIPT-ORDNER (GRUPPIERUNG BEI 80+ SKRIPTEN)    -->
+  <!-- ============================================================== -->
+  <div id="modal-new-folder" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-slate-950 border border-slate-800 rounded-xl max-w-sm w-full shadow-2xl overflow-hidden">
+      <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-slate-200 flex items-center space-x-2">
+          <i data-lucide="folder-plus" class="w-4 h-4 text-amber-400"></i>
+          <span>Neuen Skript-Ordner erstellen</span>
+        </h3>
+        <button onclick="closeNewFolderModal()" class="text-slate-400 hover:text-slate-200">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-3 text-xs">
+        <p class="text-slate-400">Gruppieren Sie Ihre Testskripte in Ordnern (z. B. nach Modul, Microservice oder Benutzerflow).</p>
+        <div>
+          <label class="text-slate-300 block mb-1 font-medium">Ordnername:</label>
+          <input type="text" id="new-folder-name" placeholder="z. B. checkout, auth, search" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 font-mono focus:border-amber-500 outline-none">
+        </div>
+      </div>
+      <div class="p-4 bg-slate-900/60 border-t border-slate-800 flex justify-end space-x-2">
+        <button onclick="closeNewFolderModal()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800">Abbrechen</button>
+        <button onclick="submitNewFolder()" class="bg-amber-600 hover:bg-amber-500 text-white px-4 py-1.5 rounded-lg text-xs font-semibold shadow">Ordner anlegen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================== -->
+  <!-- MODAL 7: NEUES SKRIPT ERSTELLEN (MIT ORDNERAUSWAHL)            -->
+  <!-- ============================================================== -->
+  <div id="modal-new-script" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-slate-950 border border-slate-800 rounded-xl max-w-sm w-full shadow-2xl overflow-hidden">
+      <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-slate-200 flex items-center space-x-2">
+          <i data-lucide="file-plus" class="w-4 h-4 text-indigo-400"></i>
+          <span>Neues k6-Skript anlegen</span>
+        </h3>
+        <button onclick="closeNewScriptModal()" class="text-slate-400 hover:text-slate-200">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-3 text-xs">
+        <div>
+          <label class="text-slate-300 block mb-1 font-medium">Skript-Dateiname (.js):</label>
+          <input type="text" id="new-script-name" placeholder="z. B. login_user.js" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 font-mono focus:border-indigo-500 outline-none">
+        </div>
+        <div>
+          <label class="text-slate-300 block mb-1 font-medium">Ziel-Ordner:</label>
+          <select id="new-script-folder-select" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-100 font-mono text-xs focus:border-indigo-500 outline-none">
+            <option value="">Root (Hauptverzeichnis)</option>
+          </select>
+        </div>
+      </div>
+      <div class="p-4 bg-slate-900/60 border-t border-slate-800 flex justify-end space-x-2">
+        <button onclick="closeNewScriptModal()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800">Abbrechen</button>
+        <button onclick="submitNewScript()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-1.5 rounded-lg text-xs font-semibold shadow">Skript anlegen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================== -->
+  <!-- MODAL 7.1: SKRIPT IN ORDNER VERSCHIEBEN                        -->
+  <!-- ============================================================== -->
+  <div id="modal-move-script" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-slate-950 border border-slate-800 rounded-xl max-w-sm w-full shadow-2xl overflow-hidden">
+      <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-slate-200 flex items-center space-x-2">
+          <i data-lucide="folder-input" class="w-4 h-4 text-indigo-400"></i>
+          <span>Skript verschieben</span>
+        </h3>
+        <button onclick="closeMoveScriptModal()" class="text-slate-400 hover:text-slate-200">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-3 text-xs">
+        <div>
+          <div class="text-slate-400 mb-1">Skript:</div>
+          <div id="move-script-name" class="font-mono text-slate-200 font-semibold p-2 bg-slate-900 border border-slate-800 rounded-lg">script.js</div>
+        </div>
+        <div>
+          <label class="text-slate-300 block mb-1 font-medium">Neuer Ziel-Ordner:</label>
+          <select id="move-script-folder-select" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-slate-100 font-mono text-xs focus:border-indigo-500 outline-none">
+            <option value="">Root (Hauptverzeichnis)</option>
+          </select>
+        </div>
+      </div>
+      <div class="p-4 bg-slate-900/60 border-t border-slate-800 flex justify-end space-x-2">
+        <button onclick="closeMoveScriptModal()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800">Abbrechen</button>
+        <button onclick="submitMoveScript()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-1.5 rounded-lg text-xs font-semibold shadow">Verschieben</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================== -->
+  <!-- MODAL 8: GIT STATUS (ÄNDERUNGEN)                               -->
+  <!-- ============================================================== -->
+  <div id="modal-git-status" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-slate-950 border border-slate-800 rounded-xl max-w-lg w-full shadow-2xl overflow-hidden">
+      <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-slate-200 flex items-center space-x-2">
+          <i data-lucide="git-branch" class="w-4 h-4 text-indigo-400"></i>
+          <span>Lokaler Git-Status des Projekts</span>
+        </h3>
+        <button onclick="closeGitStatusModal()" class="text-slate-400 hover:text-slate-200">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-4 text-xs">
+        <div class="flex items-center justify-between p-3 bg-slate-900 border border-slate-800 rounded-lg">
+          <div>
+            <div class="text-[10px] text-slate-500 uppercase tracking-wider font-semibold">Aktiver Branch</div>
+            <div class="text-sm font-mono text-indigo-300 font-bold flex items-center space-x-1.5 mt-0.5">
+              <i data-lucide="git-branch" class="w-3.5 h-3.5"></i>
+              <span id="git-status-branch-name">main</span>
+            </div>
+          </div>
+          <div id="git-status-summary-badge" class="px-2.5 py-1 rounded text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">
+            Working Tree sauber
+          </div>
+        </div>
+
+        <div>
+          <label class="text-slate-300 block mb-1 font-medium">Geänderte / Neue Dateien:</label>
+          <div id="git-status-file-list" class="max-h-48 overflow-y-auto bg-slate-900 border border-slate-800 rounded-lg p-2.5 space-y-1 font-mono text-[11px] text-slate-300">
+            <!-- Dynamisch via JS -->
+          </div>
+        </div>
+      </div>
+      <div class="p-4 bg-slate-900/60 border-t border-slate-800 flex justify-between space-x-2">
+        <button onclick="openGitDiffModal(); closeGitStatusModal();" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800 flex items-center space-x-1.5 border border-slate-700">
+          <i data-lucide="file-diff" class="w-3.5 h-3.5"></i>
+          <span>Diff ansehen</span>
+        </button>
+        <div class="flex space-x-2">
+          <button onclick="closeGitStatusModal()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800">Schließen</button>
+          <button onclick="openGitCommitModal(); closeGitStatusModal();" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-1.5 rounded-lg text-xs font-semibold shadow flex items-center space-x-1.5">
+            <i data-lucide="git-commit" class="w-3.5 h-3.5"></i>
+            <span>Commit erstellen...</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================== -->
+  <!-- MODAL 9: GIT COMMIT ERSTELLEN                                  -->
+  <!-- ============================================================== -->
+  <div id="modal-git-commit" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-slate-950 border border-slate-800 rounded-xl max-w-md w-full shadow-2xl overflow-hidden">
+      <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-slate-200 flex items-center space-x-2">
+          <i data-lucide="git-commit" class="w-4 h-4 text-indigo-400"></i>
+          <span>Lokalen Git-Commit erstellen</span>
+        </h3>
+        <button onclick="closeGitCommitModal()" class="text-slate-400 hover:text-slate-200">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-3 text-xs">
+        <p class="text-slate-400 leading-relaxed">Alle aktuellen Änderungen im lokalen Projektverzeichnis werden gestaged und committet.</p>
+        <div>
+          <label class="text-slate-300 block mb-1 font-medium">Commit-Nachricht:</label>
+          <textarea id="git-commit-message" rows="3" placeholder="z. B. feat(checkout): CSRF-Token extrahiert und Schwellenwerte angepasst" class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-slate-100 text-xs focus:border-indigo-500 outline-none"></textarea>
+        </div>
+      </div>
+      <div class="p-4 bg-slate-900/60 border-t border-slate-800 flex justify-end space-x-2">
+        <button onclick="closeGitCommitModal()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800">Abbrechen</button>
+        <button onclick="submitGitCommit()" id="btn-submit-git-commit" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-1.5 rounded-lg text-xs font-semibold shadow">Commit erstellen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================== -->
+  <!-- MODAL 10: GIT BRANCHES VERWALTEN                               -->
+  <!-- ============================================================== -->
+  <div id="modal-git-branches" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-slate-950 border border-slate-800 rounded-xl max-w-md w-full shadow-2xl overflow-hidden">
+      <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-slate-200 flex items-center space-x-2">
+          <i data-lucide="git-branch" class="w-4 h-4 text-indigo-400"></i>
+          <span>Git Branches verwalten</span>
+        </h3>
+        <button onclick="closeGitBranchModal()" class="text-slate-400 hover:text-slate-200">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-4 text-xs">
+        <div>
+          <label class="text-slate-300 block mb-1 font-medium">Vorhandene Branches:</label>
+          <div id="git-branch-list" class="bg-slate-900 border border-slate-800 rounded-lg p-2 space-y-1 font-mono">
+            <!-- Dynamisch via JS -->
+          </div>
+        </div>
+        <div class="pt-3 border-t border-slate-800 space-y-2">
+          <label class="text-slate-300 block font-medium">Neuen Branch anlegen & wechseln:</label>
+          <div class="flex space-x-2">
+            <input type="text" id="new-branch-name" placeholder="z. B. feature/soak-test" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-slate-100 font-mono text-xs focus:border-indigo-500 outline-none">
+            <button onclick="submitCreateBranch()" class="bg-indigo-600 hover:bg-indigo-500 text-white px-3 py-1.5 rounded-lg font-semibold text-xs shadow">Erstellen</button>
+          </div>
+        </div>
+      </div>
+      <div class="p-4 bg-slate-900/60 border-t border-slate-800 flex justify-end">
+        <button onclick="closeGitBranchModal()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800">Schließen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================== -->
+  <!-- MODAL 11: GIT COMMIT LOG / HISTORIE                            -->
+  <!-- ============================================================== -->
+  <div id="modal-git-log" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-slate-950 border border-slate-800 rounded-xl max-w-2xl w-full shadow-2xl overflow-hidden">
+      <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-slate-200 flex items-center space-x-2">
+          <i data-lucide="clock" class="w-4 h-4 text-indigo-400"></i>
+          <span>Lokale Git Commit-Historie</span>
+        </h3>
+        <button onclick="closeGitLogModal()" class="text-slate-400 hover:text-slate-200">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 overflow-y-auto max-h-[480px]">
+        <div id="git-log-entries" class="space-y-2.5">
+          <!-- Dynamisch via JS -->
+        </div>
+      </div>
+      <div class="p-4 bg-slate-900/60 border-t border-slate-800 flex justify-end">
+        <button onclick="closeGitLogModal()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800">Schließen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================== -->
+  <!-- MODAL 12: GIT DIFF ANSEHEN                                     -->
+  <!-- ============================================================== -->
+  <div id="modal-git-diff" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-slate-950 border border-slate-800 rounded-xl max-w-3xl w-full shadow-2xl overflow-hidden">
+      <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-slate-200 flex items-center space-x-2">
+          <i data-lucide="file-diff" class="w-4 h-4 text-indigo-400"></i>
+          <span>Git Diff (Uncommittete Änderungen)</span>
+        </h3>
+        <button onclick="closeGitDiffModal()" class="text-slate-400 hover:text-slate-200">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-4 bg-slate-900">
+        <pre id="git-diff-content" class="bg-[#121620] border border-slate-800 rounded-lg p-3 text-[11px] font-mono text-slate-300 max-h-[500px] overflow-auto whitespace-pre leading-relaxed select-text">// Lade Diff...</pre>
+      </div>
+      <div class="p-4 bg-slate-900/60 border-t border-slate-800 flex justify-end">
+        <button onclick="closeGitDiffModal()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800">Schließen</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================== -->
+  <!-- MODAL 13: IN DB FREIGEBEN (RELEASE SINGLE POINT OF TRUTH)      -->
+  <!-- ============================================================== -->
+  <div id="modal-release-db" class="fixed inset-0 bg-black/70 backdrop-blur-sm hidden items-center justify-center z-50 p-4">
+    <div class="bg-slate-950 border border-slate-800 rounded-xl max-w-lg w-full shadow-2xl overflow-hidden">
+      <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-semibold text-slate-200 flex items-center space-x-2">
+          <i data-lucide="send" class="w-4 h-4 text-indigo-400"></i>
+          <span>Stand in DB freigeben (Release für Lasttest-Cluster)</span>
+        </h3>
+        <button onclick="closeReleaseModal()" class="text-slate-400 hover:text-slate-200">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-5 space-y-4 text-xs">
+        <div class="p-3 bg-indigo-500/10 border border-indigo-500/20 rounded-lg text-slate-300 leading-relaxed">
+          <span class="font-semibold text-indigo-300">Single Point of Truth Prinzip:</span> Die Ausführung über den Controller auf verteilten 50.000 VU Agents erfolgt **ausschließlich** über freigegebene Stände aus der PostgreSQL-Datenbank. Dadurch wird maximale Audit-Sicherheit und Konsistenz gewährleistet.
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="text-slate-300 block mb-1 font-medium">Release-Version:</label>
+            <input type="text" id="release-version" value="v1.0.0" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 font-mono font-bold focus:border-indigo-500 outline-none">
+          </div>
+          <div>
+            <label class="text-slate-300 block mb-1 font-medium">Aktueller Git Commit:</label>
+            <input type="text" id="release-git-hash" readonly value="main@a3f91c" class="w-full bg-slate-900/50 border border-slate-800 rounded-lg px-3 py-2 text-slate-400 font-mono text-xs">
+          </div>
+        </div>
+
+        <div>
+          <label class="text-slate-300 block mb-1 font-medium">Release-Notes / Changelog:</label>
+          <textarea id="release-notes" rows="3" placeholder="z. B. Alle E-Commerce Flows für Black Friday Peak Load freigegeben." class="w-full bg-slate-900 border border-slate-700 rounded-lg p-2.5 text-slate-100 text-xs focus:border-indigo-500 outline-none"></textarea>
+        </div>
+      </div>
+      <div class="p-4 bg-slate-900/60 border-t border-slate-800 flex justify-end space-x-2">
+        <button onclick="closeReleaseModal()" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-slate-300 hover:bg-slate-800">Abbrechen</button>
+        <button onclick="submitReleaseToDb()" id="btn-submit-release" class="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-1.5 rounded-lg text-xs font-semibold shadow flex items-center space-x-1.5">
+          <i data-lucide="check" class="w-3.5 h-3.5"></i>
+          <span>Jetzt in DB veröffentlichen</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- APPLICATION SCRIPTS -->
+  <script>
+    lucide.createIcons();
+
+    let monacoEditorInstance = null;
+    let currentProjectId = null;
+    let currentScriptId = null;
+    let projectsData = [];
+    let currentScripts = [];
+
+    // 1. Monaco Editor Initialization
+    require.config({ paths: { vs: 'https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.45.0/min/vs' } });
+    require(['vs/editor/editor.main'], function () {
+      monacoEditorInstance = monaco.editor.create(document.getElementById('monaco-editor'), {
+        value: '// Lade Skript...',
+        language: 'javascript',
+        theme: 'vs-dark',
+        automaticLayout: true,
+        fontSize: 13,
+        minimap: { enabled: true },
+        scrollBeyondLastLine: false,
+      });
+
+      // Load Initial Projects & Scripts
+      fetchProjects();
+    });
+
+    let currentDataPools = [];
+    let currentBacklog = [];
+
+    // 2. Tab Navigation
+    function switchMode(mode) {
+      document.getElementById('view-studio').classList.toggle('hidden', mode !== 'studio');
+      document.getElementById('view-backlog').classList.toggle('hidden', mode !== 'backlog');
+      document.getElementById('view-datapools').classList.toggle('hidden', mode !== 'datapools');
+      document.getElementById('view-controller').classList.toggle('hidden', mode !== 'controller');
+      document.getElementById('view-monitoring').classList.toggle('hidden', mode !== 'monitoring');
+
+      const tabs = ['studio', 'backlog', 'datapools', 'controller', 'monitoring'];
+      tabs.forEach(t => {
+        const btn = document.getElementById(`tab-btn-${t}`);
+        if (!btn) return;
+        if (t === mode) {
+          btn.className = 'flex items-center space-x-2 px-3 py-1.5 rounded-md text-sm font-medium transition bg-indigo-600 text-white shadow';
+        } else {
+          btn.className = 'flex items-center space-x-2 px-3 py-1.5 rounded-md text-sm font-medium text-slate-400 hover:text-white transition';
+        }
+      });
+
+      if (mode === 'monitoring') {
+        initCharts();
+      }
+      if (mode === 'datapools') {
+        loadDataPools();
+      }
+      if (mode === 'backlog') {
+        loadBacklog();
+      }
+    }
+
+    // --- Backlog Logik ---
+    async function loadBacklog() {
+      if (!currentProjectId) return;
+      try {
+        const res = await fetch(`/api/v1/projects/${currentProjectId}/backlog`);
+        currentBacklog = await res.json();
+        renderBacklogBoard();
+      } catch (e) {
+        console.error('Fehler beim Laden des Backlogs', e);
+      }
+    }
+
+    function renderBacklogBoard() {
+      const colTodo = document.getElementById('backlog-col-todo');
+      const colProg = document.getElementById('backlog-col-inprogress');
+      const colDone = document.getElementById('backlog-col-done');
+      colTodo.innerHTML = '';
+      colProg.innerHTML = '';
+      colDone.innerHTML = '';
+
+      let cTodo = 0, cProg = 0, cDone = 0;
+
+      currentBacklog.forEach(item => {
+        const card = document.createElement('div');
+        const prioColor = item.priority === 'HIGH' ? 'text-rose-400 bg-rose-500/10 border-rose-500/30' : 'text-slate-400 bg-slate-800 border-slate-700';
+        card.className = 'p-3 bg-slate-900 border border-slate-800 rounded-lg text-xs space-y-2 hover:border-slate-700 transition shadow-sm';
+        card.innerHTML = `
+          <div class="flex items-center justify-between">
+            <span class="text-[9px] font-bold px-1.5 py-0.5 rounded border ${prioColor}">${item.priority}</span>
+            <span class="text-[10px] text-slate-500 uppercase">${item.category}</span>
+          </div>
+          <div class="font-semibold text-slate-200">${item.title}</div>
+          <p class="text-slate-400 text-[11px] leading-relaxed">${item.description || ''}</p>
+        `;
+
+        if (item.status === 'TODO') {
+          colTodo.appendChild(card);
+          cTodo++;
+        } else if (item.status === 'IN_PROGRESS') {
+          colProg.appendChild(card);
+          cProg++;
+        } else {
+          colDone.appendChild(card);
+          cDone++;
+        }
+      });
+
+      document.getElementById('backlog-count-todo').textContent = cTodo;
+      document.getElementById('backlog-count-inprogress').textContent = cProg;
+      document.getElementById('backlog-count-done').textContent = cDone;
+      lucide.createIcons();
+    }
+
+    // --- Neues Projekt anlegen Modal ---
+    function openNewProjectModal() {
+      document.getElementById('new-proj-name').value = '';
+      document.getElementById('new-proj-desc').value = '';
+      document.getElementById('modal-new-project').classList.remove('hidden');
+      document.getElementById('modal-new-project').classList.add('flex');
+    }
+    function closeNewProjectModal() {
+      document.getElementById('modal-new-project').classList.add('hidden');
+      document.getElementById('modal-new-project').classList.remove('flex');
+    }
+    async function submitNewProject() {
+      const name = document.getElementById('new-proj-name').value.trim();
+      const desc = document.getElementById('new-proj-desc').value.trim();
+      if (!name) return alert('Bitte geben Sie einen Projektnamen ein.');
+
+      const res = await fetch('/api/v1/projects', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, description: desc })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        closeNewProjectModal();
+        await fetchProjects();
+        loadProject(data.project_id);
+      } else {
+        alert('Fehler beim Anlegen des Projekts.');
+      }
+    }
+
+    // --- Backlog Dialog Modal ---
+    function openNewBacklogPrompt() {
+      document.getElementById('bl-title').value = '';
+      document.getElementById('bl-desc').value = '';
+      document.getElementById('bl-category').value = 'REQUIREMENT';
+      document.getElementById('bl-priority').value = 'MEDIUM';
+      document.getElementById('modal-backlog-item').classList.remove('hidden');
+      document.getElementById('modal-backlog-item').classList.add('flex');
+    }
+    function closeBacklogModal() {
+      document.getElementById('modal-backlog-item').classList.add('hidden');
+      document.getElementById('modal-backlog-item').classList.remove('flex');
+    }
+    async function submitBacklogItem() {
+      const title = document.getElementById('bl-title').value.trim();
+      const desc = document.getElementById('bl-desc').value.trim();
+      const category = document.getElementById('bl-category').value;
+      const priority = document.getElementById('bl-priority').value;
+      if (!title) return alert('Bitte geben Sie einen Titel ein.');
+
+      await fetch(`/api/v1/projects/${currentProjectId}/backlog`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, description: desc, category, priority })
+      });
+      closeBacklogModal();
+      loadBacklog();
+    }
+
+    // --- HAR Datei Import (Echter File Picker) ---
+    let selectedHarContent = null;
+
+    function openHarImportModal(targetFolder) {
+      const folderToUse = (targetFolder !== undefined) ? targetFolder : selectedFolder;
+      selectedHarContent = null;
+      document.getElementById('har-file-input').value = '';
+      document.getElementById('har-script-name').value = 'imported_har_scenario.js';
+      document.getElementById('har-file-summary').classList.add('hidden');
+      document.getElementById('btn-submit-har').disabled = true;
+
+      const select = document.getElementById('har-folder-select');
+      if (select) {
+        select.innerHTML = '<option value="">Root (Hauptverzeichnis)</option>';
+        currentFolders.forEach(f => {
+          const opt = document.createElement('option');
+          opt.value = f;
+          opt.textContent = `📁 ${f}`;
+          if (f === folderToUse) opt.selected = true;
+          select.appendChild(opt);
+        });
+        select.value = folderToUse || '';
+      }
+
+      document.getElementById('modal-har-import').classList.remove('hidden');
+      document.getElementById('modal-har-import').classList.add('flex');
+    }
+    function closeHarImportModal() {
+      document.getElementById('modal-har-import').classList.add('hidden');
+      document.getElementById('modal-har-import').classList.remove('flex');
+    }
+
+    function handleHarFileSelected(input) {
+      const file = input.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        selectedHarContent = e.target.result;
+        document.getElementById('har-summary-filename').textContent = file.name;
+        document.getElementById('har-summary-details').textContent = `Größe: ${(file.size / 1024).toFixed(1)} KB | Datei erfolgreich geladen`;
+        document.getElementById('har-file-summary').classList.remove('hidden');
+        document.getElementById('btn-submit-har').disabled = false;
+        
+        // Skriptname aus Dateinamen vorschlagen
+        const baseName = file.name.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_]/g, '_');
+        document.getElementById('har-script-name').value = `${baseName}.js`;
+      };
+      reader.readAsText(file);
+    }
+
+    async function submitHarImport() {
+      if (!selectedHarContent || !currentProjectId) return;
+      let scriptName = document.getElementById('har-script-name').value.trim() || 'har_scenario.js';
+      if (!scriptName.endsWith('.js') && !scriptName.endsWith('.ts')) scriptName += '.js';
+      const folderSelect = document.getElementById('har-folder-select');
+      const folderName = folderSelect ? folderSelect.value.trim() : '';
+      const btn = document.getElementById('btn-submit-har');
+      btn.disabled = true;
+      btn.textContent = 'Konvertiere...';
+
+      try {
+        const res = await fetch('/api/v1/recorder/convert-har', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            project_id: currentProjectId,
+            script_name: scriptName,
+            folder: folderName,
+            har_content: selectedHarContent
+          })
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          closeHarImportModal();
+          logToConsole(`[HAR IMPORT] ✅ Datei erfolgreich in '${scriptName}' konvertiert und im Editor geladen!`);
+          selectFolder(folderName);
+          await loadProject(currentProjectId);
+          loadScript(data.script_id);
+        } else {
+          alert('Fehler bei der Konvertierung der HAR-Datei.');
+        }
+      } catch (err) {
+        alert('Netzwerkfehler: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Importieren & Konvertieren';
+      }
+    }
+
+    async function loadDataPools() {
+      if (!currentProjectId) return;
+      try {
+        const res = await fetch(`/api/v1/projects/${currentProjectId}/data-pools`);
+        currentDataPools = await res.json();
+        renderDataPoolsList();
+        if (currentDataPools.length > 0) {
+          displayPoolDetails(currentDataPools[0]);
+        }
+      } catch (e) {
+        console.error('Fehler beim Laden der Datenpools', e);
+      }
+    }
+
+    function renderDataPoolsList() {
+      const container = document.getElementById('datapools-list');
+      container.innerHTML = '';
+      currentDataPools.forEach((p, idx) => {
+        const item = document.createElement('div');
+        item.className = 'p-2.5 rounded-lg text-xs bg-slate-900 border border-slate-800 hover:border-slate-700 cursor-pointer transition';
+        item.onclick = () => displayPoolDetails(p);
+        item.innerHTML = `
+          <div class="font-semibold text-slate-200 flex items-center justify-between">
+            <span>${p.name}</span>
+            <span class="text-[10px] text-amber-400 font-mono">${p.total_records.toLocaleString()}</span>
+          </div>
+          <div class="text-[10px] text-slate-400 mt-1">${p.pool_type}</div>
+        `;
+        container.appendChild(item);
+      });
+    }
+
+    function displayPoolDetails(pool) {
+      document.getElementById('selected-pool-name').textContent = pool.name;
+      document.getElementById('selected-pool-count').textContent = `${pool.total_records.toLocaleString()} Datensätze`;
+
+      const head = document.getElementById('datapool-table-head');
+      const body = document.getElementById('datapool-table-body');
+      head.innerHTML = '';
+      body.innerHTML = '';
+
+      if (!pool.sample_data || pool.sample_data.length === 0) return;
+
+      const keys = Object.keys(pool.sample_data[0]);
+      const headRow = document.createElement('tr');
+      keys.forEach(k => {
+        const th = document.createElement('th');
+        th.className = 'py-2 px-3';
+        th.textContent = k;
+        headRow.appendChild(th);
+      });
+      head.appendChild(headRow);
+
+      pool.sample_data.forEach(row => {
+        const tr = document.createElement('tr');
+        keys.forEach(k => {
+          const td = document.createElement('td');
+          td.className = 'py-2 px-3 text-slate-300';
+          td.textContent = row[k];
+          tr.appendChild(td);
+        });
+        body.appendChild(tr);
+      });
+      lucide.createIcons();
+    }
+
+    // 3. API & Data Handling
+    async function fetchProjects() {
+      try {
+        const res = await fetch('/api/v1/projects');
+        projectsData = await res.json();
+        const selector = document.getElementById('project-selector');
+        selector.innerHTML = '';
+        projectsData.forEach(p => {
+          const opt = document.createElement('option');
+          opt.value = p.project_id;
+          opt.textContent = p.name;
+          selector.appendChild(opt);
+        });
+        if (projectsData.length > 0) {
+          loadProject(projectsData[0].project_id);
+        }
+      } catch (e) {
+        console.error('Projekte konnten nicht geladen werden', e);
+      }
+    }
+
+    let currentFolders = [];
+    let collapsedFolders = new Set();
+    let currentGitStatus = null;
+    let selectedFolder = '';
+    let moveTargetScriptId = null;
+
+    function updateActiveFolderUI() {
+      const labelEl = document.getElementById('active-folder-label');
+      const resetBtn = document.getElementById('btn-reset-folder');
+      if (labelEl) {
+        labelEl.textContent = selectedFolder ? `📁 ${selectedFolder}` : 'Root (/)';
+      }
+      if (resetBtn) {
+        if (selectedFolder) {
+          resetBtn.classList.remove('hidden');
+        } else {
+          resetBtn.classList.add('hidden');
+        }
+      }
+    }
+
+    function selectFolder(folderName) {
+      selectedFolder = (folderName || '').trim();
+      updateActiveFolderUI();
+      renderScriptsList();
+    }
+
+    async function loadProject(projectId) {
+      currentProjectId = projectId;
+      try {
+        const [scriptsRes, foldersRes] = await Promise.all([
+          fetch(`/api/v1/projects/${projectId}/scripts`),
+          fetch(`/api/v1/projects/${projectId}/folders`)
+        ]);
+        currentScripts = await scriptsRes.json();
+        currentFolders = await foldersRes.json();
+        
+        // Falls der aktuell ausgewählte Ordner gelöscht wurde, auf Root zurücksetzen
+        if (selectedFolder && !currentFolders.includes(selectedFolder)) {
+          selectedFolder = '';
+        }
+        updateActiveFolderUI();
+        renderScriptsList();
+        populateControllerScripts();
+        loadGitStatus();
+
+        if (currentScripts.length > 0) {
+          const stillExists = currentScripts.find(s => s.script_id === currentScriptId);
+          loadScript(stillExists ? currentScriptId : currentScripts[0].script_id);
+        } else {
+          currentScriptId = null;
+          if (monacoEditorInstance) {
+            monacoEditorInstance.setValue('// Noch keine Skripte in diesem Projekt vorhanden.\n// Klicken Sie oben auf "+", um ein neues Skript oder einen Ordner anzulegen.');
+          }
+          document.getElementById('current-script-name').textContent = 'Kein Skript ausgewählt';
+          document.getElementById('current-script-folder-badge').classList.add('hidden');
+        }
+      } catch (err) {
+        console.error('Fehler beim Laden des Projekts', err);
+      }
+    }
+
+    function toggleFolderCollapse(folderName) {
+      if (collapsedFolders.has(folderName)) {
+        collapsedFolders.delete(folderName);
+      } else {
+        collapsedFolders.add(folderName);
+      }
+      renderScriptsList();
+    }
+
+    function renderScriptsList() {
+      const container = document.getElementById('scripts-list-container');
+      container.innerHTML = '';
+      document.getElementById('script-count-badge').textContent = currentScripts.length;
+
+      // Group scripts by folder
+      const folderGroups = {};
+      const rootScripts = [];
+
+      currentFolders.forEach(f => {
+        folderGroups[f] = [];
+      });
+
+      currentScripts.forEach(s => {
+        const f = (s.folder || '').trim();
+        if (f) {
+          if (!folderGroups[f]) folderGroups[f] = [];
+          folderGroups[f].push(s);
+        } else {
+          rootScripts.push(s);
+        }
+      });
+
+      // 1. Ordner-Hierarchie rendern
+      Object.keys(folderGroups).sort().forEach(folderName => {
+        const scripts = folderGroups[folderName];
+        const isCollapsed = collapsedFolders.has(folderName);
+        const isSelected = selectedFolder === folderName;
+
+        const folderBox = document.createElement('div');
+        folderBox.className = 'mb-1';
+
+        const folderHeader = document.createElement('div');
+        folderHeader.className = `group px-2 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-between cursor-pointer transition select-none ${
+          isSelected 
+            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm' 
+            : 'text-slate-300 hover:text-white hover:bg-slate-900 border border-transparent'
+        }`;
+        folderHeader.onclick = () => selectFolder(folderName);
+        folderHeader.innerHTML = `
+          <div class="flex items-center space-x-1.5 truncate">
+            <button onclick="event.stopPropagation(); toggleFolderCollapse('${folderName}')" class="p-0.5 hover:text-white text-slate-400">
+              <i data-lucide="${isCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-3.5 h-3.5 shrink-0"></i>
+            </button>
+            <i data-lucide="folder" class="w-3.5 h-3.5 ${isSelected ? 'text-amber-300' : 'text-amber-400'} shrink-0"></i>
+            <span class="truncate font-mono">${folderName}</span>
+          </div>
+          <div class="flex items-center space-x-1 shrink-0">
+            <!-- Quick Add Script in this folder -->
+            <button onclick="event.stopPropagation(); createNewScriptPrompt('${folderName}')" class="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-emerald-400 rounded transition" title="Neues Skript in '${folderName}' anlegen">
+              <i data-lucide="plus" class="w-3 h-3"></i>
+            </button>
+            <!-- Rename Folder -->
+            <button onclick="event.stopPropagation(); renameFolderPrompt('${folderName}')" class="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-amber-400 rounded transition" title="Ordner '${folderName}' umbenennen">
+              <i data-lucide="edit-2" class="w-3 h-3"></i>
+            </button>
+            <!-- Delete Folder -->
+            <button onclick="event.stopPropagation(); deleteFolderPrompt('${folderName}')" class="opacity-0 group-hover:opacity-100 p-0.5 text-slate-400 hover:text-rose-400 rounded transition" title="Ordner '${folderName}' löschen">
+              <i data-lucide="trash" class="w-3 h-3"></i>
+            </button>
+            <span class="text-[10px] bg-slate-900 border border-slate-800 px-1.5 py-0.5 rounded text-slate-400 font-mono ml-1">${scripts.length}</span>
+          </div>
+        `;
+        folderBox.appendChild(folderHeader);
+
+        if (!isCollapsed) {
+          const folderContent = document.createElement('div');
+          folderContent.className = 'pl-3.5 ml-2 border-l border-slate-800 space-y-0.5 my-0.5';
+
+          if (scripts.length === 0) {
+            const emptyEl = document.createElement('div');
+            emptyEl.className = 'py-1 text-[11px] text-slate-600 italic';
+            emptyEl.textContent = 'Keine Skripte';
+            folderContent.appendChild(emptyEl);
+          } else {
+            scripts.forEach(s => {
+              folderContent.appendChild(createScriptRow(s));
+            });
+          }
+          folderBox.appendChild(folderContent);
+        }
+
+        container.appendChild(folderBox);
+      });
+
+      // 2. Skripte im Hauptverzeichnis (Root)
+      if (rootScripts.length > 0 || Object.keys(folderGroups).length > 0) {
+        const rootHeader = document.createElement('div');
+        const isRootSelected = selectedFolder === '';
+        rootHeader.className = `px-2 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider flex items-center justify-between cursor-pointer transition select-none ${
+          isRootSelected ? 'text-amber-400 font-extrabold' : 'text-slate-500 hover:text-slate-300'
+        }`;
+        rootHeader.onclick = () => selectFolder('');
+        rootHeader.innerHTML = `
+          <div class="flex items-center space-x-1">
+            <i data-lucide="folder-git" class="w-3 h-3 ${isRootSelected ? 'text-amber-400' : 'text-slate-500'}"></i>
+            <span>Root-Skripte (/)</span>
+          </div>
+          <button onclick="event.stopPropagation(); createNewScriptPrompt('')" class="hover:text-emerald-400 text-slate-500 p-0.5 rounded" title="Neues Skript im Root-Verzeichnis anlegen">
+            <i data-lucide="plus" class="w-3 h-3"></i>
+          </button>
+        `;
+        container.appendChild(rootHeader);
+
+        rootScripts.forEach(s => {
+          container.appendChild(createScriptRow(s));
+        });
+      }
+
+      lucide.createIcons();
+    }
+
+    function createScriptRow(s) {
+      const itemWrap = document.createElement('div');
+      itemWrap.className = 'space-y-0.5 group';
+
+      const item = document.createElement('div');
+      const isActive = s.script_id === currentScriptId;
+      item.className = `p-2 rounded-lg text-xs flex items-center justify-between cursor-pointer transition ${
+        isActive ? 'bg-indigo-600/20 text-indigo-300 border border-indigo-500/40' : 'text-slate-300 hover:bg-slate-900 border border-transparent'
+      }`;
+      item.onclick = () => loadScript(s.script_id);
+      item.innerHTML = `
+        <div class="flex items-center space-x-2 truncate">
+          <i data-lucide="file-code" class="w-3.5 h-3.5 shrink-0 ${isActive ? 'text-indigo-400' : 'text-slate-500'}"></i>
+          <span class="truncate">${s.name}</span>
+        </div>
+        <div class="flex items-center space-x-1 shrink-0">
+          <span class="text-[10px] text-slate-500 font-mono">v${s.version}</span>
+          <!-- Script in Ordner verschieben -->
+          <button onclick="event.stopPropagation(); openMoveScriptModal('${s.script_id}', '${s.name}', '${s.folder || ''}')" class="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-indigo-400 p-0.5 rounded transition" title="In Ordner verschieben">
+            <i data-lucide="folder-input" class="w-3 h-3"></i>
+          </button>
+          <!-- Script löschen -->
+          <button onclick="event.stopPropagation(); deleteScript('${s.script_id}', '${s.name}')" class="text-slate-500 hover:text-rose-400 p-0.5 rounded transition" title="Skript löschen">
+            <i data-lucide="trash" class="w-3 h-3"></i>
+          </button>
+        </div>
+      `;
+      itemWrap.appendChild(item);
+
+      // Falls HAR hinterlegt: Zeige als untergeordnetes Child-Element
+      if (s.raw_har_content) {
+        const harChild = document.createElement('div');
+        harChild.className = 'ml-5 pl-2 border-l border-slate-800 py-1 flex items-center justify-between text-[11px] text-slate-400 hover:text-slate-200';
+        harChild.innerHTML = `
+          <div class="flex items-center space-x-1.5 truncate" title="Gespeicherte Roh-HAR Datei (Quelle)">
+            <i data-lucide="file-archive" class="w-3 h-3 text-amber-400"></i>
+            <span class="truncate italic">${s.name.replace(/\.js$/, '')}.har</span>
+          </div>
+          <button onclick="regenerateFromHar('${s.script_id}')" class="text-[10px] bg-slate-900 hover:bg-indigo-600 hover:text-white px-1.5 py-0.5 rounded border border-slate-800 transition mr-1" title="k6-Skript aus dieser HAR-Datei neu generieren">
+            Regenerieren
+          </button>
+        `;
+        itemWrap.appendChild(harChild);
+      }
+
+      return itemWrap;
+    }
+
+    async function deleteScript(scriptId, scriptName) {
+      if (!confirm(`Möchten Sie das Skript "${scriptName}" wirklich löschen?`)) return;
+      const res = await fetch(`/api/v1/scripts/${scriptId}`, { method: 'DELETE' });
+      if (res.ok) {
+        logToConsole(`[INFO] 🗑️ Skript '${scriptName}' gelöscht.`);
+        await loadProject(currentProjectId);
+      }
+    }
+
+    // --- Ordner Anlegen Modal ---
+    function openNewFolderModal() {
+      document.getElementById('new-folder-name').value = '';
+      document.getElementById('modal-new-folder').classList.remove('hidden');
+      document.getElementById('modal-new-folder').classList.add('flex');
+      setTimeout(() => document.getElementById('new-folder-name').focus(), 50);
+    }
+    function closeNewFolderModal() {
+      document.getElementById('modal-new-folder').classList.add('hidden');
+      document.getElementById('modal-new-folder').classList.remove('flex');
+    }
+    async function submitNewFolder() {
+      const name = document.getElementById('new-folder-name').value.trim().replace(/^\/+|\/+$/g, '');
+      if (!name) return alert('Bitte geben Sie einen Ordnernamen ein.');
+
+      const res = await fetch(`/api/v1/projects/${currentProjectId}/folders`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name })
+      });
+      if (res.ok) {
+        closeNewFolderModal();
+        logToConsole(`[WORKSPACE] 📁 Ordner 'scripts/${name}/' angelegt.`);
+        selectFolder(name);
+        await loadProject(currentProjectId);
+      } else {
+        alert('Fehler beim Anlegen des Ordners.');
+      }
+    }
+
+    // --- Ordner Umbenennen Prompt ---
+    async function renameFolderPrompt(oldFolderName) {
+      const newName = prompt(`Neuer Name für Ordner "${oldFolderName}":`, oldFolderName);
+      if (!newName || newName.trim() === '' || newName.trim() === oldFolderName) return;
+      const cleanName = newName.trim().replace(/^\/+|\/+$/g, '');
+      try {
+        const res = await fetch(`/api/v1/projects/${currentProjectId}/folders/${encodeURIComponent(oldFolderName)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ new_name: cleanName })
+        });
+        if (res.ok) {
+          logToConsole(`[WORKSPACE] 📁 Ordner '${oldFolderName}' zu '${cleanName}' umbenannt.`);
+          if (selectedFolder === oldFolderName) selectedFolder = cleanName;
+          await loadProject(currentProjectId);
+        } else {
+          alert('Fehler beim Umbenennen des Ordners.');
+        }
+      } catch (err) {
+        alert('Netzwerkfehler: ' + err.message);
+      }
+    }
+
+    // --- Ordner Löschen Prompt ---
+    async function deleteFolderPrompt(folderName) {
+      if (!confirm(`Möchten Sie den Ordner "${folderName}" wirklich löschen?\n\nHinweis: Enthaltene Testskripte werden sicher ins Root-Verzeichnis verschoben und gehen nicht verloren.`)) return;
+      try {
+        const res = await fetch(`/api/v1/projects/${currentProjectId}/folders/${encodeURIComponent(folderName)}`, {
+          method: 'DELETE'
+        });
+        if (res.ok) {
+          logToConsole(`[WORKSPACE] 🗑️ Ordner '${folderName}' gelöscht. Skripte nach Root verschoben.`);
+          if (selectedFolder === folderName) selectFolder('');
+          await loadProject(currentProjectId);
+        } else {
+          alert('Fehler beim Löschen des Ordners.');
+        }
+      } catch (err) {
+        alert('Netzwerkfehler: ' + err.message);
+      }
+    }
+
+    // --- Skript Verschieben Modal ---
+    function openMoveScriptModal(scriptId, scriptName, currentFolder) {
+      moveTargetScriptId = scriptId;
+      document.getElementById('move-script-name').textContent = scriptName;
+      const select = document.getElementById('move-script-folder-select');
+      select.innerHTML = '<option value="">Root (Hauptverzeichnis)</option>';
+      currentFolders.forEach(f => {
+        const opt = document.createElement('option');
+        opt.value = f;
+        opt.textContent = `📁 ${f}`;
+        if (f === currentFolder) opt.selected = true;
+        select.appendChild(opt);
+      });
+      select.value = currentFolder || '';
+      document.getElementById('modal-move-script').classList.remove('hidden');
+      document.getElementById('modal-move-script').classList.add('flex');
+    }
+    function closeMoveScriptModal() {
+      moveTargetScriptId = null;
+      document.getElementById('modal-move-script').classList.add('hidden');
+      document.getElementById('modal-move-script').classList.remove('flex');
+    }
+    async function submitMoveScript() {
+      if (!moveTargetScriptId) return;
+      const targetFolder = document.getElementById('move-script-folder-select').value.trim();
+      try {
+        const res = await fetch(`/api/v1/scripts/${moveTargetScriptId}/move`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ folder: targetFolder })
+        });
+        if (res.ok) {
+          closeMoveScriptModal();
+          logToConsole(`[WORKSPACE] 📁 Skript erfolgreich nach '${targetFolder || 'Root'}' verschoben.`);
+          selectFolder(targetFolder);
+          await loadProject(currentProjectId);
+          loadScript(moveTargetScriptId);
+        } else {
+          alert('Fehler beim Verschieben des Skripts.');
+        }
+      } catch (err) {
+        alert('Netzwerkfehler: ' + err.message);
+      }
+    }
+
+    // --- Neues Skript Anlegen Modal ---
+    function createNewScriptPrompt(targetFolder) {
+      const folderToUse = (targetFolder !== undefined) ? targetFolder : selectedFolder;
+      document.getElementById('new-script-name').value = 'neues_skript.js';
+
+      const select = document.getElementById('new-script-folder-select');
+      if (select) {
+        select.innerHTML = '<option value="">Root (Hauptverzeichnis)</option>';
+        currentFolders.forEach(f => {
+          const opt = document.createElement('option');
+          opt.value = f;
+          opt.textContent = `📁 ${f}`;
+          if (f === folderToUse) opt.selected = true;
+          select.appendChild(opt);
+        });
+        select.value = folderToUse || '';
+      }
+
+      document.getElementById('modal-new-script').classList.remove('hidden');
+      document.getElementById('modal-new-script').classList.add('flex');
+      setTimeout(() => document.getElementById('new-script-name').focus(), 50);
+    }
+    function closeNewScriptModal() {
+      document.getElementById('modal-new-script').classList.add('hidden');
+      document.getElementById('modal-new-script').classList.remove('flex');
+    }
+    async function submitNewScript() {
+      let name = document.getElementById('new-script-name').value.trim();
+      const folderSelect = document.getElementById('new-script-folder-select');
+      const folder = folderSelect ? folderSelect.value.trim() : '';
+      if (!name) return alert('Bitte geben Sie einen Skriptnamen ein.');
+      if (!name.endsWith('.js') && !name.endsWith('.ts')) {
+        name = name + '.js';
+      }
+
+      const res = await fetch('/api/v1/scripts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          project_id: currentProjectId,
+          name: name,
+          folder: folder
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        closeNewScriptModal();
+        logToConsole(`[WORKSPACE] 📄 Skript '${folder ? folder + '/' : ''}${name}' erstellt.`);
+        selectFolder(folder);
+        await loadProject(currentProjectId);
+        loadScript(data.script_id);
+      } else {
+        alert('Fehler beim Anlegen des Skripts.');
+      }
+    }
+
+    async function regenerateFromHar(scriptId) {
+      if (!confirm('Möchten Sie dieses k6-Skript wirklich aus der hinterlegten HAR-Quelldatei neu generieren? Manuelle Änderungen werden überschrieben.')) return;
+      const res = await fetch(`/api/v1/scripts/${scriptId}/regenerate-har`, { method: 'POST' });
+      if (res.ok) {
+        const data = await res.json();
+        alert('Skript erfolgreich aus HAR-Datei regeneriert!');
+        await loadProject(currentProjectId);
+        loadScript(scriptId);
+      }
+    }
+
+    // --- Skript Dropdown Menü (Plus) ---
+    function toggleScriptAddMenu() {
+      const menu = document.getElementById('dropdown-script-add');
+      menu.classList.toggle('hidden');
+    }
+    function closeScriptAddMenu() {
+      const menu = document.getElementById('dropdown-script-add');
+      if (menu) menu.classList.add('hidden');
+    }
+    document.addEventListener('click', function(e) {
+      const btn = document.getElementById('btn-script-add');
+      const menu = document.getElementById('dropdown-script-add');
+      if (btn && menu && !btn.contains(e.target) && !menu.contains(e.target)) {
+        menu.classList.add('hidden');
+      }
+    });
+
+    // --- Git Menü & Aktionen ---
+    function toggleGitMenu() {
+      const menu = document.getElementById('dropdown-git-menu');
+      menu.classList.toggle('hidden');
+    }
+    function closeGitMenu() {
+      const menu = document.getElementById('dropdown-git-menu');
+      if (menu) menu.classList.add('hidden');
+    }
+    document.addEventListener('click', function(e) {
+      const btn = document.getElementById('btn-git-menu');
+      const menu = document.getElementById('dropdown-git-menu');
+      if (btn && menu && !btn.contains(e.target) && !menu.contains(e.target)) {
+        menu.classList.add('hidden');
+      }
+    });
+
+    async function loadGitStatus() {
+      if (!currentProjectId) return;
+      try {
+        const res = await fetch(`/api/v1/projects/${currentProjectId}/git/status`);
+        currentGitStatus = await res.json();
+        
+        const branchEl = document.getElementById('git-branch-label');
+        const dotEl = document.getElementById('git-status-dot');
+        const hashEl = document.getElementById('release-git-hash');
+
+        if (branchEl) branchEl.textContent = currentGitStatus.branch || 'main';
+        if (hashEl) hashEl.value = `${currentGitStatus.branch || 'main'}`;
+
+        if (dotEl) {
+          if (currentGitStatus.is_clean) {
+            dotEl.className = 'w-2 h-2 rounded-full bg-emerald-500 inline-block';
+            dotEl.title = 'Git: Working Tree sauber';
+          } else {
+            dotEl.className = 'w-2 h-2 rounded-full bg-amber-400 inline-block animate-pulse';
+            dotEl.title = `Git: ${currentGitStatus.total_changes} uncommittete Änderungen`;
+          }
+        }
+      } catch (e) {
+        console.error('Git Status konnte nicht geladen werden', e);
+      }
+    }
+
+    // Modal: Git Status
+    async function openGitStatusModal() {
+      await loadGitStatus();
+      if (!currentGitStatus) return;
+
+      document.getElementById('git-status-branch-name').textContent = currentGitStatus.branch;
+      const summaryBadge = document.getElementById('git-status-summary-badge');
+      const fileList = document.getElementById('git-status-file-list');
+      fileList.innerHTML = '';
+
+      if (currentGitStatus.is_clean) {
+        summaryBadge.textContent = 'Working Tree sauber';
+        summaryBadge.className = 'px-2.5 py-1 rounded text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/30';
+        fileList.innerHTML = '<div class="text-slate-500 italic p-1">Keine ausstehenden Änderungen. Alles im lokalen Git committet.</div>';
+      } else {
+        summaryBadge.textContent = `${currentGitStatus.total_changes} geänderte Dateien`;
+        summaryBadge.className = 'px-2.5 py-1 rounded text-xs font-semibold bg-amber-500/10 text-amber-400 border border-amber-500/30';
+
+        currentGitStatus.modified.forEach(f => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center space-x-2 text-amber-300';
+          row.innerHTML = `<span class="bg-amber-500/20 px-1 rounded text-[10px] font-bold">MOD</span> <span>${f}</span>`;
+          fileList.appendChild(row);
+        });
+
+        currentGitStatus.untracked.forEach(f => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center space-x-2 text-emerald-300';
+          row.innerHTML = `<span class="bg-emerald-500/20 px-1 rounded text-[10px] font-bold">NEU</span> <span>${f}</span>`;
+          fileList.appendChild(row);
+        });
+      }
+
+      document.getElementById('modal-git-status').classList.remove('hidden');
+      document.getElementById('modal-git-status').classList.add('flex');
+    }
+    function closeGitStatusModal() {
+      document.getElementById('modal-git-status').classList.add('hidden');
+      document.getElementById('modal-git-status').classList.remove('flex');
+    }
+
+    // Modal: Git Commit
+    function openGitCommitModal() {
+      document.getElementById('git-commit-message').value = '';
+      document.getElementById('modal-git-commit').classList.remove('hidden');
+      document.getElementById('modal-git-commit').classList.add('flex');
+    }
+    function closeGitCommitModal() {
+      document.getElementById('modal-git-commit').classList.add('hidden');
+      document.getElementById('modal-git-commit').classList.remove('flex');
+    }
+    async function submitGitCommit() {
+      const msg = document.getElementById('git-commit-message').value.trim();
+      if (!msg) return alert('Bitte geben Sie eine Commit-Nachricht ein.');
+
+      const btn = document.getElementById('btn-submit-git-commit');
+      btn.disabled = true;
+      btn.textContent = 'Committe...';
+
+      try {
+        const res = await fetch(`/api/v1/projects/${currentProjectId}/git/commit`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message: msg })
+        });
+        const data = await res.json();
+        if (data.success) {
+          closeGitCommitModal();
+          logToConsole(`[GIT] 💾 Commit erstellt: [${data.commit_hash}] ${msg}`);
+          await loadGitStatus();
+        } else {
+          alert('Git Commit fehlgeschlagen: ' + (data.error || 'Unbekannter Fehler'));
+        }
+      } catch (e) {
+        alert('Netzwerkfehler: ' + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Commit erstellen';
+      }
+    }
+
+    // Modal: Git Branches
+    async function openGitBranchModal() {
+      const res = await fetch(`/api/v1/projects/${currentProjectId}/git/branches`);
+      const data = await res.json();
+      const list = document.getElementById('git-branch-list');
+      list.innerHTML = '';
+
+      data.branches.forEach(b => {
+        const isCurrent = b === data.current;
+        const row = document.createElement('div');
+        row.className = `p-2 rounded text-xs flex items-center justify-between ${isCurrent ? 'bg-indigo-600/20 text-indigo-300 font-bold border border-indigo-500/30' : 'text-slate-300 hover:bg-slate-800 cursor-pointer'}`;
+        row.innerHTML = `
+          <div class="flex items-center space-x-2">
+            <i data-lucide="git-branch" class="w-3.5 h-3.5 ${isCurrent ? 'text-indigo-400' : 'text-slate-500'}"></i>
+            <span>${b}</span>
+            ${isCurrent ? '<span class="text-[9px] bg-indigo-500/30 text-indigo-300 px-1 rounded uppercase">Aktiv</span>' : ''}
+          </div>
+          ${!isCurrent ? `<button onclick="switchBranch('${b}')" class="text-[10px] bg-slate-800 hover:bg-slate-700 text-slate-200 px-2 py-0.5 rounded">Auschecken</button>` : ''}
+        `;
+        list.appendChild(row);
+      });
+      lucide.createIcons();
+
+      document.getElementById('modal-git-branches').classList.remove('hidden');
+      document.getElementById('modal-git-branches').classList.add('flex');
+    }
+    function closeGitBranchModal() {
+      document.getElementById('modal-git-branches').classList.add('hidden');
+      document.getElementById('modal-git-branches').classList.remove('flex');
+    }
+    async function switchBranch(branchName) {
+      const res = await fetch(`/api/v1/projects/${currentProjectId}/git/branch`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ branch_name: branchName, create: false })
+      });
+      if (res.ok) {
+        closeGitBranchModal();
+        logToConsole(`[GIT] 🌿 Zu Branch '${branchName}' gewechselt.`);
+        await loadProject(currentProjectId);
+      }
+    }
+    async function submitCreateBranch() {
+      const name = document.getElementById('new-branch-name').value.trim();
+      if (!name) return alert('Bitte Branch-Namen eingeben.');
+      const res = await fetch(`/api/v1/projects/${currentProjectId}/git/branch`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ branch_name: name, create: true })
+      });
+      if (res.ok) {
+        closeGitBranchModal();
+        logToConsole(`[GIT] 🌿 Neuer Branch '${name}' angelegt und ausgecheckt.`);
+        await loadProject(currentProjectId);
+      }
+    }
+
+    // Modal: Git Log
+    async function openGitLogModal() {
+      const res = await fetch(`/api/v1/projects/${currentProjectId}/git/log`);
+      const logs = await res.json();
+      const container = document.getElementById('git-log-entries');
+      container.innerHTML = '';
+
+      if (logs.length === 0) {
+        container.innerHTML = '<div class="text-slate-500 italic p-3 text-center">Noch keine Commits vorhanden.</div>';
+      } else {
+        logs.forEach(c => {
+          const card = document.createElement('div');
+          card.className = 'p-3 bg-slate-900 border border-slate-800 rounded-lg text-xs space-y-1.5';
+          card.innerHTML = `
+            <div class="flex items-center justify-between">
+              <span class="font-mono text-indigo-400 font-bold bg-indigo-500/10 px-1.5 py-0.5 rounded border border-indigo-500/20">${c.hash}</span>
+              <span class="text-slate-500 font-mono text-[11px]">${c.date}</span>
+            </div>
+            <div class="font-semibold text-slate-200">${c.message}</div>
+            <div class="text-[11px] text-slate-500">Autor: ${c.author}</div>
+          `;
+          container.appendChild(card);
+        });
+      }
+
+      document.getElementById('modal-git-log').classList.remove('hidden');
+      document.getElementById('modal-git-log').classList.add('flex');
+    }
+    function closeGitLogModal() {
+      document.getElementById('modal-git-log').classList.add('hidden');
+      document.getElementById('modal-git-log').classList.remove('flex');
+    }
+
+    // Modal: Git Diff
+    async function openGitDiffModal() {
+      document.getElementById('modal-git-diff').classList.remove('hidden');
+      document.getElementById('modal-git-diff').classList.add('flex');
+      document.getElementById('git-diff-content').textContent = '// Lade Diff...';
+
+      const res = await fetch(`/api/v1/projects/${currentProjectId}/git/diff`);
+      const data = await res.json();
+      document.getElementById('git-diff-content').textContent = data.diff || '// Keine Änderungen';
+    }
+    function closeGitDiffModal() {
+      document.getElementById('modal-git-diff').classList.add('hidden');
+      document.getElementById('modal-git-diff').classList.remove('flex');
+    }
+
+    // Modal: Release in DB (Single Point of Truth)
+    function openReleaseModal() {
+      document.getElementById('release-version').value = `v1.0.${currentScripts.length}`;
+      document.getElementById('release-notes').value = '';
+      if (currentGitStatus) {
+        document.getElementById('release-git-hash').value = `${currentGitStatus.branch}`;
+      }
+      document.getElementById('modal-release-db').classList.remove('hidden');
+      document.getElementById('modal-release-db').classList.add('flex');
+    }
+    function closeReleaseModal() {
+      document.getElementById('modal-release-db').classList.add('hidden');
+      document.getElementById('modal-release-db').classList.remove('flex');
+    }
+    async function submitReleaseToDb() {
+      const version = document.getElementById('release-version').value.trim();
+      const notes = document.getElementById('release-notes').value.trim();
+      if (!version) return alert('Bitte eine Versionsnummer angeben (z. B. v1.0.0).');
+
+      const btn = document.getElementById('btn-submit-release');
+      btn.disabled = true;
+      btn.textContent = 'Veröffentliche in PostgreSQL...';
+
+      try {
+        const res = await fetch(`/api/v1/projects/${currentProjectId}/release`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ version, release_notes: notes })
+        });
+        const data = await res.json();
+        if (data.status === 'released') {
+          closeReleaseModal();
+          alert(`🚀 Release ${data.version} erfolgreich in der PostgreSQL-DB freigegeben!\nCommit: ${data.git_commit_hash}\nEnthaltene Skripte: ${data.script_count}\n\nDieser Stand ist jetzt im Lasttest-Controller audit-sicher für die 50.000 VU Agents verfügbar.`);
+          logToConsole(`[RELEASE] 🚀 Stand '${data.version}' (${data.git_commit_hash}) unveränderlich in DB hinterlegt.`);
+        } else {
+          alert('Fehler beim Release in die DB.');
+        }
+      } catch (e) {
+        alert('Netzwerkfehler: ' + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Jetzt in DB veröffentlichen';
+      }
+    }
+
+    // --- Projekt löschen ---
+    async function deleteCurrentProjectPrompt() {
+      if (!currentProjectId) return;
+      const projName = document.getElementById('project-selector').selectedOptions[0]?.text;
+      if (!confirm(`Möchten Sie das Projekt "${projName}" wirklich unwiderruflich löschen samt aller Skripte, Konfigurationen und Testdaten?`)) return;
+
+      const res = await fetch(`/api/v1/projects/${currentProjectId}`, { method: 'DELETE' });
+      if (res.ok) {
+        alert(`Projekt "${projName}" wurde gelöscht.`);
+        await fetchProjects();
+      }
+    }
+
+    // --- Skript Exportieren (.js Download) ---
+    function exportCurrentScript() {
+      if (!currentScriptId || !monacoEditorInstance) return alert('Bitte wählen Sie zuerst ein Skript aus.');
+      const script = currentScripts.find(s => s.script_id === currentScriptId);
+      const content = monacoEditorInstance.getValue();
+      const blob = new Blob([content], { type: 'text/javascript' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = script ? script.name : 'script.js';
+      a.click();
+      logToConsole(`[EXPORT] 💾 Skript '${a.download}' heruntergeladen.`);
+    }
+
+    // --- Existierendes .js Skript importieren (File Picker) ---
+    function importJsScriptPrompt() {
+      const fileInput = document.createElement('input');
+      fileInput.type = 'file';
+      fileInput.accept = '.js,.ts';
+      fileInput.onchange = async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = async (event) => {
+          const content = event.target.result;
+          const folder = prompt('Ziel-Ordner (Root leer lassen):', selectedFolder || '') || '';
+          const res = await fetch('/api/v1/scripts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              project_id: currentProjectId,
+              name: file.name,
+              folder: folder.trim(),
+              content_js: content
+            })
+          });
+          if (res.ok) {
+            const data = await res.json();
+            selectFolder(folder);
+            await loadProject(currentProjectId);
+            loadScript(data.script_id);
+            logToConsole(`[IMPORT] 📄 Skript '${file.name}' in '${folder || 'Root'}' importiert.`);
+          }
+        };
+        reader.readAsText(file);
+      };
+      fileInput.click();
+    }
+
+    function loadScript(scriptId) {
+      currentScriptId = scriptId;
+      const script = currentScripts.find(s => s.script_id === scriptId);
+      if (script && monacoEditorInstance) {
+        monacoEditorInstance.setValue(script.content_js);
+        document.getElementById('current-script-name').textContent = script.name;
+        
+        const folderBadge = document.getElementById('current-script-folder-badge');
+        if (script.folder && script.folder.trim()) {
+          folderBadge.textContent = script.folder;
+          folderBadge.classList.remove('hidden');
+          selectedFolder = script.folder.trim();
+        } else {
+          folderBadge.classList.add('hidden');
+          selectedFolder = '';
+        }
+        updateActiveFolderUI();
+        renderScriptsList();
+      }
+    }
+
+    function populateControllerScripts() {
+      const select = document.getElementById('ctrl-script-select');
+      select.innerHTML = '';
+      currentScripts.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s.script_id;
+        opt.textContent = s.folder ? `${s.folder}/${s.name}` : s.name;
+        select.appendChild(opt);
+      });
+    }
+
+    async function saveCurrentScript() {
+      if (!currentScriptId || !monacoEditorInstance) return;
+      const content = monacoEditorInstance.getValue();
+      const script = currentScripts.find(s => s.script_id === currentScriptId);
+
+      const res = await fetch(`/api/v1/scripts/${currentScriptId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content_js: content })
+      });
+      if (res.ok) {
+        logToConsole(`[INFO] 💾 Skript '${script.name}' auf Festplatte gespeichert.`);
+        await loadGitStatus();
+      }
+    }
+
+    // 4. 1-VU Sandbox Probelauf
+    async function startSingleVuRun() {
+      const btn = document.getElementById('run-1vu-btn');
+      btn.disabled = true;
+      btn.classList.add('opacity-50');
+      clearConsole();
+      logToConsole('[SYSTEM] ⚡ Initialisiere 1-VU Sandbox...');
+
+      const content = monacoEditorInstance ? monacoEditorInstance.getValue() : '';
+
+      try {
+        const response = await fetch('/api/v1/sandbox/run-1vu', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content_js: content })
+        });
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          const chunk = decoder.decode(value);
+          const lines = chunk.split('\n');
+          for (const line of lines) {
+            if (line.startsWith('data: ')) {
+              const msg = line.substring(6);
+              if (msg === 'END') break;
+              logToConsole(msg);
+            }
+          }
+        }
+      } catch (err) {
+        logToConsole(`[ERROR] Fehler im Probelauf: ${err.message}`);
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('opacity-50');
+      }
+    }
+
+    function logToConsole(text) {
+      const consoleEl = document.getElementById('sandbox-console');
+      const row = document.createElement('div');
+      row.textContent = text;
+      consoleEl.appendChild(row);
+      consoleEl.scrollTop = consoleEl.scrollHeight;
+    }
+
+    function clearConsole() {
+      document.getElementById('sandbox-console').innerHTML = '';
+    }
+
+    // 5. Recorder Modal Actions
+    function openRecorderModal(targetFolder) {
+      const folderToUse = (targetFolder !== undefined) ? targetFolder : selectedFolder;
+      const select = document.getElementById('rec-folder-select');
+      if (select) {
+        select.innerHTML = '<option value="">Root (Hauptverzeichnis)</option>';
+        currentFolders.forEach(f => {
+          const opt = document.createElement('option');
+          opt.value = f;
+          opt.textContent = `📁 ${f}`;
+          if (f === folderToUse) opt.selected = true;
+          select.appendChild(opt);
+        });
+        select.value = folderToUse || '';
+      }
+      document.getElementById('modal-recorder').classList.remove('hidden');
+      document.getElementById('modal-recorder').classList.add('flex');
+    }
+    function closeRecorderModal() {
+      document.getElementById('modal-recorder').classList.add('hidden');
+      document.getElementById('modal-recorder').classList.remove('flex');
+    }
+    async function submitRecorderAction() {
+      const targetUrl = document.getElementById('rec-target-url').value;
+      let scriptName = document.getElementById('rec-script-name').value.trim() || 'recorded_flow.js';
+      if (!scriptName.endsWith('.js') && !scriptName.endsWith('.ts')) scriptName += '.js';
+      const folderSelect = document.getElementById('rec-folder-select');
+      const folderName = folderSelect ? folderSelect.value.trim() : '';
+      const filterAssets = document.getElementById('rec-filter-assets').checked;
+      const btn = document.getElementById('btn-rec-start');
+
+      btn.disabled = true;
+      btn.textContent = 'Zeichne auf...';
+
+      try {
+        const res = await fetch('/api/v1/recorder/generate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: targetUrl, filter_assets: filterAssets })
+        });
+        const data = await res.json();
+        if (data.k6_script) {
+          const saveRes = await fetch('/api/v1/scripts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              project_id: currentProjectId,
+              name: scriptName,
+              folder: folderName,
+              content_js: data.k6_script
+            })
+          });
+          closeRecorderModal();
+          logToConsole(`[RECORDER] ✅ Aufzeichnung erfolgreich! Skript '${scriptName}' in '${folderName || 'Root'}' angelegt.`);
+          selectFolder(folderName);
+          await loadProject(currentProjectId);
+          if (saveRes.ok) {
+            const scriptData = await saveRes.json();
+            loadScript(scriptData.script_id);
+          } else if (monacoEditorInstance) {
+            monacoEditorInstance.setValue(data.k6_script);
+          }
+        }
+      } catch (e) {
+        alert('Fehler bei der Aufzeichnung: ' + e.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Aufzeichnen & in Editor laden';
+      }
+    }
+
+    // 6. Project Config Modal
+    function openConfigModal() {
+      document.getElementById('modal-config').classList.remove('hidden');
+      document.getElementById('modal-config').classList.add('flex');
+    }
+    function closeConfigModal() {
+      document.getElementById('modal-config').classList.add('hidden');
+      document.getElementById('modal-config').classList.remove('flex');
+    }
+    function saveProjectConfig() {
+      closeConfigModal();
+      logToConsole('[INFO] ⚙️ Globale Projekt-Konfiguration gespeichert.');
+    }
+
+    // 7. Controller Run Trigger
+    async function triggerDistributedRun() {
+      const targetVus = parseInt(document.getElementById('ctrl-target-vus').value) || 50000;
+      const scriptSelect = document.getElementById('ctrl-script-select');
+      const scriptName = scriptSelect.options[scriptSelect.selectedIndex]?.text || 'Testlauf';
+
+      const res = await fetch('/api/v1/runs/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          project_id: currentProjectId,
+          scenario_name: scriptName,
+          target_vus: targetVus,
+          duration_seconds: 600
+        })
+      });
+
+      const data = await res.json();
+      alert(`🚀 Verteilter Lasttest gestartet!\nRun-ID: ${data.run_id}\nZiel-VUs: ${targetVus}\nAgenten aktiv: 4\nDie Datenquoten wurden im Master-Redis reserviert.`);
+      switchMode('monitoring');
+    }
+
+    // 8. Live Charts
+    let chartVUsInstance = null;
+    let chartLatInstance = null;
+
+    function initCharts() {
+      if (chartVUsInstance) return;
+
+      const labels = ['00:00', '01:00', '02:00', '03:00', '04:00', '05:00', '06:00', '07:00'];
+      
+      const ctxVus = document.getElementById('chart-vus').getContext('2d');
+      chartVUsInstance = new Chart(ctxVus, {
+        type: 'line',
+        data: {
+          labels: labels,
+          datasets: [{
+            label: 'Aktive VUs (Cluster)',
+            data: [0, 12500, 32000, 50000, 50000, 50000, 50000, 25000],
+            borderColor: '#6366f1',
+            backgroundColor: 'rgba(99, 102, 241, 0.15)',
+            fill: true,
+            tension: 0.3
+          }]
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { display: false } },
+          scales: {
+            x: { grid: { color: '#334155' } },
+            y: { grid: { color: '#334155' }, beginAtZero: true }
+          }
+        }
+      });
+
+      const ctxLat = document.getElementById('chart-latencies').getContext('2d');
+      chartLatInstance = new Chart(ctxLat, {
+        type: 'line',
+        data: {
+          labels: labels,
+          datasets: [
+            {
+              label: 'p95 Latency (ms)',
+              data: [85, 92, 110, 142, 145, 138, 140, 95],
+              borderColor: '#10b981',
+              tension: 0.3
+            },
+            {
+              label: 'Avg Latency (ms)',
+              data: [42, 45, 52, 68, 70, 66, 68, 48],
+              borderColor: '#38bdf8',
+              tension: 0.3
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { display: true, labels: { color: '#94a3b8' } } },
+          scales: {
+            x: { grid: { color: '#334155' } },
+            y: { grid: { color: '#334155' }, beginAtZero: true }
+          }
+        }
+      });
+    }
+
+    async function loadTestRuns() {
+      try {
+        const res = await fetch('/api/v1/runs');
+        const runs = await res.json();
+        const tbody = document.getElementById('test-runs-tbody');
+        tbody.innerHTML = '';
+        runs.forEach(r => {
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-900/50 transition';
+          tr.innerHTML = `
+            <td class="py-3 px-4 font-mono text-indigo-400">${r.run_id.substring(0, 8)}...</td>
+            <td class="py-3 px-4 font-medium text-slate-200">${r.scenario_name}</td>
+            <td class="py-3 px-4 font-mono">${r.target_vus.toLocaleString()}</td>
+            <td class="py-3 px-4"><span class="px-2 py-0.5 rounded text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/30">${r.status}</span></td>
+            <td class="py-3 px-4 font-mono">${r.total_requests.toLocaleString()}</td>
+            <td class="py-3 px-4 font-mono text-emerald-400">0.02%</td>
+            <td class="py-3 px-4 font-mono">${r.avg_latency_ms} ms</td>
+            <td class="py-3 px-4">
+              <button class="text-indigo-400 hover:text-indigo-300 font-medium">Report</button>
+            </td>
+          `;
+          tbody.appendChild(tr);
+        });
+      } catch (e) {}
+    }
+
+    loadTestRuns();
+  </script>
+</body>
+</html>

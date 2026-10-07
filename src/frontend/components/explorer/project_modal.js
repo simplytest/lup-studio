@@ -1,0 +1,136 @@
+/**
+ * Modal zum Anlegen eines neuen Projekts (k6 oder JMeter)
+ */
+
+export class ProjectModal {
+  constructor(onProjectCreated) {
+    this.onProjectCreated = onProjectCreated;
+  }
+
+  open() {
+    this.close();
+
+    const modal = document.createElement('div');
+    modal.id = 'modal-project-create';
+    modal.className = 'fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4';
+    modal.innerHTML = `
+      <div class="bg-[#18181b] border border-[#27272a] rounded-xl max-w-sm w-full shadow-2xl overflow-hidden text-xs select-none">
+        <!-- HEADER -->
+        <div class="p-4 border-b border-[#27272a] flex items-center justify-between bg-[#141418]">
+          <div class="flex items-center space-x-2">
+            <i data-lucide="folder-plus" class="w-4 h-4 text-emerald-400"></i>
+            <span class="font-bold text-slate-200">Neues Lasttest-Projekt anlegen</span>
+          </div>
+          <button id="btn-close-project-modal" class="text-slate-400 hover:text-white">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- FORM CONTENT -->
+        <div class="p-5 space-y-3.5">
+          <div id="project-error-box" class="hidden p-2 rounded bg-rose-500/10 border border-rose-500/30 text-rose-400 text-[11px]"></div>
+
+          <div>
+            <label class="text-slate-300 block mb-1 font-medium">Projektname:</label>
+            <input type="text" id="proj-name" placeholder="z. B. Checkout API" class="w-full bg-[#1e1e26] border border-[#27272a] rounded px-3 py-1.5 text-slate-100 focus:outline-none focus:border-indigo-500">
+          </div>
+
+          <div>
+            <label class="text-slate-300 block mb-1 font-medium">Lasttest-Engine:</label>
+            <select id="proj-engine" class="w-full bg-[#1e1e26] border border-[#27272a] rounded px-3 py-1.5 text-slate-200 focus:outline-none focus:border-indigo-500">
+              <option value="k6">Grafana k6 (Modern JavaScript / 50k VUs)</option>
+              <option value="jmeter">Apache JMeter (Legacy XML / .jmx)</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="text-slate-300 block mb-1 font-medium">Beschreibung (optional):</label>
+            <textarea id="proj-desc" rows="2" placeholder="Kurze Beschreibung des Lastszenarios" class="w-full bg-[#1e1e26] border border-[#27272a] rounded px-3 py-1.5 text-slate-100 focus:outline-none focus:border-indigo-500 resize-none"></textarea>
+          </div>
+
+          <div class="p-2.5 rounded bg-slate-900/80 border border-slate-800 text-[11px] text-slate-400 space-y-1">
+            <div class="flex items-center space-x-1.5 text-indigo-400 font-semibold">
+              <i data-lucide="git-branch" class="w-3.5 h-3.5"></i>
+              <span>Automatische Git-Initialisierung</span>
+            </div>
+            <div>Erstellt einen physischen Ordner mit <code class="text-slate-300">git init -b main</code>, starter-Skript und initialem Commit auf Ihrer Festplatte.</div>
+          </div>
+        </div>
+
+        <!-- FOOTER -->
+        <div class="p-3 bg-[#141418] border-t border-[#27272a] flex justify-end space-x-2">
+          <button id="btn-cancel-project" class="px-3 py-1.5 rounded text-slate-400 hover:text-white hover:bg-slate-800">
+            Abbrechen
+          </button>
+          <button id="btn-submit-project" class="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded shadow transition flex items-center space-x-1.5">
+            <span>Projekt initialisieren</span>
+          </button>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+    if (window.lucide) window.lucide.createIcons();
+
+    modal.querySelector('#btn-close-project-modal').onclick = () => this.close();
+    modal.querySelector('#btn-cancel-project').onclick = () => this.close();
+    modal.querySelector('#btn-submit-project').onclick = () => this.submit();
+  }
+
+  close() {
+    const existing = document.getElementById('modal-project-create');
+    if (existing) existing.remove();
+  }
+
+  async submit() {
+    const errorBox = document.getElementById('project-error-box');
+    errorBox.classList.add('hidden');
+    const name = document.getElementById('proj-name').value.trim();
+    const engine_type = document.getElementById('proj-engine').value;
+    const description = document.getElementById('proj-desc').value.trim();
+
+    if (!name) {
+      errorBox.textContent = 'Bitte einen Projektnamen eingeben.';
+      errorBox.classList.remove('hidden');
+      return;
+    }
+
+    const token = localStorage.getItem('luprunner_token');
+    if (!token) {
+      errorBox.textContent = 'Bitte zuerst anmelden.';
+      errorBox.classList.remove('hidden');
+      return;
+    }
+
+    const submitBtn = document.getElementById('btn-submit-project');
+    submitBtn.disabled = true;
+    submitBtn.textContent = 'Erstelle Git-Repo & DB-Eintrag...';
+
+    try {
+      const res = await fetch('/api/v1/projects', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ name, engine_type, description })
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || 'Erstellen des Projekts fehlgeschlagen.');
+      }
+
+      this.close();
+      if (this.onProjectCreated) {
+        this.onProjectCreated(data);
+      }
+    } catch (e) {
+      errorBox.textContent = e.message;
+      errorBox.classList.remove('hidden');
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Projekt initialisieren';
+    }
+  }
+}

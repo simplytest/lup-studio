@@ -1,0 +1,77 @@
+version: '3.8'
+
+services:
+  luprunner-postgres:
+    image: postgres:16-alpine
+    container_name: luprunner-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: luprunner
+      POSTGRES_USER: luprunner
+      POSTGRES_PASSWORD: luprunner_secret
+    ports:
+      - "5434:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U luprunner -d luprunner"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  luprunner-redis:
+    image: redis:7-alpine
+    container_name: luprunner-redis
+    restart: unless-stopped
+    ports:
+      - "6380:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  luprunner-influxdb:
+    image: influxdb:2.7-alpine
+    container_name: luprunner-influxdb
+    restart: unless-stopped
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: admin
+      DOCKER_INFLUXDB_INIT_PASSWORD: luprunner_admin_password
+      DOCKER_INFLUXDB_INIT_ORG: luprunner
+      DOCKER_INFLUXDB_INIT_BUCKET: k6_metrics
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: luprunner_super_secret_influx_token
+    ports:
+      - "8086:8086"
+    volumes:
+      - influxdb_data:/var/lib/influxdb2
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  luprunner-grafana:
+    image: grafana/grafana:10.4.0
+    container_name: luprunner-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "3001:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - luprunner-influxdb
+      - luprunner-postgres
+
+volumes:
+  postgres_data:
+  redis_data:
+  influxdb_data:
+  grafana_data:

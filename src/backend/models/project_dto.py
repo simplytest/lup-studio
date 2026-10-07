@@ -1,0 +1,64 @@
+import uuid
+from datetime import datetime
+from typing import Optional, List, Dict, Any
+from pydantic import BaseModel, Field
+
+class ScriptCreateRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=255)
+    folder_id: Optional[uuid.UUID] = None
+    content: Optional[str] = ""
+    script_options_json: Optional[Dict[str, Any]] = Field(default_factory=dict)
+
+class ScriptUpdateRequest(BaseModel):
+    content: Optional[str] = None
+    name: Optional[str] = None
+    folder_id: Optional[uuid.UUID] = None
+    script_options_json: Optional[Dict[str, Any]] = None
+
+class ScriptResponse(BaseModel):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    folder_id: Optional[uuid.UUID] = None
+    name: str
+    version: int
+    content: str
+    script_options_json: Dict[str, Any]
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
+
+class FolderCreateRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=255)
+
+class FolderResponse(BaseModel):
+    id: uuid.UUID
+    project_id: uuid.UUID
+    name: str
+    created_at: datetime
+    scripts: List[ScriptResponse] = []
+
+    class Config:
+        from_attributes = True
+
+class ProjectCreateRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=255)
+    description: Optional[str] = None
+    engine_type: str = Field(default="k6", pattern="^(k6|jmeter)$")
+    config_json: Optional[Dict[str, Any]] = Field(default_factory=dict)
+
+class ProjectResponse(BaseModel):
+    id: uuid.UUID
+    owner_id: uuid.UUID
+    name: str
+    description: Optional[str] = None
+    engine_type: str
+    config_json: Dict[str, Any]
+    created_at: datetime
+    updated_at: datetime
+    folders: List[FolderResponse] = []
+    scripts: List[ScriptResponse] = []
+
+    class Config:
+        from_attributes = True
