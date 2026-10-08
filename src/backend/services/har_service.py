@@ -1,20 +1,10 @@
 import json
-import re
-from urllib.parse import urlparse
-from typing import Dict, Any, List, Optional
+import shutil
+import subprocess
+from typing import Optional
 
 
 class HarConverterService:
-    ASSET_EXTENSIONS = (
-        ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico",
-        ".css", ".woff", ".woff2", ".ttf", ".eot", ".map"
-    )
-
-    TRACKING_DOMAINS = (
-        "google-analytics.com", "googletagmanager.com", "sentry.io",
-        "hotjar.com", "facebook.net", "doubleclick.net"
-    )
-
     @classmethod
     def convert_har_to_k6(
         cls,
@@ -23,8 +13,10 @@ class HarConverterService:
         filter_assets: bool = True
     ) -> str:
         """
-        Konvertiert ein HAR-JSON-Archiv in ein sauberes, strukturiertes Grafana k6 Skript.
+        Konvertiert ein HAR-Archiv unter Verwendung des offiziellen Tools 'har-to-k6'
+        aus dem Docker-Container 'luprunner-har-to-k6:latest'.
         """
+        # 1. Validiere HAR-JSON
         try:
             har_data = json.loads(har_content) if isinstance(har_content, str) else har_content
         except Exception as e:
@@ -34,140 +26,96 @@ class HarConverterService:
         if not entries:
             raise ValueError("Das HAR-Archiv enthält keine HTTP-Aufrufe (log.entries ist leer).")
 
-        filtered_requests: List[Dict[str, Any]] = []
+        raw_har_str = json.dumps(har_data) if not isinstance(har_content, str) else har_content
 
-        for entry in entries:
-            req = entry.get("request", {})
-            res = entry.get("response", {})
-            url = req.get("url", "")
-            method = req.get("method", "GET").upper()
+        # 2. Ausführen über har-to-k6 in Docker
+        converted_script = cls._run_har_to_k6_docker(raw_har_str)
 
-            if not url.startswith("http://") and not url.startswith("https://"):
-                continue
+        # 3. Falls setup() oder teardown() noch nicht vorhanden sind, Lifecycle-Blöcke ergänzen
+        if "export function setup" not in converted_script:
+            lifecycle_setup = """
+// =====================================================================
+// SETUP: Wird EINMALIG vor dem Teststart ausgeführt (Init / Vorbereitung)
+// =====================================================================
+export function setup() {
+  console.log('🚀 [SETUP] Initialisierung des Testlaufs gestartet...');
+  return {
+    testStartedAt: new Date().toISOString(),
+  };
+}
+"""
+            # Direkt nach options einfügen falls vorhanden
+            if "export const options" in converted_script:
+                idx = converted_script.find("export const options")
+                end_options = converted_script.find("\n", idx)
+                converted_script = converted_script[:end_options + 1] + lifecycle_setup + converted_script[end_options + 1:]
+            else:
+                converted_script = lifecycle_setup + "\n" + converted_script
 
-            parsed = urlparse(url)
-            host = parsed.netloc.lower()
-            path = parsed.path.lower()
+        if "export function teardown" not in converted_script:
+            lifecycle_teardown = """
+// =====================================================================
+// TEARDOWN: Wird EINMALIG nach Abschluss des Testlaufs ausgeführt
+// =====================================================================
+export function teardown(data) {
+  console.log(`🏁 [TEARDOWN] Testlauf beendet. Gestartet um: ${data?.testStartedAt || 'unbekannt'}`);
+}
+"""
+            converted_script = converted_script.rstrip() + "\n" + lifecycle_teardown
 
-            # Tracking-Domains filtern
-            if any(t in host for t in cls.TRACKING_DOMAINS):
-                continue
-
-            # Statische Assets filtern
-            if filter_assets and any(path.endswith(ext) for ext in cls.ASSET_EXTENSIONS):
-                continue
-
-            headers = {
-                h["name"]: h["value"]
-                for h in req.get("headers", [])
-                if h["name"].lower() in ("content-type", "accept", "user-agent", "authorization")
-            }
-
-            post_data = req.get("postData", {}).get("text", "")
-            expected_status = res.get("status", 200)
-
-            filtered_requests.append({
-                "method": method,
-                "url": url,
-                "headers": headers,
-                "body": post_data,
-                "expected_status": expected_status
-            })
-
-        if not filtered_requests:
-            raise ValueError("Nach dem Filtern der Assets blieben keine relevanten API/HTTP-Aufrufe übrig.")
-
-        return cls._generate_k6_script(filtered_requests, script_name)
+        return converted_script
 
     @classmethod
-    def _generate_k6_script(cls, requests: List[Dict[str, Any]], script_name: str) -> str:
-        code_lines = [
-            "// =====================================================================",
-            f"// luprunner Studio – Automatisch generiert aus HAR-Archiv ({script_name})",
-            f"// Enthaltene Transaktionen: {len(requests)}",
-            "// =====================================================================",
-            "import http from 'k6/http';",
-            "import { check, group, sleep } from 'k6';",
-            "",
-            "// 1. TEST-KONFIGURATION & SCHWELLENWERTE (OPTIONS)",
-            "export const options = {",
-            "  vus: 1,",
-            "  duration: '30s',",
-            "  thresholds: {",
-            "    http_req_failed: ['rate<0.01'],",
-            "    http_req_duration: ['p(95)<800'],",
-            "  },",
-            "};",
-            "",
-            "// 2. SETUP (INITIALISIERUNG): Wird EINMALIG vor dem Testlauf aufgerufen",
-            "export function setup() {",
-            "  console.log('🚀 [SETUP] Testlauf initialisiert...');",
-            "  // Hier können z. B. Testdaten vorbereitet oder globale Logins durchgeführt werden",
-            "  return {",
-            "    testStartedAt: new Date().toISOString(),",
-            "  };",
-            "}",
-            "",
-            "// 3. TEST-BODY (HAUPTTEIL): Wird pro VU und Iteration wiederholt durchlaufen",
-            "export default function (data) {"
-        ]
+    def _run_har_to_k6_docker(cls, har_content: str) -> str:
+        """
+        Führt das Node.js-Tool har-to-k6 im Docker-Container aus.
+        """
+        # Bevorzugte Docker-Images (lokales Image oder offizielles grafana/har-to-k6)
+        docker_images = ["luprunner-har-to-k6:latest", "grafana/har-to-k6:latest"]
+        
+        # Prüfe zuerst, ob ein lokales har-to-k6 CLI im System existiert
+        local_bin = shutil.which("har-to-k6")
+        if local_bin:
+            try:
+                proc = subprocess.run(
+                    [local_bin, "/dev/stdin", "--stdout"],
+                    input=har_content,
+                    text=True,
+                    capture_output=True,
+                    timeout=30
+                )
+                if proc.returncode == 0 and proc.stdout:
+                    return cls._clean_har_to_k6_output(proc.stdout)
+            except Exception:
+                pass
 
-        for idx, req in enumerate(requests, 1):
-            method = req["method"]
-            url = req["url"]
-            expected_status = req["expected_status"]
-            parsed = urlparse(url)
-            step_name = f"Step {idx:02d} - {method} {parsed.path or '/'}"
-
-            code_lines.append(f"  group('{step_name}', function () {{")
-
-            # Headers
-            if req["headers"]:
-                code_lines.append("    const params = {")
-                code_lines.append("      headers: {")
-                for k, v in req["headers"].items():
-                    safe_v = v.replace("'", "\\'")
-                    code_lines.append(f"        '{k}': '{safe_v}',")
-                code_lines.append("      },")
-                code_lines.append("    };")
-            else:
-                code_lines.append("    const params = {};")
-
-            # Request Ausführung
-            if method == "GET":
-                code_lines.append(f"    const response = http.get('{url}', params);")
-            elif method in ("POST", "PUT", "PATCH"):
-                raw_body = req["body"]
-                if raw_body:
-                    try:
-                        # Prüfen ob valides JSON
-                        json.loads(raw_body)
-                        code_lines.append(f"    const payload = JSON.stringify({raw_body});")
-                    except Exception:
-                        safe_body = raw_body.replace("'", "\\'").replace("\n", " ")
-                        code_lines.append(f"    const payload = '{safe_body}';")
+        # Ausführung über Docker
+        last_err = ""
+        for image in docker_images:
+            try:
+                cmd = ["docker", "run", "--rm", "-i", image, "/dev/stdin", "--stdout"]
+                proc = subprocess.run(
+                    cmd,
+                    input=har_content,
+                    text=True,
+                    capture_output=True,
+                    timeout=45
+                )
+                if proc.returncode == 0 and proc.stdout:
+                    return cls._clean_har_to_k6_output(proc.stdout)
                 else:
-                    code_lines.append("    const payload = null;")
-                code_lines.append(f"    const response = http.{method.lower()}('{url}', payload, params);")
-            elif method == "DELETE":
-                code_lines.append(f"    const response = http.del('{url}', null, params);")
-            else:
-                code_lines.append(f"    const response = http.request('{method}', '{url}', null, params);")
+                    last_err = proc.stderr or proc.stdout
+            except Exception as e:
+                last_err = str(e)
 
-            # Checks
-            code_lines.append("    check(response, {")
-            code_lines.append(f"      'Status ist {expected_status}': (r) => r.status === {expected_status},")
-            code_lines.append("      'Latenz < 1000ms': (r) => r.timings.duration < 1000,")
-            code_lines.append("    });")
-            code_lines.append("    sleep(1);")
-            code_lines.append("  });")
-            code_lines.append("")
+        raise RuntimeError(f"har-to-k6 Konvertierung via Docker fehlgeschlagen: {last_err}")
 
-        code_lines.append("}")
-        code_lines.append("")
-        code_lines.append("// 4. TEARDOWN (CLEANUP): Wird EINMALIG nach Abschluss des Testlaufs aufgerufen")
-        code_lines.append("export function teardown(data) {")
-        code_lines.append("  console.log(`🏁 [TEARDOWN] Testlauf beendet. Gestartet um: ${data.testStartedAt}`);")
-        code_lines.append("  // Hier können Aufräumarbeiten, Abmeldungen oder Abschluss-Aktionen ausgeführt werden")
-        code_lines.append("}")
-        return "\n".join(code_lines)
+    @staticmethod
+    def _clean_har_to_k6_output(raw_output: str) -> str:
+        """Filtert Warnungen wie 'warn: Converting ...' aus der Ausgabe von har-to-k6."""
+        lines = []
+        for line in raw_output.splitlines():
+            if line.startswith("warn:") or line.startswith("error:"):
+                continue
+            lines.append(line)
+        return "\n".join(lines).strip()

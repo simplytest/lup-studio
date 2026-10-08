@@ -70,6 +70,12 @@ services:
       - luprunner-influxdb
       - luprunner-postgres
 
+  luprunner-har-to-k6:
+    image: luprunner-har-to-k6:latest
+    build:
+      context: ./docker/har-to-k6
+    container_name: luprunner-har-to-k6
+
 volumes:
   postgres_data:
   redis_data:
