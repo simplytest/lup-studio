@@ -48,12 +48,40 @@ export class ThemeService {
       });
       if (res.ok) {
         const data = await res.json();
+        this.settings = data.settings_json || {};
         if (data.theme && data.theme !== this.currentTheme) {
           this.applyTheme(data.theme, false);
         }
       }
     } catch (e) {
       console.warn('Konnte Benutzereinstellungen nicht laden:', e);
+    }
+  }
+
+  getSetting(key, defaultVal = true) {
+    if (this.settings && this.settings[key] !== undefined) {
+      return this.settings[key];
+    }
+    return defaultVal;
+  }
+
+  async updateSetting(key, val) {
+    if (!this.settings) this.settings = {};
+    this.settings[key] = val;
+    const token = localStorage.getItem('luprunner_token');
+    if (!token) return;
+
+    try {
+      await fetch('/api/v1/user/settings', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ settings_json: { [key]: val } })
+      });
+    } catch (e) {
+      console.warn('Konnte Einstellung nicht in DB speichern:', e);
     }
   }
 

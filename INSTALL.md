@@ -151,5 +151,23 @@ import requests
 res = requests.get('http://localhost:9100/api/health')
 assert res.status_code == 200, 'Healthcheck fehlgeschlagen'
 print('✅ Controller Healthcheck OK:', res.json())
+
+res_k6 = requests.get('http://localhost:9100/api/v1/system/k6-status')
+print('✅ k6 Engine Status:', res_k6.json())
+
+res_browsers = requests.get('http://localhost:9100/api/v1/recording/browsers')
+print('✅ Verfügbare Browser für Aufzeichnung:', [b['name'] for b in res_browsers.json() if b['installed']])
 "
 ```
+
+---
+
+## 7. Browser-Aufzeichnung & HAR-Import Workflow
+
+1. Im Web Studio auf **"+" &rarr; "Browser-Aufzeichnung (Record)"** klicken.
+2. Den gewünschten Browser auswählen (z. B. Google Chrome) und auf **"1. Browser öffnen"** klicken.
+3. Der Browser startet mit DevTools geöffnet. Nach den Interaktionen im Netzwerk-Tab per Rechtsklick **"Als HAR mit Inhalt exportieren"** wählen.
+4. Die HAR-Datei im Studio über **"2. HAR auswählen & k6 generieren"** übergeben.
+5. Das resultierende k6-Skript wird automatisch generiert, in PostgreSQL gespeichert und im Git-Workspace committet.
+*(Hinweis: Der Leitfaden kann in den Benutzereinstellungen ein- oder ausgeblendet werden).*
+

@@ -103,6 +103,21 @@ export class AuthModal {
         </button>
       </div>
 
+      <!-- HAR RECORDING LEITFADEN EINSTELLUNG -->
+      <div class="py-2 border-t border-[#27272a] flex items-center justify-between">
+        <div class="flex items-center space-x-2">
+          <i data-lucide="help-circle" class="w-4 h-4 text-amber-400"></i>
+          <div>
+            <div class="font-medium text-slate-200 text-[11px]">HAR-Leitfaden</div>
+            <div class="text-[10px] text-slate-400">${themeService.getSetting('show_har_guide', true) ? 'Aktiv (wird angezeigt)' : 'Ausgeblendet'}</div>
+          </div>
+        </div>
+        <button id="btn-toggle-har-guide" class="px-2.5 py-1 rounded bg-[#27272a] hover:bg-[#3f3f46] text-slate-200 text-[11px] font-medium flex items-center space-x-1.5 transition cursor-pointer" title="Leitfaden vor der Aufzeichnung zurücksetzen oder umschalten">
+          <i data-lucide="${themeService.getSetting('show_har_guide', true) ? 'eye-off' : 'rotate-ccw'}" class="w-3.5 h-3.5"></i>
+          <span>${themeService.getSetting('show_har_guide', true) ? 'Ausblenden' : 'Zurücksetzen'}</span>
+        </button>
+      </div>
+
       <div class="pt-2 border-t border-[#27272a] flex flex-col space-y-1">
         <button id="btn-switch-account" class="w-full text-left px-2.5 py-1.5 rounded hover:bg-slate-800 text-slate-300 flex items-center space-x-2">
           <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-slate-400"></i>
@@ -124,6 +139,16 @@ export class AuthModal {
       themeService.toggleTheme();
       this.showProfileMenu(anchorEl, onLogout);
     };
+
+    const btnToggleHar = menu.querySelector('#btn-toggle-har-guide');
+    if (btnToggleHar) {
+      btnToggleHar.onclick = async (e) => {
+        e.stopPropagation();
+        const current = themeService.getSetting('show_har_guide', true);
+        await themeService.updateSetting('show_har_guide', !current);
+        this.showProfileMenu(anchorEl, onLogout);
+      };
+    }
 
     menu.querySelector('#btn-switch-account').onclick = () => {
       this.closeProfileMenu();
