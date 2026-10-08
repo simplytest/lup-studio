@@ -34,7 +34,6 @@ export class Explorer {
     this.activeFolderId = null; // null = Standard-Root 'Skripte'
     this.targetImportFolderId = null;
     this.collapsedFolders = new Set(); // Eingeklappte Ordner ('root' oder folder.id)
-    this.collapsedScriptCompanions = new Set(); // Skripte mit eingeklappten HAR-Begleitdateien
     this.width = parseInt(localStorage.getItem('luprunner_sidebar_width') || '260', 10);
 
     this.projectModal = new ProjectModal(
@@ -116,12 +115,7 @@ export class Explorer {
                   <i data-lucide="file-plus" class="w-3.5 h-3.5"></i>
                 </button>
 
-                <!-- 3. BEGLEITDATEIEN TOGGLE -->
-                <button id="btn-toggle-all-companions" class="p-1 text-slate-400 hover:text-amber-400 rounded hover:bg-slate-800 transition" title="Alle Begleitdateien (HAR) ein-/ausblenden">
-                  <i data-lucide="layers" class="w-3.5 h-3.5"></i>
-                </button>
-
-                <!-- 4. SPEICHERN -->
+                <!-- 3. SPEICHERN -->
                 <button id="btn-save-project" class="p-1 text-slate-400 hover:text-indigo-400 rounded hover:bg-slate-800 transition" title="Aktives Skript speichern (Cmd+S)">
                   <i data-lucide="save" class="w-3.5 h-3.5"></i>
                 </button>
@@ -298,7 +292,6 @@ export class Explorer {
   }
 
   renderScriptItem(script) {
-    const isScriptActive = this.activeScriptId === script.id && !this.activeCompanionFile;
     const rawCompanions = Array.isArray(script.companion_files) ? [...script.companion_files] : [];
 
     // Fallback: Wenn raw_har_content vorhanden ist, aber noch nicht in companion_files
@@ -320,59 +313,34 @@ export class Explorer {
       const compStem = (c.name.includes('.') ? c.name.substring(0, c.name.lastIndexOf('.')) : c.name).toLowerCase();
       return compStem === scriptStem;
     });
-    const companions = stemMatches.length > 0 ? stemMatches : allComps.slice(0, 1);
+    const companion = stemMatches.length > 0 ? stemMatches[0] : (allComps.length > 0 ? allComps[0] : null);
+    const hasCompanion = !!companion;
 
-    const hasCompanions = companions.length > 0;
-    const isCompanionsCollapsed = this.collapsedScriptCompanions.has(script.id);
+    const isScriptActive = this.activeScriptId === script.id && !this.activeCompanionFile;
+    const isCompanionActive = hasCompanion && this.activeScriptId === script.id && this.activeCompanionFile === companion.name;
 
-    let html = `
-      <div class="script-wrapper space-y-0.5" data-script-id="${script.id}">
+    return `
+      <div class="script-wrapper" data-script-id="${script.id}">
         <div class="script-node script-item p-1.5 rounded ${isScriptActive ? 'script-active font-semibold' : 'text-slate-300 hover:bg-slate-800/80'} cursor-pointer flex items-center justify-between"
-             data-script-id="${script.id}" draggable="true">
+             data-script-id="${script.id}" draggable="true" title="Skript '${script.name}' öffnen">
           <div class="flex items-center space-x-1.5 truncate">
-            ${hasCompanions ? `
-              <button class="btn-toggle-script-comp p-0.5 hover:text-white rounded" data-script-id="${script.id}" title="${isCompanionsCollapsed ? 'Begleitdateien einblenden' : 'Begleitdateien ausblenden'}">
-                <i data-lucide="${isCompanionsCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-3 h-3 text-slate-500 hover:text-amber-400"></i>
-              </button>
-            ` : ''}
-            <i data-lucide="${script.name.endsWith('.jmx') ? 'file-type-xml' : 'file-code'}" class="w-3.5 h-3.5 ${isScriptActive ? 'text-indigo-400' : 'text-slate-400'}"></i>
+            <i data-lucide="${script.name.endsWith('.jmx') ? 'file-type-xml' : 'file-code'}" class="w-3.5 h-3.5 ${isScriptActive ? 'text-indigo-400' : 'text-slate-400'} shrink-0"></i>
             <span class="truncate font-mono">${script.name}</span>
           </div>
-          <div class="flex items-center space-x-1">
-            ${hasCompanions ? `
-              <span class="badge-har text-[9px] px-1.5 py-0.2 rounded font-mono cursor-pointer transition" 
-                    data-script-id="${script.id}" title="HAR-Begleitdatei (${isCompanionsCollapsed ? 'eingeklappt, Klick zum Ausklappen' : 'Klick zum Einklappen'})">
+          <div class="flex items-center space-x-1 shrink-0">
+            ${hasCompanion ? `
+              <span class="badge-har text-[9px] px-1.5 py-0.2 rounded font-mono cursor-pointer transition ${isCompanionActive ? 'ring-1 ring-amber-400 bg-amber-500/35 text-amber-100 font-bold' : ''}" 
+                    data-script-id="${script.id}" 
+                    data-companion-name="${companion.name}"
+                    title="Klicken, um Begleitdatei '${companion.name}' im Editor zu öffnen">
                 HAR
               </span>
             ` : ''}
             <span class="text-[10px] text-slate-400 font-mono">v${script.version}</span>
           </div>
         </div>
+      </div>
     `;
-
-    // Begleitdateien (z.B. k6.har) direkt UNTER dem Skript anzeigen, falls nicht eingeklappt
-    if (hasCompanions && !isCompanionsCollapsed) {
-      html += `
-        <div class="pl-3.5 border-l border-slate-800 ml-2.5 my-0.5 space-y-0.5 companion-files-node animate-in fade-in duration-100">
-          ${companions.map(comp => {
-            const isCompActive = this.activeScriptId === script.id && this.activeCompanionFile === comp.name;
-            return `
-              <div class="companion-item p-1 rounded ${isCompActive ? 'bg-amber-500/20 text-amber-300 font-semibold border border-amber-500/30' : 'text-slate-400 hover:text-amber-300 hover:bg-slate-800/60'} cursor-pointer flex items-center justify-between group"
-                   data-script-id="${script.id}" data-companion-name="${comp.name}" data-companion-type="${comp.type}" title="Aufzeichnung: ${comp.name} (Schatten)">
-                <div class="flex items-center space-x-1.5 truncate">
-                  <i data-lucide="file-json" class="w-3.5 h-3.5 text-amber-400 shrink-0"></i>
-                  <span class="truncate font-mono text-[11px]">${comp.name}</span>
-                </div>
-                <span class="badge-har text-[9px] px-1.5 py-0.2 rounded font-mono">HAR</span>
-              </div>
-            `;
-          }).join('')}
-        </div>
-      `;
-    }
-
-    html += `</div>`;
-    return html;
   }
 
   bindEvents() {
@@ -574,39 +542,24 @@ export class Explorer {
       };
     });
 
-    // Begleitdateien Einklappen/Ausklappen am Skript
-    this.container.querySelectorAll('.btn-toggle-script-comp').forEach(btn => {
-      btn.onclick = (e) => {
-        e.stopPropagation();
-        const sId = btn.getAttribute('data-script-id');
-        this.toggleScriptCompanions(sId);
-      };
-    });
-
+    // Klick auf HAR-Badge öffnet direkt die Begleitdatei im Editor!
     this.container.querySelectorAll('.badge-har').forEach(badge => {
       badge.onclick = (e) => {
         e.stopPropagation();
         const sId = badge.getAttribute('data-script-id');
-        if (sId) this.toggleScriptCompanions(sId);
+        const compName = badge.getAttribute('data-companion-name');
+        if (sId && compName) {
+          this.selectCompanionFile(sId, compName);
+        }
       };
     });
 
-    // Skripte anklicken
+    // Skripte anklicken öffnet das Skript
     this.container.querySelectorAll('.script-item').forEach(item => {
       item.onclick = (e) => {
-        if (e.target.closest('.btn-toggle-script-comp') || e.target.closest('.badge-har')) return;
+        if (e.target.closest('.badge-har')) return;
         const sId = item.getAttribute('data-script-id');
         this.selectScript(sId);
-      };
-    });
-
-    // Begleitdateien (z.B. k6.har) anklicken
-    this.container.querySelectorAll('.companion-item').forEach(item => {
-      item.onclick = (e) => {
-        e.stopPropagation();
-        const sId = item.getAttribute('data-script-id');
-        const compName = item.getAttribute('data-companion-name');
-        this.selectCompanionFile(sId, compName);
       };
     });
 
@@ -687,8 +640,9 @@ export class Explorer {
         const script = this.activeProject?.scripts?.find(s => s.id === scriptId);
         if (!script) return;
 
-        const hasCompanions = (script.companion_files && script.companion_files.length > 0) || !!script.raw_har_content;
-        const isCollapsed = this.collapsedScriptCompanions.has(script.id);
+        const compName = (script.companion_files && script.companion_files.length > 0)
+          ? script.companion_files[0].name
+          : (script.raw_har_content ? (script.name.replace(/\.[^.]+$/, '') + '.har') : null);
 
         const menuItems = [
           {
@@ -722,46 +676,19 @@ export class Explorer {
           }
         ];
 
-        if (hasCompanions) {
+        if (compName) {
           menuItems.push({
-            label: isCollapsed ? 'Begleitdatei(en) einblenden' : 'Begleitdatei(en) ausblenden',
-            icon: isCollapsed ? 'eye' : 'eye-off',
-            action: () => this.toggleScriptCompanions(script.id)
+            label: `HAR-Datei im Editor öffnen (${compName})`,
+            icon: 'file-json',
+            action: () => this.selectCompanionFile(script.id, compName)
           });
-        }
-
-        menuItems.push({ separator: true });
-        menuItems.push({
-          label: 'Löschen',
-          icon: 'trash-2',
-          action: () => this.deleteScript(script)
-        });
-
-        this.contextMenu.open(e.clientX, e.clientY, menuItems);
-      });
-    });
-
-    // 1b. Kontextmenü auf Begleitdateien (z.B. k6.har)
-    this.container.querySelectorAll('.companion-item').forEach(node => {
-      node.addEventListener('contextmenu', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        const scriptId = node.getAttribute('data-script-id');
-        const compName = node.getAttribute('data-companion-name');
-
-        this.contextMenu.open(e.clientX, e.clientY, [
-          {
-            label: 'Im Editor öffnen',
-            icon: 'file-text',
-            action: () => this.selectCompanionFile(scriptId, compName)
-          },
-          {
-            label: 'k6 Skript regenerieren',
+          menuItems.push({
+            label: 'k6 Skript aus HAR regenerieren',
             icon: 'refresh-cw',
             action: async () => {
               const token = localStorage.getItem('luprunner_token');
               try {
-                const res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts/${scriptId}/companion/${compName}`, {
+                const res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts/${script.id}/companion/${compName}`, {
                   headers: { 'Authorization': `Bearer ${token}` }
                 });
                 if (res.ok) {
@@ -774,7 +701,7 @@ export class Explorer {
                   if (convRes.ok) {
                     const convData = await convRes.json();
                     if (this.onScriptSelect) {
-                      this.onScriptSelect({ id: scriptId, name: compName.replace(/\.har$/, '.js'), content: convData.k6_script, version: 1 }, this.activeProject);
+                      this.onScriptSelect({ id: script.id, name: compName.replace(/\.har$/, '.js'), content: convData.k6_script, version: 1 }, this.activeProject);
                     }
                   }
                 }
@@ -782,8 +709,17 @@ export class Explorer {
                 console.error('Regenerierung fehlgeschlagen:', err);
               }
             }
-          }
-        ]);
+          });
+        }
+
+        menuItems.push({ separator: true });
+        menuItems.push({
+          label: 'Löschen',
+          icon: 'trash-2',
+          action: () => this.deleteScript(script)
+        });
+
+        this.contextMenu.open(e.clientX, e.clientY, menuItems);
       });
     });
 
@@ -930,33 +866,6 @@ export class Explorer {
         ]);
       });
     }
-  }
-
-  toggleScriptCompanions(scriptId) {
-    if (this.collapsedScriptCompanions.has(scriptId)) {
-      this.collapsedScriptCompanions.delete(scriptId);
-    } else {
-      this.collapsedScriptCompanions.add(scriptId);
-    }
-    this.render();
-  }
-
-  toggleAllCompanions() {
-    if (!this.activeProject || !this.activeProject.scripts) return;
-    const scriptsWithCompanions = this.activeProject.scripts.filter(s => 
-      (s.companion_files && s.companion_files.length > 0) || !!s.raw_har_content
-    );
-    if (scriptsWithCompanions.length === 0) return;
-
-    const allCollapsed = scriptsWithCompanions.every(s => this.collapsedScriptCompanions.has(s.id));
-    if (allCollapsed) {
-      this.collapsedScriptCompanions.clear();
-    } else {
-      scriptsWithCompanions.forEach(s => this.collapsedScriptCompanions.add(s.id));
-    }
-    this.render();
-  }
-
   async promptMoveScript(script) {
     if (!this.activeProject) return;
     const folders = this.activeProject.folders || [];
