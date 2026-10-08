@@ -128,6 +128,7 @@ class App {
   handleProjectChange(project) {
     this.activeProject = project;
     if (this.statusBar) this.statusBar.setProject(project);
+    if (this.outputPanel) this.outputPanel.setActiveProject(project);
   }
 
   handleScriptSelect(script, project) {
@@ -137,6 +138,7 @@ class App {
       this.statusBar.setProject(project);
       this.statusBar.setActiveFile(script ? script.name : '');
     }
+    if (this.outputPanel) this.outputPanel.setActiveProject(project);
     this.tabBar.openTab(script);
   }
 
