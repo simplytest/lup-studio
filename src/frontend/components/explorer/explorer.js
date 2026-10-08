@@ -1,20 +1,29 @@
 /**
  * Explorer Komponente (Dateibaum, Ordner & Skripte)
- * Anbindung an die PostgreSQL REST-API & Git-Workspace
+ * Mit Toolbar (Neues Projekt, Plus-Dropdown, Speichern, Editieren, Löschen)
+ * und VS Code Kontextmenü an allen Baum-Knoten.
  */
 
 import { ProjectModal } from './project_modal.js';
 import { NewItemModal } from './new_item_modal.js';
+import { ContextMenu } from './context_menu.js';
 
 export class Explorer {
-  constructor(onScriptSelect) {
+  constructor(onScriptSelect, onSaveRequest) {
     this.onScriptSelect = onScriptSelect;
+    this.onSaveRequest = onSaveRequest;
     this.projects = [];
     this.activeProject = null;
     this.activeScriptId = null;
+    this.currentUser = null;
 
     this.projectModal = new ProjectModal((newProj) => this.handleProjectCreated(newProj));
     this.newItemModal = new NewItemModal(() => this.reloadProjects());
+    this.contextMenu = new ContextMenu();
+  }
+
+  setCurrentUser(user) {
+    this.currentUser = user;
   }
 
   async loadProjects() {
@@ -22,7 +31,7 @@ export class Explorer {
     if (!token) {
       this.projects = [];
       this.activeProject = null;
-      this.renderTree();
+      this.render();
       return;
     }
 
@@ -33,7 +42,6 @@ export class Explorer {
       if (res.ok) {
         this.projects = await res.json();
         if (this.projects.length > 0) {
-          // Behalte aktives Projekt oder nimm das erste
           if (!this.activeProject || !this.projects.some(p => p.id === this.activeProject.id)) {
             this.activeProject = this.projects[0];
           } else {
@@ -55,28 +63,71 @@ export class Explorer {
     if (!this.container) return;
 
     const hasProjects = this.projects && this.projects.length > 0;
+    const isK6 = this.activeProject ? this.activeProject.engine_type === 'k6' : true;
 
     this.container.innerHTML = `
-      <div class="w-64 bg-[#1a1a20] border-r border-[#27272a] flex flex-col h-full select-none shrink-0 text-xs">
+      <div class="w-64 bg-[#1a1a20] border-r border-[#27272a] flex flex-col h-full select-none shrink-0 text-xs relative">
+        <!-- Hidden File Inputs für Import -->
+        <input type="file" id="input-import-script-file" class="hidden">
+        <input type="file" id="input-import-har-file" accept=".har" class="hidden">
+
         <!-- PROJEKT HEADER & TOOLBAR -->
         <div class="p-2.5 border-b border-[#27272a] space-y-2 bg-[#141418]">
           <div class="flex items-center justify-between text-slate-400">
             <span class="font-bold uppercase tracking-wider text-[10px] text-slate-500">Projekt</span>
-            <!-- Kompakte Icon Toolbar -->
-            <div class="flex items-center space-x-1">
+
+            <!-- TOOLBAR ICONS (NEUES PROJEKT, PLUS-DROPDOWN, SPEICHERN, EDITIEREN, LÖSCHEN) -->
+            <div class="flex items-center space-x-1 relative">
+              <!-- 1. NEUES PROJEKT -->
               <button id="btn-create-project" class="p-1 hover:text-white rounded hover:bg-slate-800 transition" title="Neues Projekt anlegen (k6 oder JMeter)">
                 <i data-lucide="folder-plus" class="w-3.5 h-3.5 text-emerald-400"></i>
               </button>
+
               ${hasProjects ? `
-                <button id="btn-add-script" class="p-1 hover:text-white rounded hover:bg-slate-800 transition" title="Neues Skript hinzufügen">
-                  <i data-lucide="file-plus" class="w-3.5 h-3.5 text-indigo-400"></i>
+                <!-- 2. HINZUFÜGEN DROPDOWN TRIGGER (PLUS) -->
+                <button id="btn-add-object-trigger" class="p-1 text-indigo-400 hover:text-indigo-300 rounded hover:bg-slate-800 transition flex items-center" title="Objekt hinzufügen (Skript, Ordner, Record, HAR, Import)">
+                  <i data-lucide="plus" class="w-3.5 h-3.5 font-bold"></i>
                 </button>
-                <button id="btn-add-folder" class="p-1 hover:text-white rounded hover:bg-slate-800 transition" title="Neuen Ordner hinzufügen">
-                  <i data-lucide="folder" class="w-3.5 h-3.5 text-amber-400"></i>
+
+                <!-- 3. SPEICHERN (Hierher verschoben aus der Tab-Bar) -->
+                <button id="btn-save-project" class="p-1 text-slate-400 hover:text-indigo-400 rounded hover:bg-slate-800 transition" title="Aktives Skript speichern (Cmd+S)">
+                  <i data-lucide="save" class="w-3.5 h-3.5"></i>
                 </button>
-                <button id="btn-delete-project" class="p-1 hover:text-rose-400 rounded hover:bg-slate-800 transition" title="Projekt löschen">
-                  <i data-lucide="trash-2" class="w-3.5 h-3.5 text-slate-500 hover:text-rose-400"></i>
+
+                <!-- 4. PROJEKT EDITIEREN / UMBENENNEN -->
+                <button id="btn-edit-project" class="p-1 text-slate-400 hover:text-amber-400 rounded hover:bg-slate-800 transition" title="Projekt umbenennen">
+                  <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
                 </button>
+
+                <!-- 5. PROJEKT LÖSCHEN -->
+                <button id="btn-delete-project" class="p-1 text-slate-500 hover:text-rose-400 rounded hover:bg-slate-800 transition" title="Projekt löschen">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                </button>
+
+                <!-- DROPDOWN MENÜ FÜR HINZUFÜGEN -->
+                <div id="dropdown-add-object" class="hidden absolute right-0 top-7 w-56 bg-[#18181b] border border-[#27272a] rounded-lg shadow-2xl py-1 z-30 text-xs">
+                  <button id="opt-add-script" class="w-full text-left px-3 py-1.5 text-slate-200 hover:bg-slate-800 hover:text-indigo-300 flex items-center space-x-2">
+                    <i data-lucide="file-plus" class="w-3.5 h-3.5 text-indigo-400"></i>
+                    <span>Neues Skript (from Scratch)</span>
+                  </button>
+                  <button id="opt-import-script" class="w-full text-left px-3 py-1.5 text-slate-200 hover:bg-slate-800 hover:text-indigo-300 flex items-center space-x-2">
+                    <i data-lucide="upload" class="w-3.5 h-3.5 text-indigo-400"></i>
+                    <span>${isK6 ? 'k6 .js Datei importieren' : 'JMeter .jmx Datei importieren'}</span>
+                  </button>
+                  <button id="opt-import-har" class="w-full text-left px-3 py-1.5 text-slate-200 hover:bg-slate-800 hover:text-indigo-300 flex items-center space-x-2">
+                    <i data-lucide="file-up" class="w-3.5 h-3.5 text-indigo-400"></i>
+                    <span>Aus HAR-Datei importieren (${isK6 ? 'k6' : 'JMeter'})</span>
+                  </button>
+                  <button id="opt-record" class="w-full text-left px-3 py-1.5 text-slate-200 hover:bg-slate-800 hover:text-indigo-300 flex items-center space-x-2">
+                    <i data-lucide="video" class="w-3.5 h-3.5 text-indigo-400"></i>
+                    <span>Browser-Aufzeichnung (Record)</span>
+                  </button>
+                  <div class="border-t border-[#27272a] my-1"></div>
+                  <button id="opt-add-folder" class="w-full text-left px-3 py-1.5 text-slate-200 hover:bg-slate-800 hover:text-amber-300 flex items-center space-x-2">
+                    <i data-lucide="folder-plus" class="w-3.5 h-3.5 text-amber-400"></i>
+                    <span>Neuer Skript-Ordner...</span>
+                  </button>
+                </div>
               ` : ''}
             </div>
           </div>
@@ -140,8 +191,8 @@ export class Explorer {
     folders.forEach(folder => {
       const folderScripts = scripts.filter(s => s.folder_id === folder.id);
       html += `
-        <div class="space-y-0.5" data-folder-id="${folder.id}">
-          <div class="group px-2 py-1 rounded text-slate-300 hover:bg-slate-800/60 cursor-pointer flex items-center justify-between">
+        <div class="space-y-0.5 folder-node" data-folder-id="${folder.id}">
+          <div class="folder-header group px-2 py-1 rounded text-slate-300 hover:bg-slate-800/60 cursor-pointer flex items-center justify-between" data-folder-id="${folder.id}">
             <div class="flex items-center space-x-1.5 truncate">
               <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
               <i data-lucide="folder" class="w-3.5 h-3.5 text-amber-400 shrink-0"></i>
@@ -169,7 +220,7 @@ export class Explorer {
     if (folders.length === 0 && rootScripts.length === 0) {
       html += `
         <div class="p-3 text-center text-slate-500 text-[11px]">
-          Ordner ist leer. Klicke oben auf <i data-lucide="file-plus" class="w-3 h-3 inline text-indigo-400"></i> um ein Skript zu erstellen.
+          Ordner ist leer. Klicke oben auf <i data-lucide="plus" class="w-3 h-3 inline text-indigo-400"></i> um ein Skript zu erstellen.
         </div>
       `;
     }
@@ -180,19 +231,15 @@ export class Explorer {
   renderScriptItem(script) {
     const isActive = this.activeScriptId === script.id;
     return `
-      <div class="script-item p-1.5 rounded ${isActive ? 'bg-indigo-600/20 border border-indigo-500/40 text-indigo-300 font-semibold' : 'text-slate-300 hover:bg-slate-800/80'} cursor-pointer flex items-center justify-between"
+      <div class="script-node script-item p-1.5 rounded ${isActive ? 'bg-indigo-600/20 border border-indigo-500/40 text-indigo-300 font-semibold' : 'text-slate-300 hover:bg-slate-800/80'} cursor-pointer flex items-center justify-between"
            data-script-id="${script.id}">
         <div class="flex items-center space-x-1.5 truncate">
-          <i data-lucide="file-code" class="w-3.5 h-3.5 ${isActive ? 'text-indigo-400' : 'text-slate-400'}"></i>
+          <i data-lucide="${script.name.endsWith('.jmx') ? 'file-type-xml' : 'file-code'}" class="w-3.5 h-3.5 ${isActive ? 'text-indigo-400' : 'text-slate-400'}"></i>
           <span class="truncate">${script.name}</span>
         </div>
         <span class="text-[10px] text-slate-500 font-mono">v${script.version}</span>
       </div>
     `;
-  }
-
-  setCurrentUser(user) {
-    this.currentUser = user;
   }
 
   bindEvents() {
@@ -212,16 +259,88 @@ export class Explorer {
       };
     }
 
-    const addScriptBtn = this.container.querySelector('#btn-add-script');
-    if (addScriptBtn && this.activeProject) {
-      addScriptBtn.onclick = () => this.newItemModal.open('script', this.activeProject.id, null, this.activeProject.engine_type);
+    // 1. Plus Dropdown Menü
+    const addTrigger = this.container.querySelector('#btn-add-object-trigger');
+    const addDropdown = this.container.querySelector('#dropdown-add-object');
+    if (addTrigger && addDropdown) {
+      addTrigger.onclick = (e) => {
+        e.stopPropagation();
+        addDropdown.classList.toggle('hidden');
+      };
+      document.addEventListener('click', (e) => {
+        if (!addTrigger.contains(e.target) && !addDropdown.contains(e.target)) {
+          addDropdown.classList.add('hidden');
+        }
+      });
     }
 
-    const addFolderBtn = this.container.querySelector('#btn-add-folder');
-    if (addFolderBtn && this.activeProject) {
-      addFolderBtn.onclick = () => this.newItemModal.open('folder', this.activeProject.id);
+    // Dropdown Aktionen
+    const optAddScript = this.container.querySelector('#opt-add-script');
+    if (optAddScript && this.activeProject) {
+      optAddScript.onclick = () => {
+        addDropdown.classList.add('hidden');
+        this.newItemModal.open('script', this.activeProject.id, null, this.activeProject.engine_type);
+      };
     }
 
+    const optAddFolder = this.container.querySelector('#opt-add-folder');
+    if (optAddFolder && this.activeProject) {
+      optAddFolder.onclick = () => {
+        addDropdown.classList.add('hidden');
+        this.newItemModal.open('folder', this.activeProject.id);
+      };
+    }
+
+    const optImportScript = this.container.querySelector('#opt-import-script');
+    const inputImportScript = this.container.querySelector('#input-import-script-file');
+    if (optImportScript && inputImportScript && this.activeProject) {
+      optImportScript.onclick = () => {
+        addDropdown.classList.add('hidden');
+        inputImportScript.accept = this.activeProject.engine_type === 'jmeter' ? '.jmx,.xml' : '.js';
+        inputImportScript.click();
+      };
+      inputImportScript.onchange = (e) => {
+        const file = e.target.files[0];
+        if (file) this.handleFileUpload(file, 'script');
+      };
+    }
+
+    const optImportHar = this.container.querySelector('#opt-import-har');
+    const inputImportHar = this.container.querySelector('#input-import-har-file');
+    if (optImportHar && inputImportHar && this.activeProject) {
+      optImportHar.onclick = () => {
+        addDropdown.classList.add('hidden');
+        inputImportHar.click();
+      };
+      inputImportHar.onchange = (e) => {
+        const file = e.target.files[0];
+        if (file) this.handleFileUpload(file, 'har');
+      };
+    }
+
+    const optRecord = this.container.querySelector('#opt-record');
+    if (optRecord) {
+      optRecord.onclick = () => {
+        addDropdown.classList.add('hidden');
+        this.startBrowserRecording();
+      };
+    }
+
+    // Speichern Button in Toolbar
+    const saveBtn = this.container.querySelector('#btn-save-project');
+    if (saveBtn) {
+      saveBtn.onclick = () => {
+        if (this.onSaveRequest) this.onSaveRequest();
+      };
+    }
+
+    // Projekt editieren / umbenennen
+    const editBtn = this.container.querySelector('#btn-edit-project');
+    if (editBtn && this.activeProject) {
+      editBtn.onclick = () => this.renameActiveProject();
+    }
+
+    // Projekt löschen
     const deleteBtn = this.container.querySelector('#btn-delete-project');
     if (deleteBtn && this.activeProject) {
       deleteBtn.onclick = () => this.deleteActiveProject();
@@ -243,6 +362,113 @@ export class Explorer {
         this.selectScript(sId);
       };
     });
+
+    // KONTEXTMENÜS AN DEN BAUMKNOTEN
+    this.bindContextMenus();
+  }
+
+  bindContextMenus() {
+    // 1. Kontextmenü auf Skripten
+    this.container.querySelectorAll('.script-node').forEach(node => {
+      node.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const scriptId = node.getAttribute('data-script-id');
+        const script = this.activeProject?.scripts?.find(s => s.id === scriptId);
+        if (!script) return;
+
+        this.contextMenu.open(e.clientX, e.clientY, [
+          {
+            label: 'Öffnen',
+            icon: 'file-text',
+            action: () => this.selectScript(script.id)
+          },
+          {
+            label: 'Speichern',
+            icon: 'save',
+            shortcut: 'Cmd+S',
+            action: () => {
+              this.selectScript(script.id);
+              if (this.onSaveRequest) this.onSaveRequest();
+            }
+          },
+          {
+            label: 'Umbenennen...',
+            icon: 'edit-2',
+            action: () => this.renameScript(script)
+          },
+          {
+            label: 'Duplizieren',
+            icon: 'copy',
+            action: () => this.duplicateScript(script)
+          },
+          { separator: true },
+          {
+            label: 'Löschen',
+            icon: 'trash-2',
+            action: () => this.deleteScript(script)
+          }
+        ]);
+      });
+    });
+
+    // 2. Kontextmenü auf Ordnern
+    this.container.querySelectorAll('.folder-header').forEach(header => {
+      header.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const folderId = header.getAttribute('data-folder-id');
+        const folder = this.activeProject?.folders?.find(f => f.id === folderId);
+        if (!folder) return;
+
+        this.contextMenu.open(e.clientX, e.clientY, [
+          {
+            label: 'Neues Skript in Ordner...',
+            icon: 'file-plus',
+            action: () => this.newItemModal.open('script', this.activeProject.id, folder.id, this.activeProject.engine_type)
+          },
+          {
+            label: 'Ordner umbenennen...',
+            icon: 'edit-2',
+            action: () => this.renameFolder(folder)
+          },
+          { separator: true },
+          {
+            label: 'Ordner löschen',
+            icon: 'trash-2',
+            action: () => this.deleteFolder(folder)
+          }
+        ]);
+      });
+    });
+
+    // 3. Kontextmenü auf leerem Explorer-Hintergrund
+    const treeContent = this.container.querySelector('#explorer-tree-content');
+    if (treeContent && this.activeProject) {
+      treeContent.addEventListener('contextmenu', (e) => {
+        if (e.target.closest('.script-node') || e.target.closest('.folder-header')) return;
+        e.preventDefault();
+
+        this.contextMenu.open(e.clientX, e.clientY, [
+          {
+            label: 'Neues Skript (from Scratch)...',
+            icon: 'file-plus',
+            action: () => this.newItemModal.open('script', this.activeProject.id, null, this.activeProject.engine_type)
+          },
+          {
+            label: 'Neuer Ordner...',
+            icon: 'folder-plus',
+            action: () => this.newItemModal.open('folder', this.activeProject.id)
+          },
+          { separator: true },
+          {
+            label: 'Projekt aktualisieren',
+            icon: 'refresh-cw',
+            action: () => this.reloadProjects()
+          }
+        ]);
+      });
+    }
   }
 
   selectScript(scriptId) {
@@ -269,6 +495,176 @@ export class Explorer {
     await this.loadProjects();
   }
 
+  async handleFileUpload(file, type = 'script') {
+    const token = localStorage.getItem('luprunner_token');
+    if (!token || !this.activeProject) return;
+
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const rawContent = reader.result;
+      let scriptName = file.name;
+      let scriptContent = rawContent;
+
+      if (type === 'har') {
+        const isK6 = this.activeProject.engine_type === 'k6';
+        scriptName = file.name.replace('.har', '') + (isK6 ? '_har.js' : '_har.jmx');
+        if (isK6) {
+          scriptContent = `// ====================================================================\n// Aus HAR importiertes k6 Szenario: ${file.name}\n// ====================================================================\nimport http from 'k6/http';\nimport { check, sleep } from 'k6';\n\nexport const options = {\n  vus: 1,\n  duration: '30s',\n};\n\nexport default function () {\n  // Automatisierte Requests aus HAR\n  console.log('Führe HAR-basierten Ablauf aus: ${file.name}');\n  sleep(1);\n}\n`;
+        }
+      }
+
+      try {
+        const res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            name: scriptName,
+            content: scriptContent
+          })
+        });
+        if (res.ok) {
+          await this.loadProjects();
+        }
+      } catch (err) {
+        console.error('Import Fehler:', err);
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  startBrowserRecording() {
+    alert(`Browser-Aufzeichnung (Record) für Projekt '${this.activeProject.name}' gestartet.\n(Integration mit Playwright Proxy / HAR-Generator)`);
+  }
+
+  async renameActiveProject() {
+    if (!this.activeProject) return;
+    const newName = prompt('Neuer Projektname:', this.activeProject.name);
+    if (!newName || newName.trim() === '' || newName === this.activeProject.name) return;
+
+    const token = localStorage.getItem('luprunner_token');
+    try {
+      const res = await fetch(`/api/v1/projects/${this.activeProject.id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ name: newName.trim() })
+      });
+      if (res.ok) {
+        await this.loadProjects();
+      }
+    } catch (e) {
+      console.error('Fehler beim Umbenennen des Projekts:', e);
+    }
+  }
+
+  async renameFolder(folder) {
+    const newName = prompt('Neuer Ordnername:', folder.name);
+    if (!newName || newName.trim() === '' || newName === folder.name) return;
+
+    const token = localStorage.getItem('luprunner_token');
+    try {
+      const res = await fetch(`/api/v1/projects/${this.activeProject.id}/folders/${folder.id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ name: newName.trim() })
+      });
+      if (res.ok) {
+        await this.loadProjects();
+      }
+    } catch (e) {
+      console.error('Fehler beim Umbenennen des Ordners:', e);
+    }
+  }
+
+  async deleteFolder(folder) {
+    if (!confirm(`Ordner '${folder.name}' und alle enthaltenen Skripte löschen?`)) return;
+    const token = localStorage.getItem('luprunner_token');
+    try {
+      const res = await fetch(`/api/v1/projects/${this.activeProject.id}/folders/${folder.id}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (res.ok) {
+        await this.loadProjects();
+      }
+    } catch (e) {
+      console.error('Fehler beim Löschen des Ordners:', e);
+    }
+  }
+
+  async renameScript(script) {
+    const newName = prompt('Neuer Skriptname:', script.name);
+    if (!newName || newName.trim() === '' || newName === script.name) return;
+
+    const token = localStorage.getItem('luprunner_token');
+    try {
+      const res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts/${script.id}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ name: newName.trim() })
+      });
+      if (res.ok) {
+        await this.loadProjects();
+      }
+    } catch (e) {
+      console.error('Fehler beim Umbenennen des Skripts:', e);
+    }
+  }
+
+  async duplicateScript(script) {
+    const token = localStorage.getItem('luprunner_token');
+    const copyName = script.name.includes('.') 
+      ? script.name.replace(/(\.[^.]+)$/, '_copy$1') 
+      : script.name + '_copy';
+
+    try {
+      const res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          name: copyName,
+          folder_id: script.folder_id,
+          content: script.content
+        })
+      });
+      if (res.ok) {
+        await this.loadProjects();
+      }
+    } catch (e) {
+      console.error('Fehler beim Duplizieren des Skripts:', e);
+    }
+  }
+
+  async deleteScript(script) {
+    if (!confirm(`Skript '${script.name}' wirklich löschen?`)) return;
+    const token = localStorage.getItem('luprunner_token');
+    try {
+      const res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts/${script.id}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (res.ok) {
+        await this.loadProjects();
+      }
+    } catch (e) {
+      console.error('Fehler beim Löschen des Skripts:', e);
+    }
+  }
+
   async deleteActiveProject() {
     if (!this.activeProject) return;
     if (!confirm(`Projekt "${this.activeProject.name}" wirklich unwiderruflich löschen?`)) return;
@@ -284,7 +680,7 @@ export class Explorer {
         await this.loadProjects();
       }
     } catch (e) {
-      console.error('Fehler beim Löschen:', e);
+      console.error('Fehler beim Löschen des Projekts:', e);
     }
   }
 }

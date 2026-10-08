@@ -10,8 +10,10 @@ from src.backend.api.auth_router import get_current_user
 from src.backend.models.auth_dto import UserResponse
 from src.backend.models.project_dto import (
     ProjectCreateRequest,
+    ProjectUpdateRequest,
     ProjectResponse,
     FolderCreateRequest,
+    FolderUpdateRequest,
     FolderResponse,
     ScriptCreateRequest,
     ScriptResponse,
@@ -84,6 +86,33 @@ def get_project(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
     return ProjectResponse.model_validate(project)
 
+@router.put("/{project_id}", response_model=ProjectResponse)
+def update_project(
+    project_id: uuid.UUID,
+    req: ProjectUpdateRequest,
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    repo = ProjectRepository(db)
+    project = repo.get_by_id(project_id, current_user.id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
+
+    cfg = dict(project.config_json or {})
+    if req.icon is not None:
+        cfg["icon"] = req.icon
+    if req.config_json is not None:
+        cfg.update(req.config_json)
+
+    updated = repo.update(
+        project_id=project_id,
+        owner_id=current_user.id,
+        name=req.name,
+        description=req.description,
+        config_json=cfg
+    )
+    return ProjectResponse.model_validate(updated)
+
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_project(
     project_id: uuid.UUID,
@@ -114,6 +143,25 @@ def create_folder(
     s_repo = ScriptRepository(db)
     folder = s_repo.create_folder(project_id, req.name)
     return FolderResponse.model_validate(folder)
+
+@router.put("/{project_id}/folders/{folder_id}", response_model=FolderResponse)
+def update_folder(
+    project_id: uuid.UUID,
+    folder_id: uuid.UUID,
+    req: FolderUpdateRequest,
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    p_repo = ProjectRepository(db)
+    project = p_repo.get_by_id(project_id, current_user.id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
+
+    s_repo = ScriptRepository(db)
+    updated = s_repo.update_folder(folder_id, project_id, req.name)
+    if not updated:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ordner nicht gefunden.")
+    return FolderResponse.model_validate(updated)
 
 @router.delete("/{project_id}/folders/{folder_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_folder(

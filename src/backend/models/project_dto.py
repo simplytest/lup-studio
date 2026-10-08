@@ -32,6 +32,9 @@ class ScriptResponse(BaseModel):
 class FolderCreateRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
 
+class FolderUpdateRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=255)
+
 class FolderResponse(BaseModel):
     id: uuid.UUID
     project_id: uuid.UUID
@@ -49,6 +52,12 @@ class ProjectCreateRequest(BaseModel):
     icon: Optional[str] = None
     workspace_path: Optional[str] = None
     config_json: Optional[Dict[str, Any]] = Field(default_factory=dict)
+
+class ProjectUpdateRequest(BaseModel):
+    name: Optional[str] = None
+    description: Optional[str] = None
+    icon: Optional[str] = None
+    config_json: Optional[Dict[str, Any]] = None
 
 class ProjectResponse(BaseModel):
     id: uuid.UUID

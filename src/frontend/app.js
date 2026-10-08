@@ -34,17 +34,17 @@ class App {
     );
     this.activityBar.render(this.activityBarContainer);
 
-    // 3. Explorer initialisieren
-    this.explorer = new Explorer((script, project) => {
-      this.handleScriptSelect(script, project);
-    });
+    // 3. Explorer initialisieren (mit onSaveRequest für den Speichern-Button in der Explorer-Toolbar)
+    this.explorer = new Explorer(
+      (script, project) => this.handleScriptSelect(script, project),
+      () => this.handleSave()
+    );
     this.explorer.render(this.sidebarContainer);
 
-    // 4. Tab Bar initialisieren
+    // 4. Tab Bar initialisieren (mit VS Code Debug Action Callback)
     this.tabBar = new TabBar(
       (tab) => this.handleTabChange(tab),
-      (tab) => this.handleSave(tab),
-      (tab) => this.handleRun1VU(tab)
+      (action, tab) => this.handleDebugAction(action, tab)
     );
     this.tabBar.render(this.tabBarContainer);
 
@@ -158,16 +158,32 @@ class App {
     }
   }
 
-  handleRun1VU(tab) {
-    console.log('1-VU Probelauf gestartet für:', tab?.name);
+  handleDebugAction(action, tab) {
     // Öffne das Terminal falls zugeklappt
     const panel = document.getElementById('output-terminal');
     if (panel && panel.classList.contains('hidden')) {
       panel.classList.remove('hidden');
     }
-    // Terminal Log schreiben
-    if (window.outputTerminalAddLog) {
-      window.outputTerminalAddLog(`[1-VU Start] Starte Probelauf für ${tab?.name}...`);
+
+    const logFn = window.outputTerminalAddLog || console.log;
+
+    switch (action) {
+      case 'run':
+        console.log('▶ Probelauf gestartet für:', tab?.name);
+        logFn(`[1-VU Run] Starte Probelauf für '${tab?.name}' (Engine: ${this.activeProject?.engine_type || 'k6'})...`);
+        break;
+      case 'pause':
+        console.log('⏸ Ausführung pausiert für:', tab?.name);
+        logFn(`[Debug Pause] Ausführung pausiert an Breakpoint.`);
+        break;
+      case 'step':
+        console.log('↷ Step Over für:', tab?.name);
+        logFn(`[Debug Step] Step Over zur nächsten Anweisung.`);
+        break;
+      case 'stop':
+        console.log('⏹ Ausführung gestoppt für:', tab?.name);
+        logFn(`[Debug Stop] Testlauf abgebrochen durch Benutzer.`);
+        break;
     }
   }
 

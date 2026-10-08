@@ -1,18 +1,21 @@
 /**
  * Tab-Bar Komponente (Multi-Tab Verwaltung wie in VS Code)
+ * Mit VS Code Debug/Execution Leiste (Run, Pause, Step Over, Stop)
  */
 
 export class TabBar {
-  constructor(onTabChange, onSaveRequest, onRunRequest) {
+  constructor(onTabChange, onDebugAction) {
     this.onTabChange = onTabChange;
-    this.onSaveRequest = onSaveRequest;
-    this.onRunRequest = onRunRequest;
+    this.onDebugAction = onDebugAction;
     this.tabs = [];
   }
 
   render(container) {
     if (container) this.container = container;
     if (!this.container) return;
+
+    const activeTab = this.getActiveTab();
+    const hasActiveTab = !!activeTab;
 
     this.container.innerHTML = `
       <div class="h-9 bg-[#141418] border-b border-[#27272a] flex items-center justify-between select-none overflow-x-auto shrink-0">
@@ -31,16 +34,26 @@ export class TabBar {
           `).join('')}
         </div>
 
-        <!-- Rechte Editor Aktionen (Run & Save) -->
-        <div class="flex items-center space-x-2 px-3 shrink-0">
-          <button id="btn-save-script" class="flex items-center space-x-1 px-2.5 py-1 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded text-xs transition border border-slate-700 shadow-sm" title="Skript speichern (Cmd+S)">
-            <i data-lucide="save" class="w-3.5 h-3.5 text-indigo-400"></i>
-            <span>Speichern</span>
-          </button>
-          <button id="btn-run-1vu" class="flex items-center space-x-1 px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white rounded text-xs font-semibold shadow transition" title="1-VU Probelauf im Terminal starten">
-            <i data-lucide="play" class="w-3 h-3 fill-current"></i>
-            <span>1-VU Test</span>
-          </button>
+        <!-- Rechte VS Code Debug / Execution Toolbar -->
+        <div class="flex items-center space-x-1 px-3 shrink-0 ${hasActiveTab ? '' : 'opacity-25 pointer-events-none'}" id="debug-toolbar">
+          <div class="flex items-center space-x-0.5 bg-[#18181b] border border-[#27272a] rounded px-1 py-0.5 shadow-sm">
+            <!-- RUN -->
+            <button id="btn-debug-run" class="p-1 text-emerald-400 hover:text-emerald-300 hover:bg-slate-800 rounded transition" title="Ausführen / 1-VU Probelauf (F5)">
+              <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
+            </button>
+            <!-- PAUSE -->
+            <button id="btn-debug-pause" class="p-1 text-amber-400 hover:text-amber-300 hover:bg-slate-800 rounded transition" title="Pausieren (F6)">
+              <i data-lucide="pause" class="w-3.5 h-3.5 fill-current"></i>
+            </button>
+            <!-- STEP OVER -->
+            <button id="btn-debug-step" class="p-1 text-indigo-400 hover:text-indigo-300 hover:bg-slate-800 rounded transition" title="Einzelschritt (Step Over / F10)">
+              <i data-lucide="step-forward" class="w-3.5 h-3.5"></i>
+            </button>
+            <!-- STOP -->
+            <button id="btn-debug-stop" class="p-1 text-rose-400 hover:text-rose-300 hover:bg-slate-800 rounded transition" title="Stoppen / Abbrechen (Shift+F5)">
+              <i data-lucide="square" class="w-3.5 h-3.5 fill-current"></i>
+            </button>
+          </div>
         </div>
       </div>
     `;
@@ -66,21 +79,23 @@ export class TabBar {
       });
     });
 
-    const saveBtn = this.container.querySelector('#btn-save-script');
-    if (saveBtn) {
-      saveBtn.onclick = () => {
-        const active = this.getActiveTab();
-        if (active && this.onSaveRequest) this.onSaveRequest(active);
-      };
-    }
+    // Debug Action Buttons
+    const setupDebugBtn = (id, type) => {
+      const btn = this.container.querySelector(id);
+      if (btn) {
+        btn.onclick = () => {
+          const active = this.getActiveTab();
+          if (active && this.onDebugAction) {
+            this.onDebugAction(type, active);
+          }
+        };
+      }
+    };
 
-    const runBtn = this.container.querySelector('#btn-run-1vu');
-    if (runBtn) {
-      runBtn.onclick = () => {
-        const active = this.getActiveTab();
-        if (active && this.onRunRequest) this.onRunRequest(active);
-      };
-    }
+    setupDebugBtn('#btn-debug-run', 'run');
+    setupDebugBtn('#btn-debug-pause', 'pause');
+    setupDebugBtn('#btn-debug-step', 'step');
+    setupDebugBtn('#btn-debug-stop', 'stop');
   }
 
   openTab(script) {
@@ -99,7 +114,7 @@ export class TabBar {
     } else {
       this.tabs.forEach(t => t.active = false);
       tab.active = true;
-      tab.script = script; // Aktualisiere Objektreferenz
+      tab.script = script;
     }
 
     this.render();
