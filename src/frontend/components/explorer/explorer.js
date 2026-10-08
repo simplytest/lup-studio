@@ -84,9 +84,9 @@ export class Explorer {
               </button>
 
               ${hasProjects ? `
-                <!-- 2. HINZUFÜGEN DROPDOWN TRIGGER (PLUS) -->
+                <!-- 2. HINZUFÜGEN DROPDOWN TRIGGER (BLATT MIT PLUS) -->
                 <button id="btn-add-object-trigger" class="p-1 text-indigo-400 hover:text-indigo-300 rounded hover:bg-slate-800 transition flex items-center" title="Objekt hinzufügen (Skript, Ordner, Record, HAR, Import)">
-                  <i data-lucide="plus" class="w-3.5 h-3.5 font-bold"></i>
+                  <i data-lucide="file-plus" class="w-3.5 h-3.5"></i>
                 </button>
 
                 <!-- 3. SPEICHERN (Hierher verschoben aus der Tab-Bar) -->
