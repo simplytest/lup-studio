@@ -27,3 +27,5 @@ Thumbs.db
 *.log
 tmp/
 prototype/projects_workspace/
+bin/
+testruns/

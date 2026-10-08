@@ -138,7 +138,10 @@ class App {
       this.statusBar.setProject(project);
       this.statusBar.setActiveFile(script ? script.name : '');
     }
-    if (this.outputPanel) this.outputPanel.setActiveProject(project);
+    if (this.outputPanel) {
+      this.outputPanel.setActiveProject(project);
+      this.outputPanel.setActiveScript(script);
+    }
     this.tabBar.openTab(script);
   }
 
@@ -151,6 +154,9 @@ class App {
     }
     this.activeScript = tab.script;
     if (this.statusBar) this.statusBar.setActiveFile(tab.name);
+    if (this.outputPanel) {
+      this.outputPanel.setActiveScript(tab.script);
+    }
     this.editor.setContent(tab.content, tab.name);
   }
 
@@ -194,17 +200,17 @@ class App {
   }
 
   handleDebugAction(action, tab) {
-    const panel = document.getElementById('output-terminal');
-    if (panel && panel.classList.contains('hidden')) {
-      panel.classList.remove('hidden');
-    }
-
     const logFn = window.outputTerminalAddLog || console.log;
 
     switch (action) {
       case 'run':
-        console.log('▶ Probelauf gestartet für:', tab?.name);
-        logFn(`[1-VU Run] Starte Probelauf für '${tab?.name}' (Engine: ${this.activeProject?.engine_type || 'k6'})...`);
+        console.log('▶ 1-VU Probelauf gestartet für:', tab?.name);
+        if (this.outputPanel && this.activeProject && tab?.script) {
+          const currentCode = this.editor.getValue();
+          this.outputPanel.start1VuRun(this.activeProject, tab.script, currentCode);
+        } else {
+          logFn(`[1-VU Run] Kein aktives Skript ausgewählt.`);
+        }
         break;
       case 'pause':
         console.log('⏸ Ausführung pausiert für:', tab?.name);

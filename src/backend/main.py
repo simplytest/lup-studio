@@ -39,12 +39,14 @@ from src.backend.api.settings_router import router as settings_router
 from src.backend.api.terminal_router import router as terminal_router
 from src.backend.api.system_router import router as system_router
 from src.backend.api.recording_router import router as recording_router
+from src.backend.api.execution_router import router as execution_router
 app.include_router(auth_router)
 app.include_router(project_router)
 app.include_router(settings_router)
 app.include_router(terminal_router)
 app.include_router(system_router)
 app.include_router(recording_router)
+app.include_router(execution_router)
 
 # Statisches modulares Frontend ausliefern
 FRONTEND_DIR = Path(__file__).parent.parent / "frontend"

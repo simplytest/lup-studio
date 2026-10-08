@@ -8,17 +8,22 @@ from typing import Dict, Any, Optional
 class K6Service:
     @staticmethod
     def find_k6_binary() -> Optional[str]:
-        # 1. Aus Umgebungsvariable
+        # 1. App-eigenes Unterverzeichnis bin/k6 (Priority 1: Standalone im App-Runtime-Ordner)
+        app_bin = Path(__file__).resolve().parents[3] / "bin" / "k6"
+        if app_bin.exists() and os.access(app_bin, os.X_OK):
+            return str(app_bin)
+
+        # 2. Aus Umgebungsvariable
         env_path = os.getenv("K6_BIN_PATH")
         if env_path and Path(env_path).exists() and os.access(env_path, os.X_OK):
             return env_path
 
-        # 2. Im System-PATH suchen
+        # 3. Im System-PATH suchen
         found = shutil.which("k6")
         if found:
             return found
 
-        # 3. Typische Standardpfade auf macOS & Linux prüfen
+        # 4. Typische Standardpfade auf macOS & Linux prüfen
         candidates = [
             "/usr/local/bin/k6",
             "/opt/homebrew/bin/k6",
