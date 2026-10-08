@@ -237,17 +237,55 @@ export class Explorer {
   }
 
   renderScriptItem(script) {
-    const isActive = this.activeScriptId === script.id;
-    return `
-      <div class="script-node script-item p-1.5 rounded ${isActive ? 'bg-indigo-600/20 border border-indigo-500/40 text-indigo-300 font-semibold' : 'text-slate-300 hover:bg-slate-800/80'} cursor-pointer flex items-center justify-between"
-           data-script-id="${script.id}">
-        <div class="flex items-center space-x-1.5 truncate">
-          <i data-lucide="${script.name.endsWith('.jmx') ? 'file-type-xml' : 'file-code'}" class="w-3.5 h-3.5 ${isActive ? 'text-indigo-400' : 'text-slate-400'}"></i>
-          <span class="truncate">${script.name}</span>
+    const isScriptActive = this.activeScriptId === script.id && !this.activeCompanionFile;
+    const companions = Array.isArray(script.companion_files) ? [...script.companion_files] : [];
+
+    // Fallback: Wenn raw_har_content vorhanden ist, aber noch nicht in companion_files
+    if (script.raw_har_content && !companions.some(c => c.name.endsWith('.har'))) {
+      const baseName = script.name.includes('.') ? script.name.substring(0, script.name.lastIndexOf('.')) : script.name;
+      companions.push({ name: `${baseName}.har`, type: 'har', source: 'db' });
+    }
+
+    const hasCompanions = companions.length > 0;
+
+    let html = `
+      <div class="script-wrapper space-y-0.5">
+        <div class="script-node script-item p-1.5 rounded ${isScriptActive ? 'bg-indigo-600/20 border border-indigo-500/40 text-indigo-300 font-semibold' : 'text-slate-300 hover:bg-slate-800/80'} cursor-pointer flex items-center justify-between"
+             data-script-id="${script.id}">
+          <div class="flex items-center space-x-1.5 truncate">
+            <i data-lucide="${script.name.endsWith('.jmx') ? 'file-type-xml' : 'file-code'}" class="w-3.5 h-3.5 ${isScriptActive ? 'text-indigo-400' : 'text-slate-400'}"></i>
+            <span class="truncate font-mono">${script.name}</span>
+          </div>
+          <div class="flex items-center space-x-1">
+            ${hasCompanions ? `<span class="text-[9px] px-1 py-0.2 rounded bg-amber-500/10 border border-amber-500/20 text-amber-400 font-mono" title="Enthält HAR-Aufzeichnung">HAR</span>` : ''}
+            <span class="text-[10px] text-slate-500 font-mono">v${script.version}</span>
+          </div>
         </div>
-        <span class="text-[10px] text-slate-500 font-mono">v${script.version}</span>
-      </div>
     `;
+
+    // Begleitdateien (z.B. k6.har) direkt UNTER dem Skript anzeigen
+    if (hasCompanions) {
+      html += `
+        <div class="pl-3.5 border-l border-slate-800 ml-2.5 my-0.5 space-y-0.5 companion-files-node">
+          ${companions.map(comp => {
+            const isCompActive = this.activeScriptId === script.id && this.activeCompanionFile === comp.name;
+            return `
+              <div class="companion-item p-1 rounded ${isCompActive ? 'bg-amber-500/20 text-amber-300 font-semibold border border-amber-500/30' : 'text-slate-400 hover:text-amber-300 hover:bg-slate-800/60'} cursor-pointer flex items-center justify-between group"
+                   data-script-id="${script.id}" data-companion-name="${comp.name}" data-companion-type="${comp.type}" title="Aufzeichnung: ${comp.name}">
+                <div class="flex items-center space-x-1.5 truncate">
+                  <i data-lucide="file-json" class="w-3.5 h-3.5 text-amber-400 shrink-0"></i>
+                  <span class="truncate font-mono text-[11px]">${comp.name}</span>
+                </div>
+                <span class="text-[9px] px-1 rounded bg-slate-900 border border-slate-800 text-slate-500 font-mono group-hover:border-amber-500/30 group-hover:text-amber-400">HAR</span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    html += `</div>`;
+    return html;
   }
 
   bindEvents() {
@@ -377,6 +415,16 @@ export class Explorer {
       };
     });
 
+    // Begleitdateien (z.B. k6.har) anklicken
+    this.container.querySelectorAll('.companion-item').forEach(item => {
+      item.onclick = (e) => {
+        e.stopPropagation();
+        const sId = item.getAttribute('data-script-id');
+        const compName = item.getAttribute('data-companion-name');
+        this.selectCompanionFile(sId, compName);
+      };
+    });
+
     // KONTEXTMENÜS AN DEN BAUMKNOTEN
     this.bindContextMenus();
   }
@@ -421,6 +469,52 @@ export class Explorer {
             label: 'Löschen',
             icon: 'trash-2',
             action: () => this.deleteScript(script)
+          }
+        ]);
+      });
+    });
+
+    // 1b. Kontextmenü auf Begleitdateien (z.B. k6.har)
+    this.container.querySelectorAll('.companion-item').forEach(node => {
+      node.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const scriptId = node.getAttribute('data-script-id');
+        const compName = node.getAttribute('data-companion-name');
+
+        this.contextMenu.open(e.clientX, e.clientY, [
+          {
+            label: 'Im Editor öffnen',
+            icon: 'file-text',
+            action: () => this.selectCompanionFile(scriptId, compName)
+          },
+          {
+            label: 'k6 Skript regenerieren',
+            icon: 'refresh-cw',
+            action: async () => {
+              const token = localStorage.getItem('luprunner_token');
+              try {
+                const res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts/${scriptId}/companion/${compName}`, {
+                  headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (res.ok) {
+                  const data = await res.json();
+                  const convRes = await fetch('/api/v1/projects/convert-har', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+                    body: JSON.stringify({ name: compName.replace(/\.har$/, '.js'), har_content: data.content, filter_assets: true })
+                  });
+                  if (convRes.ok) {
+                    const convData = await convRes.json();
+                    if (this.onScriptSelect) {
+                      this.onScriptSelect({ id: scriptId, name: compName.replace(/\.har$/, '.js'), content: convData.k6_script, version: 1 }, this.activeProject);
+                    }
+                  }
+                }
+              } catch (err) {
+                console.error('Regenerierung fehlgeschlagen:', err);
+              }
+            }
           }
         ]);
       });
@@ -487,11 +581,43 @@ export class Explorer {
 
   selectScript(scriptId) {
     this.activeScriptId = scriptId;
+    this.activeCompanionFile = null;
     if (this.activeProject && this.activeProject.scripts) {
       const script = this.activeProject.scripts.find(s => s.id === scriptId);
       if (script && this.onScriptSelect) {
         this.onScriptSelect(script, this.activeProject);
       }
+    }
+    this.render();
+  }
+
+  async selectCompanionFile(scriptId, filename) {
+    this.activeScriptId = scriptId;
+    this.activeCompanionFile = filename;
+    const token = localStorage.getItem('luprunner_token');
+    try {
+      const res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts/${scriptId}/companion/${filename}`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        let formatted = data.content;
+        try {
+          formatted = JSON.stringify(JSON.parse(data.content), null, 2);
+        } catch(e) {}
+        if (this.onScriptSelect) {
+          this.onScriptSelect({
+            id: `${scriptId}_companion_${filename}`,
+            name: filename,
+            content: formatted,
+            version: 1,
+            isCompanion: true,
+            parentScriptId: scriptId
+          }, this.activeProject);
+        }
+      }
+    } catch (e) {
+      console.error('Fehler beim Laden der Begleitdatei:', e);
     }
     this.render();
   }

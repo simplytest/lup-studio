@@ -21,11 +21,62 @@ from src.backend.models.project_dto import (
     HarImportRequest,
     RecordUrlRequest
 )
+import os
+from pathlib import Path
 from src.backend.services.git_workspace_service import GitWorkspaceService
 from src.backend.services.har_service import HarConverterService
 from src.backend.services.recorder_service import RecorderService
 
 router = APIRouter(prefix="/api/v1/projects", tags=["Projects"])
+
+
+def enrich_project_with_companions(p) -> ProjectResponse:
+    """
+    Ergänzt Skripte um Begleitdateien (wie z. B. k6.har) aus PostgreSQL und dem lokalen Dateisystem.
+    """
+    p_resp = ProjectResponse.model_validate(p)
+    local_disk = p.config_json.get("local_disk_path") if p.config_json else None
+    disk_har_files = []
+    if local_disk:
+        try:
+            dp = Path(os.path.expanduser(local_disk))
+            if dp.exists():
+                disk_har_files = list(dp.glob("*.har"))
+        except Exception:
+            disk_har_files = []
+
+    def match_companions_for_script(s: ScriptResponse, all_scripts_count: int):
+        companions = []
+        script_stem = Path(s.name).stem.lower()
+
+        # 1. Aus raw_har_content in DB
+        if s.raw_har_content:
+            default_har = (s.name.rsplit(".", 1)[0] if "." in s.name else s.name) + ".har"
+            companions.append({"name": default_har, "type": "har", "source": "db"})
+
+        # 2. Aus Disk-Dateien im Workspace (z.B. k6.har, scenario.har)
+        for df in disk_har_files:
+            df_stem = df.stem.lower()
+            is_match = (
+                (df_stem == script_stem) or
+                (df_stem in script_stem) or
+                (script_stem in df_stem) or
+                (all_scripts_count == 1)
+            )
+            if is_match and not any(c["name"] == df.name for c in companions):
+                companions.append({"name": df.name, "type": "har", "source": "disk"})
+
+        s.companion_files = companions
+
+    for s in p_resp.scripts:
+        match_companions_for_script(s, len(p_resp.scripts))
+
+    for folder in p_resp.folders:
+        for s in folder.scripts:
+            match_companions_for_script(s, len(folder.scripts))
+
+    return p_resp
+
 
 @router.get("", response_model=List[ProjectResponse])
 def list_projects(
@@ -34,7 +85,8 @@ def list_projects(
 ):
     repo = ProjectRepository(db)
     projects = repo.list_by_owner(current_user.id)
-    return [ProjectResponse.model_validate(p) for p in projects]
+    return [enrich_project_with_companions(p) for p in projects]
+
 
 @router.post("", response_model=ProjectResponse, status_code=status.HTTP_201_CREATED)
 def create_project(
@@ -387,4 +439,41 @@ async def record_url_script(
         )
 
     return ScriptResponse.model_validate(script)
+
+
+@router.get("/{project_id}/scripts/{script_id}/companion/{filename}")
+def get_companion_file(
+    project_id: uuid.UUID,
+    script_id: uuid.UUID,
+    filename: str,
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Gibt den Dateiinhalt einer Begleitdatei (z.B. k6.har) zurück.
+    """
+    p_repo = ProjectRepository(db)
+    project = p_repo.get_by_id(project_id, current_user.id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
+
+    s_repo = ScriptRepository(db)
+    script = s_repo.get_script(script_id, project_id)
+    if not script:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skript nicht gefunden.")
+
+    # 1. Aus DB (raw_har_content)
+    if filename.endswith(".har") and script.raw_har_content:
+        return {"name": filename, "content": script.raw_har_content, "type": "har"}
+
+    # 2. Aus lokalem Projektordner auf Festplatte
+    local_disk = project.config_json.get("local_disk_path") if project.config_json else None
+    if local_disk:
+        disk_path = Path(os.path.expanduser(local_disk)) / filename
+        if disk_path.exists():
+            content = disk_path.read_text(encoding="utf-8")
+            return {"name": filename, "content": content, "type": "har"}
+
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Datei '{filename}' nicht gefunden.")
+
 

@@ -36,7 +36,9 @@ class ScriptResponse(BaseModel):
     name: str
     version: int
     content: str
-    script_options_json: Dict[str, Any]
+    raw_har_content: Optional[str] = None
+    companion_files: List[Dict[str, Any]] = []
+    script_options_json: Dict[str, Any] = {}
     created_at: datetime
     updated_at: datetime
 
