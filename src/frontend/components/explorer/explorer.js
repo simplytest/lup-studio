@@ -866,6 +866,8 @@ export class Explorer {
         ]);
       });
     }
+  }
+
   async promptMoveScript(script) {
     if (!this.activeProject) return;
     const folders = this.activeProject.folders || [];
