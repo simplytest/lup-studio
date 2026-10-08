@@ -64,6 +64,45 @@ export class Editor {
         this.onSaveShortcut();
       }
     });
+
+    // HAR-Archiv Paste Erkennung & Auto-Konvertierung
+    this.monacoInstance.onDidPaste(async () => {
+      const currentVal = this.monacoInstance.getValue();
+      if (currentVal.includes('"log"') && currentVal.includes('"entries"')) {
+        try {
+          const parsed = JSON.parse(currentVal);
+          if (parsed && parsed.log && Array.isArray(parsed.log.entries) && parsed.log.entries.length > 0) {
+            const doConvert = confirm(`✨ HAR-Aufzeichnung mit ${parsed.log.entries.length} Anfragen erkannt!\n\nMöchtest du diese Aufzeichnung automatisch in ein sauberes Grafana k6 Lasttestszenario konvertieren?`);
+            if (doConvert) {
+              const token = localStorage.getItem('luprunner_token');
+              const res = await fetch('/api/v1/projects/convert-har', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify({
+                  name: this.currentFilename,
+                  har_content: currentVal,
+                  filter_assets: true
+                })
+              });
+              if (res.ok) {
+                const data = await res.json();
+                if (data.k6_script) {
+                  this.setContent(data.k6_script, this.currentFilename);
+                  if (this.onContentChanged) {
+                    this.onContentChanged(data.k6_script);
+                  }
+                }
+              }
+            }
+          }
+        } catch (err) {
+          // Kein vollständiges JSON
+        }
+      }
+    });
   }
 
   detectLanguage(filename = '') {

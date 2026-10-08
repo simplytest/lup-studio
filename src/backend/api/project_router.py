@@ -303,14 +303,47 @@ def import_har_script(
 
     local_path = project.config_json.get("local_disk_path") if project.config_json else None
     if local_path:
+        # 1. Konvertiertes k6 Skript im Git-Workspace sichern
         GitWorkspaceService.save_script_file(
             local_disk_path=local_path,
             script_name=req.name,
             content=k6_script,
             commit_msg=f"Import HAR scenario: {req.name}"
         )
+        # 2. Originale HAR-Datei direkt neben dem Skript im Git-Workspace sichern
+        har_name = (req.name.rsplit(".", 1)[0] if "." in req.name else req.name) + ".har"
+        GitWorkspaceService.save_script_file(
+            local_disk_path=local_path,
+            script_name=har_name,
+            content=req.har_content,
+            commit_msg=f"Archive original HAR recording: {har_name}"
+        )
 
     return ScriptResponse.model_validate(script)
+
+@router.post("/convert-har")
+def convert_har_text(
+    req: HarImportRequest,
+    current_user: UserResponse = Depends(get_current_user)
+):
+    """
+    Konvertiert rohen HAR-Text (z. B. direkt aus Editor-Paste) on-the-fly nach k6 JavaScript.
+    """
+    try:
+        k6_script = HarConverterService.convert_har_to_k6(
+            har_content=req.har_content,
+            script_name=req.name,
+            filter_assets=req.filter_assets
+        )
+        return {
+            "success": True,
+            "k6_script": k6_script
+        }
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"HAR-Konvertierungsfehler: {str(e)}"
+        )
 
 @router.post("/{project_id}/scripts/record", response_model=ScriptResponse, status_code=status.HTTP_201_CREATED)
 async def record_url_script(
