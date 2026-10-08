@@ -6,8 +6,9 @@ from pathlib import Path
 from typing import Tuple, Dict, Any, Optional
 
 K6_STARTER_TEMPLATE = """import http from 'k6/http';
-import { check, sleep } from 'k6';
+import { check, group, sleep } from 'k6';
 
+// 1. TEST-KONFIGURATION & SCHWELLENWERTE
 export const options = {
   stages: [
     { duration: '30s', target: 20 },
@@ -20,12 +21,28 @@ export const options = {
   },
 };
 
-export default function () {
-  const res = http.get('https://test.k6.io');
-  check(res, {
-    'status is 200': (r) => r.status === 200,
+// 2. SETUP (INITIALISIERUNG): Wird EINMALIG vor dem Teststart ausgeführt
+export function setup() {
+  console.log('🚀 [SETUP] Initialisierung des Testlaufs...');
+  return {
+    testStartedAt: new Date().toISOString(),
+  };
+}
+
+// 3. TEST-BODY (HAUPTTEIL): Der eigentliche Test, wird von den VUs wiederholt ausgeführt
+export default function (data) {
+  group('Step 01 - API Healthcheck', function () {
+    const res = http.get('https://test.k6.io');
+    check(res, {
+      'status is 200': (r) => r.status === 200,
+    });
+    sleep(1);
   });
-  sleep(1);
+}
+
+// 4. TEARDOWN (CLEANUP): Wird EINMALIG nach Abschluss des Testlaufs ausgeführt
+export function teardown(data) {
+  console.log(`🏁 [TEARDOWN] Testlauf beendet. Start war: ${data.testStartedAt}`);
 }
 """
 

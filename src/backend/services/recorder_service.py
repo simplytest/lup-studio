@@ -53,7 +53,17 @@ export const options = {{
 
 const BASE_URL = '{origin}';
 
-export default function () {{
+// 1. SETUP (INITIALISIERUNG): Wird EINMALIG vor dem Teststart ausgeführt
+export function setup() {{
+  console.log('🚀 [SETUP] Initialisierung des Testlaufs für ' + BASE_URL);
+  return {{
+    testStartedAt: new Date().toISOString(),
+    baseUrl: BASE_URL,
+  }};
+}}
+
+// 2. TEST-BODY (HAUPTTEIL): Der eigentliche Test, wird von den VUs wiederholt ausgeführt
+export default function (data) {{
   group('Step 01 - Navigate to Target', function () {{
     const params = {{
       headers: {{
@@ -92,6 +102,11 @@ export default function () {{
 
     sleep({think_time});
   }});
+}}
+
+// 3. TEARDOWN (CLEANUP): Wird EINMALIG nach Abschluss des Testlaufs ausgeführt
+export function teardown(data) {{
+  console.log(`🏁 [TEARDOWN] Testlauf beendet für ${{data.baseUrl}}. Start war: ${{data.testStartedAt}}`);
 }}
 """
         return k6_code

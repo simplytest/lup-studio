@@ -89,6 +89,7 @@ class HarConverterService:
             "import http from 'k6/http';",
             "import { check, group, sleep } from 'k6';",
             "",
+            "// 1. TEST-KONFIGURATION & SCHWELLENWERTE (OPTIONS)",
             "export const options = {",
             "  vus: 1,",
             "  duration: '30s',",
@@ -98,7 +99,17 @@ class HarConverterService:
             "  },",
             "};",
             "",
-            "export default function () {"
+            "// 2. SETUP (INITIALISIERUNG): Wird EINMALIG vor dem Testlauf aufgerufen",
+            "export function setup() {",
+            "  console.log('🚀 [SETUP] Testlauf initialisiert...');",
+            "  // Hier können z. B. Testdaten vorbereitet oder globale Logins durchgeführt werden",
+            "  return {",
+            "    testStartedAt: new Date().toISOString(),",
+            "  };",
+            "}",
+            "",
+            "// 3. TEST-BODY (HAUPTTEIL): Wird pro VU und Iteration wiederholt durchlaufen",
+            "export default function (data) {"
         ]
 
         for idx, req in enumerate(requests, 1):
@@ -152,5 +163,11 @@ class HarConverterService:
             code_lines.append("  });")
             code_lines.append("")
 
+        code_lines.append("}")
+        code_lines.append("")
+        code_lines.append("// 4. TEARDOWN (CLEANUP): Wird EINMALIG nach Abschluss des Testlaufs aufgerufen")
+        code_lines.append("export function teardown(data) {")
+        code_lines.append("  console.log(`🏁 [TEARDOWN] Testlauf beendet. Gestartet um: ${data.testStartedAt}`);")
+        code_lines.append("  // Hier können Aufräumarbeiten, Abmeldungen oder Abschluss-Aktionen ausgeführt werden")
         code_lines.append("}")
         return "\n".join(code_lines)
