@@ -22,6 +22,7 @@ from src.backend.models.project_dto import (
     RecordUrlRequest
 )
 import os
+import subprocess
 from pathlib import Path
 from src.backend.services.git_workspace_service import GitWorkspaceService
 from src.backend.services.har_service import HarConverterService
@@ -30,12 +31,13 @@ from src.backend.services.recorder_service import RecorderService
 router = APIRouter(prefix="/api/v1/projects", tags=["Projects"])
 
 
-def enrich_project_with_companions(p) -> ProjectResponse:
+def enrich_script_companions(p, s: ScriptResponse, all_scripts: List[ScriptResponse] = None) -> ScriptResponse:
     """
-    Ergänzt Skripte um Begleitdateien (wie z. B. k6.har) aus PostgreSQL und dem lokalen Dateisystem.
+    Findet oder synchronisiert die exakt zu diesem Skript passende Begleitdatei (.har).
+    Verhindert Duplikate und synchronisiert verwaiste HAR-Dateien bei Umbenennungen.
     """
-    p_resp = ProjectResponse.model_validate(p)
     local_disk = p.config_json.get("local_disk_path") if p.config_json else None
+    dp = None
     disk_har_files = []
     if local_disk:
         try:
@@ -45,35 +47,63 @@ def enrich_project_with_companions(p) -> ProjectResponse:
         except Exception:
             disk_har_files = []
 
-    def match_companions_for_script(s: ScriptResponse, all_scripts_count: int):
-        companions = []
-        script_stem = Path(s.name).stem.lower()
+    companions = []
+    script_stem = Path(s.name).stem
+    expected_har_name = f"{script_stem}.har"
 
-        # 1. Aus raw_har_content in DB
-        if s.raw_har_content:
-            default_har = (s.name.rsplit(".", 1)[0] if "." in s.name else s.name) + ".har"
-            companions.append({"name": default_har, "type": "har", "source": "db"})
+    # 1. Exakter Match auf Festplatte (case-insensitive stem match)
+    exact_disk_file = next((df for df in disk_har_files if df.stem.lower() == script_stem.lower()), None)
 
-        # 2. Aus Disk-Dateien im Workspace (z.B. k6.har, scenario.har)
-        for df in disk_har_files:
-            df_stem = df.stem.lower()
-            is_match = (
-                (df_stem == script_stem) or
-                (df_stem in script_stem) or
-                (script_stem in df_stem) or
-                (all_scripts_count == 1)
-            )
-            if is_match and not any(c["name"] == df.name for c in companions):
-                companions.append({"name": df.name, "type": "har", "source": "disk"})
+    # 2. Self-Healing: Falls noch kein exakter Treffer existiert, aber eine alte/unbenannte HAR auf Disk liegt
+    if not exact_disk_file and dp and dp.exists() and disk_har_files:
+        other_stems = [
+            Path(other.name).stem.lower()
+            for other in (all_scripts or [])
+            if str(other.id) != str(s.id)
+        ]
+        for df in list(disk_har_files):
+            if df.stem.lower() not in other_stems:
+                is_candidate = (
+                    (len(all_scripts or []) <= 1) or
+                    (df.stem.lower() in script_stem.lower()) or
+                    (script_stem.lower() in df.stem.lower())
+                )
+                if is_candidate:
+                    target_har_path = dp / expected_har_name
+                    try:
+                        df.rename(target_har_path)
+                        subprocess.run(["git", "add", "-A"], cwd=str(dp), check=False, capture_output=True)
+                        subprocess.run(["git", "commit", "-m", f"Sync companion HAR: {df.name} -> {expected_har_name}"], cwd=str(dp), check=False, capture_output=True)
+                        exact_disk_file = target_har_path
+                        disk_har_files.remove(df)
+                        disk_har_files.append(target_har_path)
+                    except Exception as e:
+                        print(f"[enrich_project_with_companions] Self-healing rename notice: {e}")
+                        exact_disk_file = df
+                    break
 
-        s.companion_files = companions
+    if exact_disk_file:
+        companions.append({"name": exact_disk_file.name, "type": "har", "source": "disk"})
+    elif s.raw_har_content:
+        companions.append({"name": expected_har_name, "type": "har", "source": "db"})
+
+    s.companion_files = companions
+    return s
+
+
+def enrich_project_with_companions(p) -> ProjectResponse:
+    """
+    Ergänzt Skripte um Begleitdateien (wie z. B. k6.har) aus PostgreSQL und dem lokalen Dateisystem.
+    """
+    p_resp = ProjectResponse.model_validate(p)
+    all_scripts = list(p_resp.scripts) + [s for f in p_resp.folders for s in f.scripts]
 
     for s in p_resp.scripts:
-        match_companions_for_script(s, len(p_resp.scripts))
+        enrich_script_companions(p, s, all_scripts)
 
     for folder in p_resp.folders:
         for s in folder.scripts:
-            match_companions_for_script(s, len(folder.scripts))
+            enrich_script_companions(p, s, all_scripts)
 
     return p_resp
 
@@ -128,7 +158,7 @@ def create_project(
 
     # Neu laden inklusive Verknüpfungen
     full_project = project_repo.get_by_id(project.id, current_user.id)
-    return ProjectResponse.model_validate(full_project)
+    return enrich_project_with_companions(full_project)
 
 @router.get("/{project_id}", response_model=ProjectResponse)
 def get_project(
@@ -140,7 +170,7 @@ def get_project(
     project = repo.get_by_id(project_id, current_user.id)
     if not project:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
-    return ProjectResponse.model_validate(project)
+    return enrich_project_with_companions(project)
 
 @router.put("/{project_id}", response_model=ProjectResponse)
 def update_project(
@@ -167,7 +197,7 @@ def update_project(
         description=req.description,
         config_json=cfg
     )
-    return ProjectResponse.model_validate(updated)
+    return enrich_project_with_companions(updated)
 
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_project(
@@ -259,7 +289,16 @@ def create_script(
         folder_id=req.folder_id,
         script_options_json=req.script_options_json
     )
-    return ScriptResponse.model_validate(script)
+    local_path = project.config_json.get("local_disk_path") if project.config_json else None
+    if local_path:
+        GitWorkspaceService.save_script_file(
+            local_disk_path=local_path,
+            script_name=script.name,
+            content=script.content,
+            commit_msg=f"Create script: {script.name}"
+        )
+    resp = ScriptResponse.model_validate(script)
+    return enrich_script_companions(project, resp, [resp])
 
 @router.get("/{project_id}/scripts/{script_id}", response_model=ScriptResponse)
 def get_script(
@@ -277,7 +316,8 @@ def get_script(
     script = s_repo.get_script(script_id, project_id)
     if not script:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skript nicht gefunden.")
-    return ScriptResponse.model_validate(script)
+    resp = ScriptResponse.model_validate(script)
+    return enrich_script_companions(project, resp, [resp])
 
 @router.put("/{project_id}/scripts/{script_id}", response_model=ScriptResponse)
 def update_script(
@@ -293,6 +333,12 @@ def update_script(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
 
     s_repo = ScriptRepository(db)
+    existing = s_repo.get_script(script_id, project_id)
+    if not existing:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skript nicht gefunden.")
+
+    old_name = existing.name
+
     updated = s_repo.update_script(
         script_id=script_id,
         project_id=project_id,
@@ -303,7 +349,27 @@ def update_script(
     )
     if not updated:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skript nicht gefunden.")
-    return ScriptResponse.model_validate(updated)
+
+    local_path = project.config_json.get("local_disk_path") if project.config_json else None
+    if local_path:
+        # 1. Wenn Skript umbenannt wurde: Skript und Begleit-HAR auf Festplatte & Git umbenennen
+        if req.name and req.name.strip() and req.name.strip() != old_name:
+            GitWorkspaceService.rename_script_files(
+                local_disk_path=local_path,
+                old_name=old_name,
+                new_name=req.name.strip()
+            )
+        # 2. Wenn Content aktualisiert wurde: Auf Festplatte sichern
+        if req.content is not None:
+            GitWorkspaceService.save_script_file(
+                local_disk_path=local_path,
+                script_name=updated.name,
+                content=req.content,
+                commit_msg=f"Update script content: {updated.name}"
+            )
+
+    resp = ScriptResponse.model_validate(updated)
+    return enrich_script_companions(project, resp, [resp])
 
 @router.delete("/{project_id}/scripts/{script_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_script(
@@ -318,6 +384,17 @@ def delete_script(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
 
     s_repo = ScriptRepository(db)
+    script = s_repo.get_script(script_id, project_id)
+    if not script:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skript nicht gefunden.")
+
+    local_path = project.config_json.get("local_disk_path") if project.config_json else None
+    if local_path:
+        GitWorkspaceService.delete_script_files(
+            local_disk_path=local_path,
+            script_name=script.name
+        )
+
     if not s_repo.delete_script(script_id, project_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skript nicht gefunden.")
     return None

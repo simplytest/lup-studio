@@ -238,13 +238,28 @@ export class Explorer {
 
   renderScriptItem(script) {
     const isScriptActive = this.activeScriptId === script.id && !this.activeCompanionFile;
-    const companions = Array.isArray(script.companion_files) ? [...script.companion_files] : [];
+    const rawCompanions = Array.isArray(script.companion_files) ? [...script.companion_files] : [];
 
     // Fallback: Wenn raw_har_content vorhanden ist, aber noch nicht in companion_files
-    if (script.raw_har_content && !companions.some(c => c.name.endsWith('.har'))) {
+    if (script.raw_har_content && !rawCompanions.some(c => c.name.endsWith('.har'))) {
       const baseName = script.name.includes('.') ? script.name.substring(0, script.name.lastIndexOf('.')) : script.name;
-      companions.push({ name: `${baseName}.har`, type: 'har', source: 'db' });
+      rawCompanions.push({ name: `${baseName}.har`, type: 'har', source: 'db' });
     }
+
+    // Deduplizieren nach name
+    const uniqueMap = new Map();
+    for (const c of rawCompanions) {
+      if (!uniqueMap.has(c.name)) uniqueMap.set(c.name, c);
+    }
+    const allComps = Array.from(uniqueMap.values());
+
+    // Präferenz: Begleitdatei mit passendem Dateinamen-Stamm bevorzugen
+    const scriptStem = (script.name.includes('.') ? script.name.substring(0, script.name.lastIndexOf('.')) : script.name).toLowerCase();
+    const stemMatches = allComps.filter(c => {
+      const compStem = (c.name.includes('.') ? c.name.substring(0, c.name.lastIndexOf('.')) : c.name).toLowerCase();
+      return compStem === scriptStem;
+    });
+    const companions = stemMatches.length > 0 ? stemMatches : allComps.slice(0, 1);
 
     const hasCompanions = companions.length > 0;
 
@@ -784,6 +799,14 @@ export class Explorer {
         body: JSON.stringify({ name: newName.trim() })
       });
       if (res.ok) {
+        const updated = await res.json().catch(() => null);
+        if (this.activeCompanionFile && updated && updated.name) {
+          const oldStem = script.name.includes('.') ? script.name.substring(0, script.name.lastIndexOf('.')) : script.name;
+          const newStem = updated.name.includes('.') ? updated.name.substring(0, updated.name.lastIndexOf('.')) : updated.name;
+          if (this.activeCompanionFile.toLowerCase() === `${oldStem}.har`.toLowerCase()) {
+            this.activeCompanionFile = `${newStem}.har`;
+          }
+        }
         await this.loadProjects();
       }
     } catch (e) {

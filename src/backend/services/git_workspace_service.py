@@ -137,3 +137,91 @@ class GitWorkspaceService:
         except Exception as e:
             print(f"[GitWorkspaceService] Git commit notice: {e}")
             return True
+
+    @classmethod
+    def rename_script_files(cls, local_disk_path: str, old_name: str, new_name: str) -> bool:
+        """
+        Benennt ein Skript und eine ggf. dazugehörige Begleit-HAR-Datei im physischen
+        Workspace um und führt einen Git-Commit durch.
+        """
+        if not local_disk_path or not old_name or not new_name or old_name == new_name:
+            return False
+        p = Path(os.path.expanduser(local_disk_path)).resolve()
+        if not p.exists():
+            return False
+
+        old_script_path = p / old_name
+        new_script_path = p / new_name
+
+        renamed_any = False
+
+        # 1. Skript-Datei umbenennen
+        if old_script_path.exists():
+            try:
+                old_script_path.rename(new_script_path)
+                renamed_any = True
+            except Exception as e:
+                print(f"[GitWorkspaceService] Fehler beim Umbenennen des Skripts {old_name}: {e}")
+
+        # 2. Begleitende HAR-Datei umbenennen
+        old_stem = Path(old_name).stem
+        new_stem = Path(new_name).stem
+        old_har_path = p / f"{old_stem}.har"
+        new_har_path = p / f"{new_stem}.har"
+
+        if old_har_path.exists() and old_har_path != new_har_path:
+            try:
+                old_har_path.rename(new_har_path)
+                renamed_any = True
+            except Exception as e:
+                print(f"[GitWorkspaceService] Fehler beim Umbenennen der Begleit-HAR {old_har_path.name}: {e}")
+
+        # 3. Git add & commit
+        if renamed_any:
+            try:
+                subprocess.run(["git", "add", "-A"], cwd=str(p), check=True, capture_output=True)
+                msg = f"Rename script {old_name} to {new_name}"
+                subprocess.run(["git", "commit", "-m", msg], cwd=str(p), check=True, capture_output=True)
+            except Exception as e:
+                print(f"[GitWorkspaceService] Git commit notice: {e}")
+
+        return renamed_any
+
+    @classmethod
+    def delete_script_files(cls, local_disk_path: str, script_name: str) -> bool:
+        """
+        Löscht ein Skript und eine dazugehörige Begleit-HAR-Datei von der Festplatte und committet.
+        """
+        if not local_disk_path or not script_name:
+            return False
+        p = Path(os.path.expanduser(local_disk_path)).resolve()
+        if not p.exists():
+            return False
+
+        deleted_any = False
+        script_path = p / script_name
+        if script_path.exists():
+            try:
+                script_path.unlink()
+                deleted_any = True
+            except Exception as e:
+                print(f"[GitWorkspaceService] Fehler beim Löschen von {script_name}: {e}")
+
+        stem = Path(script_name).stem
+        har_path = p / f"{stem}.har"
+        if har_path.exists():
+            try:
+                har_path.unlink()
+                deleted_any = True
+            except Exception as e:
+                print(f"[GitWorkspaceService] Fehler beim Löschen von {har_path.name}: {e}")
+
+        if deleted_any:
+            try:
+                subprocess.run(["git", "add", "-A"], cwd=str(p), check=True, capture_output=True)
+                subprocess.run(["git", "commit", "-m", f"Delete script {script_name}"], cwd=str(p), check=True, capture_output=True)
+            except Exception as e:
+                print(f"[GitWorkspaceService] Git commit notice: {e}")
+
+        return deleted_any
+
