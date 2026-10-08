@@ -158,6 +158,8 @@ class ExecutionService:
         cmd = [
             k6_bin,
             "run",
+            "--vus", "1",
+            "--iterations", "1",
             "--http-debug=full",
             f"--summary-export={summary_export_path}",
             str(run_script_path)
@@ -182,79 +184,90 @@ class ExecutionService:
                 }
             )
 
-            # Stdout & Stderr gemeinsam verarbeiten
-            async def read_stream(stream, is_stderr: bool = False):
-                nonlocal call_counter
-                while True:
-                    line_bytes = await stream.readline()
-                    if not line_bytes:
-                        break
-                    line = line_bytes.decode("utf-8", errors="replace")
-                    full_logs.append(line)
+            # Stdout & Stderr nebenläufig über eine gemeinsame Queue verarbeiten
+            queue: asyncio.Queue = asyncio.Queue()
 
-                    # Log an Frontend streamen
-                    yield_data = {"type": "log", "text": line, "is_stderr": is_stderr}
-                    yield_str = f"data: {json.dumps(yield_data)}\n\n"
+            async def stream_reader(stream, is_stderr: bool):
+                try:
+                    while True:
+                        line_bytes = await stream.readline()
+                        if not line_bytes:
+                            break
+                        line = line_bytes.decode("utf-8", errors="replace")
+                        await queue.put((line, is_stderr))
+                except Exception as e:
+                    await queue.put((f"[READER ERROR] {e}\n", is_stderr))
+                finally:
+                    await queue.put((None, is_stderr))
 
-                    # Traffic-Aufzeichnung parsen
-                    parsed = cls.parse_http_debug_line(line)
-                    if parsed:
-                        req_id = parsed["request_id"]
-                        if parsed["kind"] == "request":
-                            pending_requests[req_id] = parsed
-                        elif parsed["kind"] == "response":
-                            call_counter += 1
-                            req_data = pending_requests.pop(req_id, {
-                                "method": "UNKNOWN",
-                                "url": "",
-                                "headers": {},
-                                "body": "",
-                                "timestamp": parsed["timestamp"]
-                            })
+            stdout_task = asyncio.create_task(stream_reader(process.stdout, False))
+            stderr_task = asyncio.create_task(stream_reader(process.stderr, True))
 
-                            # Dauer approximieren falls Zeitstempel vorhanden
-                            duration_ms = 0.0
-                            try:
-                                t_req = datetime.fromisoformat(req_data["timestamp"])
-                                t_res = datetime.fromisoformat(parsed["timestamp"])
-                                duration_ms = round((t_res - t_req).total_seconds() * 1000, 2)
-                            except Exception:
-                                pass
+            done_streams = 0
+            while done_streams < 2:
+                item = await queue.get()
+                line, is_stderr = item
+                if line is None:
+                    done_streams += 1
+                    continue
 
-                            call_entry = {
-                                "call_index": call_counter,
-                                "request_id": req_id,
-                                "duration_ms": duration_ms,
-                                "request": {
-                                    "method": req_data.get("method"),
-                                    "url": req_data.get("url"),
-                                    "proto": req_data.get("proto", "HTTP/1.1"),
-                                    "headers": req_data.get("headers", {}),
-                                    "body": req_data.get("body", "")
-                                },
-                                "response": {
-                                    "status": parsed.get("status"),
-                                    "status_text": parsed.get("status_text"),
-                                    "proto": parsed.get("proto", "HTTP/1.1"),
-                                    "headers": parsed.get("headers", {}),
-                                    "body": parsed.get("body", "")
-                                }
+                full_logs.append(line)
+
+                # Log an Frontend streamen
+                yield_data = {"type": "log", "text": line, "is_stderr": is_stderr}
+                yield f"data: {json.dumps(yield_data)}\n\n"
+
+                # Traffic-Aufzeichnung parsen
+                parsed = cls.parse_http_debug_line(line)
+                if parsed:
+                    req_id = parsed["request_id"]
+                    if parsed["kind"] == "request":
+                        pending_requests[req_id] = parsed
+                    elif parsed["kind"] == "response":
+                        call_counter += 1
+                        req_data = pending_requests.pop(req_id, {
+                            "method": "UNKNOWN",
+                            "url": "",
+                            "headers": {},
+                            "body": "",
+                            "timestamp": parsed["timestamp"]
+                        })
+
+                        # Dauer approximieren falls Zeitstempel vorhanden
+                        duration_ms = 0.0
+                        try:
+                            t_req = datetime.fromisoformat(req_data["timestamp"])
+                            t_res = datetime.fromisoformat(parsed["timestamp"])
+                            duration_ms = round((t_res - t_req).total_seconds() * 1000, 2)
+                        except Exception:
+                            pass
+
+                        call_entry = {
+                            "call_index": call_counter,
+                            "request_id": req_id,
+                            "duration_ms": duration_ms,
+                            "request": {
+                                "method": req_data.get("method"),
+                                "url": req_data.get("url"),
+                                "proto": req_data.get("proto", "HTTP/1.1"),
+                                "headers": req_data.get("headers", {}),
+                                "body": req_data.get("body", "")
+                            },
+                            "response": {
+                                "status": parsed.get("status"),
+                                "status_text": parsed.get("status_text"),
+                                "proto": parsed.get("proto", "HTTP/1.1"),
+                                "headers": parsed.get("headers", {}),
+                                "body": parsed.get("body", "")
                             }
-                            completed_calls.append(call_entry)
+                        }
+                        completed_calls.append(call_entry)
 
-                            # Call Event an Frontend senden
-                            call_event = f"data: {json.dumps({'type': 'call', 'call': call_entry})}\n\n"
-                            yield call_event
+                        # Call Event an Frontend senden
+                        yield f"data: {json.dumps({'type': 'call', 'call': call_entry})}\n\n"
 
-                    yield yield_str
-
-            # Stream-Reader Tasks ausführen
-            async for chunk in read_stream(process.stdout, False):
-                yield chunk
-
-            async for chunk in read_stream(process.stderr, True):
-                yield chunk
-
+            await stdout_task
+            await stderr_task
             await process.wait()
 
             # 3. Summary & Ergebnisse strukturieren und speichern

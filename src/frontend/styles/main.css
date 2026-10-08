@@ -492,6 +492,84 @@ html.light #terminal-scroll-area .text-rose-400 {
   color: #dc2626 !important;
 }
 
+/* 5b. 1-VU Output & k6 Execution Light Theme Styles */
+html.light #bottom-panel-wrap .bg-\[\#131317\],
+html.light #bottom-panel-wrap .bg-\[\#141418\] {
+  background-color: #f1f5f9 !important;
+  border-color: #cbd5e1 !important;
+  color: #334155 !important;
+}
+html.light #bottom-panel-wrap .border-\[\#222227\],
+html.light #bottom-panel-wrap .border-\[\#1f1f26\],
+html.light #bottom-panel-wrap .divide-\[\#1e1e24\] > :not([hidden]) ~ :not([hidden]) {
+  border-color: #e2e8f0 !important;
+}
+html.light .vu-subtab-btn {
+  color: #475569 !important;
+}
+html.light .vu-subtab-btn:hover {
+  color: #0f172a !important;
+  background-color: #e2e8f0 !important;
+}
+html.light .vu-subtab-btn.bg-indigo-950\/80 {
+  background-color: #e0e7ff !important;
+  color: #3730a3 !important;
+  border-color: #818cf8 !important;
+  font-weight: 700 !important;
+}
+html.light #bottom-panel-wrap .bg-\[\#0c0c10\],
+html.light #bottom-panel-wrap .bg-\[\#0e0e13\],
+html.light #bottom-panel-wrap .bg-\[\#0e0e12\] {
+  background-color: #ffffff !important;
+}
+html.light .call-row {
+  color: #1e293b !important;
+}
+html.light .call-row:hover {
+  background-color: #f1f5f9 !important;
+}
+html.light .call-row.bg-indigo-950\/60 {
+  background-color: #e0e7ff !important;
+  border-left-color: #4f46e5 !important;
+  color: #0f172a !important;
+}
+html.light #bottom-panel-wrap .bg-\[\#121217\],
+html.light #bottom-panel-wrap .bg-\[\#131318\] {
+  background-color: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+  color: #1e293b !important;
+}
+html.light #bottom-panel-wrap .bg-\[\#0a0a0d\] {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+  border: 1px solid #e2e8f0 !important;
+}
+html.light #k6-console-scroll {
+  background-color: #f8fafc !important;
+  color: #0f172a !important;
+}
+html.light #bottom-panel-wrap .text-slate-100 {
+  color: #0f172a !important;
+}
+html.light #bottom-panel-wrap .text-slate-200 {
+  color: #1e293b !important;
+}
+html.light #bottom-panel-wrap .text-slate-300 {
+  color: #334155 !important;
+}
+html.light #bottom-panel-wrap .text-slate-400 {
+  color: #475569 !important;
+}
+html.light #bottom-panel-wrap .text-slate-500 {
+  color: #64748b !important;
+}
+html.light #bottom-panel-wrap .text-amber-200\/90 {
+  color: #b45309 !important;
+}
+html.light #bottom-panel-wrap .text-emerald-200\/90 {
+  color: #047857 !important;
+}
+
 /* 6. Status-Bar ganz unten (App Footer) - etwas dunkler & kontrastreich */
 html.light #status-bar-mount footer {
   background-color: #e2e8f0 !important;
