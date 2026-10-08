@@ -98,7 +98,7 @@ export class Explorer {
         <input type="file" id="input-import-har-file" accept=".har" class="hidden">
 
         <!-- PROJEKT HEADER & TOOLBAR -->
-        <div class="p-2.5 border-b border-[#27272a] space-y-2 bg-[#141418]">
+        <div id="explorer-header" class="p-2.5 border-b border-[#27272a] space-y-2 bg-[#141418]">
           <div class="flex items-center justify-between text-slate-400">
             <span class="font-bold uppercase tracking-wider text-[10px] text-slate-500">Projekt</span>
 
@@ -215,38 +215,7 @@ export class Explorer {
 
     let html = '';
 
-    // 1. STANDARD-ORDNER "Skripte" (Root-Container)
-    // Dieser Ordner repräsentiert das Hauptverzeichnis, kann weder umbenannt noch gelöscht werden.
-    const isRootActive = (this.activeFolderId === null);
-    const isRootCollapsed = this.collapsedFolders.has('root');
-
-    html += `
-      <div class="space-y-0.5 folder-node root-folder-node" data-folder-id="root">
-        <div class="folder-header group px-2 py-1 rounded cursor-pointer flex items-center justify-between transition ${isRootActive ? 'folder-active' : 'text-slate-300 hover:bg-slate-800/60'}"
-             data-folder-id="root" title="${isRootActive ? 'Hauptverzeichnis (Skripte) aktiv' : 'Klicken, um Hauptverzeichnis auszuwählen'}">
-          <div class="flex items-center space-x-1.5 truncate">
-            <button class="btn-toggle-folder p-0.5 hover:text-white rounded" data-folder-id="root" title="${isRootCollapsed ? 'Aufklappen' : 'Zuklappen'}">
-              <i data-lucide="${isRootCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-3.5 h-3.5 shrink-0"></i>
-            </button>
-            <i data-lucide="${isRootActive ? 'folder-open' : (isRootCollapsed ? 'folder' : 'folder-open')}" class="w-3.5 h-3.5 shrink-0"></i>
-            <span class="font-mono folder-name">Skripte</span>
-          </div>
-          <div class="flex items-center space-x-1">
-            <button class="btn-add-script-to-folder opacity-0 group-hover:opacity-100 hover:text-indigo-400 p-0.5" data-folder-id="root" title="Neues Skript in 'Skripte' erstellen">
-              <i data-lucide="plus" class="w-3 h-3"></i>
-            </button>
-            <span class="folder-count text-[10px] px-1.5 py-0.2 rounded font-mono font-medium" title="Gesamtzahl aller Skripte im Projekt: ${scripts.length}">${scripts.length}</span>
-          </div>
-        </div>
-        ${!isRootCollapsed ? `
-          <div class="pl-3.5 border-l border-slate-800 ml-2 space-y-0.5">
-            ${rootScripts.map(script => this.renderScriptItem(script)).join('')}
-          </div>
-        ` : ''}
-      </div>
-    `;
-
-    // 2. BENUTZER-ORDNER & UNTERORDNER
+    // 1. REKURSIVER RENDERER FÜR BENUTZER-ORDNER & UNTERORDNER
     const renderFolderNode = (folder, depth = 0) => {
       const isSelected = this.activeFolderId === folder.id;
       const isCollapsed = this.collapsedFolders.has(folder.id);
@@ -281,12 +250,39 @@ export class Explorer {
       `;
     };
 
-    // Root-Level Benutzerordner
+    // 2. ROOT-CONTAINER "Skripte" (Hält alle Ordner und Root-Skripte des Projekts)
     const folderIds = new Set(folders.map(f => f.id));
     const rootFolders = folders.filter(f => !f.parent_id || !folderIds.has(f.parent_id));
-    rootFolders.forEach(folder => {
-      html += renderFolderNode(folder);
-    });
+
+    const isRootActive = (this.activeFolderId === null);
+    const isRootCollapsed = this.collapsedFolders.has('root');
+
+    html += `
+      <div class="space-y-0.5 folder-node root-folder-node" data-folder-id="root">
+        <div class="folder-header group px-2 py-1 rounded cursor-pointer flex items-center justify-between transition ${isRootActive ? 'folder-active' : 'text-slate-300 hover:bg-slate-800/60'}"
+             data-folder-id="root" title="${isRootActive ? 'Hauptverzeichnis (Skripte) aktiv' : 'Klicken, um Hauptverzeichnis auszuwählen'}">
+          <div class="flex items-center space-x-1.5 truncate">
+            <button class="btn-toggle-folder p-0.5 hover:text-white rounded" data-folder-id="root" title="${isRootCollapsed ? 'Aufklappen' : 'Zuklappen'}">
+              <i data-lucide="${isRootCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-3.5 h-3.5 shrink-0"></i>
+            </button>
+            <i data-lucide="${isRootActive ? 'folder-open' : (isRootCollapsed ? 'folder' : 'folder-open')}" class="w-3.5 h-3.5 shrink-0"></i>
+            <span class="font-mono folder-name">Skripte</span>
+          </div>
+          <div class="flex items-center space-x-1">
+            <button class="btn-add-script-to-folder opacity-0 group-hover:opacity-100 hover:text-indigo-400 p-0.5" data-folder-id="root" title="Neues Skript in 'Skripte' erstellen">
+              <i data-lucide="plus" class="w-3 h-3"></i>
+            </button>
+            <span class="folder-count text-[10px] px-1.5 py-0.2 rounded font-mono font-medium" title="Gesamtzahl aller Skripte im Projekt: ${scripts.length}">${scripts.length}</span>
+          </div>
+        </div>
+        ${!isRootCollapsed ? `
+          <div class="pl-3.5 border-l border-slate-800 ml-2 space-y-0.5">
+            ${rootFolders.map(folder => renderFolderNode(folder)).join('')}
+            ${rootScripts.map(script => this.renderScriptItem(script)).join('')}
+          </div>
+        ` : ''}
+      </div>
+    `;
 
     return html;
   }

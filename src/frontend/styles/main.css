@@ -311,14 +311,27 @@ html.light .activity-icon-btn.active {
 }
 
 /* 2. Sidebar / Projekt-Explorer */
-html.light #sidebar-mount > div {
+html.light #sidebar-mount > div,
+html.light #explorer-panel-wrap {
   background-color: #f8fafc !important;
   border-right-color: #cbd5e1 !important;
   color: #0f172a !important;
 }
+html.light #explorer-header,
 html.light #sidebar-mount > div > div:first-of-type {
   background-color: #e2e8f0 !important;
   border-bottom-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+html.light #explorer-header span {
+  color: #475569 !important;
+}
+html.light #explorer-header button {
+  color: #475569 !important;
+}
+html.light #explorer-header button:hover {
+  background-color: #cbd5e1 !important;
+  color: #0f172a !important;
 }
 html.light #select-active-project {
   background-color: #ffffff !important;
