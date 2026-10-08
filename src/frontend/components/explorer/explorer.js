@@ -17,7 +17,10 @@ export class Explorer {
     this.activeScriptId = null;
     this.currentUser = null;
 
-    this.projectModal = new ProjectModal((newProj) => this.handleProjectCreated(newProj));
+    this.projectModal = new ProjectModal(
+      (newProj) => this.handleProjectCreated(newProj),
+      (updatedProj) => this.handleProjectUpdated(updatedProj)
+    );
     this.newItemModal = new NewItemModal(() => this.reloadProjects());
     this.contextMenu = new ContextMenu();
   }
@@ -539,27 +542,18 @@ export class Explorer {
     alert(`Browser-Aufzeichnung (Record) für Projekt '${this.activeProject.name}' gestartet.\n(Integration mit Playwright Proxy / HAR-Generator)`);
   }
 
-  async renameActiveProject() {
+  renameActiveProject() {
     if (!this.activeProject) return;
-    const newName = prompt('Neuer Projektname:', this.activeProject.name);
-    if (!newName || newName.trim() === '' || newName === this.activeProject.name) return;
+    this.projectModal.open({ mode: 'edit', project: this.activeProject });
+  }
 
-    const token = localStorage.getItem('luprunner_token');
-    try {
-      const res = await fetch(`/api/v1/projects/${this.activeProject.id}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({ name: newName.trim() })
-      });
-      if (res.ok) {
-        await this.loadProjects();
-      }
-    } catch (e) {
-      console.error('Fehler beim Umbenennen des Projekts:', e);
+  handleProjectUpdated(updatedProject) {
+    const idx = this.projects.findIndex(p => p.id === updatedProject.id);
+    if (idx !== -1) {
+      this.projects[idx] = updatedProject;
     }
+    this.activeProject = updatedProject;
+    this.render();
   }
 
   async renameFolder(folder) {

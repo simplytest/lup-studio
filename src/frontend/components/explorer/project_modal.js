@@ -1,20 +1,43 @@
 /**
- * Modal zum Anlegen eines neuen Projekts (k6 oder JMeter)
- * Inklusive Icon-Auswahl für das Projekt
+ * Modal zum Anlegen und Bearbeiten eines Projekts (k6 oder JMeter)
+ * Unterstützt 'create'- und 'edit'-Modus inklusive Icon-Auswahl
  */
 
 export class ProjectModal {
-  constructor(onProjectCreated) {
+  constructor(onProjectCreated, onProjectUpdated) {
     this.onProjectCreated = onProjectCreated;
+    this.onProjectUpdated = onProjectUpdated;
     this.availableIcons = ['⚡', '🛒', '🏦', '🚀', '📦', '🌐', '🔒', '📊', '☕', '⚙️', '🎯', '🔥'];
     this.selectedIcon = '⚡';
     this.isCustomIconSelected = false;
+    this.mode = 'create'; // 'create' oder 'edit'
+    this.editingProject = null;
   }
 
-  open(defaultWorkspacePath = '') {
+  open(options = {}) {
     this.close();
-    this.selectedIcon = '⚡';
-    this.isCustomIconSelected = false;
+
+    // Ermittle Modus und Daten
+    if (typeof options === 'string') {
+      // Rückwärtskompatibilität: falls nur ein String übergeben wurde
+      this.mode = 'create';
+      this.editingProject = null;
+      this.defaultWorkspacePath = options;
+    } else {
+      this.mode = options.mode || 'create';
+      this.editingProject = options.project || null;
+      this.defaultWorkspacePath = options.defaultWorkspacePath || '';
+    }
+
+    const isEdit = this.mode === 'edit' && this.editingProject;
+
+    if (isEdit) {
+      this.selectedIcon = this.editingProject.config_json?.icon || (this.editingProject.engine_type === 'k6' ? '⚡' : '☕');
+      this.isCustomIconSelected = true;
+    } else {
+      this.selectedIcon = '⚡';
+      this.isCustomIconSelected = false;
+    }
 
     const modal = document.createElement('div');
     modal.id = 'modal-project-create';
@@ -24,8 +47,8 @@ export class ProjectModal {
         <!-- HEADER -->
         <div class="p-4 border-b border-[#27272a] flex items-center justify-between bg-[#141418]">
           <div class="flex items-center space-x-2">
-            <i data-lucide="folder-plus" class="w-4 h-4 text-emerald-400"></i>
-            <span class="font-bold text-slate-200">Neues Lasttest-Projekt anlegen</span>
+            <i data-lucide="${isEdit ? 'edit-3' : 'folder-plus'}" class="w-4 h-4 ${isEdit ? 'text-indigo-400' : 'text-emerald-400'}"></i>
+            <span class="font-bold text-slate-200">${isEdit ? 'Projekt bearbeiten / umbenennen' : 'Neues Lasttest-Projekt anlegen'}</span>
           </div>
           <button id="btn-close-project-modal" class="text-slate-400 hover:text-white">
             <i data-lucide="x" class="w-4 h-4"></i>
@@ -53,36 +76,55 @@ export class ProjectModal {
                   `).join('')}
                 </div>
               </div>
-              <input type="text" id="proj-name" placeholder="z. B. Checkout API" class="flex-1 bg-[#1e1e26] border border-[#27272a] rounded px-3 py-1.5 text-slate-100 focus:outline-none focus:border-indigo-500">
+              <input type="text" id="proj-name" value="${isEdit ? this.escapeHtml(this.editingProject.name) : ''}" placeholder="z. B. Checkout API" class="flex-1 bg-[#1e1e26] border border-[#27272a] rounded px-3 py-1.5 text-slate-100 focus:outline-none focus:border-indigo-500">
             </div>
           </div>
 
+          <!-- ENGINE AUSWAHL (im Edit-Modus fixiert) -->
           <div>
             <label class="text-slate-300 block mb-1 font-medium">Lasttest-Engine:</label>
-            <select id="proj-engine" class="w-full bg-[#1e1e26] border border-[#27272a] rounded px-3 py-1.5 text-slate-200 focus:outline-none focus:border-indigo-500">
-              <option value="k6">Grafana k6 (Modern JavaScript / 50k VUs)</option>
-              <option value="jmeter">Apache JMeter (Legacy XML / .jmx)</option>
-            </select>
+            ${isEdit ? `
+              <div class="w-full bg-[#1e1e26]/50 border border-[#27272a] rounded px-3 py-1.5 text-slate-400 flex items-center justify-between">
+                <span>${this.editingProject.engine_type === 'k6' ? 'Grafana k6 (Modern JavaScript / 50k VUs)' : 'Apache JMeter (Legacy XML / .jmx)'}</span>
+                <span class="text-[10px] bg-slate-800 px-1.5 py-0.5 rounded uppercase font-mono">${this.editingProject.engine_type}</span>
+              </div>
+            ` : `
+              <select id="proj-engine" class="w-full bg-[#1e1e26] border border-[#27272a] rounded px-3 py-1.5 text-slate-200 focus:outline-none focus:border-indigo-500">
+                <option value="k6">Grafana k6 (Modern JavaScript / 50k VUs)</option>
+                <option value="jmeter">Apache JMeter (Legacy XML / .jmx)</option>
+              </select>
+            `}
           </div>
 
+          <!-- BESCHREIBUNG -->
           <div>
             <label class="text-slate-300 block mb-1 font-medium">Beschreibung (optional):</label>
-            <textarea id="proj-desc" rows="2" placeholder="Kurze Beschreibung des Lastszenarios" class="w-full bg-[#1e1e26] border border-[#27272a] rounded px-3 py-1.5 text-slate-100 focus:outline-none focus:border-indigo-500 resize-none"></textarea>
+            <textarea id="proj-desc" rows="2" placeholder="Kurze Beschreibung des Lastszenarios" class="w-full bg-[#1e1e26] border border-[#27272a] rounded px-3 py-1.5 text-slate-100 focus:outline-none focus:border-indigo-500 resize-none">${isEdit ? this.escapeHtml(this.editingProject.description || '') : ''}</textarea>
           </div>
 
-          <div>
-            <label class="text-slate-300 block mb-1 font-medium">Workspace-Verzeichnis (Festplatte):</label>
-            <input type="text" id="proj-workspace" value="${defaultWorkspacePath || '~/.luprunner/workspaces'}" placeholder="~/.luprunner/workspaces" class="w-full bg-[#1e1e26] border border-[#27272a] rounded px-3 py-1.5 text-slate-300 font-mono text-[11px] focus:outline-none focus:border-indigo-500">
-            <span class="text-[10px] text-slate-500 mt-0.5 block">Basispfad, in dem der Projektordner und das Git-Repo angelegt werden.</span>
-          </div>
-
-          <div class="p-2.5 rounded bg-slate-900/80 border border-slate-800 text-[11px] text-slate-400 space-y-1">
-            <div class="flex items-center space-x-1.5 text-indigo-400 font-semibold">
-              <i data-lucide="git-branch" class="w-3.5 h-3.5"></i>
-              <span>Automatische Git-Initialisierung</span>
+          <!-- WORKSPACE PFAD -->
+          ${isEdit ? `
+            <div>
+              <label class="text-slate-400 block mb-1 font-medium">Lokaler Git-Pfad auf Festplatte:</label>
+              <div class="font-mono bg-[#141418] px-2 py-1.5 rounded text-slate-300 border border-[#27272a] text-[11px] truncate" title="${this.editingProject.config_json?.local_disk_path || ''}">
+                ${this.editingProject.config_json?.local_disk_path || 'Nicht hinterlegt'}
+              </div>
             </div>
-            <div>Erstellt einen physischen Ordner mit <code class="text-slate-300">git init -b main</code>, starter-Skript und initialem Commit auf Ihrer Festplatte.</div>
-          </div>
+          ` : `
+            <div>
+              <label class="text-slate-300 block mb-1 font-medium">Workspace-Verzeichnis (Festplatte):</label>
+              <input type="text" id="proj-workspace" value="${this.defaultWorkspacePath || '~/.luprunner/workspaces'}" placeholder="~/.luprunner/workspaces" class="w-full bg-[#1e1e26] border border-[#27272a] rounded px-3 py-1.5 text-slate-300 font-mono text-[11px] focus:outline-none focus:border-indigo-500">
+              <span class="text-[10px] text-slate-500 mt-0.5 block">Basispfad, in dem der Projektordner und das Git-Repo angelegt werden.</span>
+            </div>
+
+            <div class="p-2.5 rounded bg-slate-900/80 border border-slate-800 text-[11px] text-slate-400 space-y-1">
+              <div class="flex items-center space-x-1.5 text-indigo-400 font-semibold">
+                <i data-lucide="git-branch" class="w-3.5 h-3.5"></i>
+                <span>Automatische Git-Initialisierung</span>
+              </div>
+              <div>Erstellt einen physischen Ordner mit <code class="text-slate-300">git init -b main</code>, starter-Skript und initialem Commit auf Ihrer Festplatte.</div>
+            </div>
+          `}
         </div>
 
         <!-- FOOTER -->
@@ -90,8 +132,8 @@ export class ProjectModal {
           <button id="btn-cancel-project" class="px-3 py-1.5 rounded text-slate-400 hover:text-white hover:bg-slate-800">
             Abbrechen
           </button>
-          <button id="btn-submit-project" class="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded shadow transition flex items-center space-x-1.5">
-            <span>Projekt initialisieren</span>
+          <button id="btn-submit-project" class="px-4 py-1.5 ${isEdit ? 'bg-indigo-600 hover:bg-indigo-500' : 'bg-emerald-600 hover:bg-emerald-500'} text-white font-semibold rounded shadow transition flex items-center space-x-1.5">
+            <span>${isEdit ? 'Änderungen speichern' : 'Projekt initialisieren'}</span>
           </button>
         </div>
       </div>
@@ -126,12 +168,14 @@ export class ProjectModal {
     });
 
     const engineSelect = modal.querySelector('#proj-engine');
-    engineSelect.onchange = () => {
-      if (!this.isCustomIconSelected) {
-        this.selectedIcon = engineSelect.value === 'jmeter' ? '☕' : '⚡';
-        iconDisplay.textContent = this.selectedIcon;
-      }
-    };
+    if (engineSelect) {
+      engineSelect.onchange = () => {
+        if (!this.isCustomIconSelected) {
+          this.selectedIcon = engineSelect.value === 'jmeter' ? '☕' : '⚡';
+          iconDisplay.textContent = this.selectedIcon;
+        }
+      };
+    }
 
     // Schließen bei Klick außerhalb des Icon-Popovers
     modal.addEventListener('click', (e) => {
@@ -139,6 +183,15 @@ export class ProjectModal {
         iconPopover.classList.add('hidden');
       }
     });
+  }
+
+  escapeHtml(str) {
+    return (str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
   }
 
   close() {
@@ -150,9 +203,7 @@ export class ProjectModal {
     const errorBox = document.getElementById('project-error-box');
     errorBox.classList.add('hidden');
     const name = document.getElementById('proj-name').value.trim();
-    const engine_type = document.getElementById('proj-engine').value;
     const description = document.getElementById('proj-desc').value.trim();
-    const workspace_path = document.getElementById('proj-workspace').value.trim();
 
     if (!name) {
       errorBox.textContent = 'Bitte einen Projektnamen eingeben.';
@@ -169,7 +220,47 @@ export class ProjectModal {
 
     const submitBtn = document.getElementById('btn-submit-project');
     submitBtn.disabled = true;
+
+    // 1. EDIT-MODUS
+    if (this.mode === 'edit' && this.editingProject) {
+      submitBtn.textContent = 'Speichere Projekt...';
+      try {
+        const res = await fetch(`/api/v1/projects/${this.editingProject.id}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            name,
+            description,
+            icon: this.selectedIcon
+          })
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || 'Fehler beim Aktualisieren des Projekts.');
+        }
+
+        this.close();
+        if (this.onProjectUpdated) {
+          this.onProjectUpdated(data);
+        }
+      } catch (e) {
+        errorBox.textContent = e.message;
+        errorBox.classList.remove('hidden');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Änderungen speichern';
+      }
+      return;
+    }
+
+    // 2. CREATE-MODUS
     submitBtn.textContent = 'Erstelle Git-Repo & DB-Eintrag...';
+    const engine_type = document.getElementById('proj-engine').value;
+    const workspace_path = document.getElementById('proj-workspace').value.trim();
 
     try {
       const res = await fetch('/api/v1/projects', {
