@@ -16,28 +16,29 @@ export class ContextMenu {
 
     const menu = document.createElement('div');
     menu.id = 'explorer-context-menu';
-    menu.className = 'fixed bg-[#18181b] border border-[#27272a] rounded-lg shadow-2xl py-1 z-50 min-w-[180px] text-xs select-none backdrop-blur-md animate-in fade-in duration-100';
+    menu.className = 'fixed rounded-lg py-1.5 z-50 min-w-[190px] text-xs select-none backdrop-blur-md animate-in fade-in duration-100';
 
     // Position anpassen, damit Menü nicht aus dem Viewport ragt
-    const maxX = window.innerWidth - 200;
-    const maxY = window.innerHeight - 250;
-    const finalX = Math.min(x, maxX);
-    const finalY = Math.min(y, maxY);
+    const maxX = window.innerWidth - 210;
+    const maxY = window.innerHeight - 260;
+    const finalX = Math.max(10, Math.min(x, maxX));
+    const finalY = Math.max(10, Math.min(y, maxY));
 
     menu.style.left = `${finalX}px`;
     menu.style.top = `${finalY}px`;
 
     menu.innerHTML = items.map((item, idx) => {
       if (item.separator) {
-        return `<div class="border-t border-[#27272a] my-1"></div>`;
+        return `<div class="context-menu-separator my-1 border-t mx-1"></div>`;
       }
+      const isDanger = item.danger || (item.label && item.label.toLowerCase().includes('löschen'));
       return `
-        <button class="context-menu-item w-full text-left px-3 py-1.5 flex items-center justify-between text-slate-300 hover:text-white hover:bg-indigo-600 transition group" data-idx="${idx}">
-          <div class="flex items-center space-x-2">
-            <i data-lucide="${item.icon || 'circle'}" class="w-3.5 h-3.5 text-slate-400 group-hover:text-white"></i>
-            <span>${item.label}</span>
+        <button class="context-menu-item ${isDanger ? 'item-danger' : ''} w-[calc(100%-8px)] mx-1 text-left px-2.5 py-1.5 rounded-md flex items-center justify-between text-xs transition duration-150 cursor-pointer group" data-idx="${idx}">
+          <div class="flex items-center space-x-2.5">
+            <i data-lucide="${item.icon || 'circle'}" class="w-3.5 h-3.5 shrink-0"></i>
+            <span class="font-medium">${item.label}</span>
           </div>
-          ${item.shortcut ? `<span class="text-[10px] text-slate-500 group-hover:text-indigo-200 font-mono">${item.shortcut}</span>` : ''}
+          ${item.shortcut ? `<kbd class="context-menu-shortcut text-[10px] px-1.5 py-0.5 rounded font-mono">${item.shortcut}</kbd>` : ''}
         </button>
       `;
     }).join('');

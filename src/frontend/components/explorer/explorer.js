@@ -119,26 +119,26 @@ export class Explorer {
                 </button>
 
                 <!-- DROPDOWN MENÜ FÜR HINZUFÜGEN -->
-                <div id="dropdown-add-object" class="hidden absolute right-0 top-7 w-56 bg-[#18181b] border border-[#27272a] rounded-lg shadow-2xl py-1 z-30 text-xs">
-                  <button id="opt-add-script" class="w-full text-left px-3 py-1.5 text-slate-200 hover:bg-slate-800 hover:text-indigo-300 flex items-center space-x-2">
-                    <i data-lucide="file-plus" class="w-3.5 h-3.5 text-indigo-400"></i>
+                <div id="dropdown-add-object" class="hidden absolute right-0 top-7 w-60 rounded-lg py-1.5 z-30 text-xs backdrop-blur-md shadow-2xl animate-in fade-in duration-100">
+                  <button id="opt-add-script" class="dropdown-item w-[calc(100%-8px)] mx-1 text-left px-2.5 py-1.5 rounded-md flex items-center space-x-2.5 font-medium transition cursor-pointer">
+                    <i data-lucide="file-plus" class="w-3.5 h-3.5 text-indigo-400 shrink-0"></i>
                     <span>Neues Skript (from Scratch)</span>
                   </button>
-                  <button id="opt-import-script" class="w-full text-left px-3 py-1.5 text-slate-200 hover:bg-slate-800 hover:text-indigo-300 flex items-center space-x-2">
-                    <i data-lucide="upload" class="w-3.5 h-3.5 text-indigo-400"></i>
+                  <button id="opt-import-script" class="dropdown-item w-[calc(100%-8px)] mx-1 text-left px-2.5 py-1.5 rounded-md flex items-center space-x-2.5 font-medium transition cursor-pointer">
+                    <i data-lucide="upload" class="w-3.5 h-3.5 text-indigo-400 shrink-0"></i>
                     <span>${isK6 ? 'k6 .js Datei importieren' : 'JMeter .jmx Datei importieren'}</span>
                   </button>
-                  <button id="opt-import-har" class="w-full text-left px-3 py-1.5 text-slate-200 hover:bg-slate-800 hover:text-indigo-300 flex items-center space-x-2">
-                    <i data-lucide="file-up" class="w-3.5 h-3.5 text-indigo-400"></i>
+                  <button id="opt-import-har" class="dropdown-item w-[calc(100%-8px)] mx-1 text-left px-2.5 py-1.5 rounded-md flex items-center space-x-2.5 font-medium transition cursor-pointer">
+                    <i data-lucide="file-up" class="w-3.5 h-3.5 text-indigo-400 shrink-0"></i>
                     <span>Aus HAR-Datei importieren (${isK6 ? 'k6' : 'JMeter'})</span>
                   </button>
-                  <button id="opt-record" class="w-full text-left px-3 py-1.5 text-slate-200 hover:bg-slate-800 hover:text-indigo-300 flex items-center space-x-2">
-                    <i data-lucide="video" class="w-3.5 h-3.5 text-indigo-400"></i>
+                  <button id="opt-record" class="dropdown-item w-[calc(100%-8px)] mx-1 text-left px-2.5 py-1.5 rounded-md flex items-center space-x-2.5 font-medium transition cursor-pointer">
+                    <i data-lucide="video" class="w-3.5 h-3.5 text-indigo-400 shrink-0"></i>
                     <span>Browser-Aufzeichnung (Record)</span>
                   </button>
-                  <div class="border-t border-[#27272a] my-1"></div>
-                  <button id="opt-add-folder" class="w-full text-left px-3 py-1.5 text-slate-200 hover:bg-slate-800 hover:text-amber-300 flex items-center space-x-2">
-                    <i data-lucide="folder-plus" class="w-3.5 h-3.5 text-amber-400"></i>
+                  <div class="dropdown-separator border-t my-1 mx-1"></div>
+                  <button id="opt-add-folder" class="dropdown-item w-[calc(100%-8px)] mx-1 text-left px-2.5 py-1.5 rounded-md flex items-center space-x-2.5 font-medium transition cursor-pointer">
+                    <i data-lucide="folder-plus" class="w-3.5 h-3.5 text-amber-400 shrink-0"></i>
                     <span>Neuer Skript-Ordner...</span>
                   </button>
                 </div>

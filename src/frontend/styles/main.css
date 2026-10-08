@@ -101,6 +101,65 @@ body {
 }
 
 /* ==========================================================================
+   VS CODE STYLE KONTEXTMENÜS & POPUPS (Standard Dark)
+   ========================================================================== */
+#explorer-context-menu,
+#dropdown-add-object {
+  background-color: #1e1e24;
+  border: 1px solid #32323a;
+  border-radius: 8px;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.05);
+  color: #f1f5f9;
+}
+
+.context-menu-item,
+.dropdown-item {
+  color: #e2e8f0;
+}
+.context-menu-item i {
+  color: #94a3b8;
+}
+.context-menu-item:hover,
+.dropdown-item:hover {
+  background-color: #4f46e5;
+  color: #ffffff;
+}
+.context-menu-item:hover i,
+.dropdown-item:hover i {
+  color: #ffffff !important;
+}
+
+.context-menu-item.item-danger {
+  color: #fb7185;
+}
+.context-menu-item.item-danger i {
+  color: #fb7185;
+}
+.context-menu-item.item-danger:hover {
+  background-color: #e11d48;
+  color: #ffffff;
+}
+.context-menu-item.item-danger:hover i {
+  color: #ffffff !important;
+}
+
+.context-menu-separator,
+.dropdown-separator {
+  border-top: 1px solid #2e2e38;
+}
+
+.context-menu-shortcut {
+  background-color: #141418;
+  border: 1px solid #2e2e38;
+  color: #94a3b8;
+}
+.context-menu-item:hover .context-menu-shortcut {
+  background-color: rgba(255, 255, 255, 0.2);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+/* ==========================================================================
    VOLLSTÄNDIGES HELLES DESIGN (VS Code Light+)
    ========================================================================== */
 html.light {
@@ -313,14 +372,16 @@ html.light #status-bar-mount span.text-slate-700 {
   color: #64748b !important;
 }
 
-/* 7. Profil-Popover & Kontextmenüs */
+/* 7. Profil-Popover, Explorer-Kontextmenü & Add-Dropdown */
 html.light #popover-profile-menu,
+html.light #explorer-context-menu,
 html.light #context-menu,
 html.light #dropdown-add-object {
   background-color: #ffffff !important;
-  border-color: #cbd5e1 !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 8px !important;
   color: #0f172a !important;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15), 0 8px 10px -6px rgba(0, 0, 0, 0.1) !important;
+  box-shadow: 0 14px 30px -4px rgba(0, 0, 0, 0.15), 0 0 0 1px rgba(0, 0, 0, 0.05) !important;
 }
 html.light #popover-profile-menu .border-\[\#27272a\] {
   border-color: #e2e8f0 !important;
@@ -339,15 +400,61 @@ html.light #btn-toggle-theme {
 html.light #btn-toggle-theme:hover {
   background-color: #e2e8f0 !important;
 }
-html.light #popover-profile-menu button:hover,
-html.light #dropdown-add-object button:hover,
-html.light #context-menu button:hover {
+html.light #popover-profile-menu button:hover {
   background-color: #f1f5f9 !important;
   color: #0f172a !important;
 }
 html.light #btn-logout:hover {
   background-color: #ffe4e6 !important;
   color: #e11d48 !important;
+}
+
+/* Kontextmenü & Dropdown Items im Light Theme */
+html.light .context-menu-item,
+html.light .dropdown-item {
+  color: #1e293b !important;
+}
+html.light .context-menu-item i,
+html.light .dropdown-item i {
+  color: #6366f1 !important;
+}
+html.light .context-menu-item:hover,
+html.light .dropdown-item:hover {
+  background-color: #f1f5f9 !important;
+  color: #4338ca !important;
+}
+html.light .context-menu-item:hover i,
+html.light .dropdown-item:hover i {
+  color: #4338ca !important;
+}
+
+html.light .context-menu-item.item-danger {
+  color: #e11d48 !important;
+}
+html.light .context-menu-item.item-danger i {
+  color: #e11d48 !important;
+}
+html.light .context-menu-item.item-danger:hover {
+  background-color: #ffe4e6 !important;
+  color: #be123c !important;
+}
+html.light .context-menu-item.item-danger:hover i {
+  color: #be123c !important;
+}
+
+html.light .context-menu-separator,
+html.light .dropdown-separator {
+  border-top-color: #e2e8f0 !important;
+}
+
+html.light .context-menu-shortcut {
+  background-color: #f1f5f9 !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #64748b !important;
+}
+html.light .context-menu-item:hover .context-menu-shortcut {
+  background-color: #e2e8f0 !important;
+  color: #4338ca !important;
 }
 
 /* ==========================================================================
@@ -357,7 +464,8 @@ html.light #modal-auth-container,
 html.light #modal-project-create,
 html.light #modal-project-container,
 html.light #modal-rename-container,
-html.light #modal-new-item {
+html.light #modal-new-item,
+html.light #modal-record-url {
   background-color: rgba(15, 23, 42, 0.5) !important;
 }
 
@@ -365,7 +473,8 @@ html.light #modal-auth-container > div,
 html.light #modal-project-create > div,
 html.light #modal-project-container > div,
 html.light #modal-rename-container > div,
-html.light #modal-new-item > div {
+html.light #modal-new-item > div,
+html.light #modal-record-url > div {
   background-color: #ffffff !important;
   border-color: #cbd5e1 !important;
   color: #0f172a !important;
