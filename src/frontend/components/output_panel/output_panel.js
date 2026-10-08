@@ -111,8 +111,9 @@ export class OutputPanel {
 
       if (!response.ok) {
         const err = await response.json().catch(() => ({ detail: 'HTTP ' + response.status }));
-        this.vuLogs.push(`[ERROR] Start fehlgeschlagen: ${err.detail || 'Unbekannter Fehler'}\n`);
+        this.vuLogs.push(`[ERROR] Start fehlgeschlagen (${response.status}): ${err.detail || 'Unbekannter Fehler'}\n`);
         this.is1VuRunning = false;
+        this.vuSubTab = 'console';
         this.render();
         return;
       }
@@ -141,7 +142,8 @@ export class OutputPanel {
         }
       }
     } catch (err) {
-      this.vuLogs.push(`[ERROR] Verbindung getrennt: ${err.message}\n`);
+      this.vuLogs.push(`[ERROR] Verbindungsfehler: ${err.message}\n`);
+      this.vuSubTab = 'console';
     } finally {
       this.is1VuRunning = false;
       this.render();
@@ -347,12 +349,28 @@ export class OutputPanel {
   }
 
   renderProtocolView(activeCall) {
+    if (this.is1VuRunning && this.vuCalls.length === 0) {
+      return `
+        <div class="flex-1 p-6 flex flex-col items-center justify-center text-amber-400 space-y-3">
+          <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-amber-400"></i>
+          <div class="font-bold text-sm">k6 1-VU Probelauf wird ausgeführt...</div>
+          <div class="text-[10px] text-slate-400">Erfasse HTTP-Verkehrsdaten mit --http-debug=full...</div>
+        </div>
+      `;
+    }
+
     if (this.vuCalls.length === 0) {
+      const hasErrors = this.vuLogs.some(l => l.includes('[ERROR]') || l.includes('[FEHLER]'));
       return `
         <div class="flex-1 p-6 flex flex-col items-center justify-center text-slate-500 space-y-2">
-          <i data-lucide="activity" class="w-8 h-8 text-slate-600"></i>
-          <div>Noch keine HTTP-Verkehrsdaten vorhanden.</div>
-          <div class="text-[10px] text-slate-600">Klicke oben rechts auf den grünen Play-Button (F5 / Run), um den 1-VU Probelauf mit Verkehrsaufzeichnung zu starten.</div>
+          <i data-lucide="${hasErrors ? 'alert-triangle' : 'activity'}" class="w-8 h-8 ${hasErrors ? 'text-rose-500' : 'text-slate-600'}"></i>
+          <div>${hasErrors ? 'Beim Starten des Laufs ist ein Fehler aufgetreten.' : 'Noch keine HTTP-Verkehrsdaten vorhanden.'}</div>
+          <div class="text-[10px] text-slate-400">${hasErrors ? 'Prüfe den Tab "k6 Konsole" für Fehlermeldungen.' : 'Klicke oben rechts auf den grünen Play-Button (F5 / Run), um den 1-VU Probelauf mit Verkehrsaufzeichnung zu starten.'}</div>
+          ${hasErrors ? `
+            <button class="mt-2 px-3 py-1 bg-rose-950/60 hover:bg-rose-900 border border-rose-500/50 text-rose-300 rounded text-[10px] font-mono cursor-pointer" onclick="document.querySelector('.vu-subtab-btn[data-subtab=console]')?.click()">
+              k6 Konsole anzeigen
+            </button>
+          ` : ''}
         </div>
       `;
     }

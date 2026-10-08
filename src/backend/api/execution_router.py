@@ -39,8 +39,8 @@ async def run_script_stream(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden")
 
     script_repo = ScriptRepository(db)
-    script = script_repo.get_by_id(script_id)
-    if not script or script.project_id != project_id:
+    script = script_repo.get_script(script_id, project_id)
+    if not script:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skript nicht gefunden")
 
     project_disk_path = project.config_json.get("local_disk_path") if project.config_json else None
@@ -80,8 +80,8 @@ def get_latest_testrun(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden")
 
     script_repo = ScriptRepository(db)
-    script = script_repo.get_by_id(script_id)
-    if not script or script.project_id != project_id:
+    script = script_repo.get_script(script_id, project_id)
+    if not script:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skript nicht gefunden")
 
     project_disk_path = project.config_json.get("local_disk_path") if project.config_json else None
