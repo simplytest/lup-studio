@@ -147,6 +147,19 @@ body {
   color: #fef3c7 !important;
 }
 
+/* Sidebar Resizer Splitter */
+#sidebar-splitter {
+  width: 5px;
+  right: -2.5px;
+  z-index: 30;
+  cursor: ew-resize;
+  transition: background-color 0.15s ease;
+}
+#sidebar-splitter:hover,
+#sidebar-splitter.dragging {
+  background-color: rgba(99, 102, 241, 0.6) !important;
+}
+
 /* ==========================================================================
    VS CODE STYLE KONTEXTMENÜS & POPUPS (Standard Dark)
    ========================================================================== */
@@ -368,6 +381,11 @@ html.light .badge-har {
 html.light .badge-har:hover {
   background-color: #fde68a !important;
   color: #78350f !important;
+}
+
+html.light #sidebar-splitter:hover,
+html.light #sidebar-splitter.dragging {
+  background-color: #6366f1 !important;
 }
 
 /* 3. Tab-Bar & Debug Leiste (App Header) - etwas dunkler für klaren Kontrast */

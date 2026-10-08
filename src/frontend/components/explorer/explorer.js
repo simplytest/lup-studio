@@ -35,6 +35,7 @@ export class Explorer {
     this.targetImportFolderId = null;
     this.collapsedFolders = new Set(); // Eingeklappte Ordner ('root' oder folder.id)
     this.collapsedScriptCompanions = new Set(); // Skripte mit eingeklappten HAR-Begleitdateien
+    this.width = parseInt(localStorage.getItem('luprunner_sidebar_width') || '260', 10);
 
     this.projectModal = new ProjectModal(
       (newProj) => this.handleProjectCreated(newProj),
@@ -89,7 +90,10 @@ export class Explorer {
     const isK6 = this.activeProject ? this.activeProject.engine_type === 'k6' : true;
 
     this.container.innerHTML = `
-      <div class="w-64 bg-[#1a1a20] border-r border-[#27272a] flex flex-col h-full select-none shrink-0 text-xs relative">
+      <div id="explorer-panel-wrap" class="bg-[#1a1a20] border-r border-[#27272a] flex flex-col h-full select-none shrink-0 text-xs relative" style="width: ${this.width}px;">
+        <!-- VERTICAL SPLITTER (DRAG HANDLE ZUM VERGRÖSSERN / VERKLEINERN) -->
+        <div id="sidebar-splitter" class="absolute top-0 -right-1 w-2 h-full cursor-ew-resize z-30" title="Klicken und ziehen, um die Seitenleiste zu vergrößern / verkleinern"></div>
+
         <!-- Hidden File Inputs für Import -->
         <input type="file" id="input-import-script-file" class="hidden">
         <input type="file" id="input-import-har-file" accept=".har" class="hidden">
@@ -237,14 +241,12 @@ export class Explorer {
             <button class="btn-add-script-to-folder opacity-0 group-hover:opacity-100 hover:text-indigo-400 p-0.5" data-folder-id="root" title="Neues Skript in 'Skripte' erstellen">
               <i data-lucide="plus" class="w-3 h-3"></i>
             </button>
-            <span class="folder-count text-[10px] px-1.5 py-0.2 rounded font-mono font-medium">${rootScripts.length}</span>
+            <span class="folder-count text-[10px] px-1.5 py-0.2 rounded font-mono font-medium" title="Gesamtzahl aller Skripte im Projekt: ${scripts.length}">${scripts.length}</span>
           </div>
         </div>
         ${!isRootCollapsed ? `
           <div class="pl-3.5 border-l border-slate-800 ml-2 space-y-0.5">
-            ${rootScripts.length > 0 ? rootScripts.map(script => this.renderScriptItem(script)).join('') : `
-              <div class="p-1.5 text-slate-500 text-[11px] italic">Keine Skripte in 'Skripte'</div>
-            `}
+            ${rootScripts.map(script => this.renderScriptItem(script)).join('')}
           </div>
         ` : ''}
       </div>
@@ -374,6 +376,46 @@ export class Explorer {
   }
 
   bindEvents() {
+    // 0. Sidebar Resizer Splitter Drag Handling
+    const splitter = this.container.querySelector('#sidebar-splitter');
+    if (splitter) {
+      let isDragging = false;
+      let startX = 0;
+      let startWidth = this.width;
+
+      const onMouseMove = (e) => {
+        if (!isDragging) return;
+        const delta = e.clientX - startX;
+        const newW = Math.max(180, Math.min(window.innerWidth - 250, startWidth + delta));
+        this.width = newW;
+        const wrap = this.container.querySelector('#explorer-panel-wrap');
+        if (wrap) wrap.style.width = `${newW}px`;
+      };
+
+      const onMouseUp = () => {
+        if (isDragging) {
+          isDragging = false;
+          splitter.classList.remove('dragging');
+          document.body.classList.remove('cursor-ew-resize', 'select-none');
+          localStorage.setItem('luprunner_sidebar_width', this.width);
+          window.dispatchEvent(new Event('resize'));
+        }
+        document.removeEventListener('mousemove', onMouseMove);
+        document.removeEventListener('mouseup', onMouseUp);
+      };
+
+      splitter.onmousedown = (e) => {
+        e.preventDefault();
+        isDragging = true;
+        startX = e.clientX;
+        startWidth = this.width;
+        splitter.classList.add('dragging');
+        document.body.classList.add('cursor-ew-resize', 'select-none');
+        document.addEventListener('mousemove', onMouseMove);
+        document.addEventListener('mouseup', onMouseUp);
+      };
+    }
+
     const defaultWs = this.currentUser?.local_workspace_path || '~/.luprunner/workspaces';
     const createBtn = this.container.querySelector('#btn-create-project');
     if (createBtn) createBtn.onclick = () => this.projectModal.open(defaultWs);
