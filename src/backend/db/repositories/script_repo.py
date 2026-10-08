@@ -28,11 +28,14 @@ class ScriptRepository:
             .all()
         )
 
-    def update_folder(self, folder_id: uuid.UUID, project_id: uuid.UUID, name: str) -> Optional[ProjectFolder]:
-        folder = self.db.query(ProjectFolder).filter(
+    def get_folder(self, folder_id: uuid.UUID, project_id: uuid.UUID) -> Optional[ProjectFolder]:
+        return self.db.query(ProjectFolder).filter(
             ProjectFolder.id == folder_id,
             ProjectFolder.project_id == project_id
         ).first()
+
+    def update_folder(self, folder_id: uuid.UUID, project_id: uuid.UUID, name: str) -> Optional[ProjectFolder]:
+        folder = self.get_folder(folder_id, project_id)
         if not folder:
             return None
         folder.name = name

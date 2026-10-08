@@ -1,7 +1,9 @@
 import os
+import shutil
+import json
 import subprocess
 from pathlib import Path
-from typing import Tuple, Dict, Any
+from typing import Tuple, Dict, Any, Optional
 
 K6_STARTER_TEMPLATE = """import http from 'k6/http';
 import { check, sleep } from 'k6';
@@ -224,4 +226,164 @@ class GitWorkspaceService:
                 print(f"[GitWorkspaceService] Git commit notice: {e}")
 
         return deleted_any
+
+    @classmethod
+    def rename_project_workspace(
+        cls,
+        current_disk_path: str,
+        new_project_name: str,
+        description: str = ""
+    ) -> Optional[Path]:
+        """
+        Benennt den physischen Projektordner auf der Festplatte um,
+        aktualisiert darin config.json und README.md, und committet in Git.
+        Gibt den neuen Path zurück.
+        """
+        if not current_disk_path or not new_project_name:
+            return None
+
+        old_dir = Path(os.path.expanduser(current_disk_path)).resolve()
+        if not old_dir.exists():
+            return None
+
+        parent_dir = old_dir.parent
+        new_folder_name = cls.sanitize_folder_name(new_project_name)
+        new_dir = parent_dir / new_folder_name
+
+        # Falls der neue Zielordner bereits existiert und nicht der aktuelle ist
+        if new_dir.exists() and new_dir != old_dir:
+            counter = 1
+            while (parent_dir / f"{new_folder_name}_{counter}").exists():
+                counter += 1
+            new_dir = parent_dir / f"{new_folder_name}_{counter}"
+
+        if new_dir != old_dir:
+            try:
+                old_dir.rename(new_dir)
+            except Exception as e:
+                print(f"[GitWorkspaceService] Fehler beim Umbenennen des Projektordners: {e}")
+                return old_dir
+
+        # 1. config.json im Projektordner aktualisieren
+        cfg_file = new_dir / "config.json"
+        if cfg_file.exists():
+            try:
+                cfg_data = json.loads(cfg_file.read_text(encoding="utf-8"))
+                cfg_data["name"] = new_project_name
+                cfg_file.write_text(json.dumps(cfg_data, indent=2, ensure_ascii=False), encoding="utf-8")
+            except Exception as e:
+                print(f"[GitWorkspaceService] Fehler beim Aktualisieren von config.json: {e}")
+
+        # 2. README.md Header aktualisieren
+        readme_file = new_dir / "README.md"
+        if readme_file.exists():
+            try:
+                lines = readme_file.read_text(encoding="utf-8").splitlines()
+                if lines and lines[0].startswith("# "):
+                    lines[0] = f"# {new_project_name}"
+                    readme_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            except Exception as e:
+                print(f"[GitWorkspaceService] Fehler beim Aktualisieren von README.md: {e}")
+
+        # 3. Git commit
+        try:
+            subprocess.run(["git", "add", "-A"], cwd=str(new_dir), check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", f"Rename project to '{new_project_name}'"], cwd=str(new_dir), check=True, capture_output=True)
+        except Exception as e:
+            print(f"[GitWorkspaceService] Git commit notice: {e}")
+
+        return new_dir
+
+    @classmethod
+    def delete_project_workspace(cls, local_disk_path: str) -> bool:
+        """
+        Löscht das physische Projektverzeichnis von der Festplatte.
+        """
+        if not local_disk_path:
+            return False
+        p = Path(os.path.expanduser(local_disk_path)).resolve()
+        if not p.exists() or not p.is_dir():
+            return False
+
+        try:
+            shutil.rmtree(p)
+            return True
+        except Exception as e:
+            print(f"[GitWorkspaceService] Fehler beim Löschen des Projektverzeichnisses: {e}")
+            return False
+
+    @classmethod
+    def create_folder(cls, local_disk_path: str, folder_name: str) -> bool:
+        """
+        Erstellt einen physischen Unterordner im Workspace und sichert ihn in Git.
+        """
+        if not local_disk_path or not folder_name:
+            return False
+        p = Path(os.path.expanduser(local_disk_path)).resolve()
+        if not p.exists():
+            return False
+
+        folder_dir = p / folder_name
+        folder_dir.mkdir(parents=True, exist_ok=True)
+        gitkeep = folder_dir / ".gitkeep"
+        if not gitkeep.exists():
+            gitkeep.touch()
+
+        try:
+            subprocess.run(["git", "add", folder_name], cwd=str(p), check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", f"Create folder {folder_name}"], cwd=str(p), check=True, capture_output=True)
+            return True
+        except Exception as e:
+            print(f"[GitWorkspaceService] Git commit notice: {e}")
+            return True
+
+    @classmethod
+    def rename_folder(cls, local_disk_path: str, old_name: str, new_name: str) -> bool:
+        """
+        Benennt einen physischen Unterordner im Workspace um und committet in Git.
+        """
+        if not local_disk_path or not old_name or not new_name or old_name == new_name:
+            return False
+        p = Path(os.path.expanduser(local_disk_path)).resolve()
+        if not p.exists():
+            return False
+
+        old_dir = p / old_name
+        new_dir = p / new_name
+        if not old_dir.exists():
+            return False
+
+        try:
+            old_dir.rename(new_dir)
+            subprocess.run(["git", "add", "-A"], cwd=str(p), check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", f"Rename folder {old_name} to {new_name}"], cwd=str(p), check=True, capture_output=True)
+            return True
+        except Exception as e:
+            print(f"[GitWorkspaceService] Fehler beim Umbenennen von Ordner {old_name}: {e}")
+            return False
+
+    @classmethod
+    def delete_folder(cls, local_disk_path: str, folder_name: str) -> bool:
+        """
+        Löscht einen physischen Unterordner im Workspace und committet in Git.
+        """
+        if not local_disk_path or not folder_name:
+            return False
+        p = Path(os.path.expanduser(local_disk_path)).resolve()
+        if not p.exists():
+            return False
+
+        folder_dir = p / folder_name
+        if not folder_dir.exists():
+            return False
+
+        try:
+            shutil.rmtree(folder_dir)
+            subprocess.run(["git", "add", "-A"], cwd=str(p), check=True, capture_output=True)
+            subprocess.run(["git", "commit", "-m", f"Delete folder {folder_name}"], cwd=str(p), check=True, capture_output=True)
+            return True
+        except Exception as e:
+            print(f"[GitWorkspaceService] Fehler beim Löschen von Ordner {folder_name}: {e}")
+            return False
+
 

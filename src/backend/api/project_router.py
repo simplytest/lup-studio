@@ -190,10 +190,26 @@ def update_project(
     if req.config_json is not None:
         cfg.update(req.config_json)
 
+    old_name = project.name
+    new_name = req.name.strip() if req.name else old_name
+
+    # 1. Wenn Projektname geändert wurde: Physischen Workspace-Ordner umbenennen & Git committen
+    if new_name != old_name:
+        local_disk = cfg.get("local_disk_path")
+        if local_disk:
+            new_path = GitWorkspaceService.rename_project_workspace(
+                current_disk_path=local_disk,
+                new_project_name=new_name,
+                description=req.description or project.description or ""
+            )
+            if new_path:
+                cfg["local_disk_path"] = str(new_path)
+                cfg["name"] = new_name
+
     updated = repo.update(
         project_id=project_id,
         owner_id=current_user.id,
-        name=req.name,
+        name=new_name,
         description=req.description,
         config_json=cfg
     )
@@ -206,6 +222,14 @@ def delete_project(
     db: Session = Depends(get_db)
 ):
     repo = ProjectRepository(db)
+    project = repo.get_by_id(project_id, current_user.id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
+
+    local_path = project.config_json.get("local_disk_path") if project.config_json else None
+    if local_path:
+        GitWorkspaceService.delete_project_workspace(local_path)
+
     deleted = repo.delete(project_id, current_user.id)
     if not deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
@@ -228,6 +252,11 @@ def create_folder(
 
     s_repo = ScriptRepository(db)
     folder = s_repo.create_folder(project_id, req.name)
+
+    local_path = project.config_json.get("local_disk_path") if project.config_json else None
+    if local_path:
+        GitWorkspaceService.create_folder(local_path, req.name)
+
     return FolderResponse.model_validate(folder)
 
 @router.put("/{project_id}/folders/{folder_id}", response_model=FolderResponse)
@@ -244,9 +273,19 @@ def update_folder(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
 
     s_repo = ScriptRepository(db)
+    existing_folder = s_repo.get_folder(folder_id, project_id)
+    if not existing_folder:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ordner nicht gefunden.")
+
+    old_folder_name = existing_folder.name
     updated = s_repo.update_folder(folder_id, project_id, req.name)
     if not updated:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ordner nicht gefunden.")
+
+    local_path = project.config_json.get("local_disk_path") if project.config_json else None
+    if local_path and req.name.strip() != old_folder_name:
+        GitWorkspaceService.rename_folder(local_path, old_folder_name, req.name.strip())
+
     return FolderResponse.model_validate(updated)
 
 @router.delete("/{project_id}/folders/{folder_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -262,6 +301,14 @@ def delete_folder(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
 
     s_repo = ScriptRepository(db)
+    existing_folder = s_repo.get_folder(folder_id, project_id)
+    if not existing_folder:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ordner nicht gefunden.")
+
+    local_path = project.config_json.get("local_disk_path") if project.config_json else None
+    if local_path:
+        GitWorkspaceService.delete_folder(local_path, existing_folder.name)
+
     if not s_repo.delete_folder(folder_id, project_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ordner nicht gefunden.")
     return None
