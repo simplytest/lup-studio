@@ -60,13 +60,15 @@ class ScriptRepository:
         name: str,
         content: str,
         folder_id: Optional[uuid.UUID] = None,
-        script_options_json: Optional[Dict[str, Any]] = None
+        script_options_json: Optional[Dict[str, Any]] = None,
+        raw_har_content: Optional[str] = None
     ) -> ProjectScript:
         script = ProjectScript(
             project_id=project_id,
             folder_id=folder_id,
             name=name,
             content=content,
+            raw_har_content=raw_har_content,
             script_options_json=script_options_json or {}
         )
         self.db.add(script)

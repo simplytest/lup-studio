@@ -6,6 +6,7 @@
 
 import { ProjectModal } from './project_modal.js';
 import { NewItemModal } from './new_item_modal.js';
+import { RecordModal } from './record_modal.js';
 import { ContextMenu } from './context_menu.js';
 
 export class Explorer {
@@ -23,6 +24,7 @@ export class Explorer {
       (updatedProj) => this.handleProjectUpdated(updatedProj)
     );
     this.newItemModal = new NewItemModal(() => this.reloadProjects());
+    this.recordModal = new RecordModal((newScript) => this.handleScriptCreated(newScript));
     this.contextMenu = new ContextMenu();
   }
 
@@ -507,6 +509,13 @@ export class Explorer {
     await this.loadProjects();
   }
 
+  async handleScriptCreated(createdScript) {
+    await this.loadProjects();
+    if (createdScript && createdScript.id) {
+      this.selectScript(createdScript.id);
+    }
+  }
+
   async handleFileUpload(file, type = 'script') {
     const token = localStorage.getItem('luprunner_token');
     if (!token || !this.activeProject) return;
@@ -514,41 +523,65 @@ export class Explorer {
     const reader = new FileReader();
     reader.onload = async () => {
       const rawContent = reader.result;
-      let scriptName = file.name;
-      let scriptContent = rawContent;
 
       if (type === 'har') {
-        const isK6 = this.activeProject.engine_type === 'k6';
-        scriptName = file.name.replace('.har', '') + (isK6 ? '_har.js' : '_har.jmx');
-        if (isK6) {
-          scriptContent = `// ====================================================================\n// Aus HAR importiertes k6 Szenario: ${file.name}\n// ====================================================================\nimport http from 'k6/http';\nimport { check, sleep } from 'k6';\n\nexport const options = {\n  vus: 1,\n  duration: '30s',\n};\n\nexport default function () {\n  // Automatisierte Requests aus HAR\n  console.log('Führe HAR-basierten Ablauf aus: ${file.name}');\n  sleep(1);\n}\n`;
-        }
-      }
+        const scriptName = file.name.replace(/\.har$/i, '') + '.js';
+        try {
+          const res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts/import-har`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({
+              name: scriptName,
+              har_content: rawContent,
+              filter_assets: true
+            })
+          });
 
-      try {
-        const res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-          },
-          body: JSON.stringify({
-            name: scriptName,
-            content: scriptContent
-          })
-        });
-        if (res.ok) {
-          await this.loadProjects();
+          if (res.ok) {
+            const created = await res.json();
+            await this.handleScriptCreated(created);
+          } else {
+            const err = await res.json().catch(() => ({}));
+            alert(`HAR-Import fehlgeschlagen: ${err.detail || 'Ungültige Datei'}`);
+          }
+        } catch (err) {
+          console.error('HAR Import Fehler:', err);
+          alert('Verbindungsfehler beim HAR-Import.');
         }
-      } catch (err) {
-        console.error('Import Fehler:', err);
+      } else {
+        try {
+          const res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({
+              name: file.name,
+              content: rawContent
+            })
+          });
+          if (res.ok) {
+            const created = await res.json();
+            await this.handleScriptCreated(created);
+          }
+        } catch (err) {
+          console.error('Import Fehler:', err);
+        }
       }
     };
     reader.readAsText(file);
   }
 
   startBrowserRecording() {
-    alert(`Browser-Aufzeichnung (Record) für Projekt '${this.activeProject.name}' gestartet.\n(Integration mit Playwright Proxy / HAR-Generator)`);
+    if (!this.activeProject) {
+      alert('Bitte zuerst ein Projekt auswählen.');
+      return;
+    }
+    this.recordModal.open(this.activeProject.id);
   }
 
   renameActiveProject() {

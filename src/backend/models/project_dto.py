@@ -9,6 +9,20 @@ class ScriptCreateRequest(BaseModel):
     content: Optional[str] = ""
     script_options_json: Optional[Dict[str, Any]] = Field(default_factory=dict)
 
+class HarImportRequest(BaseModel):
+    name: str = Field(default="har_scenario.js", min_length=1, max_length=255)
+    har_content: str
+    filter_assets: bool = True
+    folder_id: Optional[uuid.UUID] = None
+
+class RecordUrlRequest(BaseModel):
+    name: str = Field(default="recorded_scenario.js", min_length=1, max_length=255)
+    url: str
+    vus: int = 1
+    duration: str = "10s"
+    think_time: float = 1.0
+    folder_id: Optional[uuid.UUID] = None
+
 class ScriptUpdateRequest(BaseModel):
     content: Optional[str] = None
     name: Optional[str] = None

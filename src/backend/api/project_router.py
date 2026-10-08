@@ -17,9 +17,13 @@ from src.backend.models.project_dto import (
     FolderResponse,
     ScriptCreateRequest,
     ScriptResponse,
-    ScriptUpdateRequest
+    ScriptUpdateRequest,
+    HarImportRequest,
+    RecordUrlRequest
 )
 from src.backend.services.git_workspace_service import GitWorkspaceService
+from src.backend.services.har_service import HarConverterService
+from src.backend.services.recorder_service import RecorderService
 
 router = APIRouter(prefix="/api/v1/projects", tags=["Projects"])
 
@@ -265,3 +269,89 @@ def delete_script(
     if not s_repo.delete_script(script_id, project_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skript nicht gefunden.")
     return None
+
+@router.post("/{project_id}/scripts/import-har", response_model=ScriptResponse, status_code=status.HTTP_201_CREATED)
+def import_har_script(
+    project_id: uuid.UUID,
+    req: HarImportRequest,
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    p_repo = ProjectRepository(db)
+    project = p_repo.get_by_id(project_id, current_user.id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
+
+    try:
+        k6_script = HarConverterService.convert_har_to_k6(
+            har_content=req.har_content,
+            script_name=req.name,
+            filter_assets=req.filter_assets
+        )
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"HAR Konvertierungsfehler: {str(e)}")
+
+    s_repo = ScriptRepository(db)
+    script = s_repo.create_script(
+        project_id=project_id,
+        name=req.name,
+        content=k6_script,
+        folder_id=req.folder_id,
+        raw_har_content=req.har_content,
+        script_options_json={"imported_from": "har", "filter_assets": req.filter_assets}
+    )
+
+    local_path = project.config_json.get("local_disk_path") if project.config_json else None
+    if local_path:
+        GitWorkspaceService.save_script_file(
+            local_disk_path=local_path,
+            script_name=req.name,
+            content=k6_script,
+            commit_msg=f"Import HAR scenario: {req.name}"
+        )
+
+    return ScriptResponse.model_validate(script)
+
+@router.post("/{project_id}/scripts/record", response_model=ScriptResponse, status_code=status.HTTP_201_CREATED)
+async def record_url_script(
+    project_id: uuid.UUID,
+    req: RecordUrlRequest,
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    p_repo = ProjectRepository(db)
+    project = p_repo.get_by_id(project_id, current_user.id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
+
+    try:
+        k6_script = await RecorderService.record_url_to_k6(
+            url=req.url,
+            name=req.name,
+            vus=req.vus,
+            duration=req.duration,
+            think_time=req.think_time
+        )
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Aufzeichnungsfehler: {str(e)}")
+
+    s_repo = ScriptRepository(db)
+    script = s_repo.create_script(
+        project_id=project_id,
+        name=req.name,
+        content=k6_script,
+        folder_id=req.folder_id,
+        script_options_json={"recorded_url": req.url, "vus": req.vus, "duration": req.duration}
+    )
+
+    local_path = project.config_json.get("local_disk_path") if project.config_json else None
+    if local_path:
+        GitWorkspaceService.save_script_file(
+            local_disk_path=local_path,
+            script_name=req.name,
+            content=k6_script,
+            commit_msg=f"Record URL scenario: {req.name} ({req.url})"
+        )
+
+    return ScriptResponse.model_validate(script)
+

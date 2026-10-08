@@ -116,3 +116,24 @@ class GitWorkspaceService:
             print(f"[GitWorkspaceService] Warnung: Initialer Git Commit fehlgeschlagen: {e}")
 
         return project_dir, script_name, script_content
+
+    @classmethod
+    def save_script_file(cls, local_disk_path: str, script_name: str, content: str, commit_msg: str = None) -> bool:
+        """
+        Speichert ein Skript im physischen Projektordner und erzeugt einen Git-Commit.
+        """
+        if not local_disk_path:
+            return False
+        p = Path(os.path.expanduser(local_disk_path)).resolve()
+        if not p.exists():
+            p.mkdir(parents=True, exist_ok=True)
+        file_path = p / script_name
+        file_path.write_text(content, encoding="utf-8")
+        try:
+            subprocess.run(["git", "add", script_name], cwd=str(p), check=True, capture_output=True)
+            msg = commit_msg or f"Update script {script_name}"
+            subprocess.run(["git", "commit", "-m", msg], cwd=str(p), check=True, capture_output=True)
+            return True
+        except Exception as e:
+            print(f"[GitWorkspaceService] Git commit notice: {e}")
+            return True
