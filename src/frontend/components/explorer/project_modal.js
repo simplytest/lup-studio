@@ -1,14 +1,20 @@
 /**
  * Modal zum Anlegen eines neuen Projekts (k6 oder JMeter)
+ * Inklusive Icon-Auswahl für das Projekt
  */
 
 export class ProjectModal {
   constructor(onProjectCreated) {
     this.onProjectCreated = onProjectCreated;
+    this.availableIcons = ['⚡', '🛒', '🏦', '🚀', '📦', '🌐', '🔒', '📊', '☕', '⚙️', '🎯', '🔥'];
+    this.selectedIcon = '⚡';
+    this.isCustomIconSelected = false;
   }
 
   open(defaultWorkspacePath = '') {
     this.close();
+    this.selectedIcon = '⚡';
+    this.isCustomIconSelected = false;
 
     const modal = document.createElement('div');
     modal.id = 'modal-project-create';
@@ -30,9 +36,25 @@ export class ProjectModal {
         <div class="p-5 space-y-3.5">
           <div id="project-error-box" class="hidden p-2 rounded bg-rose-500/10 border border-rose-500/30 text-rose-400 text-[11px]"></div>
 
+          <!-- PROJEKTNAME & ICON AUSWAHL -->
           <div>
-            <label class="text-slate-300 block mb-1 font-medium">Projektname:</label>
-            <input type="text" id="proj-name" placeholder="z. B. Checkout API" class="w-full bg-[#1e1e26] border border-[#27272a] rounded px-3 py-1.5 text-slate-100 focus:outline-none focus:border-indigo-500">
+            <label class="text-slate-300 block mb-1 font-medium">Projekt-Icon & Name:</label>
+            <div class="flex items-center space-x-2">
+              <div class="relative">
+                <button type="button" id="btn-project-icon-picker" class="w-9 h-8 bg-[#1e1e26] hover:bg-[#27272a] border border-[#27272a] rounded flex items-center justify-center text-base focus:outline-none focus:border-indigo-500 shadow-sm transition" title="Icon auswählen">
+                  <span id="selected-icon-display">${this.selectedIcon}</span>
+                </button>
+                <!-- ICON PALETTE POPOVER -->
+                <div id="icon-palette-popover" class="hidden absolute top-10 left-0 bg-[#18181b] border border-[#27272a] rounded-lg shadow-2xl p-2 z-50 grid grid-cols-4 gap-1.5 w-44">
+                  ${this.availableIcons.map(ic => `
+                    <button type="button" class="btn-palette-icon p-1.5 rounded hover:bg-indigo-600/30 hover:border-indigo-500/50 border border-transparent text-base flex items-center justify-center transition" data-icon="${ic}">
+                      ${ic}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+              <input type="text" id="proj-name" placeholder="z. B. Checkout API" class="flex-1 bg-[#1e1e26] border border-[#27272a] rounded px-3 py-1.5 text-slate-100 focus:outline-none focus:border-indigo-500">
+            </div>
           </div>
 
           <div>
@@ -78,9 +100,45 @@ export class ProjectModal {
     document.body.appendChild(modal);
     if (window.lucide) window.lucide.createIcons();
 
+    // Event Handler
     modal.querySelector('#btn-close-project-modal').onclick = () => this.close();
     modal.querySelector('#btn-cancel-project').onclick = () => this.close();
     modal.querySelector('#btn-submit-project').onclick = () => this.submit();
+
+    // Icon Picker Events
+    const iconBtn = modal.querySelector('#btn-project-icon-picker');
+    const iconPopover = modal.querySelector('#icon-palette-popover');
+    const iconDisplay = modal.querySelector('#selected-icon-display');
+
+    iconBtn.onclick = (e) => {
+      e.stopPropagation();
+      iconPopover.classList.toggle('hidden');
+    };
+
+    modal.querySelectorAll('.btn-palette-icon').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        this.selectedIcon = btn.getAttribute('data-icon');
+        this.isCustomIconSelected = true;
+        iconDisplay.textContent = this.selectedIcon;
+        iconPopover.classList.add('hidden');
+      };
+    });
+
+    const engineSelect = modal.querySelector('#proj-engine');
+    engineSelect.onchange = () => {
+      if (!this.isCustomIconSelected) {
+        this.selectedIcon = engineSelect.value === 'jmeter' ? '☕' : '⚡';
+        iconDisplay.textContent = this.selectedIcon;
+      }
+    };
+
+    // Schließen bei Klick außerhalb des Icon-Popovers
+    modal.addEventListener('click', (e) => {
+      if (!iconPopover.contains(e.target) && e.target !== iconBtn) {
+        iconPopover.classList.add('hidden');
+      }
+    });
   }
 
   close() {
@@ -120,7 +178,13 @@ export class ProjectModal {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify({ name, engine_type, description, workspace_path: workspace_path || null })
+        body: JSON.stringify({
+          name,
+          engine_type,
+          description,
+          icon: this.selectedIcon,
+          workspace_path: workspace_path || null
+        })
       });
 
       const data = await res.json();

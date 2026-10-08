@@ -87,7 +87,7 @@ export class Explorer {
               <select id="select-active-project" class="w-full bg-[#1e1e26] border border-[#27272a] rounded px-2 py-1.5 text-slate-200 font-medium text-xs focus:outline-none focus:border-indigo-500 truncate cursor-pointer">
                 ${this.projects.map(p => `
                   <option value="${p.id}" ${this.activeProject && this.activeProject.id === p.id ? 'selected' : ''}>
-                    ${p.engine_type === 'k6' ? '⚡' : '☕'} ${p.name} (${p.engine_type})
+                    ${p.config_json?.icon || (p.engine_type === 'k6' ? '⚡' : '☕')} ${p.name} (${p.engine_type})
                   </option>
                 `).join('')}
               </select>
@@ -106,6 +106,16 @@ export class Explorer {
 
     if (window.lucide) window.lucide.createIcons();
     this.bindEvents();
+
+    const headerTitle = document.getElementById('header-project-title');
+    if (headerTitle) {
+      if (this.activeProject) {
+        const icon = this.activeProject.config_json?.icon || (this.activeProject.engine_type === 'k6' ? '⚡' : '☕');
+        headerTitle.textContent = `${icon} ${this.activeProject.name} (${this.activeProject.engine_type})`;
+      } else {
+        headerTitle.textContent = 'Kein Projekt geöffnet';
+      }
+    }
   }
 
   renderTreeHtml() {

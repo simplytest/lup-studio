@@ -46,6 +46,7 @@ class ProjectCreateRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
     description: Optional[str] = None
     engine_type: str = Field(default="k6", pattern="^(k6|jmeter)$")
+    icon: Optional[str] = None
     workspace_path: Optional[str] = None
     config_json: Optional[Dict[str, Any]] = Field(default_factory=dict)
 

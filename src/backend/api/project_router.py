@@ -51,6 +51,7 @@ def create_project(
     # 2. In PostgreSQL persistieren
     cfg = req.config_json or {}
     cfg["local_disk_path"] = str(project_dir)
+    cfg["icon"] = req.icon or ("⚡" if req.engine_type == "k6" else "☕")
 
     project = project_repo.create(
         owner_id=current_user.id,
