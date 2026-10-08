@@ -2,13 +2,16 @@
  * Explorer Komponente (Dateibaum, Ordner & Skripte)
  * Mit Toolbar (Neues Projekt, Plus-Dropdown, Speichern, Editieren, Löschen, Alle Begleitdateien umschalten)
  * und VS Code Kontextmenü an allen Baum-Knoten.
- * Unterstützt:
- * - Aktiver Ziel-Ordner (neue Skripte, Imports, Record landen im selektierten Ordner)
- * - Hierarchische Subordner auf der Festplatte und im Workspace synchron
- * - Vollständiges Ordner-Kontextmenü (Subordner, Neues Skript, JS/HAR-Import, Record, Umbenennen, Löschen)
- * - Namensabfrage mit Default-Name bei JS- und HAR-Imports mit Duplikatswarnung
- * - Verschieben von Skripten per Drag & Drop oder Kontextmenü (inkl. HAR-Begleitdateien als Schatten)
- * - Ein-/Ausklappen von Begleitdateien (HAR) per Chevron, HAR-Badge oder Kontextmenü zur Platzersparnis
+ * 
+ * Highlights:
+ * - Fester Standardordner 'Skripte' (Root), der weder umbenannt noch gelöscht werden kann
+ * - Klare Einmal-Hervorhebung: Entweder 'Skripte' oder der gewählte Ordner ist aktiv
+ * - Klick-Switch: Klick auf anderen Ordner wechselt Fokus, Klick auf aktiven Ordner springt zurück zu 'Skripte' (Root)
+ * - Höchste Kontraste in beiden Layouts (Dark & Light Theme)
+ * - Synchronisation mit Git-Workspace auf der Festplatte
+ * - Volles Kontextmenü an Ordnern und Skripten
+ * - Drag & Drop und Menü für Skriptverschiebung (Begleitdateien als Schatten)
+ * - Ein-/Ausklappen von Begleitdateien zur Platzersparnis
  */
 
 import { ProjectModal } from './project_modal.js';
@@ -28,10 +31,10 @@ export class Explorer {
     this.currentUser = null;
 
     // Ordner- und Ansichtsstatus
-    this.activeFolderId = null; // Selektierter Zielordner für neue Elemente
-    this.targetImportFolderId = null; // Zielordner bei expliziter Datei-Auswahl
-    this.collapsedFolders = new Set(); // Eingeklappte Ordner
-    this.collapsedScriptCompanions = new Set(); // Skripte, deren HAR-Begleitdateien eingeklappt sind
+    this.activeFolderId = null; // null = Standard-Root 'Skripte'
+    this.targetImportFolderId = null;
+    this.collapsedFolders = new Set(); // Eingeklappte Ordner ('root' oder folder.id)
+    this.collapsedScriptCompanions = new Set(); // Skripte mit eingeklappten HAR-Begleitdateien
 
     this.projectModal = new ProjectModal(
       (newProj) => this.handleProjectCreated(newProj),
@@ -85,11 +88,6 @@ export class Explorer {
     const hasProjects = this.projects && this.projects.length > 0;
     const isK6 = this.activeProject ? this.activeProject.engine_type === 'k6' : true;
 
-    // Aktiver Zielordner Name ermitteln
-    const activeFolder = (this.activeProject && this.activeFolderId)
-      ? (this.activeProject.folders || []).find(f => f.id === this.activeFolderId)
-      : null;
-
     this.container.innerHTML = `
       <div class="w-64 bg-[#1a1a20] border-r border-[#27272a] flex flex-col h-full select-none shrink-0 text-xs relative">
         <!-- Hidden File Inputs für Import -->
@@ -101,7 +99,7 @@ export class Explorer {
           <div class="flex items-center justify-between text-slate-400">
             <span class="font-bold uppercase tracking-wider text-[10px] text-slate-500">Projekt</span>
 
-            <!-- TOOLBAR ICONS (NEUES PROJEKT, PLUS-DROPDOWN, SPEICHERN, EDITIEREN, LÖSCHEN) -->
+            <!-- TOOLBAR ICONS -->
             <div class="flex items-center space-x-1 relative">
               <!-- 1. NEUES PROJEKT -->
               <button id="btn-create-project" class="p-1 hover:text-white rounded hover:bg-slate-800 transition" title="Neues Projekt anlegen (k6 oder JMeter)">
@@ -109,12 +107,12 @@ export class Explorer {
               </button>
 
               ${hasProjects ? `
-                <!-- 2. HINZUFÜGEN DROPDOWN TRIGGER (BLATT MIT PLUS) -->
+                <!-- 2. HINZUFÜGEN DROPDOWN TRIGGER -->
                 <button id="btn-add-object-trigger" class="p-1 text-indigo-400 hover:text-indigo-300 rounded hover:bg-slate-800 transition flex items-center" title="Objekt hinzufügen (Skript, Ordner, Record, HAR, Import)">
                   <i data-lucide="file-plus" class="w-3.5 h-3.5"></i>
                 </button>
 
-                <!-- 3. BEGLEITDATEIEN TOGGLE (HAR ein-/ausblenden) -->
+                <!-- 3. BEGLEITDATEIEN TOGGLE -->
                 <button id="btn-toggle-all-companions" class="p-1 text-slate-400 hover:text-amber-400 rounded hover:bg-slate-800 transition" title="Alle Begleitdateien (HAR) ein-/ausblenden">
                   <i data-lucide="layers" class="w-3.5 h-3.5"></i>
                 </button>
@@ -144,12 +142,9 @@ export class Explorer {
 
                 <!-- DROPDOWN MENÜ FÜR HINZUFÜGEN -->
                 <div id="dropdown-add-object" class="hidden absolute right-0 top-7 w-60 rounded-lg py-1.5 z-30 text-xs backdrop-blur-md shadow-2xl animate-in fade-in duration-100 bg-[#18181f] border border-[#2e2e38]">
-                  <div class="px-3 py-1 text-[10px] text-slate-400 uppercase font-semibold border-b border-[#27272a] mb-1">
-                    Ziel: ${activeFolder ? activeFolder.name : 'Projekt-Root'}
-                  </div>
                   <button id="opt-add-script" class="dropdown-item w-[calc(100%-8px)] mx-1 text-left px-2.5 py-1.5 rounded-md flex items-center space-x-2.5 font-medium transition cursor-pointer hover:bg-slate-800 text-slate-200">
                     <i data-lucide="file-plus" class="w-3.5 h-3.5 text-indigo-400 shrink-0"></i>
-                    <span>Neues Skript (from Scratch)</span>
+                    <span>Neues Skript</span>
                   </button>
                   <button id="opt-import-script" class="dropdown-item w-[calc(100%-8px)] mx-1 text-left px-2.5 py-1.5 rounded-md flex items-center space-x-2.5 font-medium transition cursor-pointer hover:bg-slate-800 text-slate-200">
                     <i data-lucide="upload" class="w-3.5 h-3.5 text-indigo-400 shrink-0"></i>
@@ -166,7 +161,7 @@ export class Explorer {
                   <div class="dropdown-separator border-t border-[#27272a] my-1 mx-1"></div>
                   <button id="opt-add-folder" class="dropdown-item w-[calc(100%-8px)] mx-1 text-left px-2.5 py-1.5 rounded-md flex items-center space-x-2.5 font-medium transition cursor-pointer hover:bg-slate-800 text-slate-200">
                     <i data-lucide="folder-plus" class="w-3.5 h-3.5 text-amber-400 shrink-0"></i>
-                    <span>${activeFolder ? 'Unterordner anlegen...' : 'Neuer Skript-Ordner...'}</span>
+                    <span>${this.activeFolderId ? 'Neuer Unterordner...' : 'Neuer Ordner...'}</span>
                   </button>
                 </div>
               ` : ''}
@@ -187,19 +182,6 @@ export class Explorer {
               <div class="text-[11px] text-slate-500 text-center py-1">Keine Projekte vorhanden</div>
             `}
           </div>
-
-          <!-- AKTIVER ZIELORDNER ANZEIGE (falls ein Ordner selektiert ist) -->
-          ${activeFolder ? `
-            <div class="flex items-center justify-between px-2 py-1 bg-amber-500/10 border border-amber-500/30 rounded text-[11px] text-amber-300 animate-in fade-in">
-              <div class="flex items-center space-x-1.5 truncate">
-                <i data-lucide="folder-check" class="w-3.5 h-3.5 text-amber-400 shrink-0"></i>
-                <span class="truncate">Zielordner: <b class="font-mono text-amber-200">${activeFolder.name}</b></span>
-              </div>
-              <button id="btn-clear-active-folder" class="hover:text-white p-0.5 text-amber-400/80 rounded hover:bg-amber-500/20 transition" title="Ordner-Fokus aufheben (Root verwenden)">
-                <i data-lucide="x" class="w-3.5 h-3.5"></i>
-              </button>
-            </div>
-          ` : ''}
         </div>
 
         <!-- DATEI- & ORDNERBAUM -->
@@ -235,7 +217,40 @@ export class Explorer {
 
     let html = '';
 
-    // Rekursiver Renderer für Ordner & Subordner
+    // 1. STANDARD-ORDNER "Skripte" (Root-Container)
+    // Dieser Ordner repräsentiert das Hauptverzeichnis, kann weder umbenannt noch gelöscht werden.
+    const isRootActive = (this.activeFolderId === null);
+    const isRootCollapsed = this.collapsedFolders.has('root');
+
+    html += `
+      <div class="space-y-0.5 folder-node root-folder-node" data-folder-id="root">
+        <div class="folder-header group px-2 py-1 rounded cursor-pointer flex items-center justify-between transition ${isRootActive ? 'folder-active' : 'text-slate-300 hover:bg-slate-800/60'}"
+             data-folder-id="root" title="${isRootActive ? 'Hauptverzeichnis (Skripte) aktiv' : 'Klicken, um Hauptverzeichnis auszuwählen'}">
+          <div class="flex items-center space-x-1.5 truncate">
+            <button class="btn-toggle-folder p-0.5 hover:text-white rounded" data-folder-id="root" title="${isRootCollapsed ? 'Aufklappen' : 'Zuklappen'}">
+              <i data-lucide="${isRootCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-3.5 h-3.5 shrink-0"></i>
+            </button>
+            <i data-lucide="${isRootActive ? 'folder-open' : (isRootCollapsed ? 'folder' : 'folder-open')}" class="w-3.5 h-3.5 shrink-0"></i>
+            <span class="font-mono folder-name">Skripte</span>
+          </div>
+          <div class="flex items-center space-x-1">
+            <button class="btn-add-script-to-folder opacity-0 group-hover:opacity-100 hover:text-indigo-400 p-0.5" data-folder-id="root" title="Neues Skript in 'Skripte' erstellen">
+              <i data-lucide="plus" class="w-3 h-3"></i>
+            </button>
+            <span class="folder-count text-[10px] px-1.5 py-0.2 rounded font-mono font-medium">${rootScripts.length}</span>
+          </div>
+        </div>
+        ${!isRootCollapsed ? `
+          <div class="pl-3.5 border-l border-slate-800 ml-2 space-y-0.5">
+            ${rootScripts.length > 0 ? rootScripts.map(script => this.renderScriptItem(script)).join('') : `
+              <div class="p-1.5 text-slate-500 text-[11px] italic">Keine Skripte in 'Skripte'</div>
+            `}
+          </div>
+        ` : ''}
+      </div>
+    `;
+
+    // 2. BENUTZER-ORDNER & UNTERORDNER
     const renderFolderNode = (folder, depth = 0) => {
       const isSelected = this.activeFolderId === folder.id;
       const isCollapsed = this.collapsedFolders.has(folder.id);
@@ -244,21 +259,20 @@ export class Explorer {
 
       return `
         <div class="space-y-0.5 folder-node" data-folder-id="${folder.id}">
-          <div class="folder-header group px-2 py-1 rounded cursor-pointer flex items-center justify-between transition ${isSelected ? 'bg-amber-500/20 text-amber-200 border border-amber-500/40 font-semibold shadow-inner' : 'text-slate-300 hover:bg-slate-800/60'}" 
-               data-folder-id="${folder.id}" title="${isSelected ? 'Aktiver Zielordner für neue Elemente (Klick zum Abwählen)' : 'Klicken, um als Zielordner auszuwählen'}">
+          <div class="folder-header group px-2 py-1 rounded cursor-pointer flex items-center justify-between transition ${isSelected ? 'folder-active' : 'text-slate-300 hover:bg-slate-800/60'}" 
+               data-folder-id="${folder.id}" title="${isSelected ? 'Aktiver Zielordner (Klick wechselt zurück zu Skripte)' : 'Klicken, um Ordner auszuwählen'}">
             <div class="flex items-center space-x-1.5 truncate">
               <button class="btn-toggle-folder p-0.5 hover:text-white rounded" data-folder-id="${folder.id}" title="${isCollapsed ? 'Aufklappen' : 'Zuklappen'}">
-                <i data-lucide="${isCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i>
+                <i data-lucide="${isCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-3.5 h-3.5 shrink-0"></i>
               </button>
-              <i data-lucide="${isSelected ? 'folder-open' : (isCollapsed ? 'folder' : 'folder-open')}" class="w-3.5 h-3.5 ${isSelected ? 'text-amber-300' : 'text-amber-400'} shrink-0"></i>
-              <span class="font-mono ${isSelected ? 'text-amber-200 font-bold' : ''}">${folder.name}</span>
-              ${isSelected ? `<span class="text-[9px] px-1 py-0.2 rounded bg-amber-500/30 text-amber-300 ml-1 font-sans">Ziel</span>` : ''}
+              <i data-lucide="${isSelected ? 'folder-open' : (isCollapsed ? 'folder' : 'folder-open')}" class="w-3.5 h-3.5 shrink-0"></i>
+              <span class="font-mono folder-name">${folder.name}</span>
             </div>
             <div class="flex items-center space-x-1">
               <button class="btn-add-script-to-folder opacity-0 group-hover:opacity-100 hover:text-indigo-400 p-0.5" data-folder-id="${folder.id}" title="Neues Skript in '${folder.name}' erstellen">
                 <i data-lucide="plus" class="w-3 h-3"></i>
               </button>
-              <span class="text-[10px] bg-slate-900 border border-slate-800 px-1 rounded text-slate-400">${folderScripts.length}</span>
+              <span class="folder-count text-[10px] px-1.5 py-0.2 rounded font-mono font-medium">${folderScripts.length}</span>
             </div>
           </div>
           ${!isCollapsed ? `
@@ -271,25 +285,12 @@ export class Explorer {
       `;
     };
 
-    // 1. Root-Ordner rendern (Ordner ohne parent_id oder parent nicht existent)
+    // Root-Level Benutzerordner
     const folderIds = new Set(folders.map(f => f.id));
     const rootFolders = folders.filter(f => !f.parent_id || !folderIds.has(f.parent_id));
     rootFolders.forEach(folder => {
       html += renderFolderNode(folder);
     });
-
-    // 2. Root Skripte rendern
-    rootScripts.forEach(script => {
-      html += this.renderScriptItem(script);
-    });
-
-    if (folders.length === 0 && rootScripts.length === 0) {
-      html += `
-        <div class="p-3 text-center text-slate-500 text-[11px]">
-          Projekt ist leer. Klicke oben auf <i data-lucide="plus" class="w-3 h-3 inline text-indigo-400"></i> um ein Skript zu erstellen.
-        </div>
-      `;
-    }
 
     return html;
   }
@@ -324,7 +325,7 @@ export class Explorer {
 
     let html = `
       <div class="script-wrapper space-y-0.5" data-script-id="${script.id}">
-        <div class="script-node script-item p-1.5 rounded ${isScriptActive ? 'bg-indigo-600/20 border border-indigo-500/40 text-indigo-300 font-semibold' : 'text-slate-300 hover:bg-slate-800/80'} cursor-pointer flex items-center justify-between"
+        <div class="script-node script-item p-1.5 rounded ${isScriptActive ? 'script-active font-semibold' : 'text-slate-300 hover:bg-slate-800/80'} cursor-pointer flex items-center justify-between"
              data-script-id="${script.id}" draggable="true">
           <div class="flex items-center space-x-1.5 truncate">
             ${hasCompanions ? `
@@ -337,12 +338,12 @@ export class Explorer {
           </div>
           <div class="flex items-center space-x-1">
             ${hasCompanions ? `
-              <span class="badge-har text-[9px] px-1 py-0.2 rounded ${isCompanionsCollapsed ? 'bg-slate-800 border border-slate-700 text-slate-400' : 'bg-amber-500/10 border border-amber-500/20 text-amber-400'} font-mono cursor-pointer hover:bg-amber-500/20 hover:text-amber-300 transition" 
+              <span class="badge-har text-[9px] px-1.5 py-0.2 rounded font-mono cursor-pointer transition" 
                     data-script-id="${script.id}" title="HAR-Begleitdatei (${isCompanionsCollapsed ? 'eingeklappt, Klick zum Ausklappen' : 'Klick zum Einklappen'})">
                 HAR
               </span>
             ` : ''}
-            <span class="text-[10px] text-slate-500 font-mono">v${script.version}</span>
+            <span class="text-[10px] text-slate-400 font-mono">v${script.version}</span>
           </div>
         </div>
     `;
@@ -360,7 +361,7 @@ export class Explorer {
                   <i data-lucide="file-json" class="w-3.5 h-3.5 text-amber-400 shrink-0"></i>
                   <span class="truncate font-mono text-[11px]">${comp.name}</span>
                 </div>
-                <span class="text-[9px] px-1 rounded bg-slate-900 border border-slate-800 text-slate-500 font-mono group-hover:border-amber-500/30 group-hover:text-amber-400">HAR</span>
+                <span class="badge-har text-[9px] px-1.5 py-0.2 rounded font-mono">HAR</span>
               </div>
             `;
           }).join('')}
@@ -385,16 +386,6 @@ export class Explorer {
       select.onchange = (e) => {
         const projId = e.target.value;
         this.activeProject = this.projects.find(p => p.id === projId);
-        this.activeFolderId = null;
-        this.render();
-      };
-    }
-
-    // Aktiver Zielordner zurücksetzen Button
-    const clearFolderBtn = this.container.querySelector('#btn-clear-active-folder');
-    if (clearFolderBtn) {
-      clearFolderBtn.onclick = (e) => {
-        e.stopPropagation();
         this.activeFolderId = null;
         this.render();
       };
@@ -517,12 +508,16 @@ export class Explorer {
       };
     });
 
-    // Ordner Auswählen (als Zielordner)
+    // Ordner Auswählen (Klick wechselt, erneuter Klick springt zurück zu 'Skripte' / Root)
     this.container.querySelectorAll('.folder-header').forEach(header => {
       header.onclick = (e) => {
         if (e.target.closest('.btn-toggle-folder') || e.target.closest('.btn-add-script-to-folder')) return;
         const fId = header.getAttribute('data-folder-id');
-        this.activeFolderId = (this.activeFolderId === fId) ? null : fId;
+        if (fId === 'root') {
+          this.activeFolderId = null;
+        } else {
+          this.activeFolderId = (this.activeFolderId === fId) ? null : fId;
+        }
         this.render();
       };
     });
@@ -532,7 +527,8 @@ export class Explorer {
       btn.onclick = (e) => {
         e.stopPropagation();
         const fId = btn.getAttribute('data-folder-id');
-        this.newItemModal.open('script', this.activeProject.id, fId, this.activeProject.engine_type);
+        const targetFolder = (fId === 'root') ? null : fId;
+        this.newItemModal.open('script', this.activeProject.id, targetFolder, this.activeProject.engine_type);
       };
     });
 
@@ -549,7 +545,7 @@ export class Explorer {
       badge.onclick = (e) => {
         e.stopPropagation();
         const sId = badge.getAttribute('data-script-id');
-        this.toggleScriptCompanions(sId);
+        if (sId) this.toggleScriptCompanions(sId);
       };
     });
 
@@ -595,7 +591,7 @@ export class Explorer {
       });
     });
 
-    // Drop-Zonen: Ordner
+    // Drop-Zonen: Ordner (inkl. 'Skripte' Root-Ordner)
     this.container.querySelectorAll('.folder-header').forEach(header => {
       header.addEventListener('dragover', (e) => {
         e.preventDefault();
@@ -611,8 +607,9 @@ export class Explorer {
         header.classList.remove('bg-indigo-600/30', 'border-indigo-400');
         const sId = e.dataTransfer.getData('text/plain') || draggedScriptId;
         const targetFolderId = header.getAttribute('data-folder-id');
-        if (sId && targetFolderId) {
-          await this.moveScriptToFolder(sId, targetFolderId);
+        const finalTarget = (targetFolderId === 'root') ? null : targetFolderId;
+        if (sId) {
+          await this.moveScriptToFolder(sId, finalTarget);
         }
       });
     });
@@ -748,16 +745,64 @@ export class Explorer {
       });
     });
 
-    // 2. Kontextmenü auf Ordnern (VOLLSTÄNDIGES MENÜ: Skript, Subordner, Importe, Record, Umbenennen, Löschen)
+    // 2. Kontextmenü auf Ordnern (Unterscheidung zwischen 'Skripte' (Root) und Benutzerordnern)
     this.container.querySelectorAll('.folder-header').forEach(header => {
       header.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         e.stopPropagation();
         const folderId = header.getAttribute('data-folder-id');
+        const isK6 = this.activeProject?.engine_type === 'k6';
+
+        // 2a. Root-Ordner 'Skripte' (kann nicht umbenannt oder gelöscht werden)
+        if (folderId === 'root') {
+          this.contextMenu.open(e.clientX, e.clientY, [
+            {
+              label: "Neues Skript in 'Skripte'...",
+              icon: 'file-plus',
+              action: () => this.newItemModal.open('script', this.activeProject.id, null, this.activeProject.engine_type)
+            },
+            {
+              label: 'Neuer Ordner...',
+              icon: 'folder-plus',
+              action: () => this.newItemModal.open('folder', this.activeProject.id, null)
+            },
+            {
+              label: isK6 ? 'k6 .js Datei importieren...' : 'JMeter .jmx importieren...',
+              icon: 'upload',
+              action: () => {
+                this.targetImportFolderId = null;
+                const input = this.container.querySelector('#input-import-script-file');
+                if (input) {
+                  input.accept = isK6 ? '.js' : '.jmx,.xml';
+                  input.value = '';
+                  input.click();
+                }
+              }
+            },
+            {
+              label: 'Aus HAR-Datei importieren...',
+              icon: 'file-up',
+              action: () => {
+                this.targetImportFolderId = null;
+                const input = this.container.querySelector('#input-import-har-file');
+                if (input) {
+                  input.value = '';
+                  input.click();
+                }
+              }
+            },
+            {
+              label: 'Browser-Aufzeichnung...',
+              icon: 'video',
+              action: () => this.startBrowserRecording(null)
+            }
+          ]);
+          return;
+        }
+
+        // 2b. Benutzerdefinierter Ordner
         const folder = this.activeProject?.folders?.find(f => f.id === folderId);
         if (!folder) return;
-
-        const isK6 = this.activeProject?.engine_type === 'k6';
 
         this.contextMenu.open(e.clientX, e.clientY, [
           {
@@ -802,14 +847,6 @@ export class Explorer {
           },
           { separator: true },
           {
-            label: this.activeFolderId === folder.id ? 'Als Zielordner abwählen' : 'Als Zielordner festlegen',
-            icon: 'folder-check',
-            action: () => {
-              this.activeFolderId = (this.activeFolderId === folder.id) ? null : folder.id;
-              this.render();
-            }
-          },
-          {
             label: 'Ordner umbenennen...',
             icon: 'edit-2',
             action: () => this.renameFolder(folder)
@@ -833,12 +870,12 @@ export class Explorer {
 
         this.contextMenu.open(e.clientX, e.clientY, [
           {
-            label: 'Neues Skript (Root)...',
+            label: "Neues Skript in 'Skripte'...",
             icon: 'file-plus',
             action: () => this.newItemModal.open('script', this.activeProject.id, null, this.activeProject.engine_type)
           },
           {
-            label: 'Neuer Ordner (Root)...',
+            label: 'Neuer Ordner...',
             icon: 'folder-plus',
             action: () => this.newItemModal.open('folder', this.activeProject.id, null)
           },
@@ -869,7 +906,6 @@ export class Explorer {
     );
     if (scriptsWithCompanions.length === 0) return;
 
-    // Wenn mindestens eins offen ist, alle schließen; sonst alle öffnen
     const allCollapsed = scriptsWithCompanions.every(s => this.collapsedScriptCompanions.has(s.id));
     if (allCollapsed) {
       this.collapsedScriptCompanions.clear();
@@ -883,8 +919,7 @@ export class Explorer {
     if (!this.activeProject) return;
     const folders = this.activeProject.folders || [];
 
-    // Optionen für den Benutzer aufbauen
-    let msg = `Skript '${script.name}' verschieben:\n\n0: [Projekt-Root] (kein Ordner)\n`;
+    let msg = `Skript '${script.name}' verschieben:\n\n0: Skripte (Hauptverzeichnis)\n`;
     folders.forEach((f, idx) => {
       msg += `${idx + 1}: ${f.name}\n`;
     });
@@ -906,7 +941,7 @@ export class Explorer {
     }
 
     if (script.folder_id === targetFolderId) {
-      return; // Bereits in diesem Ordner
+      return;
     }
 
     await this.moveScriptToFolder(script.id, targetFolderId);
@@ -1026,7 +1061,7 @@ export class Explorer {
       : `Name für das importierte Skript eingeben:`;
     const chosenName = prompt(promptTitle, defaultName);
     if (!chosenName || chosenName.trim() === '') {
-      return; // Abgebrochen
+      return;
     }
     const finalScriptName = chosenName.trim();
 
@@ -1036,7 +1071,7 @@ export class Explorer {
     if (duplicate) {
       const targetDesc = targetFolderId 
         ? `im Ordner '${(this.activeProject.folders || []).find(f => f.id === targetFolderId)?.name || 'Ordner'}'` 
-        : 'im Hauptverzeichnis';
+        : "in 'Skripte'";
       if (!confirm(`Achtung: Ein Skript mit dem Namen "${finalScriptName}" existiert bereits ${targetDesc}.\n\nMöchtest du trotzdem fortfahren?`)) {
         return;
       }
@@ -1184,7 +1219,6 @@ export class Explorer {
     const newName = prompt('Neuer Skriptname:', script.name);
     if (!newName || newName.trim() === '' || newName === script.name) return;
 
-    // Duplikatsprüfung im selben Ordner
     const existingInFolder = (this.activeProject.scripts || []).filter(s => (s.folder_id || null) === (script.folder_id || null) && s.id !== script.id);
     if (existingInFolder.some(s => s.name.toLowerCase() === newName.trim().toLowerCase())) {
       alert(`Ein Skript mit dem Namen "${newName.trim()}" existiert bereits in diesem Ordner.`);

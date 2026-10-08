@@ -101,6 +101,53 @@ body {
 }
 
 /* ==========================================================================
+   EXPLORER BAUM-KNOTEN & KONTRASTE (Dark Mode Standard)
+   ========================================================================== */
+.folder-header {
+  transition: all 0.12s ease-in-out;
+}
+.folder-header.folder-active {
+  background-color: rgba(99, 102, 241, 0.22) !important;
+  border: 1px solid rgba(129, 140, 248, 0.5) !important;
+  color: #ffffff !important;
+}
+.folder-header.folder-active .folder-name {
+  color: #ffffff !important;
+  font-weight: 700 !important;
+}
+.folder-header.folder-active i {
+  color: #a5b4fc !important;
+}
+.folder-header.folder-active .folder-count {
+  background-color: rgba(99, 102, 241, 0.35) !important;
+  border-color: rgba(129, 140, 248, 0.5) !important;
+  color: #e0e7ff !important;
+}
+.folder-count {
+  background-color: #0f172a;
+  border: 1px solid #27272a;
+  color: #94a3b8;
+}
+.script-node.script-active {
+  background-color: rgba(99, 102, 241, 0.22) !important;
+  border: 1px solid rgba(129, 140, 248, 0.5) !important;
+  color: #ffffff !important;
+}
+.script-node.script-active i {
+  color: #818cf8 !important;
+}
+.badge-har {
+  background-color: rgba(245, 158, 11, 0.16) !important;
+  border: 1px solid rgba(245, 158, 11, 0.4) !important;
+  color: #fbbf24 !important;
+  font-weight: 600;
+}
+.badge-har:hover {
+  background-color: rgba(245, 158, 11, 0.28) !important;
+  color: #fef3c7 !important;
+}
+
+/* ==========================================================================
    VS CODE STYLE KONTEXTMENÜS & POPUPS (Standard Dark)
    ========================================================================== */
 #explorer-context-menu,
@@ -276,18 +323,51 @@ html.light #sidebar-mount .border-\[\#27272a\] {
 html.light .folder-header:hover {
   background-color: #e2e8f0 !important;
 }
-html.light .script-node:hover {
-  background-color: #e2e8f0 !important;
-}
-html.light .script-node.bg-indigo-600\/20 {
+html.light .folder-header.folder-active {
   background-color: #e0e7ff !important;
-  border-color: #818cf8 !important;
-  color: #3730a3 !important;
+  border: 1px solid #6366f1 !important;
+  color: #1e1b4b !important;
 }
-html.light .folder-header span.bg-slate-900 {
+html.light .folder-header.folder-active .folder-name {
+  color: #1e1b4b !important;
+  font-weight: 700 !important;
+}
+html.light .folder-header.folder-active i {
+  color: #4f46e5 !important;
+}
+html.light .folder-header.folder-active .folder-count {
+  background-color: #c7d2fe !important;
+  border-color: #818cf8 !important;
+  color: #1e1b4b !important;
+  font-weight: 700 !important;
+}
+html.light .folder-count {
   background-color: #ffffff !important;
   border-color: #cbd5e1 !important;
   color: #334155 !important;
+}
+html.light .script-node:hover {
+  background-color: #e2e8f0 !important;
+}
+html.light .script-node.bg-indigo-600\/20,
+html.light .script-node.script-active {
+  background-color: #e0e7ff !important;
+  border: 1px solid #6366f1 !important;
+  color: #1e1b4b !important;
+  font-weight: 600 !important;
+}
+html.light .script-node.script-active i {
+  color: #4f46e5 !important;
+}
+html.light .badge-har {
+  background-color: #fef3c7 !important;
+  border: 1px solid #d97706 !important;
+  color: #92400e !important;
+  font-weight: 700 !important;
+}
+html.light .badge-har:hover {
+  background-color: #fde68a !important;
+  color: #78350f !important;
 }
 
 /* 3. Tab-Bar & Debug Leiste (App Header) - etwas dunkler für klaren Kontrast */
