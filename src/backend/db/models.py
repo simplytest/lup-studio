@@ -50,14 +50,16 @@ class ProjectFolder(Base):
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    parent_id = Column(UUID(as_uuid=True), ForeignKey("project_folders.id", ondelete="CASCADE"), nullable=True, index=True)
     name = Column(String(255), nullable=False)
     created_at = Column(DateTime(timezone=True), default=utc_now)
 
     project = relationship("Project", back_populates="folders")
     scripts = relationship("ProjectScript", back_populates="folder")
+    subfolders = relationship("ProjectFolder", backref="parent", remote_side=[id], cascade="all, delete-orphan")
 
     __table_args__ = (
-        Index("idx_folder_project_name", "project_id", "name", unique=True),
+        Index("idx_folder_project_parent_name", "project_id", "parent_id", "name"),
     )
 
 

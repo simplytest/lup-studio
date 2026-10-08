@@ -13,9 +13,10 @@ export class RecordModal {
     this.browsers = [];
   }
 
-  async open(projectId) {
+  async open(projectId, folderId = null) {
     this.close();
     this.projectId = projectId;
+    this.folderId = folderId;
 
     // Verfügbare Browser vom Backend abfragen
     try {
@@ -277,7 +278,8 @@ export class RecordModal {
           body: JSON.stringify({
             name: scriptName,
             har_content: rawHar,
-            filter_assets: !keepAllAssets
+            filter_assets: !keepAllAssets,
+            folder_id: this.folderId
           })
         });
 

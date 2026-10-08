@@ -10,10 +10,11 @@ class ScriptRepository:
     # ==========================================
     # ORDNER
     # ==========================================
-    def create_folder(self, project_id: uuid.UUID, name: str) -> ProjectFolder:
+    def create_folder(self, project_id: uuid.UUID, name: str, parent_id: Optional[uuid.UUID] = None) -> ProjectFolder:
         folder = ProjectFolder(
             project_id=project_id,
-            name=name
+            name=name,
+            parent_id=parent_id
         )
         self.db.add(folder)
         self.db.commit()
@@ -34,11 +35,30 @@ class ScriptRepository:
             ProjectFolder.project_id == project_id
         ).first()
 
-    def update_folder(self, folder_id: uuid.UUID, project_id: uuid.UUID, name: str) -> Optional[ProjectFolder]:
+    def get_folder_disk_path(self, folder_id: uuid.UUID, project_id: uuid.UUID) -> str:
+        """
+        Ermittelt den relativen Pfad eines Ordners (z. B. 'tests/subfolder') durch Auflösen von parent_id.
+        """
+        parts = []
+        curr = self.get_folder(folder_id, project_id)
+        visited = set()
+        while curr and curr.id not in visited:
+            visited.add(curr.id)
+            parts.insert(0, curr.name)
+            if curr.parent_id:
+                curr = self.get_folder(curr.parent_id, project_id)
+            else:
+                break
+        return "/".join(parts)
+
+    def update_folder(self, folder_id: uuid.UUID, project_id: uuid.UUID, name: Optional[str] = None, parent_id: Optional[uuid.UUID] = None) -> Optional[ProjectFolder]:
         folder = self.get_folder(folder_id, project_id)
         if not folder:
             return None
-        folder.name = name
+        if name is not None:
+            folder.name = name
+        if parent_id is not None:
+            folder.parent_id = parent_id
         self.db.commit()
         self.db.refresh(folder)
         return folder

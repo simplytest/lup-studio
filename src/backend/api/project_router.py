@@ -24,6 +24,8 @@ from src.backend.models.project_dto import (
 import os
 import subprocess
 from pathlib import Path
+from sqlalchemy import func
+from src.backend.db.models import ProjectScript
 from src.backend.services.git_workspace_service import GitWorkspaceService
 from src.backend.services.har_service import HarConverterService
 from src.backend.services.recorder_service import RecorderService
@@ -43,7 +45,7 @@ def enrich_script_companions(p, s: ScriptResponse, all_scripts: List[ScriptRespo
         try:
             dp = Path(os.path.expanduser(local_disk))
             if dp.exists():
-                disk_har_files = list(dp.glob("*.har"))
+                disk_har_files = list(dp.rglob("*.har"))
         except Exception:
             disk_har_files = []
 
@@ -69,7 +71,7 @@ def enrich_script_companions(p, s: ScriptResponse, all_scripts: List[ScriptRespo
                     (script_stem.lower() in df.stem.lower())
                 )
                 if is_candidate:
-                    target_har_path = dp / expected_har_name
+                    target_har_path = df.parent / expected_har_name
                     try:
                         df.rename(target_har_path)
                         subprocess.run(["git", "add", "-A"], cwd=str(dp), check=False, capture_output=True)
@@ -96,15 +98,26 @@ def enrich_project_with_companions(p) -> ProjectResponse:
     Ergänzt Skripte um Begleitdateien (wie z. B. k6.har) aus PostgreSQL und dem lokalen Dateisystem.
     """
     p_resp = ProjectResponse.model_validate(p)
-    all_scripts = list(p_resp.scripts) + [s for f in p_resp.folders for s in f.scripts]
+    
+    def collect_folder_scripts(folders):
+        res = []
+        for f in folders:
+            res.extend(f.scripts)
+            res.extend(collect_folder_scripts(f.subfolders))
+        return res
+
+    all_scripts = list(p_resp.scripts) + collect_folder_scripts(p_resp.folders)
 
     for s in p_resp.scripts:
         enrich_script_companions(p, s, all_scripts)
 
-    for folder in p_resp.folders:
-        for s in folder.scripts:
-            enrich_script_companions(p, s, all_scripts)
+    def enrich_folder_hierarchy(folders):
+        for f in folders:
+            for s in f.scripts:
+                enrich_script_companions(p, s, all_scripts)
+            enrich_folder_hierarchy(f.subfolders)
 
+    enrich_folder_hierarchy(p_resp.folders)
     return p_resp
 
 
@@ -251,11 +264,12 @@ def create_folder(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
 
     s_repo = ScriptRepository(db)
-    folder = s_repo.create_folder(project_id, req.name)
+    folder = s_repo.create_folder(project_id, req.name.strip(), parent_id=req.parent_id)
 
     local_path = project.config_json.get("local_disk_path") if project.config_json else None
     if local_path:
-        GitWorkspaceService.create_folder(local_path, req.name)
+        folder_disk_path = s_repo.get_folder_disk_path(folder.id, project_id)
+        GitWorkspaceService.create_folder(local_path, folder_disk_path)
 
     return FolderResponse.model_validate(folder)
 
@@ -277,14 +291,16 @@ def update_folder(
     if not existing_folder:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ordner nicht gefunden.")
 
-    old_folder_name = existing_folder.name
-    updated = s_repo.update_folder(folder_id, project_id, req.name)
+    old_disk_path = s_repo.get_folder_disk_path(folder_id, project_id)
+    new_name = req.name.strip() if req.name else None
+    updated = s_repo.update_folder(folder_id, project_id, name=new_name, parent_id=req.parent_id)
     if not updated:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ordner nicht gefunden.")
 
+    new_disk_path = s_repo.get_folder_disk_path(folder_id, project_id)
     local_path = project.config_json.get("local_disk_path") if project.config_json else None
-    if local_path and req.name.strip() != old_folder_name:
-        GitWorkspaceService.rename_folder(local_path, old_folder_name, req.name.strip())
+    if local_path and old_disk_path != new_disk_path:
+        GitWorkspaceService.rename_folder(local_path, old_disk_path, new_disk_path)
 
     return FolderResponse.model_validate(updated)
 
@@ -305,9 +321,10 @@ def delete_folder(
     if not existing_folder:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ordner nicht gefunden.")
 
+    old_disk_path = s_repo.get_folder_disk_path(folder_id, project_id)
     local_path = project.config_json.get("local_disk_path") if project.config_json else None
     if local_path:
-        GitWorkspaceService.delete_folder(local_path, existing_folder.name)
+        GitWorkspaceService.delete_folder(local_path, old_disk_path)
 
     if not s_repo.delete_folder(folder_id, project_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ordner nicht gefunden.")
@@ -329,19 +346,36 @@ def create_script(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
 
     s_repo = ScriptRepository(db)
+    clean_name = req.name.strip()
+
+    # 1. Duplikat-Check im Zielordner
+    dup = s_repo.db.query(ProjectScript).filter(
+        ProjectScript.project_id == project_id,
+        ProjectScript.folder_id == req.folder_id,
+        func.lower(ProjectScript.name) == clean_name.lower()
+    ).first()
+    if dup:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Eine Datei mit dem Namen '{clean_name}' existiert in diesem Ordner bereits!"
+        )
+
     script = s_repo.create_script(
         project_id=project_id,
-        name=req.name,
+        name=clean_name,
         content=req.content or "",
         folder_id=req.folder_id,
         script_options_json=req.script_options_json
     )
+
     local_path = project.config_json.get("local_disk_path") if project.config_json else None
     if local_path:
+        subfolder = s_repo.get_folder_disk_path(req.folder_id, project_id) if req.folder_id else None
         GitWorkspaceService.save_script_file(
             local_disk_path=local_path,
             script_name=script.name,
             content=script.content,
+            subfolder=subfolder,
             commit_msg=f"Create script: {script.name}"
         )
     resp = ScriptResponse.model_validate(script)
@@ -385,35 +419,66 @@ def update_script(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skript nicht gefunden.")
 
     old_name = existing.name
+    new_name = req.name.strip() if req.name else old_name
+    old_folder_id = existing.folder_id
+    target_folder_id = req.folder_id if "folder_id" in req.model_fields_set else old_folder_id
+
+    # Duplikat-Check bei Umbenennung oder Ordnerwechsel
+    if (new_name.lower() != old_name.lower() or target_folder_id != old_folder_id):
+        dup = s_repo.db.query(ProjectScript).filter(
+            ProjectScript.project_id == project_id,
+            ProjectScript.id != script_id,
+            ProjectScript.folder_id == target_folder_id,
+            func.lower(ProjectScript.name) == new_name.lower()
+        ).first()
+        if dup:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"Eine Datei mit dem Namen '{new_name}' existiert im Zielordner bereits!"
+            )
+
+    local_path = project.config_json.get("local_disk_path") if project.config_json else None
+    old_subfolder = s_repo.get_folder_disk_path(old_folder_id, project_id) if old_folder_id else None
+    new_subfolder = s_repo.get_folder_disk_path(target_folder_id, project_id) if target_folder_id else None
+
+    # 1. Wenn Skript verschoben wurde: Skript und Begleit-HAR im Dateisystem verschieben
+    if target_folder_id != old_folder_id and local_path:
+        GitWorkspaceService.move_script_file(
+            local_disk_path=local_path,
+            script_name=old_name,
+            old_subfolder=old_subfolder,
+            new_subfolder=new_subfolder
+        )
+
+    # 2. Wenn Skript umbenannt wurde: Skript und Begleit-HAR umbenennen
+    if new_name != old_name and local_path:
+        GitWorkspaceService.rename_script_files(
+            local_disk_path=local_path,
+            old_name=old_name,
+            new_name=new_name,
+            subfolder=new_subfolder
+        )
+
+    # 3. Wenn Content aktualisiert wurde: Auf Festplatte sichern
+    if req.content is not None and local_path:
+        GitWorkspaceService.save_script_file(
+            local_disk_path=local_path,
+            script_name=new_name,
+            content=req.content,
+            subfolder=new_subfolder,
+            commit_msg=f"Update script content: {new_name}"
+        )
 
     updated = s_repo.update_script(
         script_id=script_id,
         project_id=project_id,
         content=req.content,
-        name=req.name,
-        folder_id=req.folder_id,
+        name=new_name,
+        folder_id=target_folder_id,
         script_options_json=req.script_options_json
     )
     if not updated:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skript nicht gefunden.")
-
-    local_path = project.config_json.get("local_disk_path") if project.config_json else None
-    if local_path:
-        # 1. Wenn Skript umbenannt wurde: Skript und Begleit-HAR auf Festplatte & Git umbenennen
-        if req.name and req.name.strip() and req.name.strip() != old_name:
-            GitWorkspaceService.rename_script_files(
-                local_disk_path=local_path,
-                old_name=old_name,
-                new_name=req.name.strip()
-            )
-        # 2. Wenn Content aktualisiert wurde: Auf Festplatte sichern
-        if req.content is not None:
-            GitWorkspaceService.save_script_file(
-                local_disk_path=local_path,
-                script_name=updated.name,
-                content=req.content,
-                commit_msg=f"Update script content: {updated.name}"
-            )
 
     resp = ScriptResponse.model_validate(updated)
     return enrich_script_companions(project, resp, [resp])
@@ -437,9 +502,11 @@ def delete_script(
 
     local_path = project.config_json.get("local_disk_path") if project.config_json else None
     if local_path:
+        subfolder = s_repo.get_folder_disk_path(script.folder_id, project_id) if script.folder_id else None
         GitWorkspaceService.delete_script_files(
             local_disk_path=local_path,
-            script_name=script.name
+            script_name=script.name,
+            subfolder=subfolder
         )
 
     if not s_repo.delete_script(script_id, project_id):
@@ -458,19 +525,33 @@ def import_har_script(
     if not project:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
 
+    s_repo = ScriptRepository(db)
+    clean_name = req.name.strip()
+
+    # Duplikat-Check im Zielordner
+    dup = s_repo.db.query(ProjectScript).filter(
+        ProjectScript.project_id == project_id,
+        ProjectScript.folder_id == req.folder_id,
+        func.lower(ProjectScript.name) == clean_name.lower()
+    ).first()
+    if dup:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Eine Datei mit dem Namen '{clean_name}' existiert in diesem Ordner bereits!"
+        )
+
     try:
         k6_script = HarConverterService.convert_har_to_k6(
             har_content=req.har_content,
-            script_name=req.name,
+            script_name=clean_name,
             filter_assets=req.filter_assets
         )
     except Exception as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"HAR Konvertierungsfehler: {str(e)}")
 
-    s_repo = ScriptRepository(db)
     script = s_repo.create_script(
         project_id=project_id,
-        name=req.name,
+        name=clean_name,
         content=k6_script,
         folder_id=req.folder_id,
         raw_har_content=req.har_content,
@@ -479,23 +560,28 @@ def import_har_script(
 
     local_path = project.config_json.get("local_disk_path") if project.config_json else None
     if local_path:
+        subfolder = s_repo.get_folder_disk_path(req.folder_id, project_id) if req.folder_id else None
         # 1. Konvertiertes k6 Skript im Git-Workspace sichern
         GitWorkspaceService.save_script_file(
             local_disk_path=local_path,
-            script_name=req.name,
+            script_name=clean_name,
             content=k6_script,
-            commit_msg=f"Import HAR scenario: {req.name}"
+            subfolder=subfolder,
+            commit_msg=f"Import HAR scenario: {clean_name}"
         )
         # 2. Originale HAR-Datei direkt neben dem Skript im Git-Workspace sichern
-        har_name = (req.name.rsplit(".", 1)[0] if "." in req.name else req.name) + ".har"
+        stem = Path(clean_name).stem
+        har_name = f"{stem}.har"
         GitWorkspaceService.save_script_file(
             local_disk_path=local_path,
             script_name=har_name,
             content=req.har_content,
+            subfolder=subfolder,
             commit_msg=f"Archive original HAR recording: {har_name}"
         )
 
-    return ScriptResponse.model_validate(script)
+    resp = ScriptResponse.model_validate(script)
+    return enrich_script_companions(project, resp, [resp])
 
 @router.post("/convert-har")
 def convert_har_text(
@@ -533,10 +619,24 @@ async def record_url_script(
     if not project:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
 
+    s_repo = ScriptRepository(db)
+    clean_name = req.name.strip()
+
+    dup = s_repo.db.query(ProjectScript).filter(
+        ProjectScript.project_id == project_id,
+        ProjectScript.folder_id == req.folder_id,
+        func.lower(ProjectScript.name) == clean_name.lower()
+    ).first()
+    if dup:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Eine Datei mit dem Namen '{clean_name}' existiert in diesem Ordner bereits!"
+        )
+
     try:
         k6_script = await RecorderService.record_url_to_k6(
             url=req.url,
-            name=req.name,
+            name=clean_name,
             vus=req.vus,
             duration=req.duration,
             think_time=req.think_time
@@ -544,10 +644,9 @@ async def record_url_script(
     except Exception as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Aufzeichnungsfehler: {str(e)}")
 
-    s_repo = ScriptRepository(db)
     script = s_repo.create_script(
         project_id=project_id,
-        name=req.name,
+        name=clean_name,
         content=k6_script,
         folder_id=req.folder_id,
         script_options_json={"recorded_url": req.url, "vus": req.vus, "duration": req.duration}
@@ -555,14 +654,17 @@ async def record_url_script(
 
     local_path = project.config_json.get("local_disk_path") if project.config_json else None
     if local_path:
+        subfolder = s_repo.get_folder_disk_path(req.folder_id, project_id) if req.folder_id else None
         GitWorkspaceService.save_script_file(
             local_disk_path=local_path,
-            script_name=req.name,
+            script_name=clean_name,
             content=k6_script,
-            commit_msg=f"Record URL scenario: {req.name} ({req.url})"
+            subfolder=subfolder,
+            commit_msg=f"Record URL scenario: {clean_name} ({req.url})"
         )
 
-    return ScriptResponse.model_validate(script)
+    resp = ScriptResponse.model_validate(script)
+    return enrich_script_companions(project, resp, [resp])
 
 
 @router.get("/{project_id}/scripts/{script_id}/companion/{filename}")
@@ -586,17 +688,24 @@ def get_companion_file(
     if not script:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skript nicht gefunden.")
 
-    # 1. Aus DB (raw_har_content)
-    if filename.endswith(".har") and script.raw_har_content:
-        return {"name": filename, "content": script.raw_har_content, "type": "har"}
-
-    # 2. Aus lokalem Projektordner auf Festplatte
+    # 1. Aus lokalem Projektordner auf Festplatte suchen
     local_disk = project.config_json.get("local_disk_path") if project.config_json else None
     if local_disk:
-        disk_path = Path(os.path.expanduser(local_disk)) / filename
-        if disk_path.exists():
-            content = disk_path.read_text(encoding="utf-8")
-            return {"name": filename, "content": content, "type": "har"}
+        dp = Path(os.path.expanduser(local_disk))
+        if script.folder_id:
+            sub = s_repo.get_folder_disk_path(script.folder_id, project_id)
+            if (dp / sub / filename).exists():
+                return {"name": filename, "content": (dp / sub / filename).read_text(encoding="utf-8"), "type": "har"}
+        if (dp / filename).exists():
+            return {"name": filename, "content": (dp / filename).read_text(encoding="utf-8"), "type": "har"}
+        # Rekursive Suche
+        found = next(dp.rglob(filename), None)
+        if found and found.exists():
+            return {"name": filename, "content": found.read_text(encoding="utf-8"), "type": "har"}
+
+    # 2. Aus DB (raw_har_content)
+    if filename.endswith(".har") and script.raw_har_content:
+        return {"name": filename, "content": script.raw_har_content, "type": "har"}
 
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Datei '{filename}' nicht gefunden.")
 

@@ -2,6 +2,15 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import text
+from src.backend.db.connection import engine
+
+try:
+    with engine.connect() as conn:
+        conn.execute(text("ALTER TABLE project_folders ADD COLUMN IF NOT EXISTS parent_id UUID REFERENCES project_folders(id) ON DELETE CASCADE;"))
+        conn.commit()
+except Exception as e:
+    print(f"[DB Migration Notice] {e}")
 
 app = FastAPI(
     title="luprunner API",

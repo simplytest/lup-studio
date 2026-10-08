@@ -120,19 +120,29 @@ class GitWorkspaceService:
         return project_dir, script_name, script_content
 
     @classmethod
-    def save_script_file(cls, local_disk_path: str, script_name: str, content: str, commit_msg: str = None) -> bool:
+    def save_script_file(
+        cls,
+        local_disk_path: str,
+        script_name: str,
+        content: str,
+        subfolder: str = None,
+        commit_msg: str = None
+    ) -> bool:
         """
-        Speichert ein Skript im physischen Projektordner und erzeugt einen Git-Commit.
+        Speichert ein Skript im physischen Projektordner (oder Unterordner) und erzeugt einen Git-Commit.
         """
         if not local_disk_path:
             return False
         p = Path(os.path.expanduser(local_disk_path)).resolve()
         if not p.exists():
             p.mkdir(parents=True, exist_ok=True)
-        file_path = p / script_name
+        target_dir = (p / subfolder) if subfolder else p
+        target_dir.mkdir(parents=True, exist_ok=True)
+
+        file_path = target_dir / script_name
         file_path.write_text(content, encoding="utf-8")
         try:
-            subprocess.run(["git", "add", script_name], cwd=str(p), check=True, capture_output=True)
+            subprocess.run(["git", "add", "-A"], cwd=str(p), check=True, capture_output=True)
             msg = commit_msg or f"Update script {script_name}"
             subprocess.run(["git", "commit", "-m", msg], cwd=str(p), check=True, capture_output=True)
             return True
@@ -141,10 +151,16 @@ class GitWorkspaceService:
             return True
 
     @classmethod
-    def rename_script_files(cls, local_disk_path: str, old_name: str, new_name: str) -> bool:
+    def rename_script_files(
+        cls,
+        local_disk_path: str,
+        old_name: str,
+        new_name: str,
+        subfolder: str = None
+    ) -> bool:
         """
         Benennt ein Skript und eine ggf. dazugehörige Begleit-HAR-Datei im physischen
-        Workspace um und führt einen Git-Commit durch.
+        Workspace (oder Unterordner) um und führt einen Git-Commit durch.
         """
         if not local_disk_path or not old_name or not new_name or old_name == new_name:
             return False
@@ -152,8 +168,9 @@ class GitWorkspaceService:
         if not p.exists():
             return False
 
-        old_script_path = p / old_name
-        new_script_path = p / new_name
+        target_dir = (p / subfolder) if subfolder else p
+        old_script_path = (target_dir / old_name) if (target_dir / old_name).exists() else (p / old_name)
+        new_script_path = target_dir / new_name
 
         renamed_any = False
 
@@ -168,8 +185,8 @@ class GitWorkspaceService:
         # 2. Begleitende HAR-Datei umbenennen
         old_stem = Path(old_name).stem
         new_stem = Path(new_name).stem
-        old_har_path = p / f"{old_stem}.har"
-        new_har_path = p / f"{new_stem}.har"
+        old_har_path = (target_dir / f"{old_stem}.har") if (target_dir / f"{old_stem}.har").exists() else (p / f"{old_stem}.har")
+        new_har_path = target_dir / f"{new_stem}.har"
 
         if old_har_path.exists() and old_har_path != new_har_path:
             try:
@@ -190,7 +207,67 @@ class GitWorkspaceService:
         return renamed_any
 
     @classmethod
-    def delete_script_files(cls, local_disk_path: str, script_name: str) -> bool:
+    def move_script_file(
+        cls,
+        local_disk_path: str,
+        script_name: str,
+        old_subfolder: str = None,
+        new_subfolder: str = None
+    ) -> bool:
+        """
+        Verschiebt ein Skript und dessen Begleit-HAR-Datei ('Schatten') in einen anderen Ordner
+        und committet in Git.
+        """
+        if not local_disk_path or not script_name:
+            return False
+        p = Path(os.path.expanduser(local_disk_path)).resolve()
+        if not p.exists():
+            return False
+
+        old_dir = (p / old_subfolder) if old_subfolder else p
+        new_dir = (p / new_subfolder) if new_subfolder else p
+        new_dir.mkdir(parents=True, exist_ok=True)
+
+        if old_dir == new_dir:
+            return False
+
+        moved_any = False
+        old_script_path = (old_dir / script_name) if (old_dir / script_name).exists() else (p / script_name)
+        if old_script_path.exists():
+            try:
+                target_script = new_dir / script_name
+                old_script_path.rename(target_script)
+                moved_any = True
+            except Exception as e:
+                print(f"[GitWorkspaceService] Fehler beim Verschieben von {script_name}: {e}")
+
+        stem = Path(script_name).stem
+        old_har_path = (old_dir / f"{stem}.har") if (old_dir / f"{stem}.har").exists() else (p / f"{stem}.har")
+        if old_har_path.exists():
+            try:
+                target_har = new_dir / f"{stem}.har"
+                old_har_path.rename(target_har)
+                moved_any = True
+            except Exception as e:
+                print(f"[GitWorkspaceService] Fehler beim Verschieben der Begleit-HAR {old_har_path.name}: {e}")
+
+        if moved_any:
+            try:
+                subprocess.run(["git", "add", "-A"], cwd=str(p), check=True, capture_output=True)
+                dest_label = new_subfolder or "root"
+                subprocess.run(["git", "commit", "-m", f"Move script {script_name} to {dest_label}"], cwd=str(p), check=True, capture_output=True)
+            except Exception as e:
+                print(f"[GitWorkspaceService] Git commit notice: {e}")
+
+        return moved_any
+
+    @classmethod
+    def delete_script_files(
+        cls,
+        local_disk_path: str,
+        script_name: str,
+        subfolder: str = None
+    ) -> bool:
         """
         Löscht ein Skript und eine dazugehörige Begleit-HAR-Datei von der Festplatte und committet.
         """
@@ -200,8 +277,10 @@ class GitWorkspaceService:
         if not p.exists():
             return False
 
+        target_dir = (p / subfolder) if subfolder else p
         deleted_any = False
-        script_path = p / script_name
+
+        script_path = (target_dir / script_name) if (target_dir / script_name).exists() else (p / script_name)
         if script_path.exists():
             try:
                 script_path.unlink()
@@ -210,7 +289,7 @@ class GitWorkspaceService:
                 print(f"[GitWorkspaceService] Fehler beim Löschen von {script_name}: {e}")
 
         stem = Path(script_name).stem
-        har_path = p / f"{stem}.har"
+        har_path = (target_dir / f"{stem}.har") if (target_dir / f"{stem}.har").exists() else (p / f"{stem}.har")
         if har_path.exists():
             try:
                 har_path.unlink()

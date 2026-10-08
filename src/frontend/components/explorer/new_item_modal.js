@@ -86,7 +86,7 @@ export class NewItemModal {
 
       if (this.type === 'folder') {
         endpoint = `/api/v1/projects/${this.projectId}/folders`;
-        payload = { name };
+        payload = { name, parent_id: this.folderId };
       }
 
       const res = await fetch(endpoint, {

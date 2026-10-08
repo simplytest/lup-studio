@@ -47,19 +47,25 @@ class ScriptResponse(BaseModel):
 
 class FolderCreateRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
+    parent_id: Optional[uuid.UUID] = None
 
 class FolderUpdateRequest(BaseModel):
-    name: str = Field(..., min_length=1, max_length=255)
+    name: Optional[str] = None
+    parent_id: Optional[uuid.UUID] = None
 
 class FolderResponse(BaseModel):
     id: uuid.UUID
     project_id: uuid.UUID
+    parent_id: Optional[uuid.UUID] = None
     name: str
     created_at: datetime
     scripts: List[ScriptResponse] = []
+    subfolders: List['FolderResponse'] = []
 
     class Config:
         from_attributes = True
+
+FolderResponse.model_rebuild()
 
 class ProjectCreateRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
