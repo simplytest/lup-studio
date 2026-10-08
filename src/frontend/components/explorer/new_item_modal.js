@@ -24,12 +24,12 @@ export class NewItemModal {
     modal.className = 'fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4';
     modal.innerHTML = `
       <div class="bg-[#18181b] border border-[#27272a] rounded-xl max-w-xs w-full shadow-2xl overflow-hidden text-xs select-none">
-        <div class="p-3.5 border-b border-[#27272a] flex items-center justify-between bg-[#141418]">
+        <div class="modal-header p-3.5 border-b border-[#27272a] flex items-center justify-between bg-[#141418]">
           <div class="flex items-center space-x-2">
             <i data-lucide="${isScript ? 'file-plus' : 'folder-plus'}" class="w-4 h-4 text-indigo-400"></i>
-            <span class="font-bold text-slate-200">${title}</span>
+            <span class="modal-title font-bold text-slate-200">${title}</span>
           </div>
-          <button id="btn-close-new-item" class="text-slate-400 hover:text-white">
+          <button id="btn-close-new-item" class="text-slate-400 hover:text-white modal-close-btn">
             <i data-lucide="x" class="w-4 h-4"></i>
           </button>
         </div>
@@ -42,11 +42,11 @@ export class NewItemModal {
           </div>
         </div>
 
-        <div class="p-3 bg-[#141418] border-t border-[#27272a] flex justify-end space-x-2">
-          <button id="btn-cancel-new-item" class="px-3 py-1.5 rounded text-slate-400 hover:text-white hover:bg-slate-800">
+        <div class="modal-footer p-3 bg-[#141418] border-t border-[#27272a] flex justify-end space-x-2">
+          <button id="btn-cancel-new-item" class="btn-modal-cancel px-3 py-1.5 rounded text-slate-400 hover:text-white hover:bg-slate-800">
             Abbrechen
           </button>
-          <button id="btn-submit-new-item" class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold rounded shadow transition">
+          <button id="btn-submit-new-item" class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold rounded shadow transition cursor-pointer">
             <span>Erstellen</span>
           </button>
         </div>

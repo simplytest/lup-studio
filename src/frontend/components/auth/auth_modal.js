@@ -161,12 +161,12 @@ export class AuthModal {
     modal.innerHTML = `
       <div class="bg-[#18181b] border border-[#27272a] rounded-xl max-w-sm w-full shadow-2xl overflow-hidden text-xs select-none">
         <!-- MODAL HEADER -->
-        <div class="p-4 border-b border-[#27272a] flex items-center justify-between bg-[#141418]">
+        <div class="modal-header p-4 border-b border-[#27272a] flex items-center justify-between bg-[#141418]">
           <div class="flex items-center space-x-2">
             <div class="w-5 h-5 rounded-full bg-indigo-600 flex items-center justify-center text-[10px] font-bold text-white">L</div>
-            <span class="font-bold text-slate-200">luprunner Authentifizierung</span>
+            <span class="modal-title font-bold text-slate-200">luprunner Authentifizierung</span>
           </div>
-          <button id="btn-close-auth" class="text-slate-400 hover:text-white">
+          <button id="btn-close-auth" class="text-slate-400 hover:text-white modal-close-btn">
             <i data-lucide="x" class="w-4 h-4"></i>
           </button>
         </div>
@@ -216,11 +216,11 @@ export class AuthModal {
         </div>
 
         <!-- MODAL FOOTER -->
-        <div class="p-3 bg-[#141418] border-t border-[#27272a] flex justify-end space-x-2">
-          <button id="btn-cancel-auth" class="px-3 py-1.5 rounded text-slate-400 hover:text-white hover:bg-slate-800">
+        <div class="modal-footer p-3 bg-[#141418] border-t border-[#27272a] flex justify-end space-x-2">
+          <button id="btn-cancel-auth" class="btn-modal-cancel px-3 py-1.5 rounded text-slate-400 hover:text-white hover:bg-slate-800">
             Abbrechen
           </button>
-          <button id="btn-submit-auth" class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold rounded shadow transition flex items-center space-x-1.5">
+          <button id="btn-submit-auth" class="px-4 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold rounded shadow transition flex items-center space-x-1.5 cursor-pointer">
             <span>${this.mode === 'login' ? 'Anmelden' : 'Konto erstellen'}</span>
           </button>
         </div>

@@ -45,12 +45,12 @@ export class ProjectModal {
     modal.innerHTML = `
       <div class="bg-[#18181b] border border-[#27272a] rounded-xl max-w-sm w-full shadow-2xl overflow-hidden text-xs select-none">
         <!-- HEADER -->
-        <div class="p-4 border-b border-[#27272a] flex items-center justify-between bg-[#141418]">
+        <div class="modal-header p-4 border-b border-[#27272a] flex items-center justify-between bg-[#141418]">
           <div class="flex items-center space-x-2">
             <i data-lucide="${isEdit ? 'edit-3' : 'folder-plus'}" class="w-4 h-4 ${isEdit ? 'text-indigo-400' : 'text-emerald-400'}"></i>
-            <span class="font-bold text-slate-200">${isEdit ? 'Projekt bearbeiten / umbenennen' : 'Neues Lasttest-Projekt anlegen'}</span>
+            <span class="modal-title font-bold text-slate-200">${isEdit ? 'Projekt bearbeiten / umbenennen' : 'Neues Lasttest-Projekt anlegen'}</span>
           </div>
-          <button id="btn-close-project-modal" class="text-slate-400 hover:text-white">
+          <button id="btn-close-project-modal" class="text-slate-400 hover:text-white modal-close-btn">
             <i data-lucide="x" class="w-4 h-4"></i>
           </button>
         </div>
@@ -128,11 +128,11 @@ export class ProjectModal {
         </div>
 
         <!-- FOOTER -->
-        <div class="p-3 bg-[#141418] border-t border-[#27272a] flex justify-end space-x-2">
-          <button id="btn-cancel-project" class="px-3 py-1.5 rounded text-slate-400 hover:text-white hover:bg-slate-800">
+        <div class="modal-footer p-3 bg-[#141418] border-t border-[#27272a] flex justify-end space-x-2">
+          <button id="btn-cancel-project" class="btn-modal-cancel px-3 py-1.5 rounded text-slate-400 hover:text-white hover:bg-slate-800">
             Abbrechen
           </button>
-          <button id="btn-submit-project" class="px-4 py-1.5 ${isEdit ? 'bg-indigo-600 hover:bg-indigo-500' : 'bg-emerald-600 hover:bg-emerald-500'} text-white font-semibold rounded shadow transition flex items-center space-x-1.5">
+          <button id="btn-submit-project" class="px-4 py-1.5 ${isEdit ? 'bg-indigo-600 hover:bg-indigo-500' : 'bg-emerald-600 hover:bg-emerald-500'} text-white font-semibold rounded shadow transition flex items-center space-x-1.5 cursor-pointer">
             <span>${isEdit ? 'Änderungen speichern' : 'Projekt initialisieren'}</span>
           </button>
         </div>
