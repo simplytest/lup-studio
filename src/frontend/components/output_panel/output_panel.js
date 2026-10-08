@@ -114,22 +114,25 @@ export class OutputPanel {
       const term = this.terminals.find(t => t.id === this.activeTab);
       const cwdDisplay = term?.cwd ? term.cwd.split('/').slice(-2).join('/') : 'workspace';
       return `
-        <div id="terminal-scroll-area" class="flex-1 overflow-y-auto p-3 space-y-1">
+        <div id="terminal-scroll-area" class="flex-1 overflow-y-auto p-3 font-mono text-[11px] space-y-1 select-text cursor-text">
           <div class="text-slate-500">// luprunner Workspace Terminal (${term?.cwd || 'Aktiv'})</div>
+          <div class="text-slate-500 text-[10px] mb-1.5">// Interaktive Konsole. Befehle ausführen mit Enter (z. B. ls -la, git status, pwd):</div>
           ${(term?.logs || []).map(l => `
             <div class="${l.type === 'cmd' ? 'text-indigo-400 font-semibold' : l.type === 'err' ? 'text-rose-400' : 'text-slate-300'} whitespace-pre-wrap">${this.escape(l.text)}</div>
           `).join('')}
-        </div>
-        <div class="p-2 border-t border-[#27272a] bg-[#141418] flex items-center space-x-2">
-          <span class="text-emerald-400 font-semibold select-none">${cwdDisplay} $</span>
-          <input type="text" id="term-cmd-input" placeholder="Befehl ausführen (z. B. ls -la, git status, k6 run)..." class="flex-1 bg-transparent border-none outline-none text-slate-100 font-mono text-[11px] focus:ring-0">
+
+          <!-- AKTIVER PROMPT DIREKT IM TERMINAL BUFFER (WIE IN VS CODE / MACOS TERMINAL) -->
+          <div class="flex items-center space-x-2 pt-1" id="terminal-active-line">
+            <span class="text-emerald-400 font-bold select-none shrink-0">${cwdDisplay} $</span>
+            <input type="text" id="term-cmd-input" autofocus autocomplete="off" spellcheck="false" class="flex-1 bg-transparent border-none outline-none text-slate-100 font-mono text-[11px] p-0 focus:ring-0 focus:outline-none" placeholder="Befehl eingeben...">
+          </div>
         </div>
       `;
     }
 
     // Standard 1-VU, Git oder Cluster Output
     return `
-      <div id="terminal-scroll-area" class="flex-1 overflow-y-auto p-3 space-y-0.5 text-slate-300">
+      <div id="terminal-scroll-area" class="flex-1 overflow-y-auto p-3 space-y-0.5 text-slate-300 font-mono text-[11px]">
         <div class="text-slate-500">// luprunner Sandbox initialisiert...</div>
         <div class="text-indigo-400 font-bold">[SYSTEM] ⚡ Initialisiere isolierten Runner...</div>
         <div class="text-emerald-400">✓ Step 01 OK - GET /get?session=test (Status: 200, 114ms)</div>
@@ -217,10 +220,22 @@ export class OutputPanel {
       });
     });
 
-    // 5. Terminal Input Handler
+    // 5. Terminal Input Handler & Klick-zum-Fokussieren
+    const scrollArea = this.container.querySelector('#terminal-scroll-area');
     const input = this.container.querySelector('#term-cmd-input');
+    if (scrollArea && input) {
+      scrollArea.addEventListener('click', () => {
+        if (!window.getSelection().toString()) {
+          input.focus();
+        }
+      });
+      setTimeout(() => {
+        input.focus();
+        scrollArea.scrollTop = scrollArea.scrollHeight;
+      }, 40);
+    }
+
     if (input) {
-      input.focus();
       input.addEventListener('keydown', async (e) => {
         const term = this.terminals.find(t => t.id === this.activeTab);
         if (!term) return;
