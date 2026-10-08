@@ -21,6 +21,7 @@ class User(Base):
     updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
 
     projects = relationship("Project", back_populates="owner", cascade="all, delete-orphan")
+    sessions = relationship("UserSession", back_populates="user", cascade="all, delete-orphan")
 
 
 class Project(Base):
@@ -133,3 +134,22 @@ class DataPool(Base):
     created_at = Column(DateTime(timezone=True), default=utc_now)
 
     project = relationship("Project", back_populates="data_pools")
+
+
+class UserSession(Base):
+    __tablename__ = "user_sessions"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    token = Column(String(512), unique=True, nullable=False, index=True)
+    machine_info = Column(String(512), nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+    last_activity_at = Column(DateTime(timezone=True), default=utc_now)
+    expires_at = Column(DateTime(timezone=True), nullable=True)
+
+    user = relationship("User", back_populates="sessions")
+
+    __table_args__ = (
+        Index("idx_user_session_token", "token"),
+        Index("idx_user_session_last_activity", "last_activity_at"),
+    )

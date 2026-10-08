@@ -42,7 +42,18 @@ export class AuthModal {
     if (modal) modal.remove();
   }
 
-  logout() {
+  async logout() {
+    const token = localStorage.getItem('luprunner_token');
+    if (token) {
+      try {
+        await fetch('/api/v1/auth/logout', {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+      } catch (e) {
+        console.error('Logout request failed', e);
+      }
+    }
     localStorage.removeItem('luprunner_token');
     this.currentUser = null;
     this.closeProfileMenu();
@@ -96,10 +107,10 @@ export class AuthModal {
       this.open('login');
     };
 
-    menu.querySelector('#btn-logout').onclick = () => {
+    menu.querySelector('#btn-logout').onclick = async () => {
       this.closeProfileMenu();
-      if (onLogout) onLogout();
-      else this.logout();
+      if (onLogout) await onLogout();
+      else await this.logout();
     };
 
     const closeOnClickOutside = (e) => {
