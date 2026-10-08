@@ -53,15 +53,20 @@ class ExecutionService:
         time_str = time_match.group(1) if time_match else datetime.now(timezone.utc).isoformat()
 
         # Typ feststellen (Request oder Response)
-        is_request = 'msg="Request:' in line
-        is_response = 'msg="Response:' in line
+        is_request = 'msg="Request:\\n' in line
+        is_response = 'msg="Response:\\n' in line
 
         if not (is_request or is_response):
             return None
 
-        # Message-Inhalt extrahieren
-        msg_match = re.search(r'msg="(?:Request|Response):\\n(.*?)(?:"\s+\w+=|\"$)', line, re.DOTALL)
-        raw_content = msg_match.group(1) if msg_match else ""
+        # Message-Inhalt per schnellem String-Slicing extrahieren (ohne Regex-Backtracking bei großen Bodies)
+        prefix = 'msg="Request:\\n' if is_request else 'msg="Response:\\n'
+        start = line.find(prefix) + len(prefix)
+        end_markers = ['" group=', '" iter=', '" request_id=', '" scenario=', '" source=']
+        ends = [line.rfind(m, start) for m in end_markers if line.rfind(m, start) != -1]
+        end = min(ends) if ends else len(line) - 1
+        raw_content = line[start:end]
+
         # Newlines dekodieren
         content = raw_content.replace('\\n', '\n')
 
@@ -171,11 +176,12 @@ class ExecutionService:
         call_counter = 0
 
         try:
-            # k6 Prozess asynchron starten
+            # k6 Prozess asynchron mit 32 MB Puffer-Limit starten
             process = await asyncio.create_subprocess_exec(
                 *cmd,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
+                limit=32 * 1024 * 1024,
                 cwd=str(proj_path),
                 env={
                     **os.environ,
@@ -190,7 +196,12 @@ class ExecutionService:
             async def stream_reader(stream, is_stderr: bool):
                 try:
                     while True:
-                        line_bytes = await stream.readline()
+                        try:
+                            line_bytes = await stream.readline()
+                        except (ValueError, asyncio.LimitOverrunError):
+                            # Fallback für riesige Zeilen: blockweise lesen
+                            line_bytes = await stream.read(128 * 1024)
+
                         if not line_bytes:
                             break
                         line = line_bytes.decode("utf-8", errors="replace")
@@ -213,8 +224,9 @@ class ExecutionService:
 
                 full_logs.append(line)
 
-                # Log an Frontend streamen
-                yield_data = {"type": "log", "text": line, "is_stderr": is_stderr}
+                # Log an Frontend streamen (sehr große Response-Bodies für flüssige UI-Anzeige kürzen)
+                display_text = line if len(line) <= 8000 else (line[:4000] + "\n... [Großer Body für Konsolen-Stream gekürzt] ...\n")
+                yield_data = {"type": "log", "text": display_text, "is_stderr": is_stderr}
                 yield f"data: {json.dumps(yield_data)}\n\n"
 
                 # Traffic-Aufzeichnung parsen
@@ -242,6 +254,8 @@ class ExecutionService:
                         except Exception:
                             pass
 
+                        raw_resp_body = parsed.get("body", "")
+
                         call_entry = {
                             "call_index": call_counter,
                             "request_id": req_id,
@@ -258,13 +272,25 @@ class ExecutionService:
                                 "status_text": parsed.get("status_text"),
                                 "proto": parsed.get("proto", "HTTP/1.1"),
                                 "headers": parsed.get("headers", {}),
-                                "body": parsed.get("body", "")
+                                "body": raw_resp_body
                             }
                         }
                         completed_calls.append(call_entry)
 
+                        # Für SSE Payload: Body bei riesigen HTML-Seiten (> 150KB) schonend für DOM kürzen
+                        if len(raw_resp_body) > 150000:
+                            call_entry_sse = {
+                                **call_entry,
+                                "response": {
+                                    **call_entry["response"],
+                                    "body": raw_resp_body[:100000] + "\n\n... [Live-Vorschau gekürzt. Vollständig in testruns/traffic.json] ..."
+                                }
+                            }
+                        else:
+                            call_entry_sse = call_entry
+
                         # Call Event an Frontend senden
-                        yield f"data: {json.dumps({'type': 'call', 'call': call_entry})}\n\n"
+                        yield f"data: {json.dumps({'type': 'call', 'call': call_entry_sse})}\n\n"
 
             await stdout_task
             await stderr_task
