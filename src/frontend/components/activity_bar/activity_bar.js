@@ -11,13 +11,14 @@ export class ActivityBar {
     this.currentUser = null;
     this.items = [
       { id: 'explorer', icon: 'folder', title: 'Projekt-Explorer (Skripte & Ordner)' },
+      { id: 'agents', icon: 'server', title: 'Lasttest-Cluster & Agenten (50.000 VUs)' },
       { id: 'search', icon: 'search', title: 'Projektweite Suche' },
       { id: 'git', icon: 'git-branch', title: 'Git Versionskontrolle (Commits, Diff)' },
-      { id: 'settings', icon: 'settings', title: 'Globale Projekt-Einstellungen' },
-      { id: 'controller', icon: 'crosshair', title: 'Lasttest-Controller (50.000 VUs)' },
+      { id: 'controller', icon: 'crosshair', title: 'Lasttest-Controller (Ausführung)' },
       { id: 'datapools', icon: 'database', title: 'Testdaten-Pools (Redis)' },
       { id: 'backlog', icon: 'check-square', title: 'Backlog & Anforderungen' },
-      { id: 'runs', icon: 'line-chart', title: 'Testläufe & Historie' }
+      { id: 'runs', icon: 'line-chart', title: 'Testläufe & Historie' },
+      { id: 'settings', icon: 'settings', title: 'Globale Einstellungen' }
     ];
   }
 
@@ -88,19 +89,22 @@ export class ActivityBar {
   }
 
   setActive(viewId, container) {
+    const c = container || this.container;
     if (this.activeView === viewId) {
       // Toggle Sidebar ein-/ausklappen
       this.onViewChange(viewId, true);
       return;
     }
     this.activeView = viewId;
-    container.querySelectorAll('.activity-icon-btn[data-view]').forEach(b => {
-      if (b.getAttribute('data-view') === viewId) {
-        b.classList.add('active');
-      } else {
-        b.classList.remove('active');
-      }
-    });
+    if (c) {
+      c.querySelectorAll('.activity-icon-btn[data-view]').forEach(b => {
+        if (b.getAttribute('data-view') === viewId) {
+          b.classList.add('active');
+        } else {
+          b.classList.remove('active');
+        }
+      });
+    }
     this.onViewChange(viewId, false);
   }
 }

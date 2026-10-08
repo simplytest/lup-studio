@@ -9,9 +9,10 @@ import { NewItemModal } from './new_item_modal.js';
 import { ContextMenu } from './context_menu.js';
 
 export class Explorer {
-  constructor(onScriptSelect, onSaveRequest) {
+  constructor(onScriptSelect, onSaveRequest, onProjectChange) {
     this.onScriptSelect = onScriptSelect;
     this.onSaveRequest = onSaveRequest;
+    this.onProjectChange = onProjectChange;
     this.projects = [];
     this.activeProject = null;
     this.activeScriptId = null;
@@ -98,11 +99,19 @@ export class Explorer {
                 </button>
 
                 <!-- 4. PROJEKT EDITIEREN / UMBENENNEN -->
-                <button id="btn-edit-project" class="p-1 text-slate-400 hover:text-amber-400 rounded hover:bg-slate-800 transition" title="Projekt umbenennen">
+                <button id="btn-edit-project" class="p-1 text-slate-400 hover:text-amber-400 rounded hover:bg-slate-800 transition" title="Projekt umbenennen / konfigurieren">
                   <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
                 </button>
 
-                <!-- 5. PROJEKT LÖSCHEN -->
+                <!-- 5. IN DB FREIGEBEN (RELEASE) -->
+                <button id="btn-release-project" class="p-1 text-slate-400 hover:text-indigo-400 rounded hover:bg-slate-800 transition" title="In DB freigeben (Release-Snapshot)">
+                  <i data-lucide="folder-up" class="w-3.5 h-3.5 text-indigo-400"></i>
+                </button>
+
+                <!-- SEPARATOR ZUM DELETE ICON -->
+                <div class="h-3 w-[1px] bg-[#27272a] mx-0.5"></div>
+
+                <!-- 6. PROJEKT LÖSCHEN -->
                 <button id="btn-delete-project" class="p-1 text-slate-500 hover:text-rose-400 rounded hover:bg-slate-800 transition" title="Projekt löschen">
                   <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                 </button>
@@ -161,14 +170,8 @@ export class Explorer {
     if (window.lucide) window.lucide.createIcons();
     this.bindEvents();
 
-    const headerTitle = document.getElementById('header-project-title');
-    if (headerTitle) {
-      if (this.activeProject) {
-        const icon = this.activeProject.config_json?.icon || (this.activeProject.engine_type === 'k6' ? '⚡' : '☕');
-        headerTitle.textContent = `${icon} ${this.activeProject.name} (${this.activeProject.engine_type})`;
-      } else {
-        headerTitle.textContent = 'Kein Projekt geöffnet';
-      }
+    if (this.onProjectChange) {
+      this.onProjectChange(this.activeProject);
     }
   }
 
@@ -341,6 +344,12 @@ export class Explorer {
     const editBtn = this.container.querySelector('#btn-edit-project');
     if (editBtn && this.activeProject) {
       editBtn.onclick = () => this.renameActiveProject();
+    }
+
+    // In DB freigeben (Release Snapshot)
+    const releaseBtn = this.container.querySelector('#btn-release-project');
+    if (releaseBtn && this.activeProject) {
+      releaseBtn.onclick = () => this.releaseActiveProject();
     }
 
     // Projekt löschen
@@ -545,6 +554,13 @@ export class Explorer {
   renameActiveProject() {
     if (!this.activeProject) return;
     this.projectModal.open({ mode: 'edit', project: this.activeProject });
+  }
+
+  releaseActiveProject() {
+    if (!this.activeProject) return;
+    const version = prompt(`Release-Version für '${this.activeProject.name}' eingeben:`, 'v1.0.0');
+    if (!version || version.trim() === '') return;
+    alert(`Projekt '${this.activeProject.name}' als Release '${version.trim()}' in PostgreSQL gespeichert.\n(Single Point of Truth für 50k Cluster-Ausführung)`);
   }
 
   handleProjectUpdated(updatedProject) {

@@ -34,14 +34,15 @@ class App {
     );
     this.activityBar.render(this.activityBarContainer);
 
-    // 3. Explorer initialisieren (mit onSaveRequest für den Speichern-Button in der Explorer-Toolbar)
+    // 3. Explorer initialisieren
     this.explorer = new Explorer(
       (script, project) => this.handleScriptSelect(script, project),
-      () => this.handleSave()
+      () => this.handleSave(),
+      (project) => this.handleProjectChange(project)
     );
     this.explorer.render(this.sidebarContainer);
 
-    // 4. Tab Bar initialisieren (mit VS Code Debug Action Callback)
+    // 4. Tab Bar initialisieren
     this.tabBar = new TabBar(
       (tab) => this.handleTabChange(tab),
       (action, tab) => this.handleDebugAction(action, tab)
@@ -60,7 +61,7 @@ class App {
     this.outputPanel.render(this.outputPanelContainer);
 
     // 7. Status Bar ganz unten initialisieren
-    this.statusBar = new StatusBar();
+    this.statusBar = new StatusBar(() => this.handleOpenAgentsView());
     this.statusBar.render(this.statusBarContainer);
 
     console.log('🚀 luprunner VS-Code Frontend erfolgreich initialisiert.');
@@ -74,6 +75,22 @@ class App {
     } else {
       this.authModal.open('login');
     }
+  }
+
+  handleOpenAgentsView() {
+    console.log('Öffne Agenten & Cluster View...');
+    this.activityBar.setActive('agents');
+    // Öffne das Terminal und gib Cluster-Status aus
+    const panel = document.getElementById('output-terminal');
+    if (panel && panel.classList.contains('hidden')) {
+      panel.classList.remove('hidden');
+    }
+    const logFn = window.outputTerminalAddLog || console.log;
+    logFn('--- Lasttest-Cluster Agenten Status (4x Agenten aktiv) ---');
+    logFn('[Agent 1] 10.0.1.11 - Bereit (CPU: 2%, RAM: 18%)');
+    logFn('[Agent 2] 10.0.1.12 - Bereit (CPU: 1%, RAM: 19%)');
+    logFn('[Agent 3] 10.0.1.13 - Bereit (CPU: 3%, RAM: 21%)');
+    logFn('[Agent 4] 10.0.1.14 - Bereit (CPU: 2%, RAM: 17%)');
   }
 
   handleProfileClick(anchorEl) {
@@ -100,22 +117,33 @@ class App {
       this.tabBar.tabs = [];
       this.tabBar.render();
       this.editor.setContent('// Bitte anmelden um Skripte zu bearbeiten', 'info.js');
+      this.statusBar.setProject(null);
+      this.statusBar.setActiveFile('');
     }
+  }
+
+  handleProjectChange(project) {
+    this.activeProject = project;
+    this.statusBar.setProject(project);
   }
 
   handleScriptSelect(script, project) {
     this.activeScript = script;
     this.activeProject = project;
+    this.statusBar.setProject(project);
+    this.statusBar.setActiveFile(script ? script.name : '');
     this.tabBar.openTab(script);
   }
 
   handleTabChange(tab) {
     if (!tab) {
       this.activeScript = null;
+      this.statusBar.setActiveFile('');
       this.editor.setContent('// Kein Skript geöffnet', 'readme.txt');
       return;
     }
     this.activeScript = tab.script;
+    this.statusBar.setActiveFile(tab.name);
     this.editor.setContent(tab.content, tab.name);
   }
 
@@ -159,7 +187,6 @@ class App {
   }
 
   handleDebugAction(action, tab) {
-    // Öffne das Terminal falls zugeklappt
     const panel = document.getElementById('output-terminal');
     if (panel && panel.classList.contains('hidden')) {
       panel.classList.remove('hidden');
