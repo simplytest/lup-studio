@@ -26,7 +26,7 @@ export class AuthModal {
         this.currentUser = await res.json();
         await themeService.loadFromBackend();
         if (this.onAuthSuccess) this.onAuthSuccess(this.currentUser);
-      } else {
+      } else if (res.status === 401) {
         localStorage.removeItem('luprunner_token');
       }
     } catch (e) {
@@ -297,9 +297,9 @@ export class AuthModal {
         body: JSON.stringify(payload)
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        throw new Error(data.detail || 'Authentifizierung fehlgeschlagen.');
+        throw new Error(data.detail || `Fehler bei der Anmeldung (${res.status}). Bitte Zugangsdaten prüfen.`);
       }
 
       // Token & User speichern

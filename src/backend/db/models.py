@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from sqlalchemy import Column, String, Integer, Text, DateTime, ForeignKey, Index
 from sqlalchemy.dialects.postgresql import UUID, JSONB
-from sqlalchemy.orm import relationship
+from sqlalchemy.orm import relationship, backref
 
 from src.backend.db.connection import Base
 
@@ -56,7 +56,7 @@ class ProjectFolder(Base):
 
     project = relationship("Project", back_populates="folders")
     scripts = relationship("ProjectScript", back_populates="folder")
-    subfolders = relationship("ProjectFolder", backref="parent", remote_side=[id], cascade="all, delete-orphan")
+    subfolders = relationship("ProjectFolder", backref=backref("parent", remote_side=[id]), cascade="all, delete-orphan")
 
     __table_args__ = (
         Index("idx_folder_project_parent_name", "project_id", "parent_id", "name"),
