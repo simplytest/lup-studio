@@ -40,7 +40,7 @@ def create_project(
     script_repo = ScriptRepository(db)
 
     # 1. Physisches Git-Workspace auf Festplatte erzeugen
-    workspace_path = current_user.local_workspace_path or "~/.luprunner/workspaces"
+    workspace_path = (req.workspace_path.strip() if req.workspace_path else None) or current_user.local_workspace_path or "~/.luprunner/workspaces"
     project_dir, script_name, script_content = GitWorkspaceService.initialize_project_workspace(
         base_workspace_path=workspace_path,
         project_name=req.name,

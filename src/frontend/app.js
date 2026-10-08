@@ -69,6 +69,7 @@ class App {
     await this.authModal.checkSession();
     if (this.authModal.currentUser) {
       this.activityBar.updateUser(this.authModal.currentUser);
+      this.explorer.setCurrentUser(this.authModal.currentUser);
       await this.explorer.loadProjects();
     } else {
       this.authModal.open('login');
@@ -87,6 +88,7 @@ class App {
 
   async handleAuthChange(user) {
     this.activityBar.updateUser(user);
+    this.explorer.setCurrentUser(user);
     if (user) {
       console.log(`👤 Angemeldet als ${user.name} (${user.email})`);
       await this.explorer.loadProjects();

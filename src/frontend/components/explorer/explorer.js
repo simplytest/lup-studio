@@ -181,12 +181,17 @@ export class Explorer {
     `;
   }
 
+  setCurrentUser(user) {
+    this.currentUser = user;
+  }
+
   bindEvents() {
+    const defaultWs = this.currentUser?.local_workspace_path || '~/.luprunner/workspaces';
     const createBtn = this.container.querySelector('#btn-create-project');
-    if (createBtn) createBtn.onclick = () => this.projectModal.open();
+    if (createBtn) createBtn.onclick = () => this.projectModal.open(defaultWs);
 
     const emptyCreateBtn = this.container.querySelector('#btn-empty-create-proj');
-    if (emptyCreateBtn) emptyCreateBtn.onclick = () => this.projectModal.open();
+    if (emptyCreateBtn) emptyCreateBtn.onclick = () => this.projectModal.open(defaultWs);
 
     const select = this.container.querySelector('#select-active-project');
     if (select) {

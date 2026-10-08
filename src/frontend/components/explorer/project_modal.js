@@ -7,7 +7,7 @@ export class ProjectModal {
     this.onProjectCreated = onProjectCreated;
   }
 
-  open() {
+  open(defaultWorkspacePath = '') {
     this.close();
 
     const modal = document.createElement('div');
@@ -46,6 +46,12 @@ export class ProjectModal {
           <div>
             <label class="text-slate-300 block mb-1 font-medium">Beschreibung (optional):</label>
             <textarea id="proj-desc" rows="2" placeholder="Kurze Beschreibung des Lastszenarios" class="w-full bg-[#1e1e26] border border-[#27272a] rounded px-3 py-1.5 text-slate-100 focus:outline-none focus:border-indigo-500 resize-none"></textarea>
+          </div>
+
+          <div>
+            <label class="text-slate-300 block mb-1 font-medium">Workspace-Verzeichnis (Festplatte):</label>
+            <input type="text" id="proj-workspace" value="${defaultWorkspacePath || '~/.luprunner/workspaces'}" placeholder="~/.luprunner/workspaces" class="w-full bg-[#1e1e26] border border-[#27272a] rounded px-3 py-1.5 text-slate-300 font-mono text-[11px] focus:outline-none focus:border-indigo-500">
+            <span class="text-[10px] text-slate-500 mt-0.5 block">Basispfad, in dem der Projektordner und das Git-Repo angelegt werden.</span>
           </div>
 
           <div class="p-2.5 rounded bg-slate-900/80 border border-slate-800 text-[11px] text-slate-400 space-y-1">
@@ -88,6 +94,7 @@ export class ProjectModal {
     const name = document.getElementById('proj-name').value.trim();
     const engine_type = document.getElementById('proj-engine').value;
     const description = document.getElementById('proj-desc').value.trim();
+    const workspace_path = document.getElementById('proj-workspace').value.trim();
 
     if (!name) {
       errorBox.textContent = 'Bitte einen Projektnamen eingeben.';
@@ -113,7 +120,7 @@ export class ProjectModal {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify({ name, engine_type, description })
+        body: JSON.stringify({ name, engine_type, description, workspace_path: workspace_path || null })
       });
 
       const data = await res.json();
