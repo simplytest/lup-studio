@@ -84,9 +84,9 @@ export class ProjectModal {
           <div>
             <label class="text-slate-300 block mb-1 font-medium">Lasttest-Engine:</label>
             ${isEdit ? `
-              <div class="w-full bg-[#1e1e26]/50 border border-[#27272a] rounded px-3 py-1.5 text-slate-400 flex items-center justify-between">
+              <div class="disabled-engine-box w-full bg-[#1e1e26]/50 border border-[#27272a] rounded px-3 py-1.5 text-slate-400 flex items-center justify-between">
                 <span>${this.editingProject.engine_type === 'k6' ? 'Grafana k6 (Modern JavaScript / 50k VUs)' : 'Apache JMeter (Legacy XML / .jmx)'}</span>
-                <span class="text-[10px] bg-slate-800 px-1.5 py-0.5 rounded uppercase font-mono">${this.editingProject.engine_type}</span>
+                <span class="engine-badge text-[10px] bg-slate-800 px-1.5 py-0.5 rounded uppercase font-mono">${this.editingProject.engine_type}</span>
               </div>
             ` : `
               <select id="proj-engine" class="w-full bg-[#1e1e26] border border-[#27272a] rounded px-3 py-1.5 text-slate-200 focus:outline-none focus:border-indigo-500">
@@ -106,7 +106,7 @@ export class ProjectModal {
           ${isEdit ? `
             <div>
               <label class="text-slate-400 block mb-1 font-medium">Lokaler Git-Pfad auf Festplatte:</label>
-              <div class="font-mono bg-[#141418] px-2 py-1.5 rounded text-slate-300 border border-[#27272a] text-[11px] truncate" title="${this.editingProject.config_json?.local_disk_path || ''}">
+              <div class="font-mono git-path-display bg-[#141418] px-2 py-1.5 rounded text-slate-300 border border-[#27272a] text-[11px] truncate" title="${this.editingProject.config_json?.local_disk_path || ''}">
                 ${this.editingProject.config_json?.local_disk_path || 'Nicht hinterlegt'}
               </div>
             </div>
@@ -117,12 +117,12 @@ export class ProjectModal {
               <span class="text-[10px] text-slate-500 mt-0.5 block">Basispfad, in dem der Projektordner und das Git-Repo angelegt werden.</span>
             </div>
 
-            <div class="p-2.5 rounded bg-slate-900/80 border border-slate-800 text-[11px] text-slate-400 space-y-1">
+            <div class="info-box-git p-2.5 rounded bg-slate-900/80 border border-slate-800 text-[11px] text-slate-400 space-y-1">
               <div class="flex items-center space-x-1.5 text-indigo-400 font-semibold">
                 <i data-lucide="git-branch" class="w-3.5 h-3.5"></i>
                 <span>Automatische Git-Initialisierung</span>
               </div>
-              <div>Erstellt einen physischen Ordner mit <code class="text-slate-300">git init -b main</code>, starter-Skript und initialem Commit auf Ihrer Festplatte.</div>
+              <div class="info-box-git-desc">Erstellt einen physischen Ordner mit <code class="text-slate-300">git init -b main</code>, starter-Skript und initialem Commit auf Ihrer Festplatte.</div>
             </div>
           `}
         </div>

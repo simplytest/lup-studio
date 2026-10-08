@@ -332,25 +332,36 @@ html.light #btn-logout:hover {
   color: #e11d48 !important;
 }
 
-/* 8. Modale Dialoge */
+/* 8. Modale Dialoge (Projekt neu/editieren, Auth, New Item) */
 html.light #modal-auth-container,
+html.light #modal-project-create,
 html.light #modal-project-container,
-html.light #modal-rename-container {
+html.light #modal-rename-container,
+html.light #modal-new-item {
   background-color: rgba(15, 23, 42, 0.45) !important;
 }
 html.light #modal-auth-container > div,
+html.light #modal-project-create > div,
 html.light #modal-project-container > div,
-html.light #modal-rename-container > div {
+html.light #modal-rename-container > div,
+html.light #modal-new-item > div {
   background-color: #ffffff !important;
   border-color: #cbd5e1 !important;
   color: #0f172a !important;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25) !important;
 }
 html.light #modal-auth-container .bg-\[\#141418\],
+html.light #modal-project-create .bg-\[\#141418\],
 html.light #modal-project-container .bg-\[\#141418\],
 html.light #modal-rename-container .bg-\[\#141418\],
+html.light #modal-new-item .bg-\[\#141418\],
 html.light #modal-auth-container .bg-\[\#121216\] {
   background-color: #f8fafc !important;
   border-color: #e2e8f0 !important;
+}
+html.light label {
+  color: #334155 !important;
+  font-weight: 600 !important;
 }
 html.light input:not([type="checkbox"]),
 html.light textarea,
@@ -363,4 +374,60 @@ html.light input:focus,
 html.light textarea:focus,
 html.light select:focus {
   border-color: #6366f1 !important;
+}
+html.light #btn-project-icon-picker {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+}
+html.light #btn-project-icon-picker:hover {
+  background-color: #f1f5f9 !important;
+}
+html.light #icon-palette-popover {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15) !important;
+}
+html.light .btn-palette-icon:hover {
+  background-color: #e0e7ff !important;
+}
+
+/* Modals: Git Info Box im Light Theme */
+html.light .info-box-git {
+  background-color: #f1f5f9 !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #334155 !important;
+}
+html.light .info-box-git .text-indigo-400 {
+  color: #4338ca !important;
+}
+html.light .info-box-git-desc {
+  color: #475569 !important;
+}
+html.light .info-box-git code {
+  background-color: #e2e8f0 !important;
+  color: #0f172a !important;
+  padding: 1px 4px !important;
+  border-radius: 3px !important;
+}
+
+/* Modals: Fixierte/Deaktivierte Engine-Box im Edit-Modus */
+html.light .disabled-engine-box {
+  background-color: #f1f5f9 !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #1e293b !important;
+}
+html.light .disabled-engine-box span {
+  color: #1e293b !important;
+}
+html.light .disabled-engine-box .engine-badge {
+  background-color: #e2e8f0 !important;
+  color: #334155 !important;
+  border: 1px solid #cbd5e1 !important;
+}
+
+/* Modals: Git-Pfad Anzeige */
+html.light .git-path-display {
+  background-color: #f8fafc !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #0f172a !important;
 }
