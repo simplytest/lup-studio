@@ -27,14 +27,18 @@ class App {
       this.handleAuthChange(user);
     });
 
-    // 2. Activity Bar initialisieren
+    // 2. Status Bar ganz unten initialisieren (vor allen anderen UI-Komponenten)
+    this.statusBar = new StatusBar(() => this.handleOpenAgentsView());
+    this.statusBar.render(this.statusBarContainer);
+
+    // 3. Activity Bar initialisieren
     this.activityBar = new ActivityBar(
       (viewId, toggle) => this.handleViewChange(viewId, toggle),
       (anchorEl) => this.handleProfileClick(anchorEl)
     );
     this.activityBar.render(this.activityBarContainer);
 
-    // 3. Explorer initialisieren
+    // 4. Explorer initialisieren
     this.explorer = new Explorer(
       (script, project) => this.handleScriptSelect(script, project),
       () => this.handleSave(),
@@ -42,27 +46,23 @@ class App {
     );
     this.explorer.render(this.sidebarContainer);
 
-    // 4. Tab Bar initialisieren
+    // 5. Tab Bar initialisieren
     this.tabBar = new TabBar(
       (tab) => this.handleTabChange(tab),
       (action, tab) => this.handleDebugAction(action, tab)
     );
     this.tabBar.render(this.tabBarContainer);
 
-    // 5. Monaco Editor initialisieren
+    // 6. Monaco Editor initialisieren
     this.editor = new Editor(
       (newCode) => this.handleEditorContentChanged(newCode),
       () => this.handleSave()
     );
     this.editor.render(this.editorContainer);
 
-    // 6. Output Panel initialisieren
+    // 7. Output Panel initialisieren
     this.outputPanel = new OutputPanel();
     this.outputPanel.render(this.outputPanelContainer);
-
-    // 7. Status Bar ganz unten initialisieren
-    this.statusBar = new StatusBar(() => this.handleOpenAgentsView());
-    this.statusBar.render(this.statusBarContainer);
 
     console.log('🚀 luprunner VS-Code Frontend erfolgreich initialisiert.');
 
@@ -117,33 +117,37 @@ class App {
       this.tabBar.tabs = [];
       this.tabBar.render();
       this.editor.setContent('// Bitte anmelden um Skripte zu bearbeiten', 'info.js');
-      this.statusBar.setProject(null);
-      this.statusBar.setActiveFile('');
+      if (this.statusBar) {
+        this.statusBar.setProject(null);
+        this.statusBar.setActiveFile('');
+      }
     }
   }
 
   handleProjectChange(project) {
     this.activeProject = project;
-    this.statusBar.setProject(project);
+    if (this.statusBar) this.statusBar.setProject(project);
   }
 
   handleScriptSelect(script, project) {
     this.activeScript = script;
     this.activeProject = project;
-    this.statusBar.setProject(project);
-    this.statusBar.setActiveFile(script ? script.name : '');
+    if (this.statusBar) {
+      this.statusBar.setProject(project);
+      this.statusBar.setActiveFile(script ? script.name : '');
+    }
     this.tabBar.openTab(script);
   }
 
   handleTabChange(tab) {
     if (!tab) {
       this.activeScript = null;
-      this.statusBar.setActiveFile('');
+      if (this.statusBar) this.statusBar.setActiveFile('');
       this.editor.setContent('// Kein Skript geöffnet', 'readme.txt');
       return;
     }
     this.activeScript = tab.script;
-    this.statusBar.setActiveFile(tab.name);
+    if (this.statusBar) this.statusBar.setActiveFile(tab.name);
     this.editor.setContent(tab.content, tab.name);
   }
 
