@@ -159,6 +159,37 @@ body {
   color: #ffffff;
 }
 
+/* Recorder Modal Styling (Dark Mode) */
+.record-panel-box {
+  background-color: #141418;
+  border: 1px solid #27272a;
+  color: #e2e8f0;
+}
+.record-guide-card {
+  background-color: rgba(30, 27, 75, 0.4);
+  border: 1px solid rgba(99, 102, 241, 0.35);
+  color: #cbd5e1;
+}
+.record-guide-title {
+  color: #a5b4fc;
+}
+.record-guide-step-title {
+  color: #f8fafc;
+}
+.record-guide-badge {
+  background-color: #312e81;
+  color: #e0e7ff;
+}
+.record-btn-outline {
+  background-color: #1e1e24;
+  border: 1px solid #3f3f46;
+  color: #cbd5e1;
+}
+.record-btn-outline:hover {
+  background-color: #2e2e36;
+  color: #ffffff;
+}
+
 /* ==========================================================================
    VOLLSTÄNDIGES HELLES DESIGN (VS Code Light+)
    ========================================================================== */
@@ -638,3 +669,47 @@ html.light .git-path-display {
   border: 1px solid #cbd5e1 !important;
   color: #0f172a !important;
 }
+
+/* Recorder Modal (Light Theme - Maximaler Kontrast) */
+html.light .record-panel-box {
+  background-color: #f8fafc !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #0f172a !important;
+}
+html.light .record-panel-box p,
+html.light .record-panel-box span {
+  color: #334155 !important;
+}
+html.light .record-guide-card {
+  background-color: #eff6ff !important;
+  border: 1px solid #93c5fd !important;
+  color: #1e293b !important;
+}
+html.light .record-guide-title {
+  color: #1e3a8a !important;
+  font-weight: 700 !important;
+}
+html.light .record-guide-step-title {
+  color: #0f172a !important;
+  font-weight: 700 !important;
+}
+html.light .record-guide-badge {
+  background-color: #dbeafe !important;
+  color: #1d4ed8 !important;
+  border: 1px solid #bfdbfe !important;
+}
+html.light .record-btn-outline {
+  background-color: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #1e293b !important;
+}
+html.light .record-btn-outline:hover {
+  background-color: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+html.light #guide-collapsed-hint {
+  background-color: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+  color: #475569 !important;
+}
+

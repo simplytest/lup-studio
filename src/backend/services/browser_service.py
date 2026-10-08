@@ -119,30 +119,7 @@ class BrowserService:
         system = platform.system().lower()
 
         try:
-            # 1. Chrome / Edge / Chromium: mit isoliertem Temp-Profil & DevTools
-            if target.get("supports_devtools_auto_open") and bin_path and Path(bin_path).exists():
-                temp_profile_dir = Path(tempfile.gettempdir()) / f"luprunner_rec_{uuid.uuid4().hex[:8]}"
-                temp_profile_dir.mkdir(parents=True, exist_ok=True)
-
-                args = [
-                    bin_path,
-                    "--auto-open-devtools-for-tabs",
-                    f"--user-data-dir={str(temp_profile_dir)}",
-                    "--no-first-run",
-                    "--no-default-browser-check",
-                    url
-                ]
-                subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                return {
-                    "success": True,
-                    "browser": target["name"],
-                    "url": url,
-                    "mode": "devtools_automated",
-                    "temp_profile": str(temp_profile_dir),
-                    "message": f"{target['name']} wurde mit DevTools und isoliertem Profil gestartet."
-                }
-
-            # 2. Safari / macOS 'open'
+            # 1. macOS native launch (nutzt GPU-Beschleunigung und reaktionsschnelles Browserfenster)
             if system == "darwin":
                 app_name = target["name"]
                 subprocess.Popen(["open", "-a", app_name, url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -150,19 +127,19 @@ class BrowserService:
                     "success": True,
                     "browser": target["name"],
                     "url": url,
-                    "mode": "standard_launch",
-                    "message": f"{target['name']} wurde mit '{url}' geöffnet. Bitte DevTools mit Cmd+Option+I öffnen."
+                    "mode": "native_fast",
+                    "message": f"{target['name']} wurde geöffnet. Drücke Cmd+Option+I (oder F12) &rarr; Tab 'Netzwerk'."
                 }
 
-            # 3. Linux / generic
+            # 2. Linux / generic
             if bin_path:
                 subprocess.Popen([bin_path, url], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 return {
                     "success": True,
                     "browser": target["name"],
                     "url": url,
-                    "mode": "standard_launch",
-                    "message": f"{target['name']} wurde geöffnet. Bitte DevTools mit F12 öffnen."
+                    "mode": "native_fast",
+                    "message": f"{target['name']} wurde geöffnet. Drücke F12 &rarr; Tab 'Netzwerk'."
                 }
 
             return {
