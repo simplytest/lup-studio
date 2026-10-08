@@ -29,10 +29,11 @@ export class Editor {
     const el = document.getElementById('monaco-host');
     if (!el || this.monacoInstance) return;
 
+    const isLight = document.documentElement.classList.contains('light');
     this.monacoInstance = window.monaco.editor.create(el, {
       value: this.currentCode,
       language: this.detectLanguage(this.currentFilename),
-      theme: 'vs-dark',
+      theme: isLight ? 'vs' : 'vs-dark',
       automaticLayout: true,
       fontSize: 13,
       fontFamily: "Menlo, Monaco, 'Courier New', monospace",
@@ -41,6 +42,12 @@ export class Editor {
       scrollBeyondLastLine: false,
       renderWhitespace: 'selection',
       tabSize: 2
+    });
+
+    window.addEventListener('theme-changed', (e) => {
+      if (this.monacoInstance && window.monaco) {
+        window.monaco.editor.setTheme(e.detail.theme === 'light' ? 'vs' : 'vs-dark');
+      }
     });
 
     // Content change event

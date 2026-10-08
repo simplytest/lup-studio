@@ -26,8 +26,10 @@ def health():
 # API Router registrieren
 from src.backend.api.auth_router import router as auth_router
 from src.backend.api.project_router import router as project_router
+from src.backend.api.settings_router import router as settings_router
 app.include_router(auth_router)
 app.include_router(project_router)
+app.include_router(settings_router)
 
 # Statisches modulares Frontend ausliefern
 FRONTEND_DIR = Path(__file__).parent.parent / "frontend"

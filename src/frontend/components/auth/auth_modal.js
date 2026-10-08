@@ -1,6 +1,7 @@
 /**
  * Auth Modal Komponente (Anmelden & Registrieren)
  */
+import { themeService } from '../../services/theme_service.js';
 
 export class AuthModal {
   constructor(onAuthSuccess) {
@@ -23,6 +24,7 @@ export class AuthModal {
       });
       if (res.ok) {
         this.currentUser = await res.json();
+        await themeService.loadFromBackend();
         if (this.onAuthSuccess) this.onAuthSuccess(this.currentUser);
       } else {
         localStorage.removeItem('luprunner_token');
@@ -86,6 +88,21 @@ export class AuthModal {
         </div>
       </div>
 
+      <!-- DESIGN & LAYOUT THEME UMSCHALTER -->
+      <div class="py-2 border-t border-[#27272a] flex items-center justify-between">
+        <div class="flex items-center space-x-2">
+          <i data-lucide="${themeService.getTheme() === 'dark' ? 'moon' : 'sun'}" class="w-4 h-4 text-indigo-400"></i>
+          <div>
+            <div class="font-medium text-slate-200 text-[11px]">Layout / Design</div>
+            <div class="text-[10px] text-slate-400">${themeService.getTheme() === 'dark' ? 'Dunkel (Dark)' : 'Hell (Light)'}</div>
+          </div>
+        </div>
+        <button id="btn-toggle-theme" class="px-2.5 py-1 rounded bg-[#27272a] hover:bg-[#3f3f46] text-slate-200 text-[11px] font-medium flex items-center space-x-1.5 transition cursor-pointer" title="Zwischen hellem und dunklem Design umschalten">
+          <i data-lucide="${themeService.getTheme() === 'dark' ? 'sun' : 'moon'}" class="w-3.5 h-3.5"></i>
+          <span>${themeService.getTheme() === 'dark' ? 'Hell' : 'Dunkel'}</span>
+        </button>
+      </div>
+
       <div class="pt-2 border-t border-[#27272a] flex flex-col space-y-1">
         <button id="btn-switch-account" class="w-full text-left px-2.5 py-1.5 rounded hover:bg-slate-800 text-slate-300 flex items-center space-x-2">
           <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-slate-400"></i>
@@ -102,6 +119,12 @@ export class AuthModal {
     if (window.lucide) window.lucide.createIcons();
 
     // Event listeners
+    menu.querySelector('#btn-toggle-theme').onclick = (e) => {
+      e.stopPropagation();
+      themeService.toggleTheme();
+      this.showProfileMenu(anchorEl, onLogout);
+    };
+
     menu.querySelector('#btn-switch-account').onclick = () => {
       this.closeProfileMenu();
       this.open('login');
@@ -257,6 +280,7 @@ export class AuthModal {
       // Token & User speichern
       localStorage.setItem('luprunner_token', data.access_token);
       this.currentUser = data.user;
+      await themeService.loadFromBackend();
       this.close();
 
       if (this.onAuthSuccess) {

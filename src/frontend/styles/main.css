@@ -1,5 +1,5 @@
 /* ==========================================================================
-   luprunner Web Studio – Modern VS Code Dark+ Theme
+   luprunner Web Studio – Modern VS Code Dark+ & Light Theme System
    ========================================================================== */
 
 :root {
@@ -20,6 +20,7 @@ body {
   color: #f4f4f5;
   overflow: hidden;
   user-select: none;
+  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 /* Custom Scrollbars wie in VS Code */
@@ -81,6 +82,7 @@ body {
   color: #a1a1aa;
   cursor: pointer;
   white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 .editor-tab:hover {
   background-color: #1a1a20;
@@ -93,7 +95,151 @@ body {
 }
 
 /* Monaco Container */
-#monaco-container {
+#monaco-container, #monaco-host {
   width: 100%;
   height: 100%;
+}
+
+/* ==========================================================================
+   HELLES DESIGN / LIGHT THEME OVERRIDES (VS Code Light+)
+   ========================================================================== */
+html.light {
+  --vscode-bg: #ffffff;
+  --vscode-sidebar: #f8fafc;
+  --vscode-activitybar: #f1f5f9;
+  --vscode-activitybar-active: #4f46e5;
+  --vscode-tab-active-bg: #ffffff;
+  --vscode-tab-inactive-bg: #f1f5f9;
+  --vscode-tab-border: #e2e8f0;
+  --vscode-panel-bg: #f8fafc;
+  --vscode-border: #e2e8f0;
+}
+
+html.light body {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
+/* Scrollbars im Light Theme */
+html.light ::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+}
+html.light ::-webkit-scrollbar-thumb:hover {
+  background: #94a3b8;
+}
+
+/* Activity Bar Light Theme */
+html.light .activity-icon-btn {
+  color: #64748b;
+}
+html.light .activity-icon-btn:hover {
+  color: #0f172a;
+  background-color: #e2e8f0;
+}
+html.light .activity-icon-btn.active {
+  color: #4f46e5;
+  background-color: #ffffff;
+}
+
+/* Editor Tabs Light Theme */
+html.light .editor-tab {
+  background-color: var(--vscode-tab-inactive-bg);
+  border-right: 1px solid var(--vscode-tab-border);
+  color: #64748b;
+}
+html.light .editor-tab:hover {
+  background-color: #e2e8f0;
+  color: #0f172a;
+}
+html.light .editor-tab.active {
+  background-color: var(--vscode-tab-active-bg);
+  color: #0f172a;
+  border-top: 2px solid #4f46e5;
+}
+
+/* Backgrounds im Light Theme */
+html.light main,
+html.light #monaco-host,
+html.light .bg-\[\#18181b\] {
+  background-color: #ffffff !important;
+}
+
+html.light .bg-\[\#121216\] {
+  background-color: #f1f5f9 !important;
+}
+
+html.light .bg-\[\#141418\],
+html.light .bg-\[\#101014\],
+html.light .bg-\[\#111115\],
+html.light .bg-\[\#0d0d10\] {
+  background-color: #f8fafc !important;
+}
+
+html.light .bg-\[\#1e1e24\],
+html.light .bg-\[\#1e1e26\] {
+  background-color: #f1f5f9 !important;
+}
+
+/* Borders im Light Theme */
+html.light .border-\[\#27272a\],
+html.light .border-\[\#27272a\]\/60 {
+  border-color: #e2e8f0 !important;
+}
+
+/* Textfarben im Light Theme */
+html.light .text-slate-100,
+html.light .text-slate-200 {
+  color: #0f172a !important;
+}
+
+html.light .text-slate-300 {
+  color: #1e293b !important;
+}
+
+html.light .text-slate-400 {
+  color: #475569 !important;
+}
+
+html.light .text-slate-500 {
+  color: #64748b !important;
+}
+
+/* Hover-Zustände im Light Theme */
+html.light .hover\:bg-slate-800:hover,
+html.light .hover\:bg-slate-800\/60:hover {
+  background-color: #e2e8f0 !important;
+}
+
+html.light .hover\:bg-slate-900:hover {
+  background-color: #f1f5f9 !important;
+}
+
+html.light .hover\:text-white:hover {
+  color: #0f172a !important;
+}
+
+/* Popover- & Modal-Container im Light Theme */
+html.light #popover-profile-menu,
+html.light #context-menu,
+html.light #modal-auth-container > div,
+html.light #modal-project-container > div,
+html.light #modal-rename-container > div {
+  background-color: #ffffff !important;
+  border-color: #e2e8f0 !important;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.05) !important;
+}
+
+/* Inputfelder im Light Theme */
+html.light input:not([type="checkbox"]),
+html.light textarea,
+html.light select {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  color: #0f172a !important;
+}
+
+html.light input:focus,
+html.light textarea:focus,
+html.light select:focus {
+  border-color: #6366f1 !important;
 }

@@ -5,6 +5,7 @@ import { Editor } from './components/editor/editor.js';
 import { OutputPanel } from './components/output_panel/output_panel.js';
 import { StatusBar } from './components/status_bar/status_bar.js';
 import { AuthModal } from './components/auth/auth_modal.js';
+import { themeService } from './services/theme_service.js';
 
 class App {
   constructor() {

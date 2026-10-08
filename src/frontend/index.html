@@ -11,6 +11,17 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.44.0/min/vs/loader.min.js"></script>
   <!-- Custom Stylesheet (Clean Code getrennt) -->
   <link rel="stylesheet" href="./styles/main.css">
+  <script>
+    (function() {
+      try {
+        var t = localStorage.getItem('luprunner_theme');
+        if (t === 'light') {
+          document.documentElement.classList.remove('dark');
+          document.documentElement.classList.add('light');
+        }
+      } catch(e) {}
+    })();
+  </script>
 </head>
 <body class="h-screen w-screen flex flex-col bg-[#18181b] text-slate-100 font-sans overflow-hidden">
 
