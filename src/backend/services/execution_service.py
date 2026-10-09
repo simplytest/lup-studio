@@ -81,7 +81,12 @@ class ExecutionService:
         for hline in header_lines[1:]:
             if ': ' in hline:
                 k, v = hline.split(': ', 1)
-                headers[k.strip()] = v.strip()
+                key = k.strip()
+                val = v.strip()
+                if key in headers:
+                    headers[key] = f"{headers[key]}\n{val}"
+                else:
+                    headers[key] = val
 
         if is_request:
             # First line: METHOD PATH PROTO (z.B. GET /health HTTP/1.1)
@@ -127,12 +132,31 @@ class ExecutionService:
                 "body": body.strip()
             }
 
+    active_processes: Dict[str, asyncio.subprocess.Process] = {}
+
+    @classmethod
+    def stop_run(cls, run_id: str) -> bool:
+        """Beendet einen laufenden k6-Prozess sofort."""
+        proc = cls.active_processes.get(str(run_id))
+        if proc and proc.returncode is None:
+            try:
+                proc.terminate()
+                return True
+            except Exception:
+                try:
+                    proc.kill()
+                    return True
+                except Exception:
+                    pass
+        return False
+
     @classmethod
     async def run_k6_stream(
         cls,
         project_disk_path: str,
         script_name: str,
-        script_content: str
+        script_content: str,
+        run_id: Optional[str] = None
     ) -> AsyncGenerator[str, None]:
         """
         Führt ein k6 Skript aus, streamt das Protokoll live via SSE und
@@ -154,7 +178,8 @@ class ExecutionService:
 
         # 2. Skript-Datei temporär für diesen Run schreiben
         run_script_path = testrun_dir / "run_script.js"
-        run_script_path.write_text(script_content, encoding="utf-8")
+        prepared_script = cls._prepare_script_with_group_thresholds(script_content)
+        run_script_path.write_text(prepared_script, encoding="utf-8")
 
         summary_export_path = testrun_dir / "summary_raw.json"
 
@@ -174,6 +199,8 @@ class ExecutionService:
         pending_requests: Dict[str, Dict[str, Any]] = {}
         completed_calls: List[Dict[str, Any]] = []
         call_counter = 0
+        run_key = str(run_id) if run_id else f"{str(proj_path)}:{script_name}"
+        process: Optional[asyncio.subprocess.Process] = None
 
         try:
             # k6 Prozess asynchron mit 32 MB Puffer-Limit starten
@@ -189,23 +216,25 @@ class ExecutionService:
                     "TERM": "xterm-256color"
                 }
             )
+            cls.active_processes[run_key] = process
 
             # Stdout & Stderr nebenläufig über eine gemeinsame Queue verarbeiten
             queue: asyncio.Queue = asyncio.Queue()
 
             async def stream_reader(stream, is_stderr: bool):
+                remainder = ""
                 try:
                     while True:
-                        try:
-                            line_bytes = await stream.readline()
-                        except (ValueError, asyncio.LimitOverrunError):
-                            # Fallback für riesige Zeilen: blockweise lesen
-                            line_bytes = await stream.read(128 * 1024)
-
-                        if not line_bytes:
+                        chunk = await stream.read(64 * 1024)
+                        if not chunk:
+                            if remainder:
+                                await queue.put((remainder, is_stderr))
                             break
-                        line = line_bytes.decode("utf-8", errors="replace")
-                        await queue.put((line, is_stderr))
+                        text = remainder + chunk.decode("utf-8", errors="replace")
+                        lines = text.split("\n")
+                        remainder = lines.pop()
+                        for l in lines:
+                            await queue.put((l + "\n", is_stderr))
                 except Exception as e:
                     await queue.put((f"[READER ERROR] {e}\n", is_stderr))
                 finally:
@@ -297,7 +326,7 @@ class ExecutionService:
             await process.wait()
 
             # 3. Summary & Ergebnisse strukturieren und speichern
-            metrics_summary = cls._process_k6_summary(summary_export_path, completed_calls)
+            metrics_summary = cls._process_k6_summary(summary_export_path, completed_calls, script_content)
 
             # Dateien im Testrun-Ordner abspeichern:
             # 1. summary.json
@@ -328,12 +357,78 @@ class ExecutionService:
 
         except Exception as e:
             yield f"data: {json.dumps({'type': 'error', 'message': f'Laufzeitfehler: {str(e)}'})}\n\n"
+        finally:
+            cls.active_processes.pop(run_key, None)
+            if process and process.returncode is None:
+                try:
+                    process.terminate()
+                    await asyncio.sleep(0.1)
+                    if process.returncode is None:
+                        process.kill()
+                except Exception:
+                    pass
 
     @classmethod
-    def _process_k6_summary(cls, raw_summary_path: Path, completed_calls: List[Dict[str, Any]]) -> Dict[str, Any]:
-        """Extrahiert wichtige Zeiten wie TTFB, TTR, Duration etc. aus k6 summary."""
+    def _prepare_script_with_group_thresholds(cls, script_content: str) -> str:
+        """
+        Analysiert das Skript auf k6 group(...) Aufrufe und injiziert Schwellenwerte,
+        damit k6 sowohl in der Konsole als auch in summary.json die Dauer jeder Gruppe
+        (Transaktion / Schritt) exakt berechnet und ausgibt.
+        """
+        # 0. Accept-Encoding auf identity setzen, damit Webserver fuer 1-VU Debug echten Klartext statt binaeren GZIP-Stream liefern
+        script_content = re.sub(
+            r"""(['"]accept-encoding['"]\s*:\s*['"])([^'"]+)(['"])""",
+            r"\g<1>identity\g<3>",
+            script_content,
+            flags=re.IGNORECASE
+        )
+
+        found_groups = re.findall(r"""group\s*\(\s*['"`](.*?)['"`]""", script_content)
+        unique_groups = list(dict.fromkeys(found_groups))
+        if not unique_groups:
+            return script_content
+
+        threshold_entries = [
+            "    if (!options.thresholds['group_duration']) options.thresholds['group_duration'] = ['avg >= 0'];"
+        ]
+        for g in unique_groups:
+            safe_name = g.replace('\\', '\\\\').replace("'", "\\'")
+            threshold_entries.append(
+                f"    if (!options.thresholds['group_duration{{group:::{safe_name}}}']) options.thresholds['group_duration{{group:::{safe_name}}}'] = ['avg >= 0'];"
+            )
+
+        thresholds_code = "\n".join(threshold_entries)
+        has_options = bool(re.search(r'\bexport\s+(const|let|var)\s+options\b', script_content) or re.search(r'\b(const|let|var)\s+options\b', script_content))
+
+        if has_options:
+            injection = f"""
+// [luprunner] Automatische Metrikerfassung fuer k6 Groups & Transaktionen:
+try {{
+  if (typeof options === 'object' && options !== null) {{
+    options.thresholds = options.thresholds || {{}};
+{thresholds_code}
+  }}
+}} catch (e) {{}}
+"""
+            return script_content + "\n" + injection
+        else:
+            raw_thresholds_obj = {"group_duration": ["avg >= 0"]}
+            for g in unique_groups:
+                raw_thresholds_obj[f"group_duration{{group:::{g}}}"] = ["avg >= 0"]
+            injection = f"""
+export const options = {{
+  thresholds: {json.dumps(raw_thresholds_obj, indent=4)}
+}};
+"""
+            return injection + "\n" + script_content
+
+    @classmethod
+    def _process_k6_summary(cls, raw_summary_path: Path, completed_calls: List[Dict[str, Any]], script_content: Optional[str] = None) -> Dict[str, Any]:
+        """Extrahiert wichtige Zeiten wie TTFB, TTR, Duration, Group Duration etc. aus k6 summary."""
         result: Dict[str, Any] = {
             "http_req_duration": {},
+            "group_duration": {},
+            "groups": [],
             "ttfb": {},
             "ttr": {},
             "connecting": {},
@@ -364,10 +459,42 @@ class ExecutionService:
                 }
 
             result["http_req_duration"] = extract_stats("http_req_duration")
+            result["group_duration"] = extract_stats("group_duration")
             result["ttfb"] = extract_stats("http_req_waiting")  # Time to First Byte
             result["ttr"] = extract_stats("http_req_receiving") # Time to Receive
             result["connecting"] = extract_stats("http_req_connecting")
             result["tls_handshaking"] = extract_stats("http_req_tls_handshaking")
+
+            # Einzelne k6 groups / Transaktionszeiten extrahieren
+            groups_map = {}
+            for metric_name, m_val in metrics.items():
+                if metric_name.startswith("group_duration{group:::"):
+                    raw_name = metric_name[len("group_duration{group:::"):-1]
+                    groups_map[raw_name] = {
+                        "name": raw_name,
+                        "avg_ms": round(m_val.get("avg", 0), 2),
+                        "min_ms": round(m_val.get("min", 0), 2),
+                        "med_ms": round(m_val.get("med", 0), 2),
+                        "max_ms": round(m_val.get("max", 0), 2),
+                        "p90_ms": round(m_val.get("p(90)", 0), 2),
+                        "p95_ms": round(m_val.get("p(95)", 0), 2),
+                    }
+
+            # Gruppen chronologisch nach Vorkommen im Skript oder natürlicher Nummerierung sortieren
+            def get_group_sort_key(g):
+                name = g["name"]
+                if script_content:
+                    idx = script_content.find(f"'{name}'")
+                    if idx == -1:
+                        idx = script_content.find(f'"{name}"')
+                    if idx == -1:
+                        idx = script_content.find(f'`{name}`')
+                    if idx != -1:
+                        return (0, idx)
+                parts = [int(p) if p.isdigit() else p.lower() for p in re.split(r'(\d+)', name)]
+                return (1, parts)
+
+            result["groups"] = sorted(groups_map.values(), key=get_group_sort_key)
 
             reqs = metrics.get("http_reqs", {})
             result["total_requests"] = reqs.get("count", len(completed_calls))
@@ -404,3 +531,44 @@ class ExecutionService:
             "summary": summary,
             "traffic": traffic
         }
+
+    @classmethod
+    def get_all_testrun_statuses(cls, project_disk_path: str) -> Dict[str, Dict[str, Any]]:
+        """
+        Liest alle vorhandenen Testruns im Projekt unter 'testruns/' aus
+        und liefert ein Dictionary: { script_name: { "status": "ok" | "failed", "exit_code": int, ... } }
+        """
+        statuses: Dict[str, Dict[str, Any]] = {}
+        proj_path = Path(project_disk_path).resolve()
+        testruns_base = proj_path / "testruns"
+        if not testruns_base.exists() or not testruns_base.is_dir():
+            return statuses
+
+        for folder in testruns_base.iterdir():
+            if not folder.is_dir():
+                continue
+            summary_file = folder / "summary.json"
+            if not summary_file.exists():
+                continue
+            try:
+                summary = json.loads(summary_file.read_text(encoding="utf-8"))
+                script_name = summary.get("script_name") or folder.name
+                exit_code = summary.get("exit_code", 0)
+                metrics = summary.get("metrics", {})
+                failed_reqs = metrics.get("failed_requests", 0)
+                checks_failed = metrics.get("checks", {}).get("failed", 0)
+
+                is_failed = (exit_code != 0) or (failed_reqs > 0) or (checks_failed > 0)
+                status_val = "failed" if is_failed else "ok"
+
+                statuses[script_name] = {
+                    "status": status_val,
+                    "exit_code": exit_code,
+                    "failed_requests": failed_reqs,
+                    "checks_failed": checks_failed,
+                    "total_calls": summary.get("total_calls", 0),
+                    "timestamp": summary.get("timestamp")
+                }
+            except Exception:
+                pass
+        return statuses

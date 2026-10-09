@@ -210,4 +210,46 @@ Jede unterstützte Engine implementiert standardisierte Methoden:
 6. `stop_worker(handle)`: Not-Aus oder geordneter Stop einer spezifischen Instanz.
 7. `metrics_pipeline`: Liefert standardisierte Metriken (Throughput, Latencies p90/p95/p99, Error-Rate) ins einheitliche InfluxDB-Schema.
 
+---
+
+## 8. Frontend Design System & Styling-Regeln (Strikte Vereinheitlichung)
+
+### 8.1 Grundsatz: Single Source of Truth im CSS
+* **Kein Ad-hoc-Styling in JavaScript-Templates:**
+  * Es dürfen **keine** willkürlichen Farb-/Hintergrund-Kombinationen direkt in JS-Template-Strings geschrieben werden (z. B. `bg-emerald-950/70 text-emerald-400`, `bg-purple-900/40 text-purple-300`).
+  * Jegliches Styling wird **ausschließlich** über die zentralen CSS-Klassen in `src/frontend/styles/main.css` abgebildet.
+  * Dies garantiert, dass Dark Mode und Light Mode fehlerfrei, konsistent und ohne Seiteneffekte funktionieren.
+
+### 8.2 Die festen Komponenten-Ausprägungen
+1. **Buttons (`.btn`):**
+   * `.btn.btn-primary` – Primäraktionen (Speichern, Generieren, Skript ausführen).
+   * `.btn.btn-secondary` – Sekundäraktionen (Abbrechen, neutrale Aktionen).
+   * `.btn.btn-danger` – Kritische Aktionen (Löschen, Not-Aus, Run abbrechen).
+   * `.btn.btn-warning` – Warnende Aktionen (z. B. Tracker abwählen).
+   * `.btn.btn-icon` – Quadratische Icon-Buttons (Bearbeiten, Löschen, Kopieren).
+   * Größen: `.btn-sm`, `.btn-md`.
+   * *Regel:* Niemals neue Button-Styles erfinden. Immer diese Klassen verwenden.
+
+2. **Badges (`.badge`):**
+   * `.badge.badge-indigo` – Information, Zähler, GET-Requests, Token-Hinweise.
+   * `.badge.badge-emerald` – Erfolg, HTTP 2xx Status, POST-Requests.
+   * `.badge.badge-rose` – Fehler, HTTP 4xx/5xx Status, DELETE-Requests.
+   * `.badge.badge-amber` – Warnungen, HTTP 3xx Redirects, PUT-Requests, Cookies.
+   * `.badge.badge-slate` – Neutrale Metadaten, Gruppenanzahl, Dateitypen.
+   * *Regel:* Jede Status- oder Typ-Kennzeichnung nutzt `.badge .badge-<farbe>`.
+
+3. **Tabs & Navigation:**
+   * `.editor-tab` – Tabs geöffneter Skripte.
+   * `.panel-tab-btn` – Haupt-Tabs im Output-Panel.
+   * `.vu-subtab-btn` – Sub-Tabs (Protokoll, Performance, Konsole).
+   * `.har-view-tab-btn` – Tabs im HAR Studio.
+   * Der aktive Zustand wird **immer** über die Klasse `.active` gesteuert.
+
+4. **Tabellen & Messwerte:**
+   * `.vu-metric-table` – Einheitliche Tabelle für Messwerte und Aufrufe.
+   * `.vu-table-header` – Einheitlicher Tabellenkopf.
+   * `.vu-table-row` – Tabellenzeilen mit Hover-Effekt.
+   * `.vu-cell-duration` / `.vu-col-avg` – Starker Kontrast für Messwerte.
+   * `.vu-bar-track` – Einheitlicher Track für Verteilungs- und Laufzeitbalken.
+
 

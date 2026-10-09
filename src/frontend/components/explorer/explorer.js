@@ -43,10 +43,50 @@ export class Explorer {
     this.newItemModal = new NewItemModal(() => this.reloadProjects());
     this.recordModal = new RecordModal((newScript) => this.handleScriptCreated(newScript));
     this.contextMenu = new ContextMenu();
+
+    // Testrun Statuses pro Skript (grau / grün / rot)
+    this.testrunStatuses = {};
+    this.onShowScriptTestrun = null;
+
+    window.addEventListener('luprunner:testrun_completed', (e) => {
+      const detail = e.detail;
+      if (detail && detail.script_name) {
+        const failedReqs = detail.summary?.metrics?.failed_requests || 0;
+        const checksFailed = detail.summary?.metrics?.checks?.failed || 0;
+        const isFailed = (detail.exit_code !== 0) || (failedReqs > 0) || (checksFailed > 0);
+        this.testrunStatuses[detail.script_name] = {
+          status: isFailed ? 'failed' : 'ok',
+          exit_code: detail.exit_code,
+          failed_requests: failedReqs,
+          checks_failed: checksFailed,
+          total_calls: detail.summary?.total_calls || 0,
+          timestamp: detail.summary?.timestamp || new Date().toISOString()
+        };
+        this.render();
+      }
+    });
   }
 
   setCurrentUser(user) {
     this.currentUser = user;
+  }
+
+  async loadTestrunStatuses() {
+    if (!this.activeProject) return;
+    const token = localStorage.getItem('luprunner_token');
+    if (!token) return;
+
+    try {
+      const res = await fetch(`/api/v1/execution/statuses/${this.activeProject.id}`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        this.testrunStatuses = data.statuses || {};
+      }
+    } catch (e) {
+      console.warn('Fehler beim Laden der Testrun-Status:', e);
+    }
   }
 
   async loadProjects() {
@@ -54,6 +94,7 @@ export class Explorer {
     if (!token) {
       this.projects = [];
       this.activeProject = null;
+      this.testrunStatuses = {};
       this.render();
       return;
     }
@@ -70,8 +111,10 @@ export class Explorer {
           } else {
             this.activeProject = this.projects.find(p => p.id === this.activeProject.id);
           }
+          await this.loadTestrunStatuses();
         } else {
           this.activeProject = null;
+          this.testrunStatuses = {};
         }
       }
     } catch (e) {
@@ -79,6 +122,15 @@ export class Explorer {
     }
 
     this.render();
+  }
+
+  escape(str) {
+    if (!str) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
   }
 
   render(container) {
@@ -315,11 +367,28 @@ export class Explorer {
     const isScriptActive = this.activeScriptId === script.id && !this.activeCompanionFile;
     const isCompanionActive = hasCompanion && this.activeScriptId === script.id && this.activeCompanionFile === companion.name;
 
+    const runInfo = this.testrunStatuses ? this.testrunStatuses[script.name] : null;
+    let dotClass = 'bg-slate-500/50 hover:bg-slate-400';
+    let dotTitle = 'Noch kein Testlauf ausgeführt';
+
+    if (runInfo) {
+      if (runInfo.status === 'ok') {
+        dotClass = 'bg-emerald-500 hover:scale-125 shadow-sm shadow-emerald-500/50';
+        dotTitle = `Letzter Testlauf: Erfolgreich (Exit 0, ${runInfo.total_calls} Calls) - Klick öffnet HTTP-Protokoll`;
+      } else {
+        dotClass = 'bg-rose-500 hover:scale-125 shadow-sm shadow-rose-500/50';
+        dotTitle = `Letzter Testlauf: Fehlerhaft (Exit ${runInfo.exit_code}, ${runInfo.failed_requests} Fehler) - Klick öffnet HTTP-Protokoll`;
+      }
+    }
+
     return `
       <div class="script-wrapper" data-script-id="${script.id}">
         <div class="script-node script-item p-1.5 rounded ${isScriptActive ? 'script-active font-semibold' : 'text-slate-300 hover:bg-slate-800/80'} cursor-pointer flex items-center justify-between"
              data-script-id="${script.id}" draggable="true" title="Skript '${script.name}' öffnen">
           <div class="flex items-center space-x-1.5 truncate">
+            <button class="btn-script-run-dot w-2 h-2 rounded-full shrink-0 transition-transform cursor-pointer ${dotClass}" 
+                    data-script-id="${script.id}" 
+                    title="${this.escape(dotTitle)}"></button>
             <i data-lucide="${script.name.endsWith('.jmx') ? 'file-type-xml' : 'file-code'}" class="w-3.5 h-3.5 ${isScriptActive ? 'text-indigo-400' : 'text-slate-400'} shrink-0"></i>
             <span class="truncate font-mono">${script.name}</span>
           </div>
@@ -389,10 +458,11 @@ export class Explorer {
 
     const select = this.container.querySelector('#select-active-project');
     if (select) {
-      select.onchange = (e) => {
+      select.onchange = async (e) => {
         const projId = e.target.value;
         this.activeProject = this.projects.find(p => p.id === projId);
         this.activeFolderId = null;
+        await this.loadTestrunStatuses();
         this.render();
       };
     }
@@ -550,10 +620,22 @@ export class Explorer {
       };
     });
 
+    // Klick auf Status-Punkt öffnet direkt den Testlauf / HTTP-Protokoll
+    this.container.querySelectorAll('.btn-script-run-dot').forEach(dot => {
+      dot.onclick = (e) => {
+        e.stopPropagation();
+        const sId = dot.getAttribute('data-script-id');
+        const script = (this.activeProject?.scripts || []).find(s => s.id === sId);
+        if (script && this.onShowScriptTestrun) {
+          this.onShowScriptTestrun(script, this.activeProject);
+        }
+      };
+    });
+
     // Skripte anklicken öffnet das Skript
     this.container.querySelectorAll('.script-item').forEach(item => {
       item.onclick = (e) => {
-        if (e.target.closest('.badge-har')) return;
+        if (e.target.closest('.badge-har') || e.target.closest('.btn-script-run-dot')) return;
         const sId = item.getAttribute('data-script-id');
         this.selectScript(sId);
       };
@@ -673,6 +755,15 @@ export class Explorer {
         ];
 
         if (compName) {
+          menuItems.push({
+            label: 'HAR Studio (Filtern, Korrelieren & Generieren)...',
+            icon: 'sliders',
+            action: () => {
+              if (window.openHarStudio) {
+                window.openHarStudio(this.activeProject, script);
+              }
+            }
+          });
           menuItems.push({
             label: `HAR-Datei im Editor öffnen (${compName})`,
             icon: 'file-json',

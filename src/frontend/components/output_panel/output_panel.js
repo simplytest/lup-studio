@@ -35,6 +35,18 @@ export class OutputPanel {
       }
     ];
 
+    // Protokoll Splitter Breite (gemerkt im LocalStorage)
+    this.protoListWidth = parseInt(localStorage.getItem('luprunner_proto_list_width') || '360', 10);
+
+    // Call Inspector Tabs & Suche
+    this.callDetailTab = 'response'; // 'request' oder 'response'
+    this.reqSubTab = 'headers'; // 'headers', 'cookies', 'body'
+    this.resSubTab = 'preview'; // 'preview', 'headers', 'cookies'
+    this.responseSearchQuery = '';
+    this.previewMode = 'code'; // 'code' oder 'rendered'
+    this.currentResponseRawBody = '';
+    this.currentRequestRawBody = '';
+
     // Globale Log-Funktion für Systemmeldungen
     window.outputTerminalAddLog = (msg) => this.addSystemLog(msg);
   }
@@ -84,6 +96,42 @@ export class OutputPanel {
     }
   }
 
+  async stop1VuRun() {
+    if (!this.is1VuRunning) {
+      this.vuLogs.push(`[STOP] Kein laufender Testlauf aktiv.\n`);
+      this.render();
+      return;
+    }
+
+    // 1. Browser-Stream via AbortController sofort unterbrechen
+    if (this.abortController) {
+      try {
+        this.abortController.abort();
+      } catch (e) {}
+      this.abortController = null;
+    }
+
+    // 2. k6 Prozess im Backend sofort beenden
+    if (this.activeProject && this.activeScript) {
+      const token = localStorage.getItem('luprunner_token');
+      try {
+        await fetch(`/api/v1/execution/stop/${this.activeProject.id}/${this.activeScript.id}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          }
+        });
+      } catch (e) {
+        console.warn('Backend Stop Fehler:', e);
+      }
+    }
+
+    this.is1VuRunning = false;
+    this.vuLogs.push(`\n⏹ [ABBRUCH] Testlauf manuell durch Benutzer abgebrochen.\n`);
+    this.render();
+  }
+
   async start1VuRun(project, script, scriptContent) {
     if (!project || !script) return;
     this.activeProject = project;
@@ -98,6 +146,7 @@ export class OutputPanel {
     this.lastTestrunDir = '';
     this.render();
 
+    this.abortController = new AbortController();
     const token = localStorage.getItem('luprunner_token');
     try {
       const response = await fetch(`/api/v1/execution/run-stream/${project.id}/${script.id}`, {
@@ -106,7 +155,8 @@ export class OutputPanel {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify({ content: scriptContent })
+        body: JSON.stringify({ content: scriptContent }),
+        signal: this.abortController.signal
       });
 
       if (!response.ok) {
@@ -142,9 +192,14 @@ export class OutputPanel {
         }
       }
     } catch (err) {
+      if (err.name === 'AbortError') {
+        // Gewollter Abbruch durch Benutzer
+        return;
+      }
       this.vuLogs.push(`[ERROR] Verbindungsfehler: ${err.message}\n`);
       this.vuSubTab = 'console';
     } finally {
+      this.abortController = null;
       this.is1VuRunning = false;
       this.render();
     }
@@ -160,14 +215,31 @@ export class OutputPanel {
       this.vuLogs.push(event.text);
       const scrollEl = this.container?.querySelector('#k6-console-scroll');
       if (scrollEl) {
+        const placeholder = scrollEl.querySelector('.text-slate-600');
+        if (placeholder) placeholder.remove();
+        const lineDiv = document.createElement('div');
+        lineDiv.className = event.is_stderr ? 'text-amber-400' : 'text-slate-300';
+        lineDiv.textContent = event.text;
+        scrollEl.appendChild(lineDiv);
         scrollEl.scrollTop = scrollEl.scrollHeight;
+      }
+      const logTabBtn = this.container?.querySelector('.vu-subtab-btn[data-subtab="console"]');
+      if (logTabBtn) {
+        logTabBtn.textContent = `k6 Konsole (${this.vuLogs.length} Zeilen)`;
       }
     } else if (event.type === 'call') {
       this.vuCalls.push(event.call);
       if (this.vuCalls.length === 1) {
         this.selectedCallIndex = 1;
       }
-      // Wenn wir im Protokoll-Tab sind, UI dynamisch aktualisieren
+      const protoTabBtn = this.container?.querySelector('.vu-subtab-btn[data-subtab="protocol"]');
+      if (protoTabBtn) {
+        protoTabBtn.textContent = `HTTP Protokoll (${this.vuCalls.length})`;
+      }
+      const mainBadge = this.container?.querySelector('.panel-tab-btn[data-tab="1vu"] span.font-mono');
+      if (mainBadge) {
+        mainBadge.textContent = this.vuCalls.length;
+      }
       if (this.activeTab === '1vu' && this.vuSubTab === 'protocol') {
         this.updateCallsView();
       }
@@ -176,6 +248,17 @@ export class OutputPanel {
       this.lastTestrunDir = event.testrun_dir || this.lastTestrunDir;
       this.vuLogs.push(`\n[FERTIG] Testlauf abgeschlossen mit Exit-Code ${event.exit_code}.\n`);
       this.vuLogs.push(`[SAVED] Ergebnisse & Protokolldaten lokal gesichert: ${this.lastTestrunDir}\n`);
+
+      window.dispatchEvent(new CustomEvent('luprunner:testrun_completed', {
+        detail: {
+          project_id: this.activeProject?.id,
+          script_id: this.activeScript?.id,
+          script_name: event.summary?.script_name || this.activeScript?.name,
+          exit_code: event.exit_code,
+          summary: event.summary
+        }
+      }));
+
       this.render();
     } else if (event.type === 'error') {
       this.vuLogs.push(`[FEHLER] ${event.message}\n`);
@@ -317,10 +400,14 @@ export class OutputPanel {
 
           <div class="flex items-center space-x-2 text-[10px]">
             ${this.is1VuRunning ? `
-              <span class="flex items-center text-amber-400 font-bold">
+              <span class="flex items-center text-amber-400 font-bold mr-1">
                 <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping mr-1.5"></span>
-                k6 1-VU Testlauf aktiv...
+                k6 1-VU aktiv...
               </span>
+              <button id="btn-stop-vu-inline" class="px-2 py-0.5 bg-rose-950/80 hover:bg-rose-900 border border-rose-500/50 text-rose-300 rounded text-[10px] font-mono cursor-pointer flex items-center space-x-1 transition shadow-sm" title="Testlauf sofort abbrechen (Shift+F5)">
+                <i data-lucide="square" class="w-2.5 h-2.5 fill-current"></i>
+                <span>Abbrechen</span>
+              </button>
             ` : this.vuSummary ? `
               <span class="text-emerald-400 font-medium flex items-center">
                 <i data-lucide="check-circle" class="w-3 h-3 mr-1 inline"></i>
@@ -346,6 +433,111 @@ export class OutputPanel {
         </div>
       </div>
     `;
+  }
+
+  parseRequestCookies(headers = {}) {
+    let cookieHeader = '';
+    for (const [k, v] of Object.entries(headers)) {
+      if (k.toLowerCase() === 'cookie') {
+        cookieHeader = v;
+        break;
+      }
+    }
+    if (!cookieHeader) return [];
+
+    return cookieHeader.split(';').map(part => {
+      const trimmed = part.trim();
+      if (!trimmed) return null;
+      const eqIdx = trimmed.indexOf('=');
+      if (eqIdx === -1) {
+        return { name: trimmed, value: '' };
+      }
+      return {
+        name: trimmed.substring(0, eqIdx).trim(),
+        value: trimmed.substring(eqIdx + 1).trim()
+      };
+    }).filter(Boolean);
+  }
+
+  parseResponseCookies(headers = {}) {
+    const rawCookies = [];
+    for (const [k, v] of Object.entries(headers)) {
+      if (k.toLowerCase() === 'set-cookie') {
+        const lines = String(v).split('\n');
+        for (const line of lines) {
+          if (line.trim()) rawCookies.push(line.trim());
+        }
+      }
+    }
+    if (rawCookies.length === 0) return [];
+
+    return rawCookies.map(raw => {
+      const parts = raw.split(';').map(p => p.trim());
+      if (parts.length === 0) return null;
+      const first = parts[0];
+      const eqIdx = first.indexOf('=');
+      const name = eqIdx !== -1 ? first.substring(0, eqIdx).trim() : first;
+      const value = eqIdx !== -1 ? first.substring(eqIdx + 1).trim() : '';
+
+      let domain = '';
+      let path = '';
+      let expires = '';
+      let maxAge = '';
+      let sameSite = '';
+      let isSecure = false;
+      let isHttpOnly = false;
+
+      for (let i = 1; i < parts.length; i++) {
+        const p = parts[i];
+        const pEq = p.indexOf('=');
+        const attrKey = (pEq !== -1 ? p.substring(0, pEq) : p).toLowerCase().trim();
+        const attrVal = pEq !== -1 ? p.substring(pEq + 1).trim() : '';
+
+        if (attrKey === 'domain') domain = attrVal;
+        else if (attrKey === 'path') path = attrVal;
+        else if (attrKey === 'expires') expires = attrVal;
+        else if (attrKey === 'max-age') maxAge = attrVal;
+        else if (attrKey === 'samesite') sameSite = attrVal;
+        else if (attrKey === 'secure') isSecure = true;
+        else if (attrKey === 'httponly') isHttpOnly = true;
+      }
+
+      return {
+        name,
+        value,
+        domain,
+        path,
+        expires: expires || (maxAge ? `Max-Age: ${maxAge}s` : ''),
+        sameSite,
+        isSecure,
+        isHttpOnly,
+        raw
+      };
+    }).filter(Boolean);
+  }
+
+  highlightSearch(text, query) {
+    if (!text) return '';
+    const escapedText = this.escape(text);
+    if (!query) return escapedText;
+    const escapedQuery = this.escape(query);
+    try {
+      const regex = new RegExp(`(${escapedQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
+      return escapedText.replace(regex, '<mark class="bg-amber-400 text-slate-900 font-bold px-0.5 rounded">$1</mark>');
+    } catch (e) {
+      return escapedText;
+    }
+  }
+
+  countMatches(text, query) {
+    if (!text || !query) return 0;
+    try {
+      const regex = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+      const matches = String(text).match(regex);
+      return matches ? matches.length : 0;
+    } catch (e) {
+      return 0;
+    }
   }
 
   renderProtocolView(activeCall) {
@@ -375,97 +567,491 @@ export class OutputPanel {
       `;
     }
 
-    return `
-      <!-- LINKE SPALTE: CALLS LISTE -->
-      <div class="w-1/2 border-r border-[#222227] flex flex-col overflow-hidden bg-[#0c0c10]">
-        <div class="px-2.5 py-1 bg-[#141418] border-b border-[#222227] text-[10px] font-bold text-slate-400 flex items-center justify-between">
-          <span>Aufgezeichnete HTTP-Aufrufe</span>
-          <span class="font-normal text-slate-500">${this.vuCalls.length} Requests</span>
-        </div>
-        <div class="flex-1 overflow-y-auto divide-y divide-[#1e1e24] select-none" id="calls-list-container">
-          ${this.vuCalls.map(c => {
-            const isSelected = c.call_index === (activeCall?.call_index || 1);
-            const status = c.response?.status || 0;
-            const isOk = status >= 200 && status < 400;
-            const method = c.request?.method || 'GET';
-            const methodColor = method === 'GET' ? 'text-sky-400' : method === 'POST' ? 'text-emerald-400' : method === 'DELETE' ? 'text-rose-400' : 'text-amber-400';
+    const currentCall = activeCall || this.vuCalls.find(c => c.call_index === this.selectedCallIndex) || this.vuCalls[0];
+    const status = currentCall?.response?.status || 0;
+    const isOk = status >= 200 && status < 400;
+    const method = currentCall?.request?.method || 'GET';
+    const methodColor = method === 'GET' ? 'text-sky-400' : method === 'POST' ? 'text-emerald-400' : method === 'DELETE' ? 'text-rose-400' : 'text-amber-400';
 
-            return `
-              <div class="call-row px-2.5 py-1.5 flex items-center justify-between cursor-pointer transition ${isSelected ? 'bg-indigo-950/60 border-l-2 border-indigo-400 text-slate-100' : 'hover:bg-slate-900/60 text-slate-300'}" data-call-idx="${c.call_index}">
-                <div class="flex items-center space-x-2 truncate">
-                  <span class="text-slate-500 font-mono text-[9px] w-4">${c.call_index}</span>
-                  <span class="font-bold text-[10px] ${methodColor}">${method}</span>
-                  <span class="truncate text-[11px] font-mono" title="${c.request?.url}">${c.request?.url || '/'}</span>
+    const reqHeaders = currentCall?.request?.headers || {};
+    const reqHeadersList = Object.entries(reqHeaders);
+    const reqCookies = this.parseRequestCookies(reqHeaders);
+    const hasReqBody = !!currentCall?.request?.body;
+
+    const resHeaders = currentCall?.response?.headers || {};
+    const resHeadersList = Object.entries(resHeaders);
+    const resCookies = this.parseResponseCookies(resHeaders);
+    const resBody = currentCall?.response?.body || '';
+
+    // Suchergebnis-Zähler für Response
+    const searchQuery = (this.responseSearchQuery || '').trim().toLowerCase();
+    let searchMatchesCount = null;
+    if (searchQuery) {
+      let bodyMatches = this.countMatches(resBody, searchQuery);
+      let headerMatches = resHeadersList.filter(([k, v]) => k.toLowerCase().includes(searchQuery) || String(v).toLowerCase().includes(searchQuery)).length;
+      let cookieMatches = resCookies.filter(c => c.name.toLowerCase().includes(searchQuery) || c.value.toLowerCase().includes(searchQuery)).length;
+      searchMatchesCount = bodyMatches + headerMatches + cookieMatches;
+    }
+
+    return `
+      <!-- GESAMTE PROTOKOLL-ANSICHT (2-SPALTIG MIT SPLITTER) -->
+      <div class="flex-1 flex overflow-hidden w-full h-full">
+        <!-- 1. LINKE SPALTE: CALLS LISTE -->
+        <div id="proto-calls-col" class="proto-calls-col flex flex-col overflow-hidden shrink-0" style="width: ${this.protoListWidth}px;">
+          <div class="px-2.5 py-1.5 proto-pane-header text-[10px] font-bold flex items-center justify-between shrink-0">
+            <span class="flex items-center gap-1.5">
+              <i data-lucide="radio" class="w-3 h-3 text-indigo-400"></i>
+              <span>HTTP-Aufrufe</span>
+            </span>
+            <span class="font-normal opacity-70 font-mono">${this.vuCalls.length} Requests</span>
+          </div>
+          <div class="flex-1 overflow-y-auto divide-y divide-[#1e1e24] select-none" id="calls-list-container">
+            ${this.vuCalls.map(c => {
+              const isSelected = c.call_index === (currentCall?.call_index || 1);
+              const cStatus = c.response?.status || 0;
+              const cIsOk = cStatus >= 200 && cStatus < 400;
+              const cMethod = c.request?.method || 'GET';
+              const cMethodColor = cMethod === 'GET' ? 'text-sky-400' : cMethod === 'POST' ? 'text-emerald-400' : cMethod === 'DELETE' ? 'text-rose-400' : 'text-amber-400';
+
+              return `
+                <div class="call-row px-2.5 py-1.5 flex items-center justify-between cursor-pointer transition ${isSelected ? 'active bg-indigo-950/60 border-l-2 border-indigo-400 text-slate-100' : 'hover:bg-slate-900/60 text-slate-300'}" data-call-idx="${c.call_index}">
+                  <div class="flex items-center space-x-2 truncate">
+                    <span class="text-slate-500 font-mono text-[9px] w-4">${c.call_index}</span>
+                    <span class="font-bold text-[10px] ${cMethodColor}">${cMethod}</span>
+                    <span class="truncate text-[11px] font-mono" title="${this.escape(c.request?.url)}">${this.escape(c.request?.url || '/')}</span>
+                  </div>
+                  <div class="flex items-center space-x-2 shrink-0 text-[10px] font-mono">
+                    <span class="badge ${cIsOk ? 'badge-emerald' : 'badge-rose'} font-bold">
+                      ${cStatus || 'ERR'}
+                    </span>
+                    <span class="text-slate-400">${c.duration_ms}ms</span>
+                  </div>
                 </div>
-                <div class="flex items-center space-x-2 shrink-0 text-[10px] font-mono">
-                  <span class="px-1.5 py-0.2 rounded ${isOk ? 'bg-emerald-950/70 text-emerald-400' : 'bg-rose-950/70 text-rose-400'} font-bold">
-                    ${status || 'ERR'}
-                  </span>
-                  <span class="text-slate-400">${c.duration_ms}ms</span>
-                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+
+        <!-- 2. RESIZER SPLITTER (HORIZONTAL RESIZING) -->
+        <div id="proto-col-splitter" title="Klicken & ziehen, um Spaltenbreite anzupassen"></div>
+
+        <!-- 3. RECHTE SPALTE: DETAILS & INSPECTOR IN TABS -->
+        <div class="flex-1 flex flex-col overflow-hidden proto-inspector-col min-w-0">
+          ${currentCall ? `
+            <!-- CALL HEADER BAR (URL, METHOD, STATUS, DAUER) -->
+            <div class="h-8 px-3 proto-pane-header flex items-center justify-between text-xs shrink-0">
+              <div class="flex items-center space-x-2 truncate min-w-0 mr-2">
+                <span class="opacity-60 font-mono text-[10px]">#${currentCall.call_index}</span>
+                <span class="font-bold text-[11px] ${methodColor}">${method}</span>
+                <span class="truncate text-[11px] font-mono select-all" title="${this.escape(currentCall.request?.url)}">${this.escape(currentCall.request?.url)}</span>
+                <button class="btn-copy-content p-0.5 hover:opacity-100 opacity-60 rounded transition shrink-0 cursor-pointer" data-copy-text="${this.escape(currentCall.request?.url)}" title="URL kopieren">
+                  <i data-lucide="copy" class="w-3 h-3"></i>
+                </button>
               </div>
-            `;
-          }).join('')}
+              <div class="flex items-center space-x-2 shrink-0 font-mono text-[10px]">
+                <span class="badge ${isOk ? 'badge-emerald' : 'badge-rose'} font-bold">${status || 'ERR'}</span>
+                <span class="opacity-70">${currentCall.duration_ms}ms</span>
+                <span class="opacity-60">${currentCall.response?.proto || currentCall.request?.proto || 'HTTP/1.1'}</span>
+              </div>
+            </div>
+
+            <!-- HAUPT-TABS (REQUEST VS RESPONSE) + SUCHE -->
+            <div class="h-8 px-2 proto-pane-nav flex items-center justify-between text-xs shrink-0">
+              <!-- TABS -->
+              <div class="flex items-center space-x-1">
+                <button class="proto-tab-btn tab-req ${this.callDetailTab === 'request' ? 'active' : ''}" data-call-tab="request">
+                  <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i>
+                  <span>Request</span>
+                  <span class="text-[9px] opacity-70 font-mono">(${reqHeadersList.length} Hdr${reqCookies.length > 0 ? `, ${reqCookies.length} Ck` : ''})</span>
+                </button>
+                <button class="proto-tab-btn tab-res ${this.callDetailTab === 'response' ? 'active' : ''}" data-call-tab="response">
+                  <i data-lucide="arrow-down-left" class="w-3.5 h-3.5"></i>
+                  <span>Response</span>
+                  <span class="badge ${isOk ? 'badge-emerald' : 'badge-rose'} text-[9px] py-0">${status || 'ERR'}</span>
+                </button>
+              </div>
+
+              <!-- SUCHE FÜR RESPONSE -->
+              ${this.callDetailTab === 'response' ? `
+                <div class="flex items-center space-x-1.5">
+                  <div class="relative flex items-center">
+                    <i data-lucide="search" class="w-3 h-3 text-slate-400 absolute left-2 pointer-events-none"></i>
+                    <input type="text" id="resp-search-input" value="${this.escape(this.responseSearchQuery)}" placeholder="In Response suchen..." class="proto-search-input rounded pl-7 pr-6 py-0.5 text-[10px] font-mono w-48 focus:outline-none">
+                    ${this.responseSearchQuery ? `
+                      <button id="btn-clear-resp-search" class="absolute right-1.5 opacity-60 hover:opacity-100 p-0.5 rounded cursor-pointer" title="Suche leeren">
+                        <i data-lucide="x" class="w-2.5 h-2.5"></i>
+                      </button>
+                    ` : ''}
+                  </div>
+                  ${searchMatchesCount !== null ? `
+                    <span class="badge ${searchMatchesCount > 0 ? 'badge-amber' : 'badge-slate'} text-[9px]">${searchMatchesCount} Treffer</span>
+                  ` : ''}
+                </div>
+              ` : ''}
+            </div>
+
+            <!-- DETAIL-INHALT JE NACH HAUPT-TAB -->
+            <div class="flex-1 overflow-hidden flex flex-col">
+              ${this.callDetailTab === 'request' ? `
+                <!-- REQUEST SUB-TABS (HEADERS / COOKIES / BODY) -->
+                <div class="h-7 px-3 proto-pane-subnav flex items-center space-x-1 shrink-0">
+                  <button class="proto-subtab-btn subtab-req ${this.reqSubTab === 'headers' ? 'active' : ''}" data-req-subtab="headers">
+                    Header (${reqHeadersList.length})
+                  </button>
+                  <button class="proto-subtab-btn subtab-req ${this.reqSubTab === 'cookies' ? 'active' : ''}" data-req-subtab="cookies">
+                    Cookies (${reqCookies.length})
+                  </button>
+                  ${hasReqBody ? `
+                    <button class="proto-subtab-btn subtab-req ${this.reqSubTab === 'body' ? 'active' : ''}" data-req-subtab="body">
+                      Payload / Body
+                    </button>
+                  ` : ''}
+                </div>
+
+                <div class="flex-1 overflow-y-auto p-3 font-mono text-[11px] select-text">
+                  ${this.reqSubTab === 'headers' ? this.renderRequestHeaders(reqHeadersList) : ''}
+                  ${this.reqSubTab === 'cookies' ? this.renderRequestCookies(reqCookies) : ''}
+                  ${this.reqSubTab === 'body' ? this.renderRequestBody(currentCall.request?.body) : ''}
+                </div>
+              ` : `
+                <!-- RESPONSE SUB-TABS (PREVIEW / HEADERS / COOKIES) -->
+                <div class="h-7 px-3 proto-pane-subnav flex items-center justify-between shrink-0">
+                  <div class="flex items-center space-x-1">
+                    <button class="proto-subtab-btn subtab-res ${this.resSubTab === 'preview' ? 'active' : ''}" data-res-subtab="preview">
+                      Preview / Body
+                    </button>
+                    <button class="proto-subtab-btn subtab-res ${this.resSubTab === 'headers' ? 'active' : ''}" data-res-subtab="headers">
+                      Header (${resHeadersList.length})
+                    </button>
+                    <button class="proto-subtab-btn subtab-res ${this.resSubTab === 'cookies' ? 'active' : ''}" data-res-subtab="cookies">
+                      Cookies (${resCookies.length})
+                    </button>
+                  </div>
+                </div>
+
+                <div class="flex-1 overflow-y-auto p-3 font-mono text-[11px] select-text">
+                  ${this.resSubTab === 'preview' ? this.renderResponsePreview(resBody, searchQuery, currentCall.response?.headers?.['Content-Type'] || currentCall.response?.headers?.['content-type']) : ''}
+                  ${this.resSubTab === 'headers' ? this.renderResponseHeaders(resHeadersList, searchQuery) : ''}
+                  ${this.resSubTab === 'cookies' ? this.renderResponseCookies(resCookies, searchQuery) : ''}
+                </div>
+              `}
+            </div>
+          ` : `
+            <div class="flex-1 p-6 flex items-center justify-center opacity-60">Wähle links einen Aufruf aus</div>
+          `}
         </div>
       </div>
+    `;
+  }
 
-      <!-- RECHTE SPALTE: DETAILS & INSPECTOR FÜR GEWÄHLTEN CALL -->
-      <div class="w-1/2 flex flex-col overflow-hidden bg-[#0e0e13]">
-        ${activeCall ? `
-          <div class="px-3 py-1 bg-[#141418] border-b border-[#222227] text-[10px] font-bold text-slate-400 flex items-center justify-between">
-            <span class="truncate">Call #${activeCall.call_index}: ${activeCall.request?.method} ${activeCall.request?.url}</span>
-            <span class="text-slate-500 font-mono">${activeCall.duration_ms}ms</span>
+  renderRequestHeaders(headersList) {
+    if (!headersList || headersList.length === 0) {
+      return '<div class="text-slate-500 p-3">Keine Request-Headers vorhanden.</div>';
+    }
+    return `
+      <div class="proto-table-wrap">
+        <table class="proto-kv-table">
+          <thead>
+            <tr>
+              <th class="w-1/3">Header-Name</th>
+              <th>Wert</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${headersList.map(([k, v]) => `
+              <tr>
+                <td class="proto-kv-key font-bold text-slate-200">${this.escape(k)}</td>
+                <td class="proto-kv-val text-slate-400 select-all">${this.escape(v)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  renderRequestCookies(cookies) {
+    if (!cookies || cookies.length === 0) {
+      return `
+        <div class="p-6 text-center text-slate-500 space-y-2">
+          <i data-lucide="cookie" class="w-8 h-8 text-slate-600 mx-auto"></i>
+          <div>Keine Cookies im Request übertragen</div>
+          <div class="text-[10px] text-slate-400">Dieser Aufruf enthält keinen 'Cookie' Request-Header.</div>
+        </div>
+      `;
+    }
+    return `
+      <div class="proto-table-wrap">
+        <table class="proto-kv-table">
+          <thead>
+            <tr>
+              <th class="w-1/3">Cookie-Name</th>
+              <th>Wert</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${cookies.map(c => `
+              <tr>
+                <td class="proto-kv-key text-amber-300 font-bold">${this.escape(c.name)}</td>
+                <td class="proto-kv-val text-slate-300 select-all">${this.escape(c.value)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  renderRequestBody(body) {
+    this.currentRequestRawBody = body || '';
+    if (!body) {
+      return '<div class="opacity-60 p-3">Kein Request-Payload vorhanden.</div>';
+    }
+    const formatted = this.formatJsonOrText(body);
+    return `
+      <div class="space-y-2">
+        <div class="flex items-center justify-between text-xs opacity-70">
+          <span>Payload-Inhalt</span>
+          <button class="btn btn-secondary btn-sm" id="btn-copy-req-body">
+            <i data-lucide="copy" class="w-3 h-3"></i>
+            <span>Kopieren</span>
+          </button>
+        </div>
+        <pre class="proto-code-box p-3 rounded text-amber-200/90 whitespace-pre-wrap overflow-x-auto leading-relaxed max-h-[500px] select-text">${formatted}</pre>
+      </div>
+    `;
+  }
+
+  isBinaryData(body, contentType = '') {
+    if (!body) return false;
+    const ct = (contentType || '').toLowerCase();
+    if (ct.includes('image/') && !ct.includes('svg')) return true;
+    if (ct.includes('audio/') || ct.includes('video/') || ct.includes('font/') || 
+        ct.includes('application/octet-stream') || ct.includes('application/pdf') || 
+        ct.includes('application/zip') || ct.includes('application/gzip')) {
+      return true;
+    }
+    // Gzip magic number (0x1f 0x8b) oder Bildsignaturen
+    if (body.startsWith('\x1f\x8b') || body.startsWith('\x89PNG') || body.startsWith('GIF8') || body.startsWith('\xff\xd8\xff')) {
+      return true;
+    }
+    // Pruefe auf nicht druckbare Zeichen oder Unicode-Ersatzzeichen \ufffd
+    let nonPrintable = 0;
+    const sampleLen = Math.min(body.length, 500);
+    for (let i = 0; i < sampleLen; i++) {
+      const code = body.charCodeAt(i);
+      if (code === 0 || code === 65533 || (code < 32 && code !== 9 && code !== 10 && code !== 13)) {
+        nonPrintable++;
+      }
+    }
+    return (nonPrintable / sampleLen) > 0.08;
+  }
+
+  renderBinaryView(body, contentType = '') {
+    const ct = (contentType || 'application/octet-stream').toLowerCase();
+    const byteLength = new Blob([body]).size;
+    const sizeStr = byteLength > 1024 ? `${(byteLength / 1024).toFixed(1)} KB` : `${byteLength} B`;
+    const isGzip = body.startsWith('\x1f\x8b') || ct.includes('gzip') || ct.includes('zip');
+
+    // Erzeuge einen sauberen Hex-Dump der ersten 256 Bytes
+    const sample = body.slice(0, 256);
+    let hexDump = '';
+    for (let i = 0; i < sample.length; i += 16) {
+      const slice = sample.slice(i, i + 16);
+      const hexPart = Array.from(slice).map(ch => ch.charCodeAt(0).toString(16).padStart(2, '0')).join(' ');
+      const asciiPart = Array.from(slice).map(ch => {
+        const c = ch.charCodeAt(0);
+        return (c >= 32 && c <= 126) ? ch : '.';
+      }).join('');
+      hexDump += `${i.toString(16).padStart(4, '0')}  ${hexPart.padEnd(48, ' ')}  |${this.escape(asciiPart)}|\n`;
+    }
+
+    return `
+      <div class="space-y-3">
+        <div class="p-3 rounded border border-amber-500/40 bg-amber-500/10 text-amber-200 text-xs flex items-start gap-2.5">
+          <i data-lucide="binary" class="w-4 h-4 text-amber-400 shrink-0 mt-0.5"></i>
+          <div>
+            <div class="font-bold text-amber-300">Binärdaten erkannt (${this.escape(ct || 'Binary')})</div>
+            <div class="text-[11px] text-amber-200/80 mt-0.5">
+              ${isGzip ? 'Diese Antwort wurde vom Server komprimiert übertragen (GZIP). Roh-Binärdaten können nicht als HTML gerendert werden. Für neue Testläufe wird automatisch Klartext (Accept-Encoding: identity) angefordert.' : 'Diese Antwort enthält Binärdaten und kann nicht als HTML-Text gerendert werden.'}
+            </div>
           </div>
+        </div>
 
-          <div class="flex-1 overflow-y-auto p-3 space-y-3 font-mono text-[10px]">
-            <!-- 1. REQUEST BLOCK -->
-            <div class="border border-[#222227] rounded p-2.5 bg-[#121217]">
-              <div class="text-indigo-400 font-bold mb-1.5 flex items-center justify-between">
-                <span>REQUEST (${activeCall.request?.method})</span>
-                <span class="text-slate-500 text-[9px]">${activeCall.request?.proto}</span>
+        <div class="flex items-center justify-between text-xs opacity-70">
+          <div class="flex items-center space-x-2">
+            <span class="badge badge-amber font-mono">BINÄR</span>
+            <span class="badge badge-slate">${this.escape(ct)}</span>
+            <span class="opacity-70 font-mono text-[10px]">${sizeStr} (${body.length} Bytes)</span>
+          </div>
+          <button class="btn btn-secondary btn-sm" id="btn-copy-resp-body">
+            <i data-lucide="copy" class="w-3 h-3"></i>
+            <span>Rohdaten kopieren</span>
+          </button>
+        </div>
+
+        <div class="space-y-1">
+          <div class="text-[10px] font-bold opacity-70 uppercase tracking-wider font-mono">Hex-Dump (Erste ${sample.length} Bytes):</div>
+          <pre class="proto-code-box p-3 rounded text-[11px] text-amber-200/90 whitespace-pre overflow-x-auto leading-relaxed select-text font-mono">${hexDump}</pre>
+        </div>
+      </div>
+    `;
+  }
+
+  renderResponsePreview(body, query = '', contentType = '') {
+    this.currentResponseRawBody = body || '';
+    if (!body) {
+      return `
+        <div class="p-6 text-center opacity-60 space-y-2">
+          <i data-lucide="file-text" class="w-8 h-8 opacity-40 mx-auto"></i>
+          <div>Kein Response Body empfangen</div>
+          <div class="text-[10px] opacity-70">Die Antwort des Servers enthält keinen Body (z. B. 204 No Content oder 304 Not Modified).</div>
+        </div>
+      `;
+    }
+
+    // Wenn Binärdaten erkannt werden, in die spezialisierte Binär-/Hex-Vorschau umwandeln
+    if (this.isBinaryData(body, contentType)) {
+      return this.renderBinaryView(body, contentType);
+    }
+
+    let isJson = false;
+    let formattedText = body;
+    try {
+      const parsed = JSON.parse(body);
+      formattedText = JSON.stringify(parsed, null, 2);
+      isJson = true;
+    } catch (e) {
+      // not json
+    }
+
+    const isHtml = !isJson && (body.includes('<html') || body.includes('<!DOCTYPE') || body.includes('<body') || body.includes('<div') || body.includes('<p'));
+    const byteLength = new Blob([body]).size;
+    const sizeStr = byteLength > 1024 ? `${(byteLength / 1024).toFixed(1)} KB` : `${byteLength} B`;
+    const highlightedContent = query ? this.highlightSearch(formattedText, query) : this.escape(formattedText);
+
+    return `
+      <div class="space-y-2">
+        <div class="flex items-center justify-between text-xs opacity-70">
+          <div class="flex items-center space-x-2">
+            <span class="badge ${isJson ? 'badge-indigo' : isHtml ? 'badge-emerald' : 'badge-slate'}">${isJson ? 'JSON' : isHtml ? 'HTML' : 'Text'}</span>
+            <span class="opacity-70 font-mono text-[10px]">${sizeStr} (${body.length} Zeichen)</span>
+
+            ${isHtml ? `
+              <div class="flex items-center space-x-1 proto-mode-switcher rounded p-0.5 ml-2">
+                <button class="proto-mode-btn px-2 py-0.5 rounded text-[10px] font-mono cursor-pointer transition ${this.previewMode === 'code' ? 'active font-bold' : ''}" id="btn-preview-mode-code">
+                  Code
+                </button>
+                <button class="proto-mode-btn px-2 py-0.5 rounded text-[10px] font-mono cursor-pointer transition ${this.previewMode === 'rendered' ? 'active font-bold' : ''}" id="btn-preview-mode-rendered">
+                  HTML Vorschau
+                </button>
               </div>
-              <div class="text-slate-300 break-all mb-2">${activeCall.request?.url}</div>
+            ` : ''}
+          </div>
+          <button class="btn btn-secondary btn-sm" id="btn-copy-resp-body">
+            <i data-lucide="copy" class="w-3 h-3"></i>
+            <span>Kopieren</span>
+          </button>
+        </div>
 
-              <!-- Headers -->
-              <div class="text-slate-500 font-semibold mb-1">Header (${Object.keys(activeCall.request?.headers || {}).length}):</div>
-              <div class="bg-[#0a0a0d] p-2 rounded max-h-28 overflow-y-auto text-slate-400 space-y-0.5">
-                ${Object.entries(activeCall.request?.headers || {}).map(([k, v]) => `
-                  <div><span class="text-slate-300 font-medium">${k}:</span> ${this.escape(v)}</div>
-                `).join('')}
-              </div>
-
-              <!-- Body falls vorhanden -->
-              ${activeCall.request?.body ? `
-                <div class="text-slate-500 font-semibold mt-2 mb-1">Payload / Body:</div>
-                <div class="bg-[#0a0a0d] p-2 rounded max-h-28 overflow-y-auto text-amber-200/90 whitespace-pre-wrap">${this.formatJsonOrText(activeCall.request?.body)}</div>
-              ` : ''}
-            </div>
-
-            <!-- 2. RESPONSE BLOCK -->
-            <div class="border border-[#222227] rounded p-2.5 bg-[#121217]">
-              <div class="text-emerald-400 font-bold mb-1.5 flex items-center justify-between">
-                <span>RESPONSE (${activeCall.response?.status} ${activeCall.response?.status_text || ''})</span>
-                <span class="text-slate-500 text-[9px]">${activeCall.response?.proto}</span>
-              </div>
-
-              <!-- Headers -->
-              <div class="text-slate-500 font-semibold mb-1">Response Headers (${Object.keys(activeCall.response?.headers || {}).length}):</div>
-              <div class="bg-[#0a0a0d] p-2 rounded max-h-28 overflow-y-auto text-slate-400 space-y-0.5">
-                ${Object.entries(activeCall.response?.headers || {}).map(([k, v]) => `
-                  <div><span class="text-slate-300 font-medium">${k}:</span> ${this.escape(v)}</div>
-                `).join('')}
-              </div>
-
-              <!-- Body falls vorhanden -->
-              ${activeCall.response?.body ? `
-                <div class="text-slate-500 font-semibold mt-2 mb-1">Response Body:</div>
-                <div class="bg-[#0a0a0d] p-2 rounded max-h-40 overflow-y-auto text-emerald-200/90 whitespace-pre-wrap">${this.formatJsonOrText(activeCall.response?.body)}</div>
-              ` : ''}
-            </div>
+        ${isHtml && this.previewMode === 'rendered' ? `
+          <div class="bg-white rounded border border-[#222227] overflow-hidden" style="height: 480px;">
+            <iframe id="resp-rendered-frame" class="w-full h-full border-0" sandbox="allow-same-origin"></iframe>
           </div>
         ` : `
-          <div class="flex-1 p-6 flex items-center justify-center text-slate-500">Wähle links einen Aufruf aus</div>
+          <pre class="proto-code-box p-3 rounded text-emerald-200/90 whitespace-pre-wrap overflow-x-auto leading-relaxed max-h-[500px] select-text">${highlightedContent}</pre>
         `}
+      </div>
+    `;
+  }
+
+  renderResponseHeaders(headersList, query = '') {
+    if (!headersList || headersList.length === 0) {
+      return '<div class="text-slate-500 p-3">Keine Response-Headers empfangen.</div>';
+    }
+
+    let filtered = headersList;
+    if (query) {
+      filtered = headersList.filter(([k, v]) => k.toLowerCase().includes(query) || String(v).toLowerCase().includes(query));
+      if (filtered.length === 0) {
+        return `<div class="text-slate-500 p-4 text-center">Keine Header entsprechen dem Suchbegriff '${this.escape(query)}'.</div>`;
+      }
+    }
+
+    return `
+      <div class="proto-table-wrap">
+        <table class="proto-kv-table">
+          <thead>
+            <tr>
+              <th class="w-1/3">Header-Name</th>
+              <th>Wert</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filtered.map(([k, v]) => `
+              <tr>
+                <td class="proto-kv-key font-bold text-slate-200">${query ? this.highlightSearch(k, query) : this.escape(k)}</td>
+                <td class="proto-kv-val text-slate-400 select-all">${query ? this.highlightSearch(String(v), query) : this.escape(v)}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    `;
+  }
+
+  renderResponseCookies(cookies, query = '') {
+    if (!cookies || cookies.length === 0) {
+      return `
+        <div class="p-6 text-center text-slate-500 space-y-2">
+          <i data-lucide="cookie" class="w-8 h-8 text-slate-600 mx-auto"></i>
+          <div>Keine Cookies in dieser Response gesetzt</div>
+          <div class="text-[10px] text-slate-400">Die Antwort enthält keine 'Set-Cookie' Header.</div>
+        </div>
+      `;
+    }
+
+    let filtered = cookies;
+    if (query) {
+      filtered = cookies.filter(c => c.name.toLowerCase().includes(query) || c.value.toLowerCase().includes(query) || (c.domain && c.domain.toLowerCase().includes(query)));
+      if (filtered.length === 0) {
+        return `<div class="text-slate-500 p-4 text-center">Keine Cookies entsprechen dem Suchbegriff '${this.escape(query)}'.</div>`;
+      }
+    }
+
+    return `
+      <div class="proto-table-wrap">
+        <table class="proto-kv-table">
+          <thead>
+            <tr>
+              <th class="w-1/4">Name</th>
+              <th>Wert</th>
+              <th>Domain / Pfad</th>
+              <th>Gültigkeit</th>
+              <th class="w-28 text-right">Flags</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${filtered.map(c => `
+              <tr>
+                <td class="proto-kv-key text-emerald-400 font-bold">${query ? this.highlightSearch(c.name, query) : this.escape(c.name)}</td>
+                <td class="proto-kv-val text-slate-300 select-all font-mono">${query ? this.highlightSearch(c.value, query) : this.escape(c.value)}</td>
+                <td class="proto-kv-val text-slate-400 text-[10px]">
+                  ${c.domain ? `<div><span class="text-slate-500">Domain:</span> ${this.escape(c.domain)}</div>` : ''}
+                  ${c.path ? `<div><span class="text-slate-500">Pfad:</span> ${this.escape(c.path)}</div>` : ''}
+                </td>
+                <td class="proto-kv-val text-slate-400 text-[10px]">${this.escape(c.expires || 'Session')}</td>
+                <td class="proto-kv-val text-right">
+                  <div class="flex items-center justify-end gap-1">
+                    ${c.isHttpOnly ? '<span class="badge badge-indigo text-[8px] px-1 py-0" title="HttpOnly">HttpOnly</span>' : ''}
+                    ${c.isSecure ? '<span class="badge badge-emerald text-[8px] px-1 py-0" title="Secure">Secure</span>' : ''}
+                    ${c.sameSite ? `<span class="badge badge-slate text-[8px] px-1 py-0" title="SameSite">${this.escape(c.sameSite)}</span>` : ''}
+                  </div>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
       </div>
     `;
   }
@@ -475,8 +1061,12 @@ export class OutputPanel {
     const ttfb = metrics.ttfb || {};
     const ttr = metrics.ttr || {};
     const duration = metrics.http_req_duration || {};
+    const groupDuration = metrics.group_duration || {};
+    const groups = metrics.groups || [];
     const connecting = metrics.connecting || {};
     const tls = metrics.tls_handshaking || {};
+
+    const maxGroupAvg = groups.length > 0 ? Math.max(...groups.map(g => g.avg_ms || 0), 1) : 1;
 
     return `
       <div class="flex-1 overflow-y-auto p-4 space-y-4 font-mono select-text bg-[#0e0e13]">
@@ -494,10 +1084,10 @@ export class OutputPanel {
         </div>
 
         <!-- METRIK KARTEN GRID -->
-        <div class="grid grid-cols-3 gap-3">
+        <div class="grid grid-cols-4 gap-3">
           <!-- 1. TTFB (Time To First Byte) -->
           <div class="border border-[#222227] rounded p-3 bg-[#131318]">
-            <div class="text-indigo-400 font-bold text-xs mb-1">TTFB (Time to First Byte)</div>
+            <div class="text-indigo-400 font-bold text-xs mb-1">TTFB (First Byte)</div>
             <div class="text-2xl font-bold text-slate-100">${ttfb.avg_ms ?? '-'} <span class="text-xs text-slate-400 font-normal">ms (avg)</span></div>
             <div class="mt-2 text-[10px] text-slate-400 space-y-0.5 border-t border-[#1f1f26] pt-1.5">
               <div class="flex justify-between"><span>Min / Med / Max:</span> <span>${ttfb.min_ms ?? '-'} / ${ttfb.med_ms ?? '-'} / ${ttfb.max_ms ?? '-'} ms</span></div>
@@ -507,7 +1097,7 @@ export class OutputPanel {
 
           <!-- 2. TTR (Time To Receive / Content Download) -->
           <div class="border border-[#222227] rounded p-3 bg-[#131318]">
-            <div class="text-emerald-400 font-bold text-xs mb-1">TTR (Time to Receive)</div>
+            <div class="text-emerald-400 font-bold text-xs mb-1">TTR (Receive)</div>
             <div class="text-2xl font-bold text-slate-100">${ttr.avg_ms ?? '-'} <span class="text-xs text-slate-400 font-normal">ms (avg)</span></div>
             <div class="mt-2 text-[10px] text-slate-400 space-y-0.5 border-t border-[#1f1f26] pt-1.5">
               <div class="flex justify-between"><span>Min / Med / Max:</span> <span>${ttr.min_ms ?? '-'} / ${ttr.med_ms ?? '-'} / ${ttr.max_ms ?? '-'} ms</span></div>
@@ -524,9 +1114,78 @@ export class OutputPanel {
               <div class="flex justify-between"><span>P90 / P95:</span> <span class="text-sky-300">${duration.p90_ms ?? '-'} / ${duration.p95_ms ?? '-'} ms</span></div>
             </div>
           </div>
+
+          <!-- 4. Group Duration (Transaktionsdauer) -->
+          <div class="border border-[#222227] rounded p-3 bg-[#131318]">
+            <div class="vu-col-avg font-bold text-xs mb-1 flex items-center justify-between">
+              <span>Group Duration</span>
+              <span class="badge badge-indigo">Transaktionen</span>
+            </div>
+            <div class="text-2xl font-bold text-slate-100">${groupDuration.avg_ms ?? '-'} <span class="text-xs text-slate-400 font-normal">ms (avg)</span></div>
+            <div class="mt-2 text-[10px] text-slate-400 space-y-0.5 border-t border-[#1f1f26] pt-1.5">
+              <div class="flex justify-between"><span>Min / Med / Max:</span> <span>${groupDuration.min_ms ?? '-'} / ${groupDuration.med_ms ?? '-'} / ${groupDuration.max_ms ?? '-'} ms</span></div>
+              <div class="flex justify-between"><span>P90 / P95:</span> <span class="vu-col-avg font-bold">${groupDuration.p90_ms ?? '-'} / ${groupDuration.p95_ms ?? '-'} ms</span></div>
+            </div>
+          </div>
         </div>
 
-        <!-- WEITERE DETAILS & CHECKS -->
+        <!-- TRANSAKTIONEN / SCHRITTE BREAKDOWN -->
+        <div class="border border-[#222227] rounded p-3 bg-[#131318] space-y-2.5">
+          <div class="flex items-center justify-between">
+            <div class="font-bold text-slate-200 text-xs flex items-center gap-2">
+              <span>Transaktions- & Schritt-Laufzeiten (k6 group)</span>
+              <span class="badge badge-slate">${groups.length} Gruppen</span>
+            </div>
+          </div>
+
+          ${groups.length > 0 ? (() => {
+            const sortedGroups = [...groups].sort((a, b) => 
+              a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
+            );
+
+            return `
+              <div class="border border-[#1f1f26] rounded overflow-hidden vu-table-wrap">
+                <table class="w-full text-left text-[11px] border-collapse vu-metric-table">
+                  <thead>
+                    <tr class="vu-table-header bg-[#181820] text-slate-400 border-b border-[#1f1f26]">
+                      <th class="p-2 font-semibold">Gruppe / Schritt</th>
+                      <th class="p-2 font-semibold text-right">Dauer (Avg)</th>
+                      <th class="p-2 font-semibold text-right">Min / Max</th>
+                      <th class="p-2 font-semibold text-right">P90 / P95</th>
+                      <th class="p-2 font-semibold w-32">Verteilung</th>
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-[#181820]">
+                    ${sortedGroups.map(g => {
+                      const pct = Math.round(((g.avg_ms || 0) / maxGroupAvg) * 100);
+                      return `
+                        <tr class="vu-table-row hover:bg-[#1a1a24] transition-colors">
+                          <td class="p-2 font-medium text-slate-200 vu-col-name">
+                            <span class="text-purple-400 mr-1.5">●</span>${this.escape(g.name)}
+                          </td>
+                          <td class="p-2 text-right font-bold text-purple-300 vu-col-avg">${g.avg_ms} ms</td>
+                          <td class="p-2 text-right text-slate-400 vu-col-minmax">${g.min_ms} / ${g.max_ms} ms</td>
+                          <td class="p-2 text-right text-slate-400 vu-col-percentile">${g.p90_ms} / ${g.p95_ms} ms</td>
+                          <td class="p-2">
+                            <div class="w-full bg-[#0a0a0d] vu-bar-track h-2 rounded overflow-hidden">
+                              <div class="bg-purple-500 h-2 rounded" style="width: ${pct}%"></div>
+                            </div>
+                          </td>
+                        </tr>
+                      `;
+                    }).join('')}
+                  </tbody>
+                </table>
+              </div>
+            `;
+          })() : `
+            <div class="p-3 text-[11px] text-slate-500 bg-[#0e0e13] rounded border border-[#1b1b22] flex items-center gap-2">
+              <span>Keine k6 groups im Skript erkannt. Tipp: Nutze <code class="text-purple-300 bg-purple-950/40 px-1 py-0.5 rounded">group('Schritt 1', () => { ... })</code>, um Transaktionslaufzeiten zu messen.</span>
+            </div>
+          `}
+        </div>
+
+        <!-- WEITERE DETAILS & DATEIEN -->
         <div class="grid grid-cols-2 gap-3 text-[11px]">
           <div class="border border-[#222227] rounded p-3 bg-[#131318] space-y-2">
             <div class="font-bold text-slate-300">Netzwerk & Verbindungen</div>
@@ -540,7 +1199,7 @@ export class OutputPanel {
             <div class="font-bold text-slate-300">Gespeicherte Testrun-Dateien</div>
             <div class="text-[10px] text-slate-400">Nur die aktuellste Instanz bleibt gespeichert:</div>
             <div class="text-[10px] space-y-1 text-indigo-300">
-              <div>📄 <span class="text-slate-200">summary.json</span> (Aggregierte Metriken, TTFB, TTR)</div>
+              <div>📄 <span class="text-slate-200">summary.json</span> (Aggregierte Metriken, TTFB, TTR, Groups)</div>
               <div>📄 <span class="text-slate-200">traffic.json</span> (${this.vuCalls.length} protokollierten Calls inkl. Headers & Bodies)</div>
               <div>📄 <span class="text-slate-200">k6_console.log</span> (Vollständiger Textauszug)</div>
             </div>
@@ -635,6 +1294,178 @@ export class OutputPanel {
         this.render();
       });
     });
+
+    // 4b. Horizontal Splitter für Protokoll-Spalten (Aufrufe vs. Inspector)
+    const protoSplitter = this.container.querySelector('#proto-col-splitter');
+    if (protoSplitter) {
+      let isDraggingCol = false;
+      let startX = 0;
+      let startW = this.protoListWidth;
+
+      const onColMouseMove = (e) => {
+        if (!isDraggingCol) return;
+        const delta = e.clientX - startX;
+        const minW = 180;
+        const maxW = Math.max(300, window.innerWidth - 300);
+        const newW = Math.max(minW, Math.min(maxW, startW + delta));
+        this.protoListWidth = newW;
+        const colEl = this.container.querySelector('#proto-calls-col');
+        if (colEl) colEl.style.width = `${newW}px`;
+      };
+
+      const onColMouseUp = () => {
+        if (isDraggingCol) {
+          isDraggingCol = false;
+          protoSplitter.classList.remove('dragging');
+          document.body.style.cursor = '';
+          document.body.classList.remove('select-none');
+          localStorage.setItem('luprunner_proto_list_width', this.protoListWidth);
+        }
+        document.removeEventListener('mousemove', onColMouseMove);
+        document.removeEventListener('mouseup', onColMouseUp);
+      };
+
+      protoSplitter.addEventListener('mousedown', (e) => {
+        isDraggingCol = true;
+        startX = e.clientX;
+        startW = this.protoListWidth;
+        protoSplitter.classList.add('dragging');
+        document.body.style.cursor = 'col-resize';
+        document.body.classList.add('select-none');
+        document.addEventListener('mousemove', onColMouseMove);
+        document.addEventListener('mouseup', onColMouseUp);
+        e.preventDefault();
+      });
+    }
+
+    // 4c. Call Inspector Haupt-Tabs (Request vs. Response)
+    this.container.querySelectorAll('.proto-tab-btn[data-call-tab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.callDetailTab = btn.getAttribute('data-call-tab');
+        this.render();
+      });
+    });
+
+    // 4d. Request Sub-Tabs (Headers / Cookies / Body)
+    this.container.querySelectorAll('.proto-subtab-btn[data-req-subtab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.reqSubTab = btn.getAttribute('data-req-subtab');
+        this.render();
+      });
+    });
+
+    // 4e. Response Sub-Tabs (Preview / Headers / Cookies)
+    this.container.querySelectorAll('.proto-subtab-btn[data-res-subtab]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.resSubTab = btn.getAttribute('data-res-subtab');
+        this.render();
+      });
+    });
+
+    // 4f. Suche in Response
+    const respSearchInput = this.container.querySelector('#resp-search-input');
+    if (respSearchInput) {
+      respSearchInput.addEventListener('input', (e) => {
+        this.responseSearchQuery = e.target.value.trim();
+        this.render();
+        const reInput = this.container.querySelector('#resp-search-input');
+        if (reInput) {
+          reInput.focus();
+          const len = reInput.value.length;
+          reInput.setSelectionRange(len, len);
+        }
+      });
+    }
+
+    const clearSearchBtn = this.container.querySelector('#btn-clear-resp-search');
+    if (clearSearchBtn) {
+      clearSearchBtn.addEventListener('click', () => {
+        this.responseSearchQuery = '';
+        this.render();
+      });
+    }
+
+    // 4g. Kopieren-Buttons
+    this.container.querySelectorAll('.btn-copy-content').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const text = btn.getAttribute('data-copy-text');
+        if (text) {
+          try {
+            await navigator.clipboard.writeText(text);
+            const origHtml = btn.innerHTML;
+            btn.innerHTML = '<i data-lucide="check" class="w-3 h-3 text-emerald-400"></i><span class="text-emerald-400">Kopiert!</span>';
+            if (window.lucide) window.lucide.createIcons();
+            setTimeout(() => {
+              btn.innerHTML = origHtml;
+              if (window.lucide) window.lucide.createIcons();
+            }, 1200);
+          } catch (err) {
+            console.warn('Kopieren fehlgeschlagen:', err);
+          }
+        }
+      });
+    });
+
+    // 4h. Response Preview Modus (Code vs. Gerendertes HTML)
+    const modeCodeBtn = this.container.querySelector('#btn-preview-mode-code');
+    if (modeCodeBtn) {
+      modeCodeBtn.onclick = () => {
+        this.previewMode = 'code';
+        this.render();
+      };
+    }
+
+    const modeRenderedBtn = this.container.querySelector('#btn-preview-mode-rendered');
+    if (modeRenderedBtn) {
+      modeRenderedBtn.onclick = () => {
+        this.previewMode = 'rendered';
+        this.render();
+      };
+    }
+
+    // Set srcdoc auf sicherem sandboxed iframe
+    const renderedFrame = this.container.querySelector('#resp-rendered-frame');
+    if (renderedFrame && this.currentResponseRawBody) {
+      renderedFrame.srcdoc = this.currentResponseRawBody;
+    }
+
+    // 4i. Direkte Body-Kopierbuttons (ohne Attribut-Längenlimit)
+    const copyRespBtn = this.container.querySelector('#btn-copy-resp-body');
+    if (copyRespBtn) {
+      copyRespBtn.onclick = async () => {
+        if (this.currentResponseRawBody) {
+          try {
+            await navigator.clipboard.writeText(this.currentResponseRawBody);
+            const orig = copyRespBtn.innerHTML;
+            copyRespBtn.innerHTML = '<i data-lucide="check" class="w-3 h-3 text-emerald-400"></i><span class="text-emerald-400">Kopiert!</span>';
+            if (window.lucide) window.lucide.createIcons();
+            setTimeout(() => {
+              copyRespBtn.innerHTML = orig;
+              if (window.lucide) window.lucide.createIcons();
+            }, 1200);
+          } catch (e) {}
+        }
+      };
+    }
+
+    const copyReqBtn = this.container.querySelector('#btn-copy-req-body');
+    if (copyReqBtn) {
+      copyReqBtn.onclick = async () => {
+        if (this.currentRequestRawBody) {
+          try {
+            await navigator.clipboard.writeText(this.currentRequestRawBody);
+            const orig = copyReqBtn.innerHTML;
+            copyReqBtn.innerHTML = '<i data-lucide="check" class="w-3 h-3 text-emerald-400"></i><span class="text-emerald-400">Kopiert!</span>';
+            if (window.lucide) window.lucide.createIcons();
+            setTimeout(() => {
+              copyReqBtn.innerHTML = orig;
+              if (window.lucide) window.lucide.createIcons();
+            }, 1200);
+          } catch (e) {}
+        }
+      };
+    }
 
     // 5. Plus: Neues Terminal öffnen
     const addBtn = this.container.querySelector('#btn-add-terminal');
@@ -736,6 +1567,14 @@ export class OutputPanel {
         this.render();
       });
     }
+
+    // 10. Inline Stop Button im 1-VU Header
+    const stopInlineBtn = this.container.querySelector('#btn-stop-vu-inline');
+    if (stopInlineBtn) {
+      stopInlineBtn.addEventListener('click', () => {
+        this.stop1VuRun();
+      });
+    }
   }
 
   async executeCommand(cmd, term) {
@@ -787,6 +1626,11 @@ export class OutputPanel {
 
   escape(str) {
     if (!str) return '';
-    return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
   }
 }

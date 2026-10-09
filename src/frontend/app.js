@@ -5,6 +5,7 @@ import { Editor } from './components/editor/editor.js';
 import { OutputPanel } from './components/output_panel/output_panel.js';
 import { StatusBar } from './components/status_bar/status_bar.js';
 import { AuthModal } from './components/auth/auth_modal.js';
+import { HarStudioView } from './components/har_studio/har_studio_view.js';
 import { themeService } from './services/theme_service.js';
 
 class App {
@@ -13,6 +14,7 @@ class App {
     this.sidebarContainer = document.getElementById('sidebar-mount');
     this.tabBarContainer = document.getElementById('tab-bar-mount');
     this.editorContainer = document.getElementById('editor-mount');
+    this.harStudioContainer = document.getElementById('har-studio-mount');
     this.outputPanelContainer = document.getElementById('output-panel-mount');
     this.statusBarContainer = document.getElementById('status-bar-mount');
 
@@ -50,7 +52,8 @@ class App {
     // 5. Tab Bar initialisieren
     this.tabBar = new TabBar(
       (tab) => this.handleTabChange(tab),
-      (action, tab) => this.handleDebugAction(action, tab)
+      (action, tab) => this.handleDebugAction(action, tab),
+      (tab) => this.openHarStudio(this.activeProject, tab?.script)
     );
     this.tabBar.render(this.tabBarContainer);
 
@@ -64,6 +67,28 @@ class App {
     // 7. Output Panel initialisieren
     this.outputPanel = new OutputPanel();
     this.outputPanel.render(this.outputPanelContainer);
+
+    // Klick auf Skript-Statuspunkt (grau/rot/grün) öffnet das Protokoll / Werte des letzten Testlaufs
+    this.explorer.onShowScriptTestrun = async (script, project) => {
+      this.handleScriptSelect(script, project);
+      if (this.outputPanel) {
+        this.outputPanel.isCollapsed = false;
+        this.outputPanel.setActiveProject(project);
+        this.outputPanel.setActiveScript(script);
+        this.outputPanel.activeTab = '1vu';
+        await this.outputPanel.loadLatestTestrun(project, script);
+        this.outputPanel.vuSubTab = (this.outputPanel.vuCalls && this.outputPanel.vuCalls.length > 0) ? 'protocol' : 'metrics';
+        this.outputPanel.render();
+      }
+    };
+
+    // 8. HAR Studio View initialisieren (In-App Tab View)
+    this.harStudioView = new HarStudioView((updatedScript) => {
+      this.handleHarScriptGenerated(updatedScript);
+    });
+    window.openHarStudio = (project, script) => {
+      this.openHarStudio(project, script);
+    };
 
     console.log('🚀 luprunner VS-Code Frontend erfolgreich initialisiert.');
 
@@ -149,9 +174,32 @@ class App {
     if (!tab) {
       this.activeScript = null;
       if (this.statusBar) this.statusBar.setActiveFile('');
+      if (this.editorContainer) this.editorContainer.classList.remove('hidden');
+      if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
       this.editor.setContent('// Kein Skript geöffnet', 'readme.txt');
       return;
     }
+
+    if (tab.type === 'har_studio') {
+      this.activeScript = tab.script;
+      if (this.statusBar) this.statusBar.setActiveFile(tab.name);
+      if (this.outputPanel) this.outputPanel.setActiveScript(tab.script);
+
+      if (this.editorContainer) this.editorContainer.classList.add('hidden');
+      if (this.harStudioContainer) {
+        this.harStudioContainer.classList.remove('hidden');
+        this.harStudioView.open(this.activeProject, tab.script, this.harStudioContainer);
+      }
+      return;
+    }
+
+    // Normaler Code-Tab (k6 js, jmx, etc.)
+    if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
+    if (this.editorContainer) {
+      this.editorContainer.classList.remove('hidden');
+      if (this.editor) this.editor.layout();
+    }
+
     this.activeScript = tab.script;
     if (this.statusBar) this.statusBar.setActiveFile(tab.name);
     if (this.outputPanel) {
@@ -171,6 +219,14 @@ class App {
   async handleSave(targetTab = null) {
     const tab = targetTab || this.tabBar.getActiveTab();
     if (!tab || !this.activeProject) return;
+
+    // Falls HAR Studio Tab aktiv ist, triggere die Generierung
+    if (tab.type === 'har_studio') {
+      if (this.harStudioView) {
+        await this.harStudioView.generateScript();
+      }
+      return;
+    }
 
     const token = localStorage.getItem('luprunner_token');
     if (!token) return;
@@ -222,9 +278,66 @@ class App {
         break;
       case 'stop':
         console.log('⏹ Ausführung gestoppt für:', tab?.name);
-        logFn(`[Debug Stop] Testlauf abgebrochen durch Benutzer.`);
+        if (this.outputPanel) {
+          this.outputPanel.stop1VuRun();
+        } else {
+          logFn(`[Debug Stop] Testlauf abgebrochen durch Benutzer.`);
+        }
         break;
     }
+  }
+
+  openHarStudio(project, script) {
+    const proj = project || this.activeProject;
+    const scr = script || this.activeScript;
+    if (!proj || !scr) {
+      alert('Bitte wähle zuerst ein Projekt und Skript aus.');
+      return;
+    }
+    this.activeProject = proj;
+    this.tabBar.openHarStudioTab(scr);
+  }
+
+  handleHarScriptGenerated(updatedScript) {
+    if (!updatedScript) return;
+    this.activeScript = updatedScript;
+
+    // 1. Aktualisiere zugehöriges Skript im Tab falls vorhanden
+    let codeTab = this.tabBar.tabs.find(t => t.id === updatedScript.id);
+    if (codeTab) {
+      codeTab.script = updatedScript;
+      codeTab.content = updatedScript.content;
+      codeTab.isDirty = false;
+    }
+
+    // 2. Auch im HAR Studio Tab aktualisieren
+    let harTab = this.tabBar.tabs.find(t => t.id === `har_studio_${updatedScript.id}`);
+    if (harTab) {
+      harTab.script = updatedScript;
+    }
+
+    this.tabBar.render();
+
+    // 3. Monaco Editor Inhalt aktualisieren
+    if (this.editor) {
+      this.editor.setContent(updatedScript.content || '', updatedScript.name);
+    }
+
+    // 4. Explorer-Baum synchronisieren
+    if (this.explorer && this.activeProject) {
+      const pScript = this.activeProject.scripts?.find(s => s.id === updatedScript.id);
+      if (pScript) {
+        pScript.content = updatedScript.content;
+        pScript.version = updatedScript.version;
+        pScript.script_options_json = updatedScript.script_options_json;
+      }
+      this.explorer.render();
+    }
+
+    if (this.outputPanel) {
+      this.outputPanel.addSystemLog(`✨ k6-Skript '${updatedScript.name}' über HAR Studio neu generiert & gespeichert (v${updatedScript.version}).`);
+    }
+    console.log(`✨ k6-Skript '${updatedScript.name}' über HAR Studio erfolgreich generiert.`);
   }
 
   handleViewChange(viewId, toggle) {

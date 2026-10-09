@@ -52,7 +52,8 @@ async def run_script_stream(
     generator = ExecutionService.run_k6_stream(
         project_disk_path=project_disk_path,
         script_name=script.name,
-        script_content=script_content
+        script_content=script_content,
+        run_id=str(script_id)
     )
 
     return StreamingResponse(
@@ -64,6 +65,25 @@ async def run_script_stream(
             "X-Accel-Buffering": "no"
         }
     )
+
+
+@router.post("/stop/{project_id}/{script_id}")
+def stop_script_execution(
+    project_id: uuid.UUID,
+    script_id: uuid.UUID,
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Bricht die aktuelle k6-Ausführung für das angegebene Skript sofort ab.
+    """
+    stopped = ExecutionService.stop_run(str(script_id))
+    return {
+        "status": "ok",
+        "script_id": str(script_id),
+        "stopped": stopped,
+        "message": "Ausführung erfolgreich gestoppt" if stopped else "Kein aktiver Prozess gefunden"
+    }
 
 
 @router.get("/latest-testrun/{project_id}/{script_id}")
@@ -93,3 +113,23 @@ def get_latest_testrun(
         return {"testrun": None}
 
     return {"testrun": res}
+
+
+@router.get("/statuses/{project_id}")
+def get_project_testrun_statuses(
+    project_id: uuid.UUID,
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Gibt den Testrun-Status aller Skripte im Projekt zurück (für Status-Punkte im Explorer)."""
+    proj_repo = ProjectRepository(db)
+    project = proj_repo.get_by_id(project_id, current_user.id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden")
+
+    project_disk_path = project.config_json.get("local_disk_path") if project.config_json else None
+    if not project_disk_path:
+        return {"statuses": {}}
+
+    statuses = ExecutionService.get_all_testrun_statuses(project_disk_path)
+    return {"statuses": statuses}

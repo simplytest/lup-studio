@@ -136,4 +136,10 @@ export class Editor {
       this.monacoInstance.updateOptions({ readOnly });
     }
   }
+
+  layout() {
+    if (this.monacoInstance) {
+      this.monacoInstance.layout();
+    }
+  }
 }

@@ -1,7 +1,8 @@
 import json
 import shutil
 import subprocess
-from typing import Optional
+from typing import Optional, List, Dict, Any
+from src.backend.services.har_filter_service import HarFilterService
 
 
 class HarConverterService:
@@ -10,11 +11,15 @@ class HarConverterService:
         cls,
         har_content: str,
         script_name: str = "imported_scenario.js",
-        filter_assets: bool = True
+        filter_assets: bool = False,
+        selected_entry_ids: Optional[List[int]] = None,
+        excluded_domains: Optional[List[str]] = None,
+        groups: Optional[List[Dict[str, Any]]] = None,
+        correlations: Optional[List[Dict[str, Any]]] = None
     ) -> str:
         """
         Konvertiert ein HAR-Archiv unter Verwendung des offiziellen Tools 'har-to-k6'
-        aus dem Docker-Container 'luprunner-har-to-k6:latest'.
+        aus dem Docker-Container 'luprunner-har-to-k6:latest' mit Filterung und Korrelation.
         """
         # 1. Validiere HAR-JSON
         try:
@@ -26,12 +31,32 @@ class HarConverterService:
         if not entries:
             raise ValueError("Das HAR-Archiv enthält keine HTTP-Aufrufe (log.entries ist leer).")
 
-        raw_har_str = json.dumps(har_data) if not isinstance(har_content, str) else har_content
+        # 2. HAR vorfiltern und mit Gruppen/Pages anreichern
+        if selected_entry_ids is not None or excluded_domains or filter_assets or groups:
+            har_data = HarFilterService.filter_har(
+                raw_har=har_data,
+                selected_entry_ids=selected_entry_ids,
+                excluded_domains=excluded_domains,
+                filter_assets=filter_assets,
+                groups=groups
+            )
+            entries = har_data.get("log", {}).get("entries", [])
+            if not entries:
+                raise ValueError("Nach Anwendung der Filter sind keine HTTP-Aufrufe übrig geblieben.")
 
-        # 2. Ausführen über har-to-k6 in Docker
+        raw_har_str = json.dumps(har_data)
+
+        # 3. Ausführen über har-to-k6 in Docker
         converted_script = cls._run_har_to_k6_docker(raw_har_str)
 
-        # 3. Falls setup() oder teardown() noch nicht vorhanden sind, Lifecycle-Blöcke ergänzen
+        # 4. Korrelationen und Gruppen injizieren
+        converted_script = HarFilterService.inject_correlations_and_groups(
+            converted_script,
+            groups=groups,
+            correlations=correlations
+        )
+
+        # 5. Falls setup() oder teardown() noch nicht vorhanden sind, Lifecycle-Blöcke ergänzen
         if "export function setup" not in converted_script:
             lifecycle_setup = """
 // =====================================================================
@@ -44,7 +69,6 @@ export function setup() {
   };
 }
 """
-            # Direkt nach options einfügen falls vorhanden
             if "export const options" in converted_script:
                 idx = converted_script.find("export const options")
                 end_options = converted_script.find("\n", idx)
