@@ -8,6 +8,8 @@ class ScriptCreateRequest(BaseModel):
     folder_id: Optional[uuid.UUID] = None
     content: Optional[str] = ""
     script_options_json: Optional[Dict[str, Any]] = Field(default_factory=dict)
+    raw_har_content: Optional[str] = None
+    raw_events_json: Optional[str] = None
 
 class HarImportRequest(BaseModel):
     name: str = Field(default="har_scenario.js", min_length=1, max_length=255)

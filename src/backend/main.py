@@ -18,7 +18,7 @@ app = FastAPI(
     version="2.0.0"
 )
 
-# CORS
+# CORS & Private Network Access
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -26,6 +26,12 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.middleware("http")
+async def add_private_network_access_header(request, call_next):
+    response = await call_next(request)
+    response.headers["Access-Control-Allow-Private-Network"] = "true"
+    return response
 
 # Healthcheck & Favicon
 from fastapi.responses import Response

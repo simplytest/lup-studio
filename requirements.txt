@@ -20,6 +20,7 @@ PyJWT==2.15.1
 # HTTP Client & Networking (Recorder, Probes, Telemetry)
 httpx==0.28.1
 urllib3==2.8.0
+mitmproxy==12.2.3
 
 # Telemetry & Metrics
 influxdb-client==1.50.0

@@ -1,5 +1,6 @@
 from urllib.parse import urlparse
 import httpx
+from src.backend.services.recorder_service.session_manager import RecordingSessionManager
 
 
 class RecorderService:
@@ -96,10 +97,6 @@ export default function (data) {{
       }},
     }};
 
-    // Optionaler parametrisierter Folgeaufruf (z. B. POST)
-    // const postRes = http.post(`${{BASE_URL}}/api/event`, payload, postParams);
-    // check(postRes, {{ 'Event Status 200': (r) => r.status === 200 }});
-
     sleep({think_time});
   }});
 }}
@@ -110,3 +107,6 @@ export function teardown(data) {{
 }}
 """
         return k6_code
+
+
+__all__ = ["RecorderService", "RecordingSessionManager"]

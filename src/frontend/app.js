@@ -6,6 +6,7 @@ import { OutputPanel } from './components/output_panel/output_panel.js';
 import { StatusBar } from './components/status_bar/status_bar.js';
 import { AuthModal } from './components/auth/auth_modal.js';
 import { HarStudioView } from './components/har_studio/har_studio_view.js';
+import { RecorderView } from './components/recorder/recorder_view.js';
 import { AppHeader } from './components/header/app_header.js';
 import { themeService } from './services/theme_service.js';
 
@@ -17,6 +18,7 @@ class App {
     this.tabBarContainer = document.getElementById('tab-bar-mount');
     this.editorContainer = document.getElementById('editor-mount');
     this.harStudioContainer = document.getElementById('har-studio-mount');
+    this.recorderContainer = document.getElementById('recorder-mount');
     this.outputPanelContainer = document.getElementById('output-panel-mount');
     this.statusBarContainer = document.getElementById('status-bar-mount');
 
@@ -68,7 +70,9 @@ class App {
     this.tabBar = new TabBar(
       (tab) => this.handleTabChange(tab),
       (action, tab) => this.handleDebugAction(action, tab),
-      (tab) => this.openHarStudio(this.activeProject, tab?.script)
+      (tab) => this.openHarStudio(this.activeProject, tab?.script),
+      () => this.openRecorderTab(),
+      () => this.recorderView?.stopRecording()
     );
     this.tabBar.render(this.tabBarContainer);
 
@@ -103,6 +107,15 @@ class App {
     });
     window.openHarStudio = (project, script) => {
       this.openHarStudio(project, script);
+    };
+
+    // 9. Recorder View initialisieren (In-App Tab View)
+    this.recorderView = new RecorderView(
+      (newScript) => this.handleRecorderScriptCreated(newScript),
+      (isRecording, timer) => this.tabBar.setRecordingState(isRecording, timer)
+    );
+    window.openRecorder = (project, folderId) => {
+      this.openRecorderTab(project, folderId);
     };
 
     console.log('🚀 luprunner VS-Code Frontend erfolgreich initialisiert.');
@@ -196,7 +209,20 @@ class App {
       if (this.statusBar) this.statusBar.setActiveFile('');
       if (this.editorContainer) this.editorContainer.classList.remove('hidden');
       if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
+      if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
       this.editor.setContent('// Kein Skript geöffnet', 'readme.txt');
+      return;
+    }
+
+    if (tab.type === 'recorder') {
+      this.activeScript = null;
+      if (this.statusBar) this.statusBar.setActiveFile(tab.name);
+      if (this.editorContainer) this.editorContainer.classList.add('hidden');
+      if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
+      if (this.recorderContainer) {
+        this.recorderContainer.classList.remove('hidden');
+        this.recorderView.open(this.activeProject, tab.folderId, this.recorderContainer);
+      }
       return;
     }
 
@@ -206,6 +232,7 @@ class App {
       if (this.outputPanel) this.outputPanel.setActiveScript(tab.script);
 
       if (this.editorContainer) this.editorContainer.classList.add('hidden');
+      if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
       if (this.harStudioContainer) {
         this.harStudioContainer.classList.remove('hidden');
         this.harStudioView.open(this.activeProject, tab.script, this.harStudioContainer);
@@ -215,6 +242,7 @@ class App {
 
     // Normaler Code-Tab (k6 js, jmx, etc.)
     if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
+    if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
     if (this.editorContainer) {
       this.editorContainer.classList.remove('hidden');
       if (this.editor) this.editor.layout();
@@ -376,6 +404,80 @@ class App {
       this.appHeader.showMessage(`k6-Skript '${updatedScript.name}' generiert & gespeichert`, 'success');
     }
     console.log(`✨ k6-Skript '${updatedScript.name}' über HAR Studio erfolgreich generiert.`);
+  }
+
+  openRecorderTab(project = null, folderId = null) {
+    const proj = project || this.activeProject;
+    if (!proj) {
+      alert('Bitte zuerst ein Projekt im Explorer auswählen.');
+      return;
+    }
+    this.tabBar.openRecorderTab(proj, folderId);
+  }
+
+  async handleRecorderScriptCreated(newScriptData) {
+    if (!this.activeProject) return;
+    const token = localStorage.getItem('luprunner_token');
+    if (!token) return;
+
+    try {
+      let scriptName = (newScriptData.name || 'user_flow_k6.js').trim();
+      const folderId = newScriptData.folder_id || null;
+
+      // Auto-Deduplizierung falls Skriptname im Ordner/Projekt bereits existiert
+      const existingScripts = (this.activeProject.scripts || []).filter(s => (s.folder_id || null) === folderId);
+      if (existingScripts.some(s => (s.name || '').toLowerCase() === scriptName.toLowerCase())) {
+        const dotIdx = scriptName.lastIndexOf('.');
+        const prefix = dotIdx !== -1 ? scriptName.substring(0, dotIdx) : scriptName;
+        const ext = dotIdx !== -1 ? scriptName.substring(dotIdx) : '';
+        let counter = 1;
+        while (existingScripts.some(s => (s.name || '').toLowerCase() === `${prefix}_${counter}${ext}`.toLowerCase())) {
+          counter++;
+        }
+        scriptName = `${prefix}_${counter}${ext}`;
+      }
+
+      const res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          name: scriptName,
+          folder_id: folderId,
+          content: newScriptData.content,
+          raw_har_content: newScriptData.raw_har_content || null,
+          raw_events_json: newScriptData.raw_events_json || null,
+          script_options_json: newScriptData.script_options_json || {}
+        })
+      });
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        const errMsg = errData.detail || 'Fehler beim Speichern des aufgezeichneten Skripts.';
+        if (this.appHeader) {
+          this.appHeader.showMessage(errMsg, 'error', 6000);
+        } else {
+          alert(errMsg);
+        }
+        return;
+      }
+
+      const createdScript = await res.json();
+      // Projekt-Dateibaum neu laden
+      await this.explorer.loadProjects();
+      // Neues Skript im Monaco Editor öffnen
+      this.handleScriptSelect(createdScript, this.activeProject);
+      if (this.appHeader) {
+        this.appHeader.showMessage(`k6-Skript '${createdScript.name}' erfolgreich im Projekt angelegt!`, 'success', 4500);
+      }
+    } catch (err) {
+      console.error('Fehler beim Speichern des aufgezeichneten Skripts:', err);
+      if (this.appHeader) {
+        this.appHeader.showMessage(`Fehler beim Speichern: ${err.message}`, 'error', 5000);
+      }
+    }
   }
 
   handleViewChange(viewId, toggle) {

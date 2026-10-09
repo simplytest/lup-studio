@@ -1,0 +1,335 @@
+import json
+import os
+import platform
+import shutil
+import socket
+import subprocess
+import tempfile
+import threading
+import time
+from pathlib import Path
+from typing import Dict, Any, List, Optional
+
+from src.backend.services.recorder_service.k6_generator import K6Generator
+from src.backend.services.recorder_service.har_builder import flows_to_har
+
+
+def get_free_port(start_port: int = 9880) -> int:
+    for port in range(start_port, start_port + 50):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            if s.connect_ex(('127.0.0.1', port)) != 0:
+                return port
+    return start_port
+
+
+def wait_for_port(port: int, host: str = "127.0.0.1", timeout: float = 6.0) -> bool:
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            s.settimeout(0.4)
+            if s.connect_ex((host, port)) == 0:
+                return True
+        time.sleep(0.15)
+    return False
+
+
+class RecordingSessionManager:
+    _active_session: Optional[Dict[str, Any]] = None
+
+    @classmethod
+    def start_session(
+        cls,
+        url: str,
+        browser_id: str = "chrome",
+        domain_filters: Optional[List[str]] = None,
+        capture_browser_events: bool = True,
+        script_name: str = "user_flow.js",
+        project_id: Optional[str] = None,
+        folder_id: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """
+        Startet eine LuP Studio Proxy-Recording-Sitzung nach dem Grafana k6 Studio Prinzip:
+        1. Startet einen lokalen mitmdump Proxy mit LuP Recorder Addon.
+        2. Injiziert das LuP In-Browser HUD automatisch in jede geladene HTML-Seite.
+        3. Startet Google Chrome nativ (arm64 auf macOS) mit Proxy-Konfiguration und SSL-Toleranz.
+        4. Fängt alle Requests und User-Interaktionen sauber ab.
+        """
+        if not url.startswith("http://") and not url.startswith("https://"):
+            url = f"https://{url}"
+
+        # Vorherige Session sauber beenden
+        cls.stop_session()
+
+        # 1. Temporäres Profil und Output-Dateien anlegen
+        temp_dir = tempfile.mkdtemp(prefix="lup_proxy_session_")
+        profile_dir = os.path.realpath(os.path.join(temp_dir, "profile"))
+        os.makedirs(profile_dir, exist_ok=True)
+        output_path = os.path.realpath(os.path.join(temp_dir, "recorded_flows.json"))
+
+        current_dir = Path(__file__).parent
+        addon_path = os.path.realpath(current_dir / "recorder_addon.py")
+        hud_path = os.path.realpath(current_dir / "lup_hud.js")
+
+        # 2. mitmdump Binary finden
+        workspace_root = Path(__file__).resolve().parents[4]
+        mitm_bin = workspace_root / ".venv" / "bin" / "mitmdump"
+        if not mitm_bin.exists():
+            mitm_bin_str = shutil.which("mitmdump") or "mitmdump"
+        else:
+            mitm_bin_str = str(mitm_bin)
+
+        proxy_port = get_free_port(9880)
+
+        # 3. mitmdump Proxy-Prozess starten
+        mitm_env = os.environ.copy()
+        mitm_env["LUP_RECORD_OUTPUT_PATH"] = output_path
+        mitm_env["LUP_HUD_PATH"] = hud_path
+        mitm_env["LUP_DOMAIN_FILTERS"] = json.dumps(domain_filters or [])
+
+        try:
+            mitm_proc = subprocess.Popen(
+                [
+                    mitm_bin_str,
+                    "-p", str(proxy_port),
+                    "-s", addon_path,
+                    "--quiet",
+                    "--set", "block_global=false"
+                ],
+                env=mitm_env,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL
+            )
+        except Exception as e:
+            return {
+                "success": False,
+                "error": f"Fehler beim Starten des LuP Proxy Recorders: {str(e)}"
+            }
+
+        # Warten bis der Proxy bereit ist
+        if not wait_for_port(proxy_port, timeout=5.0):
+            try:
+                mitm_proc.terminate()
+            except Exception:
+                pass
+            return {
+                "success": False,
+                "error": f"Der LuP Recorder Proxy konnte auf Port {proxy_port} nicht gestartet werden."
+            }
+
+        # 4. Google Chrome nativ starten
+        chrome_bin = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+        if not os.path.exists(chrome_bin):
+            chrome_bin = shutil.which("google-chrome") or shutil.which("chromium")
+
+        if not chrome_bin or not os.path.exists(chrome_bin):
+            try:
+                mitm_proc.terminate()
+            except Exception:
+                pass
+            return {
+                "success": False,
+                "error": "Google Chrome oder Chromium wurde auf dem System nicht gefunden."
+            }
+
+        chrome_args = [
+            chrome_bin,
+            f"--proxy-server=http://127.0.0.1:{proxy_port}",
+            "--ignore-certificate-errors",
+            f"--user-data-dir={profile_dir}",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "--disable-popup-blocking",
+            url
+        ]
+        # Auf macOS zwingend nativ arm64 starten, um Rosetta-Lags zu vermeiden
+        if platform.system().lower() == "darwin":
+            chrome_args = ["arch", "-arm64"] + chrome_args
+
+        try:
+            chrome_proc = subprocess.Popen(chrome_args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except Exception as e:
+            try:
+                mitm_proc.terminate()
+            except Exception:
+                pass
+            return {
+                "success": False,
+                "error": f"Fehler beim Starten von Chrome: {str(e)}"
+            }
+
+        cls._active_session = {
+            "start_time": time.time(),
+            "url": url,
+            "script_name": script_name,
+            "project_id": project_id,
+            "folder_id": folder_id,
+            "proxy_port": proxy_port,
+            "mitm_process": mitm_proc,
+            "chrome_process": chrome_proc,
+            "temp_dir": temp_dir,
+            "output_path": output_path,
+            "domain_filters": domain_filters or [],
+            "events": [],
+            "transactions": ["01_Startseite"],
+            "assertions": []
+        }
+
+        print(f"🚀 [LuP Recorder] Proxy auf Port {proxy_port} und Chrome ({chrome_proc.pid}) erfolgreich gestartet!")
+
+        return {
+            "success": True,
+            "session_id": chrome_proc.pid,
+            "proxy_port": proxy_port,
+            "url": url,
+            "browser": "Google Chrome (Proxy Mode)",
+            "message": "Chrome mit LuP Recorder Proxy und Floating HUD erfolgreich gestartet!"
+        }
+
+    @classmethod
+    def record_event(cls, event_type: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Nimmt Events direkt aus dem Backend-Router entgegen (Fallback oder Direct Call).
+        """
+        if not cls._active_session:
+            return {"status": "no_active_session"}
+
+        session = cls._active_session
+        session["events"].append({
+            "type": event_type,
+            "payload": payload,
+            "time": time.time()
+        })
+
+        if event_type == "transaction_start":
+            tx_name = payload.get("transaction_name")
+            if tx_name and tx_name not in session["transactions"]:
+                session["transactions"].append(tx_name)
+
+        elif event_type == "assertion_add":
+            session["assertions"].append(payload)
+
+        elif event_type == "stop_recording":
+            cls.stop_session()
+
+        return {"status": "recorded", "type": event_type}
+
+    @classmethod
+    def get_status(cls) -> Dict[str, Any]:
+        if not cls._active_session:
+            return {"active": False}
+
+        session = cls._active_session
+        output_path = session.get("output_path")
+        flows_count = 0
+        transactions = session.get("transactions", ["01_Startseite"])
+
+        if output_path and os.path.exists(output_path):
+            try:
+                with open(output_path, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                    flows_count = data.get("flows_count", 0)
+                    txs = data.get("transactions", [])
+                    if txs:
+                        transactions = txs
+            except Exception:
+                pass
+
+        return {
+            "active": True,
+            "url": session["url"],
+            "transactions": transactions,
+            "flows_count": flows_count,
+            "events_count": len(session.get("events", [])),
+            "elapsed_seconds": int(time.time() - session["start_time"])
+        }
+
+    @classmethod
+    def stop_session(cls) -> Optional[Dict[str, Any]]:
+        """
+        Beendet die Aufzeichnungssitzung, liest aufgezeichnete Flows aus dem Proxy
+        und generiert das vollständige Grafana k6 Testskript.
+        """
+        if not cls._active_session:
+            return None
+
+        session = cls._active_session
+        cls._active_session = None
+
+        # 1. Prozesse beenden
+        for proc_key in ["chrome_process", "mitm_process"]:
+            proc = session.get(proc_key)
+            if proc:
+                try:
+                    proc.terminate()
+                    proc.wait(timeout=1.0)
+                except Exception:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+
+        # 2. Flows und Assertions aus der vom Proxy geschriebenen JSON laden
+        output_path = session.get("output_path")
+        flows: List[Dict[str, Any]] = []
+        assertions: List[Dict[str, Any]] = session.get("assertions", [])
+        transactions: List[str] = session.get("transactions", ["01_Startseite"])
+
+        if output_path and os.path.exists(output_path):
+            try:
+                with open(output_path, "r", encoding="utf-8") as f:
+                    proxy_data = json.load(f)
+                    flows = proxy_data.get("flows", [])
+                    if proxy_data.get("transactions"):
+                        transactions = proxy_data.get("transactions")
+                    if proxy_data.get("assertions"):
+                        assertions.extend(proxy_data.get("assertions"))
+            except Exception as e:
+                print(f"⚠️ [LuP Recorder] Fehler beim Lesen der aufgezeichneten Flows: {e}")
+
+        # 3. Standardkonformes HAR 1.2 und Recipe-Manifest generieren
+        har_obj = flows_to_har(flows, target_url=session.get("url", ""))
+        raw_har_str = json.dumps(har_obj, indent=2)
+        raw_events_str = json.dumps(session.get("events", []), indent=2)
+        manifest_data = {
+            "version": "1.0",
+            "target_url": session.get("url", ""),
+            "transactions": transactions,
+            "assertions": assertions,
+            "filter_assets": True,
+            "excluded_domains": [],
+            "correlations": []
+        }
+
+        # 4. K6 Testskript über den K6Generator generieren
+        k6_script = K6Generator.generate_script(
+            flows=flows,
+            script_name=session.get("script_name", "user_flow.js"),
+            target_url=session.get("url", ""),
+            vus=1,
+            duration="10s",
+            think_time=1.0,
+            assertions=assertions
+        )
+
+        # 5. Temporäre Ordner aufräumen
+        temp_dir = session.get("temp_dir")
+        if temp_dir and os.path.exists(temp_dir):
+            try:
+                shutil.rmtree(temp_dir, ignore_errors=True)
+            except Exception:
+                pass
+
+        print(f"✅ [LuP Recorder] Session beendet. Aufgezeichnete Flows: {len(flows)}, Transaktionen: {len(transactions)}, HAR-Größe: {len(raw_har_str)} Bytes")
+
+        return {
+            "status": "stopped",
+            "url": session.get("url"),
+            "script_name": session.get("script_name", "user_flow.js"),
+            "transactions": transactions,
+            "flows_count": len(flows),
+            "assertions_count": len(assertions),
+            "k6_script": k6_script,
+            "raw_har": raw_har_str,
+            "raw_events": raw_events_str,
+            "manifest": manifest_data
+        }

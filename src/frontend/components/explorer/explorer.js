@@ -16,7 +16,7 @@
 
 import { ProjectModal } from './project_modal.js';
 import { NewItemModal } from './new_item_modal.js';
-import { RecordModal } from './record_modal.js';
+import { RecorderModal as RecordModal } from '../recorder/recorder_modal.js';
 import { ContextMenu } from './context_menu.js';
 
 export class Explorer {
@@ -1184,7 +1184,13 @@ export class Explorer {
       return;
     }
     const targetFolder = folderId !== null ? folderId : this.activeFolderId;
-    this.recordModal.open(this.activeProject.id, targetFolder);
+    if (this.onOpenRecorder) {
+      this.onOpenRecorder(this.activeProject, targetFolder);
+    } else if (window.openRecorder) {
+      window.openRecorder(this.activeProject, targetFolder);
+    } else {
+      this.recordModal.open(this.activeProject.id, targetFolder);
+    }
   }
 
   renameActiveProject() {

@@ -21,6 +21,7 @@ from src.backend.models.project_dto import (
     HarImportRequest,
     RecordUrlRequest
 )
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -365,12 +366,16 @@ def create_script(
         name=clean_name,
         content=req.content or "",
         folder_id=req.folder_id,
-        script_options_json=req.script_options_json
+        script_options_json=req.script_options_json,
+        raw_har_content=req.raw_har_content
     )
 
     local_path = project.config_json.get("local_disk_path") if project.config_json else None
     if local_path:
         subfolder = s_repo.get_folder_disk_path(req.folder_id, project_id) if req.folder_id else None
+        stem = Path(script.name).stem
+
+        # 1. Haupt-Skript speichern
         GitWorkspaceService.save_script_file(
             local_disk_path=local_path,
             script_name=script.name,
@@ -378,6 +383,55 @@ def create_script(
             subfolder=subfolder,
             commit_msg=f"Create script: {script.name}"
         )
+
+        # 2. Wenn HAR vorhanden: Original-HAR und Arbeitskopie-HAR sichern
+        if req.raw_har_content:
+            # a) Unveränderliches Original-HAR
+            GitWorkspaceService.save_script_file(
+                local_disk_path=local_path,
+                script_name=f"{stem}.original.har",
+                content=req.raw_har_content,
+                subfolder=subfolder,
+                commit_msg=f"Archive immutable original HAR: {stem}.original.har"
+            )
+            # b) Arbeitskopie HAR für das HAR Studio
+            GitWorkspaceService.save_script_file(
+                local_disk_path=local_path,
+                script_name=f"{stem}.har",
+                content=req.raw_har_content,
+                subfolder=subfolder,
+                commit_msg=f"Create companion working HAR: {stem}.har"
+            )
+
+        # 3. Wenn DOM-Events vorhanden: events.json sichern
+        if req.raw_events_json:
+            GitWorkspaceService.save_script_file(
+                local_disk_path=local_path,
+                script_name=f"{stem}.events.json",
+                content=req.raw_events_json,
+                subfolder=subfolder,
+                commit_msg=f"Save recording events: {stem}.events.json"
+            )
+
+        # 4. Initiales Recipe-Manifest sichern
+        manifest_data = (req.script_options_json or {}).get("har_studio_manifest")
+        if not manifest_data and req.raw_har_content:
+            manifest_data = {
+                "version": "1.0",
+                "source_har": f"{stem}.original.har",
+                "filter_assets": True,
+                "excluded_domains": [],
+                "correlations": []
+            }
+        if manifest_data:
+            GitWorkspaceService.save_script_file(
+                local_disk_path=local_path,
+                script_name=f"{stem}.har.manifest.json",
+                content=json.dumps(manifest_data, indent=2),
+                subfolder=subfolder,
+                commit_msg=f"Save initial recipe manifest: {stem}.har.manifest.json"
+            )
+
     resp = ScriptResponse.model_validate(script)
     return enrich_script_companions(project, resp, [resp])
 

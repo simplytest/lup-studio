@@ -1,0 +1,441 @@
+import { renderRecorderViewTemplate, renderViewDomainChips } from './recorder_view.template.js';
+
+/**
+ * Controller für die Recorder-View (Editor Tab).
+ * Trennung nach Option A: Reiner Controller ohne Inline-HTML.
+ */
+export class RecorderView {
+  constructor(onScriptCreated, onRecordingStateChange) {
+    this.onScriptCreated = onScriptCreated;
+    this.onRecordingStateChange = onRecordingStateChange;
+    this.container = null;
+    this.activeProject = null;
+    this.folderId = null;
+
+    this.startUrl = 'https://test.k6.io';
+    this.domainFilters = ['https://test.k6.io'];
+    this.captureBrowserEvents = true;
+    this.scriptName = 'user_flow_k6.js';
+    this.browsers = [];
+    this.selectedBrowserId = 'chrome';
+
+    this.isRecording = false;
+    this.startTime = null;
+    this.pollTimer = null;
+    this.transactions = ['01_Startseite'];
+    this.events = [];
+    this.requestsCount = 0;
+  }
+
+  getUniqueScriptName(baseName = 'user_flow_k6.js') {
+    if (!this.activeProject || !this.activeProject.scripts) return baseName;
+    const existing = new Set(this.activeProject.scripts.map(s => (s.name || '').toLowerCase()));
+    if (!existing.has(baseName.toLowerCase())) return baseName;
+
+    const dotIdx = baseName.lastIndexOf('.');
+    const prefix = dotIdx !== -1 ? baseName.substring(0, dotIdx) : baseName;
+    const ext = dotIdx !== -1 ? baseName.substring(dotIdx) : '';
+    let counter = 1;
+    while (existing.has(`${prefix}_${counter}${ext}`.toLowerCase())) {
+      counter++;
+    }
+    return `${prefix}_${counter}${ext}`;
+  }
+
+  async open(project, folderId = null, container = null) {
+    this.activeProject = project;
+    this.folderId = folderId;
+    if (container) this.container = container;
+    this.scriptName = this.getUniqueScriptName('user_flow_k6.js');
+
+    // Browser-Liste abrufen
+    try {
+      const res = await fetch('/api/v1/recording/browsers');
+      if (res.ok) {
+        this.browsers = await res.json();
+      }
+    } catch (_) {
+      this.browsers = [
+        { id: 'chrome', name: 'Google Chrome', installed: true }
+      ];
+    }
+
+    const installed = this.browsers.filter(b => b.installed);
+    this.selectedBrowserId = installed.length > 0 ? installed[0].id : 'chrome';
+
+    this.render();
+  }
+
+  render() {
+    if (!this.container) return;
+
+    const elapsedTime = this.getElapsedFormatted();
+
+    this.container.innerHTML = renderRecorderViewTemplate({
+      startUrl: this.startUrl,
+      domainFilters: this.domainFilters,
+      captureBrowserEvents: this.captureBrowserEvents,
+      scriptName: this.scriptName,
+      browsers: this.browsers,
+      selectedBrowserId: this.selectedBrowserId,
+      isRecording: this.isRecording,
+      elapsedTime,
+      transactions: this.transactions,
+      events: this.events,
+      requestsCount: this.requestsCount
+    });
+
+    if (window.lucide) window.lucide.createIcons();
+    this.bindEvents();
+  }
+
+  bindEvents() {
+    if (!this.container) return;
+
+    // URL Input & Clear
+    const urlInput = this.container.querySelector('#view-start-url');
+    const clearBtn = this.container.querySelector('#view-btn-clear-url');
+
+    if (urlInput) {
+      urlInput.addEventListener('input', (e) => {
+        this.startUrl = e.target.value.trim();
+        if (clearBtn) clearBtn.classList.toggle('hidden', !this.startUrl);
+      });
+
+      urlInput.addEventListener('change', () => {
+        this.extractDomainAndAddFilter(this.startUrl);
+        this.renderChips();
+      });
+    }
+
+    if (clearBtn) {
+      clearBtn.addEventListener('click', () => {
+        this.startUrl = '';
+        if (urlInput) {
+          urlInput.value = '';
+          urlInput.focus();
+        }
+        clearBtn.classList.add('hidden');
+      });
+    }
+
+    // Capture Browser Events Checkbox
+    const chkEvents = this.container.querySelector('#view-capture-events');
+    if (chkEvents) {
+      chkEvents.addEventListener('change', (e) => {
+        this.captureBrowserEvents = e.target.checked;
+      });
+    }
+
+    // Browser & Script Name
+    const selBrowser = this.container.querySelector('#view-browser-select');
+    if (selBrowser) {
+      selBrowser.addEventListener('change', (e) => {
+        this.selectedBrowserId = e.target.value;
+      });
+    }
+
+    const inpScript = this.container.querySelector('#view-script-name');
+    if (inpScript) {
+      inpScript.addEventListener('input', (e) => {
+        this.scriptName = e.target.value.trim();
+      });
+    }
+
+    // Domain hinzufügen via Enter
+    const addDomainInput = this.container.querySelector('#view-add-domain-input');
+    if (addDomainInput) {
+      addDomainInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          this.addDomainFilter(addDomainInput.value.trim());
+          addDomainInput.value = '';
+        }
+      });
+    }
+
+    // Aufnahme starten (Einheitlicher Button)
+    this.container.querySelector('#btn-recorder-start-main')?.addEventListener('click', () => this.startRecording());
+    this.container.querySelector('#btn-recorder-start-top')?.addEventListener('click', () => this.startRecording());
+
+    // Aufnahme beenden
+    this.container.querySelector('#btn-recorder-stop-view')?.addEventListener('click', () => this.stopRecording());
+
+    // Domain entfernen
+    this.bindChipEvents();
+  }
+
+  renderChips() {
+    const container = this.container?.querySelector('#view-domain-chips');
+    if (!container) return;
+
+    const inputWrapper = container.querySelector('div:has(#view-add-domain-input)') || container.lastElementChild;
+    const chipsHtml = renderViewDomainChips(this.domainFilters);
+
+    container.innerHTML = chipsHtml;
+    if (inputWrapper) container.appendChild(inputWrapper);
+
+    if (window.lucide) window.lucide.createIcons();
+    this.bindChipEvents();
+
+    const addDomainInput = container.querySelector('#view-add-domain-input');
+    if (addDomainInput) {
+      addDomainInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          this.addDomainFilter(addDomainInput.value.trim());
+          addDomainInput.value = '';
+        }
+      });
+    }
+  }
+
+  bindChipEvents() {
+    if (!this.container) return;
+    this.container.querySelectorAll('.view-btn-remove-domain').forEach(btn => {
+      btn.onclick = () => {
+        const domain = btn.getAttribute('data-domain');
+        this.removeDomainFilter(domain);
+      };
+    });
+  }
+
+  extractDomainAndAddFilter(url) {
+    if (!url) return;
+    try {
+      let fullUrl = url;
+      if (!fullUrl.startsWith('http://') && !fullUrl.startsWith('https://')) {
+        fullUrl = 'https://' + fullUrl;
+      }
+      const parsed = new URL(fullUrl);
+      const origin = `${parsed.protocol}//${parsed.hostname}`;
+      if (!this.domainFilters.includes(origin)) {
+        this.domainFilters.push(origin);
+      }
+    } catch (_) {}
+  }
+
+  addDomainFilter(domain) {
+    if (!domain) return;
+    let clean = domain.trim();
+    if (!clean.startsWith('http://') && !clean.startsWith('https://')) {
+      clean = 'https://' + clean;
+    }
+    try {
+      const parsed = new URL(clean);
+      const origin = `${parsed.protocol}//${parsed.hostname}`;
+      if (!this.domainFilters.includes(origin)) {
+        this.domainFilters.push(origin);
+        this.renderChips();
+      }
+    } catch (_) {
+      if (!this.domainFilters.includes(clean)) {
+        this.domainFilters.push(clean);
+        this.renderChips();
+      }
+    }
+  }
+
+  removeDomainFilter(domain) {
+    this.domainFilters = this.domainFilters.filter(d => d !== domain);
+    this.renderChips();
+  }
+
+  showError(msg) {
+    const box = this.container?.querySelector('#recorder-view-error');
+    const text = this.container?.querySelector('#recorder-view-error-text');
+    if (box && text) {
+      text.textContent = msg;
+      box.classList.remove('hidden');
+    }
+  }
+
+  hideError() {
+    const box = this.container?.querySelector('#recorder-view-error');
+    if (box) box.classList.add('hidden');
+  }
+
+  async startRecording() {
+    if (this.isRecording) return;
+    this.hideError();
+
+    if (!this.startUrl) {
+      this.showError('Bitte eine Start-URL angeben.');
+      return;
+    }
+
+    let url = this.startUrl.trim();
+    if (!url.startsWith('http://') && !url.startsWith('https://')) {
+      url = 'https://' + url;
+    }
+
+    const token = localStorage.getItem('luprunner_token');
+    const headers = { 'Content-Type': 'application/json' };
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+
+    try {
+      const payload = {
+        browser_id: this.selectedBrowserId,
+        url: url,
+        domain_filters: this.domainFilters,
+        capture_browser_events: this.captureBrowserEvents,
+        script_name: this.scriptName || 'user_flow.js',
+        project_id: this.activeProject?.id || null,
+        folder_id: this.folderId
+      };
+
+      const res = await fetch('/api/v1/recording/session/start', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.detail || 'Fehler beim Starten der Recording Session.');
+      }
+
+      this.isRecording = true;
+      this.startTime = Date.now();
+      this.transactions = ['01_Startseite'];
+      this.events = [];
+      this.requestsCount = 0;
+
+      // Status an App & TabBar melden (damit Run-Toolbar auf REC umschaltet)
+      if (this.onRecordingStateChange) {
+        this.onRecordingStateChange(true, this.getElapsedFormatted());
+      }
+
+      if (window.luprunnerNotify) {
+        window.luprunnerNotify(`Aufnahme aktiv: Chromium mit LuP HUD gestartet für ${url}`, 'success', 4000);
+      }
+
+      this.startPollingStatus();
+      this.render();
+
+    } catch (err) {
+      this.showError(err.message || 'Verbindungsfehler beim Recorder-Start.');
+    }
+  }
+
+  async stopRecording() {
+    if (!this.isRecording) return;
+
+    const token = localStorage.getItem('luprunner_token');
+    const headers = { 'Content-Type': 'application/json' };
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+
+    try {
+      const res = await fetch('/api/v1/recording/session/stop', {
+        method: 'POST',
+        headers
+      });
+
+      const stopData = await res.json().catch(() => ({}));
+      if (stopData.transactions && stopData.transactions.length > 0) {
+        this.transactions = stopData.transactions;
+      }
+
+      this.stopPollingStatus();
+      this.isRecording = false;
+
+      if (this.onRecordingStateChange) {
+        this.onRecordingStateChange(false, '00:00');
+      }
+
+      if (window.luprunnerNotify) {
+        window.luprunnerNotify('Aufnahme beendet. Generiere k6-Testskript...', 'info', 3500);
+      }
+
+      // Skript im Projekt erstellen falls Callback registriert
+      if (this.onScriptCreated && this.activeProject) {
+        const scriptName = this.scriptName.endsWith('.js') ? this.scriptName : `${this.scriptName}.js`;
+        this.onScriptCreated({
+          name: scriptName,
+          folder_id: this.folderId,
+          content: stopData.k6_script || this.generateK6ScriptContent(),
+          raw_har_content: stopData.raw_har || null,
+          raw_events_json: stopData.raw_events || null,
+          script_options_json: {
+            har_studio_manifest: stopData.manifest || null
+          }
+        });
+      }
+
+      this.render();
+
+    } catch (err) {
+      this.showError(err.message || 'Fehler beim Beenden der Aufnahme.');
+    }
+  }
+
+  generateK6ScriptContent() {
+    const transactions = this.transactions || ['01_Startseite'];
+    return `// =====================================================================
+// luprunner Studio – Aufgezeichneter User Flow (${this.scriptName})
+// Ziel-URL: ${this.startUrl}
+// Transaktionen: ${transactions.join(', ')}
+// Aufgezeichnet mit LuP In-Browser HUD
+// =====================================================================
+import http from 'k6/http';
+import { check, group, sleep } from 'k6';
+
+export const options = {
+  vus: 1,
+  duration: '10s',
+  thresholds: {
+    http_req_failed: ['rate<0.01'],
+    http_req_duration: ['p(95)<800'],
+  },
+};
+
+const BASE_URL = '${this.startUrl}';
+
+export default function () {
+${transactions.map((tx, idx) => `
+  group('Step 0${idx + 1} - ${tx}', function () {
+    const res = http.get(BASE_URL);
+    check(res, {
+      'Status 200': (r) => r.status === 200,
+    });
+    sleep(1.0);
+  });
+`).join('\n')}
+}
+`;
+  }
+
+  startPollingStatus() {
+    this.stopPollingStatus();
+    this.pollTimer = setInterval(async () => {
+      try {
+        const res = await fetch('/api/v1/recording/session/status');
+        if (res.ok) {
+          const data = await res.json();
+          if (data.active) {
+            this.transactions = data.transactions || this.transactions;
+            this.requestsCount = data.events_count || 0;
+            if (this.onRecordingStateChange) {
+              this.onRecordingStateChange(true, this.getElapsedFormatted());
+            }
+          }
+        }
+      } catch (_) {}
+    }, 2000);
+  }
+
+  stopPollingStatus() {
+    if (this.pollTimer) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = null;
+    }
+  }
+
+  getElapsedFormatted() {
+    if (!this.startTime) return '00:00';
+    const elapsedSec = Math.floor((Date.now() - this.startTime) / 1000);
+    const m = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
+    const s = String(elapsedSec % 60).padStart(2, '0');
+    return `${m}:${s}`;
+  }
+}
