@@ -37,7 +37,7 @@ export class ActivityBar {
         <!-- Obere Icon-Gruppe -->
         <div class="flex flex-col items-center space-y-1 w-full" id="activity-top-icons">
           ${this.items.map(item => `
-            <div class="activity-icon-btn ${this.activeView === item.id ? 'active' : ''}" 
+            <div class="activity-icon-btn ${this.activeView === item.id ? 'is-active' : ''}" 
                  data-view="${item.id}" 
                  title="${item.title}">
               <i data-lucide="${item.icon}" class="w-5 h-5"></i>

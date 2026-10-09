@@ -25,12 +25,12 @@ export class TabBar {
         <!-- Tabs Liste -->
         <div class="flex items-center h-full overflow-x-auto no-scrollbar">
           ${this.tabs.map(tab => `
-            <div class="editor-tab ${tab.active ? 'active' : ''} group flex items-center px-3 py-2 border-r border-[#27272a] cursor-pointer text-xs ${tab.active ? 'bg-[#18181b] text-indigo-300 font-semibold border-t-2 border-t-indigo-500' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'}" 
+            <div class="tab editor-tab ${tab.active ? 'is-active' : ''} group" 
                  data-tab-id="${tab.id}">
               <i data-lucide="${tab.type === 'har_studio' ? 'sliders' : (tab.name.endsWith('.jmx') ? 'file-type-xml' : 'file-code')}" class="w-3.5 h-3.5 mr-1.5 ${tab.active ? 'text-indigo-400' : 'text-slate-500'}"></i>
               <span class="font-mono text-xs truncate max-w-[130px]">${tab.name}</span>
               ${tab.isDirty ? '<span class="w-2 h-2 rounded-full bg-amber-400 ml-1.5" title="Ungespeicherte Änderungen"></span>' : ''}
-              <button class="btn-close-tab ml-2 p-0.5 rounded hover:bg-slate-700/60 text-slate-500 hover:text-white" data-tab-id="${tab.id}" title="Tab schließen">
+              <button class="btn btn-icon btn-close-tab ml-2 p-0.5" data-tab-id="${tab.id}" title="Tab schließen">
                 <i data-lucide="x" class="w-3 h-3"></i>
               </button>
             </div>
@@ -39,21 +39,24 @@ export class TabBar {
 
         <!-- Rechte VS Code Debug / Execution Toolbar -->
         <div class="flex items-center space-x-2 px-3 shrink-0 ${hasActiveTab ? '' : 'opacity-25 pointer-events-none'}" id="debug-toolbar">
-          <div class="flex items-center space-x-0.5 bg-[#18181b] border border-[#27272a] rounded px-1 py-0.5 shadow-sm">
-            <!-- RUN -->
-            <button id="btn-debug-run" class="p-1 text-emerald-400 hover:text-emerald-300 hover:bg-slate-800 rounded transition" title="Ausführen / 1-VU Probelauf (F5)">
+          <div class="flex items-center space-x-0.5 panel px-1 py-0.5 shadow-sm">
+            <span class="text-slate-400 p-0.5 cursor-grab opacity-50 flex items-center" title="Debug Toolbar">
+              <i data-lucide="grip-vertical" class="w-3.5 h-3.5"></i>
+            </span>
+            <!-- RUN (GRÜN) -->
+            <button id="btn-debug-run" class="btn btn-icon btn-debug-run" title="Ausführen / 1-VU Probelauf (F5)">
               <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
             </button>
-            <!-- PAUSE -->
-            <button id="btn-debug-pause" class="p-1 text-amber-400 hover:text-amber-300 hover:bg-slate-800 rounded transition" title="Pausieren (F6)">
+            <!-- PAUSE (GELB / AMBER) -->
+            <button id="btn-debug-pause" class="btn btn-icon btn-debug-pause" title="Pausieren (F6)">
               <i data-lucide="pause" class="w-3.5 h-3.5 fill-current"></i>
             </button>
-            <!-- STEP OVER -->
-            <button id="btn-debug-step" class="p-1 text-indigo-400 hover:text-indigo-300 hover:bg-slate-800 rounded transition" title="Einzelschritt (Step Over / F10)">
+            <!-- STEP OVER (BLAU / SKY) -->
+            <button id="btn-debug-step" class="btn btn-icon btn-debug-step" title="Einzelschritt (Step Over / F10)">
               <i data-lucide="step-forward" class="w-3.5 h-3.5"></i>
             </button>
-            <!-- STOP -->
-            <button id="btn-debug-stop" class="p-1 text-rose-400 hover:text-rose-300 hover:bg-slate-800 rounded transition" title="Stoppen / Abbrechen (Shift+F5)">
+            <!-- STOP (ROT) -->
+            <button id="btn-debug-stop" class="btn btn-icon btn-debug-stop" title="Stoppen / Abbrechen (Shift+F5)">
               <i data-lucide="square" class="w-3.5 h-3.5 fill-current"></i>
             </button>
           </div>

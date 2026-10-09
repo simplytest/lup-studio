@@ -6,10 +6,12 @@ import { OutputPanel } from './components/output_panel/output_panel.js';
 import { StatusBar } from './components/status_bar/status_bar.js';
 import { AuthModal } from './components/auth/auth_modal.js';
 import { HarStudioView } from './components/har_studio/har_studio_view.js';
+import { AppHeader } from './components/header/app_header.js';
 import { themeService } from './services/theme_service.js';
 
 class App {
   constructor() {
+    this.appHeaderContainer = document.getElementById('app-header-mount');
     this.activityBarContainer = document.getElementById('activity-bar-mount');
     this.sidebarContainer = document.getElementById('sidebar-mount');
     this.tabBarContainer = document.getElementById('tab-bar-mount');
@@ -25,6 +27,19 @@ class App {
   }
 
   async init() {
+    // 0. App Header ganz oben initialisieren (LuP Studio 32x32 Icon & DEV Branding)
+    this.appHeader = new AppHeader(
+      () => {
+        themeService.toggleTheme();
+        this.appHeader.render(this.appHeaderContainer);
+      }
+    );
+    this.appHeader.render(this.appHeaderContainer);
+
+    window.addEventListener('theme-changed', () => {
+      if (this.appHeader) this.appHeader.render(this.appHeaderContainer);
+    });
+
     // 1. Auth initialisieren
     this.authModal = new AuthModal((user) => {
       this.handleAuthChange(user);
@@ -95,10 +110,12 @@ class App {
     // 8. Session prüfen
     await this.authModal.checkSession();
     if (this.authModal.currentUser) {
+      if (this.appHeader) this.appHeader.setUser(this.authModal.currentUser);
       this.activityBar.updateUser(this.authModal.currentUser);
       this.explorer.setCurrentUser(this.authModal.currentUser);
       await this.explorer.loadProjects();
     } else {
+      if (this.appHeader) this.appHeader.setUser(null);
       this.authModal.open('login');
     }
   }
@@ -130,6 +147,7 @@ class App {
   }
 
   async handleAuthChange(user) {
+    if (this.appHeader) this.appHeader.setUser(user);
     this.activityBar.updateUser(user);
     this.explorer.setCurrentUser(user);
     if (user) {
@@ -143,6 +161,7 @@ class App {
       this.tabBar.tabs = [];
       this.tabBar.render();
       this.editor.setContent('// Bitte anmelden um Skripte zu bearbeiten', 'info.js');
+      if (this.appHeader) this.appHeader.setProject(null);
       if (this.statusBar) {
         this.statusBar.setProject(null);
         this.statusBar.setActiveFile('');
@@ -152,6 +171,7 @@ class App {
 
   handleProjectChange(project) {
     this.activeProject = project;
+    if (this.appHeader) this.appHeader.setProject(project);
     if (this.statusBar) this.statusBar.setProject(project);
     if (this.outputPanel) this.outputPanel.setActiveProject(project);
   }
@@ -248,10 +268,16 @@ class App {
         tab.script.version = updated.version;
         this.tabBar.markDirty(tab.id, false);
         this.explorer.render();
+        if (this.appHeader) {
+          this.appHeader.showMessage(`Skript '${tab.name}' gespeichert (v${updated.version})`, 'success');
+        }
         console.log(`💾 Skript ${tab.name} erfolgreich gespeichert (v${updated.version}).`);
       }
     } catch (e) {
       console.error('Fehler beim Speichern:', e);
+      if (this.appHeader) {
+        this.appHeader.showMessage('Fehler beim Speichern des Skripts', 'error');
+      }
     }
   }
 
@@ -264,8 +290,14 @@ class App {
         if (this.outputPanel && this.activeProject && tab?.script) {
           const currentCode = this.editor.getValue();
           this.outputPanel.start1VuRun(this.activeProject, tab.script, currentCode);
+          if (this.appHeader) {
+            this.appHeader.showMessage(`1-VU Probelauf gestartet (${tab?.name})`, 'info');
+          }
         } else {
           logFn(`[1-VU Run] Kein aktives Skript ausgewählt.`);
+          if (this.appHeader) {
+            this.appHeader.showMessage('Kein aktives Skript ausgewählt', 'warning');
+          }
         }
         break;
       case 'pause':
@@ -280,6 +312,9 @@ class App {
         console.log('⏹ Ausführung gestoppt für:', tab?.name);
         if (this.outputPanel) {
           this.outputPanel.stop1VuRun();
+          if (this.appHeader) {
+            this.appHeader.showMessage('Testlauf abgebrochen', 'warning');
+          }
         } else {
           logFn(`[Debug Stop] Testlauf abgebrochen durch Benutzer.`);
         }
@@ -337,10 +372,17 @@ class App {
     if (this.outputPanel) {
       this.outputPanel.addSystemLog(`✨ k6-Skript '${updatedScript.name}' über HAR Studio neu generiert & gespeichert (v${updatedScript.version}).`);
     }
+    if (this.appHeader) {
+      this.appHeader.showMessage(`k6-Skript '${updatedScript.name}' generiert & gespeichert`, 'success');
+    }
     console.log(`✨ k6-Skript '${updatedScript.name}' über HAR Studio erfolgreich generiert.`);
   }
 
   handleViewChange(viewId, toggle) {
+    if (viewId === 'settings') {
+      this.authModal.openUserSettings();
+      return;
+    }
     if (toggle) {
       this.sidebarContainer.classList.toggle('hidden');
     } else {

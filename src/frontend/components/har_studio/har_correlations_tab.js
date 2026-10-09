@@ -40,7 +40,7 @@ export function renderCorrelationsTab(view) {
   return `
     <div class="space-y-4 max-w-5xl mx-auto">
       <!-- HEADER REGEL-TOOLBAR -->
-      <div class="border border-[#222227] rounded-xl p-4 bg-[#141419] shadow-sm flex items-center justify-between flex-wrap gap-3">
+      <div class="panel p-4 flex items-center justify-between flex-wrap gap-3">
         <div>
           <div class="text-xs font-bold text-slate-200 mb-0.5 flex items-center space-x-2">
             <span>Korrelations- & Token-Regelsystem (Dynamic Correlation Rules)</span>
@@ -89,7 +89,7 @@ export function renderCorrelationsTab(view) {
           const extractorBadge = getExtractorBadge(c.extractor_type, view.escape);
 
           return `
-            <div class="corr-rule-card border border-[#222227] rounded-xl p-4 bg-[#121217] flex items-start justify-between space-x-4 hover:border-slate-600 transition shadow-sm ${!isApproved ? 'opacity-60' : ''}">
+            <div class="panel p-4 flex items-start justify-between space-x-4 transition shadow-sm ${!isApproved ? 'opacity-60' : ''}">
               <div class="flex items-start space-x-3.5 min-w-0 flex-1">
                 <input type="checkbox" class="corr-chk mt-1 rounded text-indigo-600 focus:ring-0 cursor-pointer" data-corr-id="${c.id}" ${isApproved ? 'checked' : ''}>
                 <div class="min-w-0 flex-1">

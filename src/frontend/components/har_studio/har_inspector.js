@@ -32,23 +32,23 @@ export function renderRequestInspector(view, entry) {
     </div>
 
     <!-- INSPEKTOR SUB-TABS -->
-    <div class="har-subtabs-nav px-3 flex items-center space-x-1 shrink-0 py-1.5 text-xs">
-      <button class="req-inspector-tab ${view.inspectorTab === 'headers' ? 'active' : ''}" data-tab="headers">
+    <div class="px-3 flex items-center space-x-1 shrink-0 py-1.5 text-xs bg-[#16161b] border-b border-[#222227]">
+      <button class="tab ${view.inspectorTab === 'headers' ? 'is-active' : ''}" data-inspector-tab="headers">
         Headers (${(entry.request_headers || []).length + (entry.response_headers || []).length})
       </button>
-      <button class="req-inspector-tab ${view.inspectorTab === 'payload' ? 'active' : ''}" data-tab="payload">
+      <button class="tab ${view.inspectorTab === 'payload' ? 'is-active' : ''}" data-inspector-tab="payload">
         Payload / Body ${entry.post_data ? '●' : ''}
       </button>
-      <button class="req-inspector-tab ${view.inspectorTab === 'response' ? 'active' : ''}" data-tab="response">
+      <button class="tab ${view.inspectorTab === 'response' ? 'is-active' : ''}" data-inspector-tab="response">
         Response Preview
       </button>
-      <button class="req-inspector-tab ${view.inspectorTab === 'cookies' ? 'active' : ''}" data-tab="cookies">
+      <button class="tab ${view.inspectorTab === 'cookies' ? 'is-active' : ''}" data-inspector-tab="cookies">
         Cookies (${(entry.request_cookies || []).length + (entry.response_cookies || []).length})
       </button>
-      <button class="req-inspector-tab ${view.inspectorTab === 'params' ? 'active' : ''}" data-tab="params">
+      <button class="tab ${view.inspectorTab === 'params' ? 'is-active' : ''}" data-inspector-tab="params">
         Query Params (${(entry.query_params || []).length})
       </button>
-      <button class="req-inspector-tab ${view.inspectorTab === 'timings' ? 'active' : ''}" data-tab="timings">
+      <button class="tab ${view.inspectorTab === 'timings' ? 'is-active' : ''}" data-inspector-tab="timings">
         Timings
       </button>
     </div>
@@ -328,9 +328,9 @@ export function bindInspectorEvents(view) {
   if (!view.container) return;
 
   // Inspektor Sub-Tab Umschalter
-  view.container.querySelectorAll('.req-inspector-tab[data-tab]').forEach(tabBtn => {
+  view.container.querySelectorAll('[data-inspector-tab]').forEach(tabBtn => {
     tabBtn.addEventListener('click', () => {
-      view.inspectorTab = tabBtn.getAttribute('data-tab');
+      view.inspectorTab = tabBtn.getAttribute('data-inspector-tab');
       view.render();
     });
   });

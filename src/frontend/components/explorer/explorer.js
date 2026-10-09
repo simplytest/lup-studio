@@ -157,59 +157,59 @@ export class Explorer {
             <!-- TOOLBAR ICONS -->
             <div class="flex items-center space-x-1 relative">
               <!-- 1. NEUES PROJEKT -->
-              <button id="btn-create-project" class="p-1 hover:text-white rounded hover:bg-slate-800 transition" title="Neues Projekt anlegen (k6 oder JMeter)">
-                <i data-lucide="folder-plus" class="w-3.5 h-3.5 text-emerald-400"></i>
+              <button id="btn-create-project" class="btn btn-icon text-emerald-400" title="Neues Projekt anlegen (k6 oder JMeter)">
+                <i data-lucide="folder-plus" class="w-3.5 h-3.5"></i>
               </button>
 
               ${hasProjects ? `
                 <!-- 2. HINZUFÜGEN DROPDOWN TRIGGER -->
-                <button id="btn-add-object-trigger" class="p-1 text-indigo-400 hover:text-indigo-300 rounded hover:bg-slate-800 transition flex items-center" title="Objekt hinzufügen (Skript, Ordner, Record, HAR, Import)">
+                <button id="btn-add-object-trigger" class="btn btn-icon text-indigo-400 hover:text-indigo-300" title="Objekt hinzufügen (Skript, Ordner, Record, HAR, Import)">
                   <i data-lucide="file-plus" class="w-3.5 h-3.5"></i>
                 </button>
 
                 <!-- 3. SPEICHERN -->
-                <button id="btn-save-project" class="p-1 text-slate-400 hover:text-indigo-400 rounded hover:bg-slate-800 transition" title="Aktives Skript speichern (Cmd+S)">
+                <button id="btn-save-project" class="btn btn-icon hover:text-indigo-400" title="Aktives Skript speichern (Cmd+S)">
                   <i data-lucide="save" class="w-3.5 h-3.5"></i>
                 </button>
 
                 <!-- 5. PROJEKT EDITIEREN / UMBENENNEN -->
-                <button id="btn-edit-project" class="p-1 text-slate-400 hover:text-amber-400 rounded hover:bg-slate-800 transition" title="Projekt umbenennen / konfigurieren">
+                <button id="btn-edit-project" class="btn btn-icon hover:text-amber-400" title="Projekt umbenennen / konfigurieren">
                   <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
                 </button>
 
                 <!-- 6. IN DB FREIGEBEN (RELEASE) -->
-                <button id="btn-release-project" class="p-1 text-slate-400 hover:text-indigo-400 rounded hover:bg-slate-800 transition" title="In DB freigeben (Release-Snapshot)">
-                  <i data-lucide="folder-up" class="w-3.5 h-3.5 text-indigo-400"></i>
+                <button id="btn-release-project" class="btn btn-icon text-indigo-400" title="In DB freigeben (Release-Snapshot)">
+                  <i data-lucide="folder-up" class="w-3.5 h-3.5"></i>
                 </button>
 
                 <!-- SEPARATOR ZUM DELETE ICON -->
                 <div class="h-3 w-[1px] bg-[#27272a] mx-0.5"></div>
 
                 <!-- 7. PROJEKT LÖSCHEN -->
-                <button id="btn-delete-project" class="p-1 text-slate-500 hover:text-rose-400 rounded hover:bg-slate-800 transition" title="Projekt löschen">
+                <button id="btn-delete-project" class="btn btn-icon text-slate-500 hover:text-rose-400" title="Projekt löschen">
                   <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                 </button>
 
                 <!-- DROPDOWN MENÜ FÜR HINZUFÜGEN -->
-                <div id="dropdown-add-object" class="hidden absolute right-0 top-7 w-60 rounded-lg py-1.5 z-30 text-xs backdrop-blur-md shadow-2xl animate-in fade-in duration-100 bg-[#18181f] border border-[#2e2e38]">
-                  <button id="opt-add-script" class="dropdown-item w-[calc(100%-8px)] mx-1 text-left px-2.5 py-1.5 rounded-md flex items-center space-x-2.5 font-medium transition cursor-pointer hover:bg-slate-800 text-slate-200">
+                <div id="dropdown-add-object" class="hidden absolute right-0 top-7 w-60 panel py-1.5 z-30 text-xs shadow-2xl animate-in fade-in duration-100">
+                  <button id="opt-add-script" class="dropdown-item">
                     <i data-lucide="file-plus" class="w-3.5 h-3.5 text-indigo-400 shrink-0"></i>
                     <span>Neues Skript</span>
                   </button>
-                  <button id="opt-import-script" class="dropdown-item w-[calc(100%-8px)] mx-1 text-left px-2.5 py-1.5 rounded-md flex items-center space-x-2.5 font-medium transition cursor-pointer hover:bg-slate-800 text-slate-200">
+                  <button id="opt-import-script" class="dropdown-item">
                     <i data-lucide="upload" class="w-3.5 h-3.5 text-indigo-400 shrink-0"></i>
                     <span>${isK6 ? 'k6 .js Datei importieren' : 'JMeter .jmx Datei importieren'}</span>
                   </button>
-                  <button id="opt-import-har" class="dropdown-item w-[calc(100%-8px)] mx-1 text-left px-2.5 py-1.5 rounded-md flex items-center space-x-2.5 font-medium transition cursor-pointer hover:bg-slate-800 text-slate-200">
+                  <button id="opt-import-har" class="dropdown-item">
                     <i data-lucide="file-up" class="w-3.5 h-3.5 text-indigo-400 shrink-0"></i>
                     <span>Aus HAR-Datei importieren (${isK6 ? 'k6' : 'JMeter'})</span>
                   </button>
-                  <button id="opt-record" class="dropdown-item w-[calc(100%-8px)] mx-1 text-left px-2.5 py-1.5 rounded-md flex items-center space-x-2.5 font-medium transition cursor-pointer hover:bg-slate-800 text-slate-200">
+                  <button id="opt-record" class="dropdown-item">
                     <i data-lucide="video" class="w-3.5 h-3.5 text-indigo-400 shrink-0"></i>
                     <span>Browser-Aufzeichnung (Record)</span>
                   </button>
-                  <div class="dropdown-separator border-t border-[#27272a] my-1 mx-1"></div>
-                  <button id="opt-add-folder" class="dropdown-item w-[calc(100%-8px)] mx-1 text-left px-2.5 py-1.5 rounded-md flex items-center space-x-2.5 font-medium transition cursor-pointer hover:bg-slate-800 text-slate-200">
+                  <div class="dropdown-separator border-t border-slate-700/30 my-1 mx-1"></div>
+                  <button id="opt-add-folder" class="dropdown-item">
                     <i data-lucide="folder-plus" class="w-3.5 h-3.5 text-amber-400 shrink-0"></i>
                     <span>${this.activeFolderId ? 'Neuer Unterordner...' : 'Neuer Ordner...'}</span>
                   </button>
@@ -221,7 +221,7 @@ export class Explorer {
           <!-- PROJEKT SELECTOR DROPDOWN -->
           <div class="relative">
             ${hasProjects ? `
-              <select id="select-active-project" class="w-full bg-[#1e1e26] border border-[#27272a] rounded px-2 py-1.5 text-slate-200 font-medium text-xs focus:outline-none focus:border-indigo-500 truncate cursor-pointer">
+              <select id="select-active-project" class="field cursor-pointer">
                 ${this.projects.map(p => `
                   <option value="${p.id}" ${this.activeProject && this.activeProject.id === p.id ? 'selected' : ''}>
                     ${p.config_json?.icon || (p.engine_type === 'k6' ? '⚡' : '☕')} ${p.name} (${p.engine_type})
@@ -255,7 +255,7 @@ export class Explorer {
         <div class="h-48 flex flex-col items-center justify-center text-center p-4 text-slate-500">
           <i data-lucide="folder-open" class="w-8 h-8 text-slate-600 mb-2"></i>
           <span class="text-xs">Kein Projekt geöffnet</span>
-          <button id="btn-empty-create-proj" class="mt-3 px-3 py-1 bg-emerald-600/20 hover:bg-emerald-600 border border-emerald-500/30 text-emerald-400 hover:text-white rounded text-[11px] transition">
+          <button id="btn-empty-create-proj" class="btn btn-primary btn-sm mt-3">
             Neues Projekt anlegen
           </button>
         </div>
@@ -276,24 +276,24 @@ export class Explorer {
 
       return `
         <div class="space-y-0.5 folder-node" data-folder-id="${folder.id}">
-          <div class="folder-header group px-2 py-1 rounded cursor-pointer flex items-center justify-between transition ${isSelected ? 'folder-active' : 'text-slate-300 hover:bg-slate-800/60'}" 
+          <div class="folder-header group px-2 py-1 rounded cursor-pointer flex items-center justify-between transition ${isSelected ? 'is-active' : ''}" 
                data-folder-id="${folder.id}" title="${isSelected ? 'Aktiver Zielordner (Klick wechselt zurück zu Skripte)' : 'Klicken, um Ordner auszuwählen'}">
             <div class="flex items-center space-x-1.5 truncate">
-              <button class="btn-toggle-folder p-0.5 hover:text-white rounded" data-folder-id="${folder.id}" title="${isCollapsed ? 'Aufklappen' : 'Zuklappen'}">
+              <button class="btn btn-icon btn-toggle-folder p-0.5" data-folder-id="${folder.id}" title="${isCollapsed ? 'Aufklappen' : 'Zuklappen'}">
                 <i data-lucide="${isCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-3.5 h-3.5 shrink-0"></i>
               </button>
               <i data-lucide="${isSelected ? 'folder-open' : (isCollapsed ? 'folder' : 'folder-open')}" class="w-3.5 h-3.5 shrink-0"></i>
               <span class="font-mono folder-name">${folder.name}</span>
             </div>
             <div class="flex items-center space-x-1">
-              <button class="btn-add-script-to-folder opacity-0 group-hover:opacity-100 hover:text-indigo-400 p-0.5" data-folder-id="${folder.id}" title="Neues Skript in '${folder.name}' erstellen">
+              <button class="btn btn-icon btn-add-script-to-folder opacity-0 group-hover:opacity-100 hover:text-indigo-400 p-0.5" data-folder-id="${folder.id}" title="Neues Skript in '${folder.name}' erstellen">
                 <i data-lucide="plus" class="w-3 h-3"></i>
               </button>
-              <span class="folder-count text-[10px] px-1.5 py-0.2 rounded font-mono font-medium">${folderScripts.length}</span>
+              <span class="badge font-mono">${folderScripts.length}</span>
             </div>
           </div>
           ${!isCollapsed ? `
-            <div class="pl-3.5 border-l border-slate-800 ml-2 space-y-0.5">
+            <div class="pl-3.5 border-l border-[var(--border-color)] ml-2 space-y-0.5">
               ${childFolders.map(child => renderFolderNode(child, depth + 1)).join('')}
               ${folderScripts.map(script => this.renderScriptItem(script)).join('')}
             </div>
@@ -310,25 +310,25 @@ export class Explorer {
     const isRootCollapsed = this.collapsedFolders.has('root');
 
     html += `
-      <div class="space-y-0.5 folder-node root-folder-node" data-folder-id="root">
-        <div class="folder-header group px-2 py-1 rounded cursor-pointer flex items-center justify-between transition ${isRootActive ? 'folder-active' : 'text-slate-300 hover:bg-slate-800/60'}"
+        <div class="space-y-0.5 folder-node root-folder-node" data-folder-id="root">
+        <div class="folder-header group px-2 py-1 rounded cursor-pointer flex items-center justify-between transition ${isRootActive ? 'is-active' : ''}"
              data-folder-id="root" title="${isRootActive ? 'Hauptverzeichnis (Skripte) aktiv' : 'Klicken, um Hauptverzeichnis auszuwählen'}">
           <div class="flex items-center space-x-1.5 truncate">
-            <button class="btn-toggle-folder p-0.5 hover:text-white rounded" data-folder-id="root" title="${isRootCollapsed ? 'Aufklappen' : 'Zuklappen'}">
+            <button class="btn btn-icon btn-toggle-folder p-0.5" data-folder-id="root" title="${isRootCollapsed ? 'Aufklappen' : 'Zuklappen'}">
               <i data-lucide="${isRootCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-3.5 h-3.5 shrink-0"></i>
             </button>
             <i data-lucide="${isRootActive ? 'folder-open' : (isRootCollapsed ? 'folder' : 'folder-open')}" class="w-3.5 h-3.5 shrink-0"></i>
             <span class="font-mono folder-name">Skripte</span>
           </div>
           <div class="flex items-center space-x-1">
-            <button class="btn-add-script-to-folder opacity-0 group-hover:opacity-100 hover:text-indigo-400 p-0.5" data-folder-id="root" title="Neues Skript in 'Skripte' erstellen">
+            <button class="btn btn-icon btn-add-script-to-folder opacity-0 group-hover:opacity-100 hover:text-indigo-400 p-0.5" data-folder-id="root" title="Neues Skript in 'Skripte' erstellen">
               <i data-lucide="plus" class="w-3 h-3"></i>
             </button>
-            <span class="folder-count text-[10px] px-1.5 py-0.2 rounded font-mono font-medium" title="Gesamtzahl aller Skripte im Projekt: ${scripts.length}">${scripts.length}</span>
+            <span class="badge font-mono" title="Gesamtzahl aller Skripte im Projekt: ${scripts.length}">${scripts.length}</span>
           </div>
         </div>
         ${!isRootCollapsed ? `
-          <div class="pl-3.5 border-l border-slate-800 ml-2 space-y-0.5">
+          <div class="pl-3.5 border-l border-[var(--border-color)] ml-2 space-y-0.5">
             ${rootFolders.map(folder => renderFolderNode(folder)).join('')}
             ${rootScripts.map(script => this.renderScriptItem(script)).join('')}
           </div>
@@ -383,7 +383,7 @@ export class Explorer {
 
     return `
       <div class="script-wrapper" data-script-id="${script.id}">
-        <div class="script-node script-item p-1.5 rounded ${isScriptActive ? 'script-active font-semibold' : 'text-slate-300 hover:bg-slate-800/80'} cursor-pointer flex items-center justify-between"
+        <div class="script-node script-item p-1.5 rounded ${isScriptActive ? 'is-active' : ''} cursor-pointer flex items-center justify-between"
              data-script-id="${script.id}" draggable="true" title="Skript '${script.name}' öffnen">
           <div class="flex items-center space-x-1.5 truncate">
             <button class="btn-script-run-dot w-2 h-2 rounded-full shrink-0 transition-transform cursor-pointer ${dotClass}" 
@@ -394,14 +394,14 @@ export class Explorer {
           </div>
           <div class="flex items-center space-x-1 shrink-0">
             ${hasCompanion ? `
-              <span class="badge-har text-[9px] px-1.5 py-0.2 rounded font-mono cursor-pointer transition ${isCompanionActive ? 'ring-1 ring-amber-400 bg-amber-500/35 text-amber-100 font-bold' : ''}" 
+              <span class="badge ${isCompanionActive ? 'badge-amber is-active ring-1 ring-amber-400' : 'badge-slate'} badge-har cursor-pointer" 
                     data-script-id="${script.id}" 
                     data-companion-name="${companion.name}"
                     title="Klicken, um Begleitdatei '${companion.name}' im Editor zu öffnen">
                 HAR
               </span>
             ` : ''}
-            <span class="text-[10px] text-slate-400 font-mono">v${script.version}</span>
+            <span class="badge badge-slate font-mono">v${script.version}</span>
           </div>
         </div>
       </div>

@@ -16,7 +16,7 @@ export class ContextMenu {
 
     const menu = document.createElement('div');
     menu.id = 'explorer-context-menu';
-    menu.className = 'fixed rounded-lg py-1.5 z-50 min-w-[190px] text-xs select-none backdrop-blur-md animate-in fade-in duration-100';
+    menu.className = 'panel fixed py-1.5 z-50 min-w-[190px] text-xs select-none shadow-2xl animate-in fade-in duration-100';
 
     // Position anpassen, damit Menü nicht aus dem Viewport ragt
     const maxX = window.innerWidth - 210;
@@ -29,11 +29,11 @@ export class ContextMenu {
 
     menu.innerHTML = items.map((item, idx) => {
       if (item.separator) {
-        return `<div class="context-menu-separator my-1 border-t mx-1"></div>`;
+        return `<div class="context-menu-separator my-1 border-t mx-1 opacity-20"></div>`;
       }
       const isDanger = item.danger || (item.label && item.label.toLowerCase().includes('löschen'));
       return `
-        <button class="context-menu-item ${isDanger ? 'item-danger' : ''} w-[calc(100%-8px)] mx-1 text-left px-2.5 py-1.5 rounded-md flex items-center justify-between text-xs transition duration-150 cursor-pointer group" data-idx="${idx}">
+        <button class="context-menu-item ${isDanger ? 'is-error' : ''} w-[calc(100%-8px)] mx-1 text-left px-2.5 py-1.5 rounded-md flex items-center justify-between text-xs transition duration-150 cursor-pointer group" data-idx="${idx}">
           <div class="flex items-center space-x-2.5">
             <i data-lucide="${item.icon || 'circle'}" class="w-3.5 h-3.5 shrink-0"></i>
             <span class="font-medium">${item.label}</span>

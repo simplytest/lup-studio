@@ -10,7 +10,7 @@ export function renderDomainsTab(view) {
   return `
     <div class="space-y-5 max-w-5xl mx-auto">
       <!-- ASSET FILTER SCHALTER -->
-      <div class="border border-[#222227] rounded-xl p-4 bg-[#141419] space-y-3 shadow-sm">
+      <div class="panel p-4 space-y-3">
         <div class="flex items-center justify-between flex-wrap gap-2">
           <div>
             <div class="text-xs font-bold text-slate-200">Asset- & Medien-Filter</div>
@@ -18,13 +18,13 @@ export function renderDomainsTab(view) {
           </div>
           <div class="flex items-center space-x-2">
             <button id="btn-select-all-domains" class="btn btn-secondary btn-sm">Alle Domains</button>
-            <button id="btn-deselect-trackers" class="btn btn-warning btn-sm">Tracker abwählen</button>
+            <button id="btn-deselect-trackers" class="btn btn-sm is-warning">Tracker abwählen</button>
             <button id="btn-only-primary-domain" class="btn btn-secondary btn-sm">Nur Hauptdomain</button>
           </div>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-[#1e1e24]">
-          <label class="flex items-center space-x-2.5 p-2.5 rounded-lg bg-[#0e0e12] border border-[#222227] cursor-pointer hover:border-slate-600 transition">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-[var(--border-color)]">
+          <label class="flex items-center space-x-2.5 p-2.5 rounded-lg panel cursor-pointer hover:border-indigo-500 transition">
             <input type="checkbox" id="chk-filter-images" class="rounded text-indigo-600 focus:ring-0 cursor-pointer" ${view.filterImages ? 'checked' : ''}>
             <div class="text-xs">
               <span class="font-bold text-slate-300">Bilder filtern</span>
@@ -32,7 +32,7 @@ export function renderDomainsTab(view) {
             </div>
           </label>
 
-          <label class="flex items-center space-x-2.5 p-2.5 rounded-lg bg-[#0e0e12] border border-[#222227] cursor-pointer hover:border-slate-600 transition">
+          <label class="flex items-center space-x-2.5 p-2.5 rounded-lg panel cursor-pointer hover:border-indigo-500 transition">
             <input type="checkbox" id="chk-filter-fonts" class="rounded text-indigo-600 focus:ring-0 cursor-pointer" ${view.filterFonts ? 'checked' : ''}>
             <div class="text-xs">
               <span class="font-bold text-slate-300">Schriften filtern</span>
@@ -40,7 +40,7 @@ export function renderDomainsTab(view) {
             </div>
           </label>
 
-          <label class="flex items-center space-x-2.5 p-2.5 rounded-lg bg-[#0e0e12] border border-[#222227] cursor-pointer hover:border-slate-600 transition">
+          <label class="flex items-center space-x-2.5 p-2.5 rounded-lg panel cursor-pointer hover:border-indigo-500 transition">
             <input type="checkbox" id="chk-filter-styles" class="rounded text-indigo-600 focus:ring-0 cursor-pointer" ${view.filterStyles ? 'checked' : ''}>
             <div class="text-xs">
               <span class="font-bold text-slate-300">CSS Stylesheets filtern</span>
@@ -51,13 +51,13 @@ export function renderDomainsTab(view) {
       </div>
 
       <!-- DOMAINS LISTE -->
-      <div class="border border-[#222227] rounded-xl overflow-hidden bg-[#121217] shadow-sm">
-        <div class="px-4 py-2.5 bg-[#16161c] border-b border-[#222227] text-xs font-bold text-slate-300 flex items-center justify-between">
-          <span>Aufgerufene Host-Domains (${domains.length}${q ? ` von ${allDomains.length}` : ''})</span>
+      <div class="panel overflow-hidden">
+        <div class="panel-header">
+          <span class="text-xs font-bold text-slate-300">Aufgerufene Host-Domains (${domains.length}${q ? ` von ${allDomains.length}` : ''})</span>
           <span class="text-[11px] text-slate-400 font-normal">Deaktiviere Domains, um sie komplett aus dem Test auszuschließen</span>
         </div>
 
-        <div class="divide-y divide-[#1e1e24] max-h-[460px] overflow-y-auto">
+        <div class="divide-y divide-[var(--border-color)] max-h-[460px] overflow-y-auto">
           ${domains.length === 0 ? `
             <div class="p-8 text-center text-slate-400 text-xs">
               Keine Domains passend zu "${view.escape(q)}" gefunden.
@@ -67,7 +67,7 @@ export function renderDomainsTab(view) {
             const kb = Math.round(d.total_bytes / 1024);
 
             return `
-              <div class="px-4 py-2.5 flex items-center justify-between hover:bg-[#16161d] transition">
+              <div class="px-4 py-2.5 flex items-center justify-between hover:bg-[var(--bg-hover)] transition">
                 <label class="flex items-center space-x-3 cursor-pointer">
                   <input type="checkbox" class="domain-chk rounded text-indigo-600 focus:ring-0 cursor-pointer" data-domain="${view.escape(d.domain)}" ${!isExcluded ? 'checked' : ''}>
                   <div>

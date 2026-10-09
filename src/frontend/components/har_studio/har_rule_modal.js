@@ -10,9 +10,9 @@ export function renderRuleModal(view) {
 
   return `
     <div id="corr-rule-modal-backdrop" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div class="corr-modal-wrap bg-[#16161c] border border-[#27272a] rounded-xl w-full max-w-lg overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-150">
+      <div class="panel w-full max-w-lg overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-150">
         
-        <div class="px-5 py-3.5 bg-[#1a1a22] border-b border-[#27272a] flex items-center justify-between">
+        <div class="panel-header">
           <div class="flex items-center space-x-2">
             <i data-lucide="key" class="w-4 h-4 text-indigo-400"></i>
             <span class="text-sm font-bold text-slate-100">${isEdit ? 'Korrelations-Regel bearbeiten' : 'Neue Korrelations-Regel definieren'}</span>
@@ -28,7 +28,7 @@ export function renderRuleModal(view) {
             <input type="text" id="modal-rule-token-name" required
                    placeholder="z.B. JWT Auth Token, CSRF Token, Session Cookie"
                    value="${view.escape(rule?.token_name || '')}"
-                   class="corr-modal-input w-full bg-[#0c0c10] border border-[#27272a] rounded-lg px-3 py-2 text-slate-200 focus:border-indigo-500 focus:outline-none font-mono">
+                   class="field font-mono">
           </div>
 
           <div class="grid grid-cols-2 gap-3">
@@ -37,12 +37,12 @@ export function renderRuleModal(view) {
               <input type="text" id="modal-rule-var-name" required
                      placeholder="z.B. auth_token"
                      value="${view.escape(rule?.var_name || '')}"
-                     class="corr-modal-input w-full bg-[#0c0c10] border border-[#27272a] rounded-lg px-3 py-2 text-slate-200 focus:border-indigo-500 focus:outline-none font-mono">
+                     class="field font-mono">
             </div>
 
             <div>
               <label class="block text-slate-300 font-semibold mb-1">Extraktor-Typ</label>
-              <select id="modal-rule-extractor-type" class="corr-modal-select w-full bg-[#0c0c10] border border-[#27272a] rounded-lg px-3 py-2 text-slate-200 focus:border-indigo-500 focus:outline-none">
+              <select id="modal-rule-extractor-type" class="field cursor-pointer">
                 <option value="json_body" ${rule?.extractor_type === 'json_body' ? 'selected' : ''}>JSON Body (z.B. token, data.jwt)</option>
                 <option value="cookie" ${rule?.extractor_type === 'cookie' ? 'selected' : ''}>Cookie (Set-Cookie)</option>
                 <option value="header" ${rule?.extractor_type === 'header' ? 'selected' : ''}>Response Header</option>
@@ -57,12 +57,12 @@ export function renderRuleModal(view) {
             <input type="text" id="modal-rule-extract-path" required
                    placeholder="z.B. access_token oder JSESSIONID oder token_name"
                    value="${view.escape(rule?.extract_path || rule?.token_name || '')}"
-                   class="corr-modal-input w-full bg-[#0c0c10] border border-[#27272a] rounded-lg px-3 py-2 text-slate-200 focus:border-indigo-500 focus:outline-none font-mono">
+                   class="field font-mono">
           </div>
 
           <div>
             <label class="block text-slate-300 font-semibold mb-1">Quell-Request (Response mit Token)</label>
-            <select id="modal-rule-source-url" class="corr-modal-select w-full bg-[#0c0c10] border border-[#27272a] rounded-lg px-3 py-2 text-slate-200 focus:border-indigo-500 focus:outline-none font-mono truncate">
+            <select id="modal-rule-source-url" class="field font-mono truncate cursor-pointer">
               <option value="">-- Automatisch / Erster Request --</option>
               ${entries.map(e => `
                 <option value="${view.escape(e.url)}" ${rule?.source_url === e.url || rule?.source_url === e.path ? 'selected' : ''}>
@@ -77,10 +77,10 @@ export function renderRuleModal(view) {
             <input type="text" id="modal-rule-exact-value"
                    placeholder="Originalwert aus Aufzeichnung, der durch die Variable ersetzt werden soll"
                    value="${view.escape(rule?.exact_value || rule?.value_sample || '')}"
-                   class="corr-modal-input w-full bg-[#0c0c10] border border-[#27272a] rounded-lg px-3 py-2 text-slate-200 focus:border-indigo-500 focus:outline-none font-mono text-[11px]">
+                   class="field font-mono text-[11px]">
           </div>
 
-          <div class="pt-3 border-t border-[#27272a] flex items-center justify-end space-x-2">
+          <div class="panel-footer">
             <button type="button" id="btn-cancel-corr-modal" class="btn btn-secondary btn-md">
               Abbrechen
             </button>

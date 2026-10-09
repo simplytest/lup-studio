@@ -19,7 +19,7 @@ export function renderRequestsTab(view) {
   return `
     <div class="h-full flex flex-col space-y-3">
       <!-- TOP TOOLBAR -->
-      <div class="flex items-center justify-between text-xs text-slate-400 bg-[#141419] border border-[#222227] rounded-lg px-4 py-2 shrink-0">
+      <div class="panel flex items-center justify-between text-xs text-slate-400 px-4 py-2 shrink-0">
         <div class="flex items-center space-x-3">
           <span>Aufrufe: <strong>${entries.length}</strong>${q ? ` (gefiltert von ${allEntries.length})` : ''}</span>
           <span>•</span>
@@ -35,9 +35,9 @@ export function renderRequestsTab(view) {
       <div class="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 min-h-[480px] overflow-hidden">
         
         <!-- LINKE SPALTE: REQUESTS TABELLE -->
-        <div class="lg:col-span-5 border border-[#222227] rounded-xl overflow-hidden bg-[#121217] flex flex-col shadow-sm">
-          <div class="px-3.5 py-2 bg-[#17171e] border-b border-[#222227] text-xs font-bold text-slate-300 flex items-center justify-between shrink-0">
-            <span>HTTP Requests</span>
+        <div class="lg:col-span-5 panel overflow-hidden flex flex-col">
+          <div class="panel-header">
+            <span class="text-xs font-bold text-slate-300">HTTP Requests</span>
             <span class="text-[10px] text-slate-400 font-normal">Klick auf Zeile öffnet Inspektor</span>
           </div>
 
@@ -53,7 +53,7 @@ export function renderRequestsTab(view) {
               const methodBadge = e.method === 'GET' ? 'badge-indigo' : e.method === 'POST' ? 'badge-emerald' : 'badge-amber';
 
               return `
-                <div class="req-row px-3 py-2 flex items-center justify-between hover:bg-[#16161d] transition cursor-pointer ${isActiveRow ? 'active bg-indigo-950/30' : ''}" data-entry-id="${e.id}">
+                <div class="req-row px-3 py-2 flex items-center justify-between hover:bg-[#16161d] transition cursor-pointer ${isActiveRow ? 'is-active bg-indigo-950/30' : ''}" data-entry-id="${e.id}">
                   <div class="flex items-center space-x-2.5 min-w-0 mr-2 flex-1">
                     <input type="checkbox" class="entry-chk rounded text-indigo-600 focus:ring-0 cursor-pointer shrink-0" data-entry-id="${e.id}" ${isSelected ? 'checked' : ''}>
                     <span class="badge ${methodBadge} w-11 justify-center shrink-0 font-bold">${e.method}</span>
@@ -73,7 +73,7 @@ export function renderRequestsTab(view) {
         </div>
 
         <!-- RECHTE SPALTE: REQUEST DETAIL INSPEKTOR -->
-        <div class="lg:col-span-7 border border-[#222227] rounded-xl overflow-hidden bg-[#121217] flex flex-col shadow-sm req-inspector-pane">
+        <div class="lg:col-span-7 panel overflow-hidden flex flex-col req-inspector-pane">
           ${selectedEntry ? renderRequestInspector(view, selectedEntry) : `
             <div class="h-full flex items-center justify-center p-8 text-center text-slate-500 text-xs">
               <div>

@@ -23,30 +23,30 @@ export class NewItemModal {
     modal.id = 'modal-new-item';
     modal.className = 'fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4';
     modal.innerHTML = `
-      <div class="bg-[#18181b] border border-[#27272a] rounded-xl max-w-xs w-full shadow-2xl overflow-hidden text-xs select-none">
-        <div class="modal-header p-3.5 border-b border-[#27272a] flex items-center justify-between bg-[#141418]">
+      <div class="panel max-w-xs w-full shadow-2xl overflow-hidden text-xs select-none">
+        <div class="panel-header">
           <div class="flex items-center space-x-2">
             <i data-lucide="${isScript ? 'file-plus' : 'folder-plus'}" class="w-4 h-4 text-indigo-400"></i>
             <span class="modal-title font-bold text-slate-200">${title}</span>
           </div>
-          <button id="btn-close-new-item" class="text-slate-400 hover:text-white modal-close-btn">
+          <button id="btn-close-new-item" class="btn btn-icon">
             <i data-lucide="x" class="w-4 h-4"></i>
           </button>
         </div>
 
-        <div class="p-4 space-y-3">
+        <div class="panel-body space-y-3">
           <div id="new-item-error-box" class="hidden p-2 rounded bg-rose-500/10 border border-rose-500/30 text-rose-400 text-[11px]"></div>
           <div>
             <label class="text-slate-300 block mb-1 font-medium">${isScript ? 'Skriptname:' : 'Ordnername:'}</label>
-            <input type="text" id="new-item-name" placeholder="${defaultPlaceholder}" class="w-full bg-[#1e1e26] border border-[#27272a] rounded px-3 py-1.5 text-slate-100 focus:outline-none focus:border-indigo-500">
+            <input type="text" id="new-item-name" placeholder="${defaultPlaceholder}" class="field">
           </div>
         </div>
 
-        <div class="modal-footer p-3 bg-[#141418] border-t border-[#27272a] flex justify-end space-x-2">
-          <button id="btn-cancel-new-item" class="btn-modal-cancel px-3 py-1.5 rounded text-slate-400 hover:text-white hover:bg-slate-800">
+        <div class="panel-footer">
+          <button id="btn-cancel-new-item" class="btn btn-secondary">
             Abbrechen
           </button>
-          <button id="btn-submit-new-item" class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-semibold rounded shadow transition cursor-pointer">
+          <button id="btn-submit-new-item" class="btn btn-primary">
             <span>Erstellen</span>
           </button>
         </div>

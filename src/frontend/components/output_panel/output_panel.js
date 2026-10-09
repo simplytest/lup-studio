@@ -223,7 +223,7 @@ export class OutputPanel {
         scrollEl.appendChild(lineDiv);
         scrollEl.scrollTop = scrollEl.scrollHeight;
       }
-      const logTabBtn = this.container?.querySelector('.vu-subtab-btn[data-subtab="console"]');
+      const logTabBtn = this.container?.querySelector('[data-subtab="console"]');
       if (logTabBtn) {
         logTabBtn.textContent = `k6 Konsole (${this.vuLogs.length} Zeilen)`;
       }
@@ -232,11 +232,11 @@ export class OutputPanel {
       if (this.vuCalls.length === 1) {
         this.selectedCallIndex = 1;
       }
-      const protoTabBtn = this.container?.querySelector('.vu-subtab-btn[data-subtab="protocol"]');
+      const protoTabBtn = this.container?.querySelector('[data-subtab="protocol"]');
       if (protoTabBtn) {
         protoTabBtn.textContent = `HTTP Protokoll (${this.vuCalls.length})`;
       }
-      const mainBadge = this.container?.querySelector('.panel-tab-btn[data-tab="1vu"] span.font-mono');
+      const mainBadge = this.container?.querySelector('[data-tab="1vu"] span.badge');
       if (mainBadge) {
         mainBadge.textContent = this.vuCalls.length;
       }
@@ -276,24 +276,24 @@ export class OutputPanel {
         <div id="panel-splitter" class="h-1.5 w-full bg-transparent hover:bg-indigo-500/50 cursor-ns-resize shrink-0 absolute -top-1 left-0 z-30 transition-colors" title="Klicken und ziehen, um die Leiste zu vergrößern"></div>
 
         <!-- 2. PANEL HEADER & TABS -->
-        <div class="h-8 px-2 bg-[#16161b] border-b border-[#27272a] flex items-center justify-between text-xs shrink-0 z-10 overflow-x-auto">
+        <div class="h-8 px-2 bg-[#16161b] border-b border-[#27272a] flex items-center justify-between text-xs shrink-0 z-10">
           <!-- Terminal Tabs Liste -->
-          <div class="flex items-center space-x-1 overflow-x-auto no-scrollbar py-0.5">
+          <div class="flex items-center space-x-1 overflow-x-auto no-scrollbar h-full">
             <!-- 1-VU Output Tab -->
-            <button class="panel-tab-btn flex items-center space-x-1.5 px-2.5 py-1 rounded text-[11px] font-medium transition cursor-pointer ${this.activeTab === '1vu' ? 'bg-[#1e1e24] text-indigo-400 font-semibold' : 'text-slate-400 hover:text-slate-200'}" data-tab="1vu">
+            <button class="tab ${this.activeTab === '1vu' ? 'is-active' : ''}" data-tab="1vu">
               <i data-lucide="${this.is1VuRunning ? 'loader-2' : 'play-circle'}" class="w-3.5 h-3.5 ${this.is1VuRunning ? 'animate-spin text-amber-400' : ''}"></i>
               <span>1-VU Output</span>
-              ${this.vuCalls.length > 0 ? `<span class="px-1.5 py-0.2 rounded-full text-[9px] font-mono bg-indigo-900/60 text-indigo-300 font-bold">${this.vuCalls.length}</span>` : ''}
+              ${this.vuCalls.length > 0 ? `<span class="badge badge-indigo">${this.vuCalls.length}</span>` : ''}
             </button>
 
             <!-- Git Tab -->
-            <button class="panel-tab-btn flex items-center space-x-1.5 px-2.5 py-1 rounded text-[11px] font-medium transition cursor-pointer ${this.activeTab === 'git' ? 'bg-[#1e1e24] text-indigo-400 font-semibold' : 'text-slate-400 hover:text-slate-200'}" data-tab="git">
+            <button class="tab ${this.activeTab === 'git' ? 'is-active' : ''}" data-tab="git">
               <i data-lucide="git-commit" class="w-3.5 h-3.5"></i>
               <span>Git</span>
             </button>
 
             <!-- Cluster Telemetry Tab -->
-            <button class="panel-tab-btn flex items-center space-x-1.5 px-2.5 py-1 rounded text-[11px] font-medium transition cursor-pointer ${this.activeTab === 'telemetry' ? 'bg-[#1e1e24] text-indigo-400 font-semibold' : 'text-slate-400 hover:text-slate-200'}" data-tab="telemetry">
+            <button class="tab ${this.activeTab === 'telemetry' ? 'is-active' : ''}" data-tab="telemetry">
               <i data-lucide="activity" class="w-3.5 h-3.5"></i>
               <span>Cluster</span>
             </button>
@@ -303,10 +303,10 @@ export class OutputPanel {
 
             <!-- Interaktive Workspace-Terminal-Tabs -->
             ${this.terminals.map(term => `
-              <div class="panel-tab-btn flex items-center space-x-1 px-2.5 py-1 rounded text-[11px] font-mono transition cursor-pointer group ${this.activeTab === term.id ? 'bg-[#1e1e24] text-emerald-400 font-semibold border-b-2 border-emerald-500' : 'text-slate-400 hover:text-slate-200'}" data-tab="${term.id}">
+              <div class="tab ${this.activeTab === term.id ? 'is-active' : ''} group" data-tab="${term.id}">
                 <i data-lucide="terminal" class="w-3 h-3 text-emerald-500"></i>
                 <span>${term.name}</span>
-                <button class="btn-close-term p-0.5 rounded hover:bg-rose-950/60 hover:text-rose-400 text-slate-500 transition ml-1" data-term-id="${term.id}" title="Terminal schließen">
+                <button class="btn btn-icon btn-close-term p-0.5 hover:text-rose-400 ml-1" data-term-id="${term.id}" title="Terminal schließen">
                   <i data-lucide="x" class="w-2.5 h-2.5"></i>
                 </button>
               </div>
@@ -314,22 +314,22 @@ export class OutputPanel {
           </div>
 
           <!-- Rechte Aktionen (Clear, Plus für weiteres Terminal, Collapse, Close) -->
-          <div class="flex items-center space-x-1 text-slate-400 shrink-0 ml-2">
+          <div class="flex items-center space-x-1 shrink-0 ml-2">
             <!-- CLEAR -->
-            <button id="btn-clear-terminal" class="p-1 hover:text-slate-200 rounded hover:bg-slate-800 transition" title="Ausgabe leeren">
+            <button id="btn-clear-terminal" class="btn btn-icon" title="Ausgabe leeren">
               <i data-lucide="trash" class="w-3.5 h-3.5"></i>
             </button>
             <!-- PLUS (Neues Terminal) -->
-            <button id="btn-add-terminal" class="p-1 hover:text-emerald-400 rounded hover:bg-slate-800 transition" title="Neues Workspace-Terminal öffnen (+)">
+            <button id="btn-add-terminal" class="btn btn-icon text-emerald-400" title="Neues Workspace-Terminal öffnen (+)">
               <i data-lucide="plus" class="w-3.5 h-3.5 text-emerald-400"></i>
             </button>
             <div class="h-3 w-[1px] bg-[#27272a] mx-0.5"></div>
             <!-- MINIMIEREN / AUFKLAPPEN -->
-            <button id="btn-toggle-panel" class="p-1 hover:text-slate-200 rounded hover:bg-slate-800 transition" title="${this.isCollapsed ? 'Panel aufklappen' : 'Panel ausblenden'}">
+            <button id="btn-toggle-panel" class="btn btn-icon" title="${this.isCollapsed ? 'Panel aufklappen' : 'Panel ausblenden'}">
               <i data-lucide="${this.isCollapsed ? 'chevron-up' : 'chevron-down'}" class="w-3.5 h-3.5"></i>
             </button>
             <!-- SCHLIESSEN -->
-            <button id="btn-close-panel" class="p-1 hover:text-slate-200 rounded hover:bg-slate-800 transition" title="Panel schließen">
+            <button id="btn-close-panel" class="btn btn-icon" title="Panel schließen">
               <i data-lucide="x" class="w-3.5 h-3.5"></i>
             </button>
           </div>
@@ -386,14 +386,14 @@ export class OutputPanel {
       <div class="flex-1 flex flex-col h-full overflow-hidden">
         <!-- 1-VU SUB-NAVIGATION & RUN-STATUS -->
         <div class="h-7 px-3 bg-[#131317] border-b border-[#222227] flex items-center justify-between text-xs shrink-0">
-          <div class="flex items-center space-x-2">
-            <button class="vu-subtab-btn px-2 py-0.5 rounded text-[10px] font-mono cursor-pointer transition ${this.vuSubTab === 'protocol' ? 'bg-indigo-950/80 text-indigo-300 font-bold border border-indigo-500/40' : 'text-slate-400 hover:text-slate-200'}" data-subtab="protocol">
+          <div class="flex items-center space-x-1 h-full">
+            <button class="tab ${this.vuSubTab === 'protocol' ? 'is-active' : ''}" data-subtab="protocol">
               HTTP Protokoll (${this.vuCalls.length})
             </button>
-            <button class="vu-subtab-btn px-2 py-0.5 rounded text-[10px] font-mono cursor-pointer transition ${this.vuSubTab === 'metrics' ? 'bg-indigo-950/80 text-indigo-300 font-bold border border-indigo-500/40' : 'text-slate-400 hover:text-slate-200'}" data-subtab="metrics">
+            <button class="tab ${this.vuSubTab === 'metrics' ? 'is-active' : ''}" data-subtab="metrics">
               Zeiten & Metriken (TTFB / TTR)
             </button>
-            <button class="vu-subtab-btn px-2 py-0.5 rounded text-[10px] font-mono cursor-pointer transition ${this.vuSubTab === 'console' ? 'bg-indigo-950/80 text-indigo-300 font-bold border border-indigo-500/40' : 'text-slate-400 hover:text-slate-200'}" data-subtab="console">
+            <button class="tab ${this.vuSubTab === 'console' ? 'is-active' : ''}" data-subtab="console">
               k6 Konsole (${this.vuLogs.length} Zeilen)
             </button>
           </div>
@@ -404,7 +404,7 @@ export class OutputPanel {
                 <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping mr-1.5"></span>
                 k6 1-VU aktiv...
               </span>
-              <button id="btn-stop-vu-inline" class="px-2 py-0.5 bg-rose-950/80 hover:bg-rose-900 border border-rose-500/50 text-rose-300 rounded text-[10px] font-mono cursor-pointer flex items-center space-x-1 transition shadow-sm" title="Testlauf sofort abbrechen (Shift+F5)">
+              <button id="btn-stop-vu-inline" class="btn btn-sm is-error" title="Testlauf sofort abbrechen (Shift+F5)">
                 <i data-lucide="square" class="w-2.5 h-2.5 fill-current"></i>
                 <span>Abbrechen</span>
               </button>
@@ -559,7 +559,7 @@ export class OutputPanel {
           <div>${hasErrors ? 'Beim Starten des Laufs ist ein Fehler aufgetreten.' : 'Noch keine HTTP-Verkehrsdaten vorhanden.'}</div>
           <div class="text-[10px] text-slate-400">${hasErrors ? 'Prüfe den Tab "k6 Konsole" für Fehlermeldungen.' : 'Klicke oben rechts auf den grünen Play-Button (F5 / Run), um den 1-VU Probelauf mit Verkehrsaufzeichnung zu starten.'}</div>
           ${hasErrors ? `
-            <button class="mt-2 px-3 py-1 bg-rose-950/60 hover:bg-rose-900 border border-rose-500/50 text-rose-300 rounded text-[10px] font-mono cursor-pointer" onclick="document.querySelector('.vu-subtab-btn[data-subtab=console]')?.click()">
+            <button class="btn btn-sm is-error mt-2 font-mono" onclick="document.querySelector('[data-subtab=console]')?.click()">
               k6 Konsole anzeigen
             </button>
           ` : ''}
@@ -659,15 +659,15 @@ export class OutputPanel {
             <div class="h-8 px-2 proto-pane-nav flex items-center justify-between text-xs shrink-0">
               <!-- TABS -->
               <div class="flex items-center space-x-1">
-                <button class="proto-tab-btn tab-req ${this.callDetailTab === 'request' ? 'active' : ''}" data-call-tab="request">
+                <button class="tab ${this.callDetailTab === 'request' ? 'is-active' : ''}" data-call-tab="request">
                   <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i>
                   <span>Request</span>
                   <span class="text-[9px] opacity-70 font-mono">(${reqHeadersList.length} Hdr${reqCookies.length > 0 ? `, ${reqCookies.length} Ck` : ''})</span>
                 </button>
-                <button class="proto-tab-btn tab-res ${this.callDetailTab === 'response' ? 'active' : ''}" data-call-tab="response">
+                <button class="tab ${this.callDetailTab === 'response' ? 'is-active' : ''}" data-call-tab="response">
                   <i data-lucide="arrow-down-left" class="w-3.5 h-3.5"></i>
                   <span>Response</span>
-                  <span class="badge ${isOk ? 'badge-emerald' : 'badge-rose'} text-[9px] py-0">${status || 'ERR'}</span>
+                  <span class="badge ${isOk ? 'is-success' : 'is-error'} text-[9px] py-0">${status || 'ERR'}</span>
                 </button>
               </div>
 
@@ -676,9 +676,9 @@ export class OutputPanel {
                 <div class="flex items-center space-x-1.5">
                   <div class="relative flex items-center">
                     <i data-lucide="search" class="w-3 h-3 text-slate-400 absolute left-2 pointer-events-none"></i>
-                    <input type="text" id="resp-search-input" value="${this.escape(this.responseSearchQuery)}" placeholder="In Response suchen..." class="proto-search-input rounded pl-7 pr-6 py-0.5 text-[10px] font-mono w-48 focus:outline-none">
+                    <input type="text" id="resp-search-input" value="${this.escape(this.responseSearchQuery)}" placeholder="In Response suchen..." class="field rounded pl-7 pr-6 py-0.5 text-[10px] font-mono w-48">
                     ${this.responseSearchQuery ? `
-                      <button id="btn-clear-resp-search" class="absolute right-1.5 opacity-60 hover:opacity-100 p-0.5 rounded cursor-pointer" title="Suche leeren">
+                      <button id="btn-clear-resp-search" class="btn btn-icon absolute right-1 p-0.5" title="Suche leeren">
                         <i data-lucide="x" class="w-2.5 h-2.5"></i>
                       </button>
                     ` : ''}
@@ -694,15 +694,15 @@ export class OutputPanel {
             <div class="flex-1 overflow-hidden flex flex-col">
               ${this.callDetailTab === 'request' ? `
                 <!-- REQUEST SUB-TABS (HEADERS / COOKIES / BODY) -->
-                <div class="h-7 px-3 proto-pane-subnav flex items-center space-x-1 shrink-0">
-                  <button class="proto-subtab-btn subtab-req ${this.reqSubTab === 'headers' ? 'active' : ''}" data-req-subtab="headers">
+                <div class="h-7 px-3 flex items-center space-x-1 shrink-0 bg-[#16161b] border-b border-[#222227]">
+                  <button class="tab ${this.reqSubTab === 'headers' ? 'is-active' : ''}" data-req-subtab="headers">
                     Header (${reqHeadersList.length})
                   </button>
-                  <button class="proto-subtab-btn subtab-req ${this.reqSubTab === 'cookies' ? 'active' : ''}" data-req-subtab="cookies">
+                  <button class="tab ${this.reqSubTab === 'cookies' ? 'is-active' : ''}" data-req-subtab="cookies">
                     Cookies (${reqCookies.length})
                   </button>
                   ${hasReqBody ? `
-                    <button class="proto-subtab-btn subtab-req ${this.reqSubTab === 'body' ? 'active' : ''}" data-req-subtab="body">
+                    <button class="tab ${this.reqSubTab === 'body' ? 'is-active' : ''}" data-req-subtab="body">
                       Payload / Body
                     </button>
                   ` : ''}
@@ -715,15 +715,15 @@ export class OutputPanel {
                 </div>
               ` : `
                 <!-- RESPONSE SUB-TABS (PREVIEW / HEADERS / COOKIES) -->
-                <div class="h-7 px-3 proto-pane-subnav flex items-center justify-between shrink-0">
-                  <div class="flex items-center space-x-1">
-                    <button class="proto-subtab-btn subtab-res ${this.resSubTab === 'preview' ? 'active' : ''}" data-res-subtab="preview">
+                <div class="h-7 px-3 flex items-center justify-between shrink-0 bg-[#16161b] border-b border-[#222227]">
+                  <div class="flex items-center space-x-1 h-full">
+                    <button class="tab ${this.resSubTab === 'preview' ? 'is-active' : ''}" data-res-subtab="preview">
                       Preview / Body
                     </button>
-                    <button class="proto-subtab-btn subtab-res ${this.resSubTab === 'headers' ? 'active' : ''}" data-res-subtab="headers">
+                    <button class="tab ${this.resSubTab === 'headers' ? 'is-active' : ''}" data-res-subtab="headers">
                       Header (${resHeadersList.length})
                     </button>
-                    <button class="proto-subtab-btn subtab-res ${this.resSubTab === 'cookies' ? 'active' : ''}" data-res-subtab="cookies">
+                    <button class="tab ${this.resSubTab === 'cookies' ? 'is-active' : ''}" data-res-subtab="cookies">
                       Cookies (${resCookies.length})
                     </button>
                   </div>
@@ -1086,43 +1086,43 @@ export class OutputPanel {
         <!-- METRIK KARTEN GRID -->
         <div class="grid grid-cols-4 gap-3">
           <!-- 1. TTFB (Time To First Byte) -->
-          <div class="border border-[#222227] rounded p-3 bg-[#131318]">
+          <div class="panel p-3">
             <div class="text-indigo-400 font-bold text-xs mb-1">TTFB (First Byte)</div>
-            <div class="text-2xl font-bold text-slate-100">${ttfb.avg_ms ?? '-'} <span class="text-xs text-slate-400 font-normal">ms (avg)</span></div>
-            <div class="mt-2 text-[10px] text-slate-400 space-y-0.5 border-t border-[#1f1f26] pt-1.5">
+            <div class="text-2xl font-bold">${ttfb.avg_ms ?? '-'} <span class="text-xs text-slate-400 font-normal">ms (avg)</span></div>
+            <div class="mt-2 text-[10px] text-slate-400 space-y-0.5 border-t border-[var(--border-color)] pt-1.5">
               <div class="flex justify-between"><span>Min / Med / Max:</span> <span>${ttfb.min_ms ?? '-'} / ${ttfb.med_ms ?? '-'} / ${ttfb.max_ms ?? '-'} ms</span></div>
-              <div class="flex justify-between"><span>P90 / P95:</span> <span class="text-indigo-300">${ttfb.p90_ms ?? '-'} / ${ttfb.p95_ms ?? '-'} ms</span></div>
+              <div class="flex justify-between"><span>P90 / P95:</span> <span class="text-indigo-400 font-medium">${ttfb.p90_ms ?? '-'} / ${ttfb.p95_ms ?? '-'} ms</span></div>
             </div>
           </div>
 
           <!-- 2. TTR (Time To Receive / Content Download) -->
-          <div class="border border-[#222227] rounded p-3 bg-[#131318]">
-            <div class="text-emerald-400 font-bold text-xs mb-1">TTR (Receive)</div>
-            <div class="text-2xl font-bold text-slate-100">${ttr.avg_ms ?? '-'} <span class="text-xs text-slate-400 font-normal">ms (avg)</span></div>
-            <div class="mt-2 text-[10px] text-slate-400 space-y-0.5 border-t border-[#1f1f26] pt-1.5">
+          <div class="panel p-3">
+            <div class="text-emerald-500 font-bold text-xs mb-1">TTR (Receive)</div>
+            <div class="text-2xl font-bold">${ttr.avg_ms ?? '-'} <span class="text-xs text-slate-400 font-normal">ms (avg)</span></div>
+            <div class="mt-2 text-[10px] text-slate-400 space-y-0.5 border-t border-[var(--border-color)] pt-1.5">
               <div class="flex justify-between"><span>Min / Med / Max:</span> <span>${ttr.min_ms ?? '-'} / ${ttr.med_ms ?? '-'} / ${ttr.max_ms ?? '-'} ms</span></div>
-              <div class="flex justify-between"><span>P90 / P95:</span> <span class="text-emerald-300">${ttr.p90_ms ?? '-'} / ${ttr.p95_ms ?? '-'} ms</span></div>
+              <div class="flex justify-between"><span>P90 / P95:</span> <span class="text-emerald-500 font-medium">${ttr.p90_ms ?? '-'} / ${ttr.p95_ms ?? '-'} ms</span></div>
             </div>
           </div>
 
           <!-- 3. Gesamtdauer (Duration) -->
-          <div class="border border-[#222227] rounded p-3 bg-[#131318]">
-            <div class="text-sky-400 font-bold text-xs mb-1">Request Duration</div>
-            <div class="text-2xl font-bold text-slate-100">${duration.avg_ms ?? '-'} <span class="text-xs text-slate-400 font-normal">ms (avg)</span></div>
-            <div class="mt-2 text-[10px] text-slate-400 space-y-0.5 border-t border-[#1f1f26] pt-1.5">
+          <div class="panel p-3">
+            <div class="text-sky-500 font-bold text-xs mb-1">Request Duration</div>
+            <div class="text-2xl font-bold">${duration.avg_ms ?? '-'} <span class="text-xs text-slate-400 font-normal">ms (avg)</span></div>
+            <div class="mt-2 text-[10px] text-slate-400 space-y-0.5 border-t border-[var(--border-color)] pt-1.5">
               <div class="flex justify-between"><span>Min / Med / Max:</span> <span>${duration.min_ms ?? '-'} / ${duration.med_ms ?? '-'} / ${duration.max_ms ?? '-'} ms</span></div>
-              <div class="flex justify-between"><span>P90 / P95:</span> <span class="text-sky-300">${duration.p90_ms ?? '-'} / ${duration.p95_ms ?? '-'} ms</span></div>
+              <div class="flex justify-between"><span>P90 / P95:</span> <span class="text-sky-500 font-medium">${duration.p90_ms ?? '-'} / ${duration.p95_ms ?? '-'} ms</span></div>
             </div>
           </div>
 
           <!-- 4. Group Duration (Transaktionsdauer) -->
-          <div class="border border-[#222227] rounded p-3 bg-[#131318]">
+          <div class="panel p-3">
             <div class="vu-col-avg font-bold text-xs mb-1 flex items-center justify-between">
               <span>Group Duration</span>
               <span class="badge badge-indigo">Transaktionen</span>
             </div>
-            <div class="text-2xl font-bold text-slate-100">${groupDuration.avg_ms ?? '-'} <span class="text-xs text-slate-400 font-normal">ms (avg)</span></div>
-            <div class="mt-2 text-[10px] text-slate-400 space-y-0.5 border-t border-[#1f1f26] pt-1.5">
+            <div class="text-2xl font-bold">${groupDuration.avg_ms ?? '-'} <span class="text-xs text-slate-400 font-normal">ms (avg)</span></div>
+            <div class="mt-2 text-[10px] text-slate-400 space-y-0.5 border-t border-[var(--border-color)] pt-1.5">
               <div class="flex justify-between"><span>Min / Med / Max:</span> <span>${groupDuration.min_ms ?? '-'} / ${groupDuration.med_ms ?? '-'} / ${groupDuration.max_ms ?? '-'} ms</span></div>
               <div class="flex justify-between"><span>P90 / P95:</span> <span class="vu-col-avg font-bold">${groupDuration.p90_ms ?? '-'} / ${groupDuration.p95_ms ?? '-'} ms</span></div>
             </div>
@@ -1130,7 +1130,7 @@ export class OutputPanel {
         </div>
 
         <!-- TRANSAKTIONEN / SCHRITTE BREAKDOWN -->
-        <div class="border border-[#222227] rounded p-3 bg-[#131318] space-y-2.5">
+        <div class="panel p-3 space-y-2.5">
           <div class="flex items-center justify-between">
             <div class="font-bold text-slate-200 text-xs flex items-center gap-2">
               <span>Transaktions- & Schritt-Laufzeiten (k6 group)</span>
@@ -1270,7 +1270,7 @@ export class OutputPanel {
     }
 
     // 2. Tab Navigation (1-VU, Git, Telemetry, Terminals)
-    this.container.querySelectorAll('.panel-tab-btn[data-tab]').forEach(btn => {
+    this.container.querySelectorAll('[data-tab]').forEach(btn => {
       btn.addEventListener('click', (e) => {
         if (e.target.closest('.btn-close-term')) return;
         this.activeTab = btn.getAttribute('data-tab');
@@ -1279,7 +1279,7 @@ export class OutputPanel {
     });
 
     // 3. Subtab Navigation im 1-VU Tab
-    this.container.querySelectorAll('.vu-subtab-btn').forEach(btn => {
+    this.container.querySelectorAll('[data-subtab]').forEach(btn => {
       btn.addEventListener('click', () => {
         this.vuSubTab = btn.getAttribute('data-subtab');
         this.render();
@@ -1339,7 +1339,7 @@ export class OutputPanel {
     }
 
     // 4c. Call Inspector Haupt-Tabs (Request vs. Response)
-    this.container.querySelectorAll('.proto-tab-btn[data-call-tab]').forEach(btn => {
+    this.container.querySelectorAll('[data-call-tab]').forEach(btn => {
       btn.addEventListener('click', () => {
         this.callDetailTab = btn.getAttribute('data-call-tab');
         this.render();
@@ -1347,7 +1347,7 @@ export class OutputPanel {
     });
 
     // 4d. Request Sub-Tabs (Headers / Cookies / Body)
-    this.container.querySelectorAll('.proto-subtab-btn[data-req-subtab]').forEach(btn => {
+    this.container.querySelectorAll('[data-req-subtab]').forEach(btn => {
       btn.addEventListener('click', () => {
         this.reqSubTab = btn.getAttribute('data-req-subtab');
         this.render();
@@ -1355,7 +1355,7 @@ export class OutputPanel {
     });
 
     // 4e. Response Sub-Tabs (Preview / Headers / Cookies)
-    this.container.querySelectorAll('.proto-subtab-btn[data-res-subtab]').forEach(btn => {
+    this.container.querySelectorAll('[data-res-subtab]').forEach(btn => {
       btn.addEventListener('click', () => {
         this.resSubTab = btn.getAttribute('data-res-subtab');
         this.render();

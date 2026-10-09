@@ -43,20 +43,20 @@ export class ProjectModal {
     modal.id = 'modal-project-create';
     modal.className = 'fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4';
     modal.innerHTML = `
-      <div class="bg-[#18181b] border border-[#27272a] rounded-xl max-w-sm w-full shadow-2xl overflow-hidden text-xs select-none">
+      <div class="panel max-w-sm w-full shadow-2xl overflow-hidden text-xs select-none">
         <!-- HEADER -->
-        <div class="modal-header p-4 border-b border-[#27272a] flex items-center justify-between bg-[#141418]">
+        <div class="panel-header">
           <div class="flex items-center space-x-2">
             <i data-lucide="${isEdit ? 'edit-3' : 'folder-plus'}" class="w-4 h-4 ${isEdit ? 'text-indigo-400' : 'text-emerald-400'}"></i>
             <span class="modal-title font-bold text-slate-200">${isEdit ? 'Projekt bearbeiten / umbenennen' : 'Neues Lasttest-Projekt anlegen'}</span>
           </div>
-          <button id="btn-close-project-modal" class="text-slate-400 hover:text-white modal-close-btn">
+          <button id="btn-close-project-modal" class="btn btn-icon">
             <i data-lucide="x" class="w-4 h-4"></i>
           </button>
         </div>
 
         <!-- FORM CONTENT -->
-        <div class="p-5 space-y-3.5">
+        <div class="panel-body space-y-3.5">
           <div id="project-error-box" class="hidden p-2 rounded bg-rose-500/10 border border-rose-500/30 text-rose-400 text-[11px]"></div>
 
           <!-- PROJEKTNAME & ICON AUSWAHL -->
@@ -64,19 +64,19 @@ export class ProjectModal {
             <label class="text-slate-300 block mb-1 font-medium">Projekt-Icon & Name:</label>
             <div class="flex items-center space-x-2">
               <div class="relative">
-                <button type="button" id="btn-project-icon-picker" class="w-9 h-8 bg-[#1e1e26] hover:bg-[#27272a] border border-[#27272a] rounded flex items-center justify-center text-base focus:outline-none focus:border-indigo-500 shadow-sm transition" title="Icon auswählen">
+                <button type="button" id="btn-project-icon-picker" class="btn btn-secondary w-9 h-8 text-base shadow-sm" title="Icon auswählen">
                   <span id="selected-icon-display">${this.selectedIcon}</span>
                 </button>
                 <!-- ICON PALETTE POPOVER -->
-                <div id="icon-palette-popover" class="hidden absolute top-10 left-0 bg-[#18181b] border border-[#27272a] rounded-lg shadow-2xl p-2 z-50 grid grid-cols-4 gap-1.5 w-44">
+                <div id="icon-palette-popover" class="hidden absolute top-10 left-0 panel shadow-2xl p-2 z-50 grid grid-cols-4 gap-1.5 w-44">
                   ${this.availableIcons.map(ic => `
-                    <button type="button" class="btn-palette-icon p-1.5 rounded hover:bg-indigo-600/30 hover:border-indigo-500/50 border border-transparent text-base flex items-center justify-center transition" data-icon="${ic}">
+                    <button type="button" class="btn btn-ghost p-1.5 text-base" data-icon="${ic}">
                       ${ic}
                     </button>
                   `).join('')}
                 </div>
               </div>
-              <input type="text" id="proj-name" value="${isEdit ? this.escapeHtml(this.editingProject.name) : ''}" placeholder="z. B. Checkout API" class="flex-1 bg-[#1e1e26] border border-[#27272a] rounded px-3 py-1.5 text-slate-100 focus:outline-none focus:border-indigo-500">
+              <input type="text" id="proj-name" value="${isEdit ? this.escapeHtml(this.editingProject.name) : ''}" placeholder="z. B. Checkout API" class="field flex-1">
             </div>
           </div>
 
@@ -86,10 +86,10 @@ export class ProjectModal {
             ${isEdit ? `
               <div class="disabled-engine-box w-full bg-[#1e1e26]/50 border border-[#27272a] rounded px-3 py-1.5 text-slate-400 flex items-center justify-between">
                 <span>${this.editingProject.engine_type === 'k6' ? 'Grafana k6 (Modern JavaScript / 50k VUs)' : 'Apache JMeter (Legacy XML / .jmx)'}</span>
-                <span class="engine-badge text-[10px] bg-slate-800 px-1.5 py-0.5 rounded uppercase font-mono">${this.editingProject.engine_type}</span>
+                <span class="badge font-mono uppercase">${this.editingProject.engine_type}</span>
               </div>
             ` : `
-              <select id="proj-engine" class="w-full bg-[#1e1e26] border border-[#27272a] rounded px-3 py-1.5 text-slate-200 focus:outline-none focus:border-indigo-500">
+              <select id="proj-engine" class="field">
                 <option value="k6">Grafana k6 (Modern JavaScript / 50k VUs)</option>
                 <option value="jmeter">Apache JMeter (Legacy XML / .jmx)</option>
               </select>
@@ -99,7 +99,7 @@ export class ProjectModal {
           <!-- BESCHREIBUNG -->
           <div>
             <label class="text-slate-300 block mb-1 font-medium">Beschreibung (optional):</label>
-            <textarea id="proj-desc" rows="2" placeholder="Kurze Beschreibung des Lastszenarios" class="w-full bg-[#1e1e26] border border-[#27272a] rounded px-3 py-1.5 text-slate-100 focus:outline-none focus:border-indigo-500 resize-none">${isEdit ? this.escapeHtml(this.editingProject.description || '') : ''}</textarea>
+            <textarea id="proj-desc" rows="2" placeholder="Kurze Beschreibung des Lastszenarios" class="field resize-none">${isEdit ? this.escapeHtml(this.editingProject.description || '') : ''}</textarea>
           </div>
 
           <!-- WORKSPACE PFAD -->
@@ -113,26 +113,26 @@ export class ProjectModal {
           ` : `
             <div>
               <label class="text-slate-300 block mb-1 font-medium">Workspace-Verzeichnis (Festplatte):</label>
-              <input type="text" id="proj-workspace" value="${this.defaultWorkspacePath || '~/.luprunner/workspaces'}" placeholder="~/.luprunner/workspaces" class="w-full bg-[#1e1e26] border border-[#27272a] rounded px-3 py-1.5 text-slate-300 font-mono text-[11px] focus:outline-none focus:border-indigo-500">
+              <input type="text" id="proj-workspace" value="${this.defaultWorkspacePath || '~/.luprunner/workspaces'}" placeholder="~/.luprunner/workspaces" class="field font-mono text-[11px]">
               <span class="text-[10px] text-slate-500 mt-0.5 block">Basispfad, in dem der Projektordner und das Git-Repo angelegt werden.</span>
             </div>
 
-            <div class="info-box-git p-2.5 rounded bg-slate-900/80 border border-slate-800 text-[11px] text-slate-400 space-y-1">
-              <div class="flex items-center space-x-1.5 text-indigo-400 font-semibold">
+            <div class="info-box-git p-2.5 rounded text-[11px] space-y-1">
+              <div class="flex items-center space-x-1.5 font-semibold info-box-git-title">
                 <i data-lucide="git-branch" class="w-3.5 h-3.5"></i>
                 <span>Automatische Git-Initialisierung</span>
               </div>
-              <div class="info-box-git-desc">Erstellt einen physischen Ordner mit <code class="text-slate-300">git init -b main</code>, starter-Skript und initialem Commit auf Ihrer Festplatte.</div>
+              <div class="info-box-git-desc">Erstellt einen physischen Ordner mit <code>git init -b main</code>, starter-Skript und initialem Commit auf Ihrer Festplatte.</div>
             </div>
           `}
         </div>
 
         <!-- FOOTER -->
-        <div class="modal-footer p-3 bg-[#141418] border-t border-[#27272a] flex justify-end space-x-2">
-          <button id="btn-cancel-project" class="btn-modal-cancel px-3 py-1.5 rounded text-slate-400 hover:text-white hover:bg-slate-800">
+        <div class="panel-footer">
+          <button id="btn-cancel-project" class="btn btn-secondary">
             Abbrechen
           </button>
-          <button id="btn-submit-project" class="px-4 py-1.5 ${isEdit ? 'bg-indigo-600 hover:bg-indigo-500' : 'bg-emerald-600 hover:bg-emerald-500'} text-white font-semibold rounded shadow transition flex items-center space-x-1.5 cursor-pointer">
+          <button id="btn-submit-project" class="btn btn-primary">
             <span>${isEdit ? 'Änderungen speichern' : 'Projekt initialisieren'}</span>
           </button>
         </div>
@@ -157,7 +157,7 @@ export class ProjectModal {
       iconPopover.classList.toggle('hidden');
     };
 
-    modal.querySelectorAll('.btn-palette-icon').forEach(btn => {
+    modal.querySelectorAll('[data-icon]').forEach(btn => {
       btn.onclick = (e) => {
         e.stopPropagation();
         this.selectedIcon = btn.getAttribute('data-icon');

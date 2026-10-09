@@ -10,7 +10,7 @@ export function renderGroupsTab(view) {
 
   return `
     <div class="space-y-4 max-w-5xl mx-auto">
-      <div class="border border-[#222227] rounded-xl p-4 bg-[#141419] shadow-sm">
+      <div class="panel p-4">
         <div class="flex items-center justify-between">
           <div>
             <div class="text-xs font-bold text-slate-200 mb-0.5">Transaktions-Gruppierung (k6 group())</div>
@@ -26,14 +26,14 @@ export function renderGroupsTab(view) {
 
       <div class="space-y-2.5">
         ${groups.length === 0 ? `
-          <div class="p-8 text-center text-slate-400 text-xs border border-[#222227] rounded-xl bg-[#141419]">
+          <div class="panel p-8 text-center text-slate-400 text-xs">
             Keine Gruppen passend zu "${view.escape(q)}" gefunden.
           </div>
         ` : groups.map((g, idx) => `
-          <div class="border border-[#222227] rounded-lg p-3 bg-[#121217] flex items-center justify-between shadow-sm">
+          <div class="panel p-3 flex items-center justify-between">
             <div class="flex items-center space-x-3 flex-1 min-w-0 mr-4">
               <span class="w-6 text-center text-xs font-bold text-indigo-400 font-mono shrink-0">#${idx + 1}</span>
-              <input type="text" class="group-name-input bg-[#0c0c10] border border-[#222227] rounded px-3 py-1.5 text-xs text-slate-200 font-mono w-full max-w-[500px] focus:border-indigo-500 focus:outline-none" value="${view.escape(g.name)}" data-group-id="${g.id}">
+              <input type="text" class="field group-name-input max-w-[500px]" value="${view.escape(g.name)}" data-group-id="${g.id}">
             </div>
             <div class="text-xs font-mono text-slate-400 shrink-0">
               <span>${g.entry_ids.length} Aufrufe</span>

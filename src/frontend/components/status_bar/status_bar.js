@@ -1,7 +1,4 @@
-/**
- * Status-Bar Komponente (Ganz unten wie in VS Code)
- * Zeigt Luprunner Version, Git-Branch, Projekt & aktive Datei, Cluster-Agenten Status, Engine und Uhrzeit.
- */
+import { themeService } from '../../services/theme_service.js';
 
 export class StatusBar {
   constructor(onOpenAgentsView) {
@@ -19,6 +16,10 @@ export class StatusBar {
       standby: 0
     };
     this.timer = null;
+
+    window.addEventListener('theme-changed', () => {
+      this.render();
+    });
   }
 
   render(container) {
@@ -39,12 +40,12 @@ export class StatusBar {
           <span class="text-slate-700 shrink-0">|</span>
 
           <!-- 2. Git Branch & Changes -->
-          <button class="flex items-center space-x-1 hover:text-white transition cursor-pointer px-1 py-0.5 rounded hover:bg-slate-800 shrink-0" title="Aktiver Git Branch">
+          <button class="btn btn-ghost btn-sm shrink-0" title="Aktiver Git Branch">
             <i data-lucide="git-branch" class="w-3 h-3 text-indigo-400"></i>
             <span class="font-semibold text-slate-300" id="status-git-branch">${this.branch}</span>
           </button>
 
-          <button class="flex items-center space-x-1 hover:text-white transition cursor-pointer px-1 py-0.5 rounded hover:bg-slate-800 shrink-0" title="Ungespeicherte / geänderte Dateien">
+          <button class="btn btn-ghost btn-sm shrink-0" title="Ungespeicherte / geänderte Dateien">
             <i data-lucide="git-commit" class="w-3 h-3 text-amber-400"></i>
             <span class="text-amber-400 font-semibold" id="status-git-changes">${this.changesCount}</span>
           </button>
@@ -69,7 +70,7 @@ export class StatusBar {
         <!-- RECHTE SEITE: CLUSTER AGENTEN STATUS, ENGINE, UTF-8 & UHRZEIT -->
         <div class="flex items-center space-x-2.5 text-slate-400 shrink-0">
           <!-- 1. Cluster Agenten Status (Rot / Gelb / Grün / Grau) -->
-          <button id="btn-status-cluster-agents" class="flex items-center space-x-2 px-1.5 py-0.5 rounded hover:bg-slate-800 hover:text-slate-200 transition cursor-pointer text-[11px]" title="Lasttest-Cluster & Agenten-Status (Klicken für Detail-View)">
+          <button id="btn-status-cluster-agents" class="btn btn-ghost btn-sm shrink-0" title="Lasttest-Cluster & Agenten-Status (Klicken für Detail-View)">
             <i data-lucide="server" class="w-3 h-3 text-slate-400"></i>
             <span class="text-slate-400 hidden sm:inline">Cluster:</span>
             <div class="flex items-center space-x-1.5 font-mono" id="status-agent-dots">
@@ -108,7 +109,15 @@ export class StatusBar {
 
           <span class="text-slate-700">|</span>
 
-          <!-- 4. Live Datum & Uhrzeit -->
+          <!-- 4. Design-Umschalter (Hell / Dunkel) -->
+          <button id="btn-status-theme-toggle" class="btn btn-ghost btn-sm shrink-0" title="Design wechseln (Hell / Dunkel)">
+            <i data-lucide="${themeService.getTheme() === 'dark' ? 'sun' : 'moon'}" class="w-3 h-3 ${themeService.getTheme() === 'dark' ? 'text-amber-400' : 'text-indigo-500'}"></i>
+            <span class="font-sans hidden sm:inline">${themeService.getTheme() === 'dark' ? 'Hell' : 'Dunkel'}</span>
+          </button>
+
+          <span class="text-slate-700">|</span>
+
+          <!-- 5. Live Datum & Uhrzeit -->
           <div class="flex items-center space-x-1 text-slate-300">
             <i data-lucide="clock" class="w-3 h-3 text-slate-500"></i>
             <span id="status-live-datetime">--.--.----, --:--:--</span>
@@ -127,6 +136,13 @@ export class StatusBar {
     if (agentsBtn) {
       agentsBtn.onclick = () => {
         if (this.onOpenAgentsView) this.onOpenAgentsView();
+      };
+    }
+
+    const themeBtn = this.container.querySelector('#btn-status-theme-toggle');
+    if (themeBtn) {
+      themeBtn.onclick = () => {
+        themeService.toggleTheme();
       };
     }
   }
