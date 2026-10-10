@@ -13,9 +13,9 @@ export class RecorderView {
     this.folderId = null;
 
     this.startUrl = 'https://test.k6.io';
-    this.domainFilters = ['https://test.k6.io'];
+    this.domainFilters = [];
     this.captureBrowserEvents = true;
-    this.scriptName = 'user_flow_k6.js';
+    this.scriptName = 'user_flow.har';
     this.browsers = [];
     this.selectedBrowserId = 'chrome';
 
@@ -27,7 +27,7 @@ export class RecorderView {
     this.requestsCount = 0;
   }
 
-  getUniqueScriptName(baseName = 'user_flow_k6.js') {
+  getUniqueScriptName(baseName = 'user_flow.har') {
     if (!this.activeProject || !this.activeProject.scripts) return baseName;
     const existing = new Set(this.activeProject.scripts.map(s => (s.name || '').toLowerCase()));
     if (!existing.has(baseName.toLowerCase())) return baseName;
@@ -344,20 +344,30 @@ export class RecorderView {
       }
 
       if (window.luprunnerNotify) {
-        window.luprunnerNotify('Aufnahme beendet. Generiere k6-Testskript...', 'info', 3500);
+        window.luprunnerNotify('Aufnahme beendet. Öffne Aufzeichnung im HAR Studio...', 'info', 3500);
       }
 
-      // Skript im Projekt erstellen falls Callback registriert
+      // Als echte .har Datei im 'recordings' Ordner anlegen
+      let targetFolderId = this.folderId;
+      if (!targetFolderId && this.activeProject?.folders) {
+        const recFolder = this.activeProject.folders.find(f => (f.name || '').toLowerCase() === 'recordings');
+        if (recFolder) targetFolderId = recFolder.id;
+      }
+
       if (this.onScriptCreated && this.activeProject) {
-        const scriptName = this.scriptName.endsWith('.js') ? this.scriptName : `${this.scriptName}.js`;
+        const baseName = (this.scriptName || 'user_flow').replace(/\.(js|har|jmx)$/i, '') || 'user_flow';
+        const harName = `${baseName}.har`;
+        const harContent = stopData.raw_har || JSON.stringify({ log: { version: "1.2", entries: [] } }, null, 2);
+
         this.onScriptCreated({
-          name: scriptName,
-          folder_id: this.folderId,
-          content: stopData.k6_script || this.generateK6ScriptContent(),
-          raw_har_content: stopData.raw_har || null,
+          name: harName,
+          folder_id: targetFolderId,
+          content: harContent,
+          raw_har_content: harContent,
           raw_events_json: stopData.raw_events || null,
           script_options_json: {
-            har_studio_manifest: stopData.manifest || null
+            har_studio_manifest: stopData.manifest || null,
+            raw_events_json: stopData.raw_events || null
           }
         });
       }
@@ -372,36 +382,13 @@ export class RecorderView {
   generateK6ScriptContent() {
     const transactions = this.transactions || ['01_Startseite'];
     return `// =====================================================================
-// luprunner Studio – Aufgezeichneter User Flow (${this.scriptName})
+// luprunner Studio – Aufgezeichnetes Lastszenario (${this.scriptName})
 // Ziel-URL: ${this.startUrl}
 // Transaktionen: ${transactions.join(', ')}
-// Aufgezeichnet mit LuP In-Browser HUD
+// ---------------------------------------------------------------------
+// HAR-Aufzeichnung abgeschlossen. Konfiguriere Domains, Assets und 
+// Korrelationen im HAR Studio und klicke auf 'k6-Skript generieren'.
 // =====================================================================
-import http from 'k6/http';
-import { check, group, sleep } from 'k6';
-
-export const options = {
-  vus: 1,
-  duration: '10s',
-  thresholds: {
-    http_req_failed: ['rate<0.01'],
-    http_req_duration: ['p(95)<800'],
-  },
-};
-
-const BASE_URL = '${this.startUrl}';
-
-export default function () {
-${transactions.map((tx, idx) => `
-  group('Step 0${idx + 1} - ${tx}', function () {
-    const res = http.get(BASE_URL);
-    check(res, {
-      'Status 200': (r) => r.status === 200,
-    });
-    sleep(1.0);
-  });
-`).join('\n')}
-}
 `;
   }
 
@@ -414,10 +401,13 @@ ${transactions.map((tx, idx) => `
           const data = await res.json();
           if (data.active) {
             this.transactions = data.transactions || this.transactions;
-            this.requestsCount = data.events_count || 0;
+            this.requestsCount = data.flows_count ?? data.events_count ?? 0;
             if (this.onRecordingStateChange) {
               this.onRecordingStateChange(true, this.getElapsedFormatted());
             }
+          } else if (this.isRecording) {
+            // Aufnahme wurde extern beendet (z.B. im In-Browser HUD)
+            this.stopRecording();
           }
         }
       } catch (_) {}

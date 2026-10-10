@@ -69,7 +69,8 @@ class HarFilterService:
 
             # 3. Filter Assets
             if filter_assets:
-                mime = res.get("content", {}).get("mimeType", "").lower()
+                content_obj = res.get("content") or {}
+                mime = (content_obj.get("mimeType") or "").lower()
                 path = parsed_url.path.lower()
                 category = HarAnalyzerService._categorize_mime(mime, path)
                 if category in ["image", "font", "stylesheet"]:

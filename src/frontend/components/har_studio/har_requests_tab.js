@@ -19,9 +19,9 @@ export function renderRequestsTab(view) {
   return `
     <div class="h-full flex flex-col space-y-3">
       <!-- TOP TOOLBAR -->
-      <div class="panel flex items-center justify-between text-xs text-slate-400 px-4 py-2 shrink-0">
+      <div class="panel flex items-center justify-between text-xs text-[var(--text-muted)] px-4 py-2 shrink-0">
         <div class="flex items-center space-x-3">
-          <span>Aufrufe: <strong>${entries.length}</strong>${q ? ` (gefiltert von ${allEntries.length})` : ''}</span>
+          <span>Aufrufe: <strong class="text-[var(--text-main)]">${entries.length}</strong>${q ? ` (gefiltert von ${allEntries.length})` : ''}</span>
           <span>•</span>
           <span>Aktiviert: <strong class="text-indigo-400">${view.selectedEntryIds.size}</strong></span>
         </div>
@@ -37,13 +37,13 @@ export function renderRequestsTab(view) {
         <!-- LINKE SPALTE: REQUESTS TABELLE -->
         <div class="lg:col-span-5 panel overflow-hidden flex flex-col">
           <div class="panel-header">
-            <span class="text-xs font-bold text-slate-300">HTTP Requests</span>
-            <span class="text-[10px] text-slate-400 font-normal">Klick auf Zeile öffnet Inspektor</span>
+            <span class="text-xs font-bold text-[var(--text-main)]">HTTP Requests</span>
+            <span class="text-[10px] text-[var(--text-muted)] font-normal">Klick auf Zeile öffnet Inspektor</span>
           </div>
 
-          <div class="flex-1 overflow-y-auto divide-y divide-[#1e1e24] font-mono text-[11px]">
+          <div class="flex-1 overflow-y-auto divide-y divide-[var(--border-color)] font-mono text-[11px]">
             ${entries.length === 0 ? `
-              <div class="p-8 text-center text-slate-400 text-xs">
+              <div class="p-8 text-center text-[var(--text-muted)] text-xs">
                 Keine HTTP-Aufrufe passend zu "${view.escape(q)}" gefunden.
               </div>
             ` : entries.map(e => {
@@ -53,18 +53,18 @@ export function renderRequestsTab(view) {
               const methodBadge = e.method === 'GET' ? 'badge-indigo' : e.method === 'POST' ? 'badge-emerald' : 'badge-amber';
 
               return `
-                <div class="req-row px-3 py-2 flex items-center justify-between hover:bg-[#16161d] transition cursor-pointer ${isActiveRow ? 'is-active bg-indigo-950/30' : ''}" data-entry-id="${e.id}">
+                <div class="req-row px-3 py-2 flex items-center justify-between hover:bg-[var(--bg-hover)] transition cursor-pointer ${isActiveRow ? 'is-active bg-indigo-500/15' : ''}" data-entry-id="${e.id}">
                   <div class="flex items-center space-x-2.5 min-w-0 mr-2 flex-1">
                     <input type="checkbox" class="entry-chk rounded text-indigo-600 focus:ring-0 cursor-pointer shrink-0" data-entry-id="${e.id}" ${isSelected ? 'checked' : ''}>
                     <span class="badge ${methodBadge} w-11 justify-center shrink-0 font-bold">${e.method}</span>
-                    <span class="truncate text-xs ${isSelected ? 'text-slate-200' : 'text-slate-500 line-through'}" title="${view.escape(e.url)}">
+                    <span class="truncate text-xs ${isSelected ? 'text-[var(--text-main)]' : 'text-[var(--text-subtle)] line-through'}" title="${view.escape(e.url)}">
                       ${view.escape(e.path)}
                     </span>
                   </div>
 
                   <div class="flex items-center space-x-2 shrink-0 text-[10px]">
                     <span class="badge ${statusBadge}">${e.status}</span>
-                    <span class="text-slate-400 w-12 text-right">${e.time_ms}ms</span>
+                    <span class="text-[var(--text-muted)] w-12 text-right">${e.time_ms}ms</span>
                   </div>
                 </div>
               `;

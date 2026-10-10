@@ -11,6 +11,11 @@ class ScriptCreateRequest(BaseModel):
     raw_har_content: Optional[str] = None
     raw_events_json: Optional[str] = None
 
+class ScriptSaveAsRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=255)
+    folder_id: Optional[uuid.UUID] = None
+    content: Optional[str] = None
+
 class HarImportRequest(BaseModel):
     name: str = Field(default="har_scenario.js", min_length=1, max_length=255)
     har_content: str

@@ -79,6 +79,20 @@ flowchart TD
     * `src/agent/` (Agent-Daemon für Lastknoten, lokales RAM-Redis, lokale Metrik-Pufferung)
     * `src/telemetry/` (InfluxDB Merge-Service, Grafana Dashboard Provisioning)
 
+### 2.2 Frontend Clean Code: Strikte Trennung von HTML und JavaScript (Templates)
+* **Verbindliche Prüfpflicht:** Jedes Mal, wenn an einer Frontend-Komponente (`src/frontend/components/**`) gearbeitet wird, ist zu prüfen, ob HTML und JS sauber getrennt sind.
+* **Kein Inline-HTML im Controller:** Es darf kein mehrzeiliges Markup inline im JavaScript-Controller (`<component>.js`) eingebettet sein.
+* **Dedizierte Templates:** Jede Komponente besitzt eine zugehörige `<component>.template.js`, die reine Renderfunktionen (`render<Component>Template(...)`) exportiert.
+  * Templates enthalten ausschließlich reines HTML-Markup und Escaping (`escapeHtml`).
+  * Templates enthalten **keine** Event-Handler, keine DOM-Queries (`document.querySelector`) und keine Business-Logik.
+  * Controller importieren das Template, hängen es ins DOM ein und verdrahten Listener und Zustand.
+* **Sofortiges Refactoring:** Vorgefundenes Inline-HTML ist kurz rückzufragen und direkt in eine `.template.js` auszulagern.
+
+### 2.3 Skripte "Save As": Kochrezept (HAR-Rezept) mitkopieren
+* **Kochrezept-Erhalt:** Wird ein aus einer HAR-Datei generiertes Skript unter neuem Namen gespeichert ("Save As"), **muss das Kochrezept** (`har_recipe` und `<stem>.har.recipe.json`) **vollständig mitkopiert werden**.
+* **Aktualisierung:** `target_script_name` wird auf die neue Datei aktualisiert und `generated_content_hash` neu über den Dateiinhalt berechnet (SHA-256).
+* **Companion-Synchronisation:** Die Original-HAR-Verknüpfung (`source_har_id`, `source_har_file`) bleibt intakt, sodass das Skript im HAR Studio weiterhin mit den Original-Parametern geöffnet und neu generiert werden kann. Begleitdateien (`.har`, `.original.har`, `.events.json`, `.har.manifest.json`) werden mitkopiert.
+
 ---
 
 ## 3. UI/UX Architektur: VS Code Look & Feel

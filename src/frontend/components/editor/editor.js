@@ -3,9 +3,10 @@
  */
 
 export class Editor {
-  constructor(onContentChanged, onSaveShortcut) {
+  constructor(onContentChanged, onSaveShortcut, onSaveAsShortcut = null) {
     this.onContentChanged = onContentChanged;
     this.onSaveShortcut = onSaveShortcut;
+    this.onSaveAsShortcut = onSaveAsShortcut;
     this.monacoInstance = null;
     this.currentCode = '';
     this.currentFilename = 'main.js';
@@ -65,6 +66,13 @@ export class Editor {
       }
     });
 
+    // Cmd+Shift+S / Ctrl+Shift+S Keybinding (Save As)
+    this.monacoInstance.addCommand(window.monaco.KeyMod.CtrlCmd | window.monaco.KeyMod.Shift | window.monaco.KeyCode.KeyS, () => {
+      if (this.onSaveAsShortcut) {
+        this.onSaveAsShortcut();
+      }
+    });
+
     // HAR-Archiv Paste Erkennung & Auto-Konvertierung
     this.monacoInstance.onDidPaste(async () => {
       const currentVal = this.monacoInstance.getValue();
@@ -107,7 +115,7 @@ export class Editor {
 
   detectLanguage(filename = '') {
     if (filename.endsWith('.jmx') || filename.endsWith('.xml')) return 'xml';
-    if (filename.endsWith('.json')) return 'json';
+    if (filename.endsWith('.json') || filename.endsWith('.har')) return 'json';
     if (filename.endsWith('.md')) return 'markdown';
     return 'javascript';
   }

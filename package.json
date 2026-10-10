@@ -1,0 +1,10 @@
+{
+  "name": "luprunner",
+  "version": "2.0.0",
+  "description": "luprunner Studio & Load Testing Platform",
+  "scripts": {
+    "dev": "PYTHONPATH=. .venv/bin/python3 -m uvicorn src.backend.main:app --host 0.0.0.0 --port 9100 --reload",
+    "start": "PYTHONPATH=. .venv/bin/python3 -m uvicorn src.backend.main:app --host 0.0.0.0 --port 9100",
+    "init-db": "PYTHONPATH=. .venv/bin/python3 src/backend/db/init_db.py"
+  }
+}

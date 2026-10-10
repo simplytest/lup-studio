@@ -51,7 +51,7 @@ export function renderRecorderViewTemplate({
           ${isRecording ? `
             <button id="btn-recorder-stop-view" class="btn btn-primary bg-rose-600 hover:bg-rose-500 text-white font-medium flex items-center gap-1.5 shadow-lg shadow-rose-600/20">
               <i data-lucide="square" class="w-3.5 h-3.5 fill-current"></i>
-              <span>Aufnahme beenden & Skript generieren</span>
+              <span>Aufnahme beenden & im HAR Studio öffnen</span>
             </button>
           ` : `
             <button id="btn-recorder-start-top" class="btn btn-primary flex items-center gap-2">
@@ -159,8 +159,8 @@ export function renderRecorderViewTemplate({
             </div>
 
             <div>
-              <label class="text-slate-300 block mb-1 font-semibold text-xs">Skriptname für Ziel:</label>
-              <input type="text" id="view-script-name" value="${escapeHtml(scriptName)}" placeholder="user_flow.js" class="field font-mono text-[11px]">
+              <label class="text-slate-300 block mb-1 font-semibold text-xs">Aufnahme-Dateiname (.har):</label>
+              <input type="text" id="view-script-name" value="${escapeHtml(scriptName)}" placeholder="user_flow.har" class="field font-mono text-[11px]">
             </div>
           </div>
 
@@ -239,8 +239,8 @@ function renderIdlePlaceholder() {
           <div class="text-slate-500 mt-0.5">Transaktionen im Browser benennen</div>
         </div>
         <div class="panel p-2.5 border-[var(--border-color)]">
-          <div class="font-semibold text-slate-300">3. Generieren</div>
-          <div class="text-slate-500 mt-0.5">Fertiges k6-Skript im Studio</div>
+          <div class="font-semibold text-slate-300">3. Konfigurieren</div>
+          <div class="text-slate-500 mt-0.5">HAR im Studio filtern & k6 erzeugen</div>
         </div>
       </div>
     </div>

@@ -49,7 +49,8 @@ class HarAnalyzerService:
     @classmethod
     def analyze_har(cls, har_content: str | dict) -> Dict[str, Any]:
         data = json.loads(har_content) if isinstance(har_content, str) else har_content
-        entries = data.get("log", {}).get("entries", [])
+        log_obj = data.get("log") or {}
+        entries = log_obj.get("entries") or []
         if not entries:
             return {
                 "total_requests": 0,
@@ -68,12 +69,14 @@ class HarAnalyzerService:
         total_time_ms = 0.0
 
         for idx, entry in enumerate(entries):
-            req = entry.get("request", {})
-            res = entry.get("response", {})
-            url = req.get("url", "")
-            method = req.get("method", "GET")
-            status_code = res.get("status", 0)
-            time_ms = round(entry.get("time", 0.0), 1)
+            if not entry:
+                continue
+            req = entry.get("request") or {}
+            res = entry.get("response") or {}
+            url = req.get("url") or ""
+            method = req.get("method") or "GET"
+            status_code = res.get("status") or 0
+            time_ms = round(entry.get("time") or 0.0, 1)
             total_time_ms += time_ms
 
             # Domain ermitteln
@@ -81,8 +84,9 @@ class HarAnalyzerService:
             domain = parsed_url.netloc.split(":")[0].lower() if parsed_url.netloc else "unbekannt"
 
             # MIME Type & Asset Kategorie
-            mime_type = res.get("content", {}).get("mimeType", "").split(";")[0].strip().lower()
-            resp_size = res.get("content", {}).get("size", 0) or res.get("bodySize", 0) or 0
+            content_obj = res.get("content") or {}
+            mime_type = (content_obj.get("mimeType") or "").split(";")[0].strip().lower()
+            resp_size = content_obj.get("size") or res.get("bodySize") or 0
             if resp_size < 0:
                 resp_size = 0
             total_bytes += resp_size
@@ -93,16 +97,17 @@ class HarAnalyzerService:
             is_tracker = any(domain == tracker or domain.endswith("." + tracker) for tracker in KNOWN_TRACKER_DOMAINS)
 
             # Headers & Cookies extrahieren für Detail-Inspektor
-            req_headers = req.get("headers", [])
-            res_headers = res.get("headers", [])
-            req_cookies = req.get("cookies", [])
-            res_cookies = res.get("cookies", [])
-            query_params = req.get("queryString", [])
-            post_data = req.get("postData", {}).get("text", "")
-            post_mime = req.get("postData", {}).get("mimeType", "")
-            res_text = res.get("content", {}).get("text", "")
+            req_headers = req.get("headers") or []
+            res_headers = res.get("headers") or []
+            req_cookies = req.get("cookies") or []
+            res_cookies = res.get("cookies") or []
+            query_params = req.get("queryString") or []
+            post_obj = req.get("postData") or {}
+            post_data = post_obj.get("text") or ""
+            post_mime = post_obj.get("mimeType") or ""
+            res_text = content_obj.get("text") or ""
             res_preview = res_text[:4000] if res_text else ""
-            timings = entry.get("timings", {})
+            timings = entry.get("timings") or {}
 
             parsed_entry = {
                 "id": idx,
@@ -245,12 +250,14 @@ class HarAnalyzerService:
 
         # 1. Responses durchsuchen nach Tokens
         for idx, entry in enumerate(raw_entries):
-            res = entry.get("response", {})
-            headers = {h.get("name", "").lower(): h.get("value", "") for h in res.get("headers", [])}
-            body_text = res.get("content", {}).get("text", "") or ""
+            if not entry:
+                continue
+            res = entry.get("response") or {}
+            headers = {h.get("name", "").lower(): h.get("value", "") for h in (res.get("headers") or [])}
+            body_text = (res.get("content") or {}).get("text", "") or ""
 
             # Check Set-Cookie
-            for h in res.get("headers", []):
+            for h in (res.get("headers") or []):
                 if h.get("name", "").lower() == "set-cookie":
                     cookie_val = h.get("value", "")
                     cookie_parts = cookie_val.split(";")[0].split("=")
@@ -296,10 +303,14 @@ class HarAnalyzerService:
             t_entry_id = token["entry_id"]
 
             for req_idx in range(t_entry_id + 1, len(raw_entries)):
-                req = raw_entries[req_idx].get("request", {})
-                req_headers = {h.get("name", ""): h.get("value", "") for h in req.get("headers", [])}
-                req_post_data = req.get("postData", {}).get("text", "") or ""
-                req_url = req.get("url", "")
+                raw_req = raw_entries[req_idx]
+                if not raw_req:
+                    continue
+                req = raw_req.get("request") or {}
+                req_headers = {h.get("name", ""): h.get("value", "") for h in (req.get("headers") or [])}
+                post_obj = req.get("postData") or {}
+                req_post_data = post_obj.get("text", "") or ""
+                req_url = req.get("url") or ""
 
                 found_locations = []
 

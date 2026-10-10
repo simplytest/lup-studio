@@ -16,19 +16,22 @@
 
 import { ProjectModal } from './project_modal.js';
 import { NewItemModal } from './new_item_modal.js';
+import { SaveAsModal } from './save_as_modal.js';
 import { RecorderModal as RecordModal } from '../recorder/recorder_modal.js';
 import { ContextMenu } from './context_menu.js';
 
 export class Explorer {
-  constructor(onScriptSelect, onSaveRequest, onProjectChange) {
+  constructor(onScriptSelect, onSaveRequest, onProjectChange, onSaveAsRequest = null) {
     this.onScriptSelect = onScriptSelect;
     this.onSaveRequest = onSaveRequest;
+    this.onSaveAsRequest = onSaveAsRequest;
     this.onProjectChange = onProjectChange;
     this.projects = [];
     this.activeProject = null;
     this.activeScriptId = null;
     this.activeCompanionFile = null;
     this.currentUser = null;
+    this.selectedScriptIds = new Set();
 
     // Ordner- und Ansichtsstatus
     this.activeFolderId = null; // null = Standard-Root 'Skripte'
@@ -41,6 +44,7 @@ export class Explorer {
       (updatedProj) => this.handleProjectUpdated(updatedProj)
     );
     this.newItemModal = new NewItemModal(() => this.reloadProjects());
+    this.saveAsModal = new SaveAsModal((newScript) => this.handleSaveAsCompleted(newScript));
     this.recordModal = new RecordModal((newScript) => this.handleScriptCreated(newScript));
     this.contextMenu = new ContextMenu();
 
@@ -112,8 +116,17 @@ export class Explorer {
             this.activeProject = this.projects.find(p => p.id === this.activeProject.id);
           }
           await this.loadTestrunStatuses();
+          if (this.activeProject && this.activeProject.scripts) {
+            const validIds = new Set(this.activeProject.scripts.map(s => s.id));
+            for (const sid of this.selectedScriptIds) {
+              if (!validIds.has(sid)) this.selectedScriptIds.delete(sid);
+            }
+          } else {
+            this.selectedScriptIds.clear();
+          }
         } else {
           this.activeProject = null;
+          this.selectedScriptIds.clear();
           this.testrunStatuses = {};
         }
       }
@@ -170,6 +183,16 @@ export class Explorer {
                 <!-- 3. SPEICHERN -->
                 <button id="btn-save-project" class="btn btn-icon hover:text-indigo-400" title="Aktives Skript speichern (Cmd+S)">
                   <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                </button>
+
+                <!-- 3b. SPEICHERN UNTER -->
+                <button id="btn-save-as-project" class="btn btn-icon hover:text-indigo-400" title="Speichern unter... (Cmd+Shift+S)">
+                  <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                </button>
+
+                <!-- 4. MIT FESTPLATTE SYNCHRONISIEREN -->
+                <button id="btn-sync-project" class="btn btn-icon hover:text-emerald-400" title="Dateien & Ordner mit Festplatte synchronisieren">
+                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
                 </button>
 
                 <!-- 5. PROJEKT EDITIEREN / UMBENENNEN -->
@@ -234,6 +257,21 @@ export class Explorer {
           </div>
         </div>
 
+        ${this.selectedScriptIds.size > 0 ? `
+          <div class="px-2.5 py-1.5 bg-indigo-500/10 border-b border-indigo-500/20 flex items-center justify-between text-xs">
+            <span class="font-mono text-indigo-400 font-medium">${this.selectedScriptIds.size} gewählt</span>
+            <div class="flex items-center space-x-1.5">
+              <button id="btn-bulk-delete" class="btn btn-xs btn-danger flex items-center space-x-1 py-0.5 px-2 text-[11px]" title="Ausgewählte Skripte löschen">
+                <i data-lucide="trash-2" class="w-3 h-3"></i>
+                <span>Löschen</span>
+              </button>
+              <button id="btn-clear-selection" class="btn btn-icon btn-xs text-slate-400 hover:text-slate-200" title="Auswahl aufheben">
+                <i data-lucide="x" class="w-3 h-3"></i>
+              </button>
+            </div>
+          </div>
+        ` : ''}
+
         <!-- DATEI- & ORDNERBAUM -->
         <div id="explorer-tree-content" class="flex-1 overflow-y-auto p-1.5 space-y-0.5">
           ${this.renderTreeHtml()}
@@ -273,22 +311,39 @@ export class Explorer {
       const isCollapsed = this.collapsedFolders.has(folder.id);
       const childFolders = folders.filter(f => f.parent_id === folder.id);
       const folderScripts = scripts.filter(s => s.folder_id === folder.id);
+      const isRecordings = (folder.name || '').toLowerCase() === 'recordings';
+
+      let folderIcon = isSelected ? 'folder-open' : (isCollapsed ? 'folder' : 'folder-open');
+      let folderIconClass = 'w-3.5 h-3.5 shrink-0';
+      if (isRecordings) {
+        folderIcon = isSelected ? 'disc-3' : (isCollapsed ? 'video' : 'disc');
+        folderIconClass += ' text-rose-400';
+      }
 
       return `
         <div class="space-y-0.5 folder-node" data-folder-id="${folder.id}">
           <div class="folder-header group px-2 py-1 rounded cursor-pointer flex items-center justify-between transition ${isSelected ? 'is-active' : ''}" 
-               data-folder-id="${folder.id}" title="${isSelected ? 'Aktiver Zielordner (Klick wechselt zurück zu Skripte)' : 'Klicken, um Ordner auszuwählen'}">
+               data-folder-id="${folder.id}" title="${isRecordings ? 'Aufnahmen-Verzeichnis (HAR-Dateien & DOM-Events)' : (isSelected ? 'Aktiver Zielordner (Klick wechselt zurück zu Skripte)' : 'Klicken, um Ordner auszuwählen')}">
             <div class="flex items-center space-x-1.5 truncate">
               <button class="btn btn-icon btn-toggle-folder p-0.5" data-folder-id="${folder.id}" title="${isCollapsed ? 'Aufklappen' : 'Zuklappen'}">
                 <i data-lucide="${isCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-3.5 h-3.5 shrink-0"></i>
               </button>
-              <i data-lucide="${isSelected ? 'folder-open' : (isCollapsed ? 'folder' : 'folder-open')}" class="w-3.5 h-3.5 shrink-0"></i>
-              <span class="font-mono folder-name">${folder.name}</span>
+              <i data-lucide="${folderIcon}" class="${folderIconClass}"></i>
+              <span class="font-mono folder-name ${isRecordings ? 'text-rose-200 font-semibold' : ''}">${folder.name}</span>
             </div>
             <div class="flex items-center space-x-1">
-              <button class="btn btn-icon btn-add-script-to-folder opacity-0 group-hover:opacity-100 hover:text-indigo-400 p-0.5" data-folder-id="${folder.id}" title="Neues Skript in '${folder.name}' erstellen">
-                <i data-lucide="plus" class="w-3 h-3"></i>
-              </button>
+              ${isRecordings ? `
+                <button class="btn btn-icon btn-record-in-folder opacity-0 group-hover:opacity-100 hover:text-rose-400 p-0.5" data-folder-id="${folder.id}" title="Aufnahme in '${folder.name}' starten">
+                  <i data-lucide="video" class="w-3 h-3 text-rose-400"></i>
+                </button>
+                <button class="btn btn-icon btn-import-har-to-folder opacity-0 group-hover:opacity-100 hover:text-amber-400 p-0.5" data-folder-id="${folder.id}" title="HAR-Datei in '${folder.name}' importieren">
+                  <i data-lucide="file-up" class="w-3 h-3 text-amber-400"></i>
+                </button>
+              ` : `
+                <button class="btn btn-icon btn-add-script-to-folder opacity-0 group-hover:opacity-100 hover:text-indigo-400 p-0.5" data-folder-id="${folder.id}" title="Neues Skript in '${folder.name}' erstellen">
+                  <i data-lucide="plus" class="w-3 h-3"></i>
+                </button>
+              `}
               <span class="badge font-mono">${folderScripts.length}</span>
             </div>
           </div>
@@ -340,6 +395,10 @@ export class Explorer {
   }
 
   renderScriptItem(script) {
+    const isHar = (script.name || '').toLowerCase().endsWith('.har');
+    const hasRecipe = !!(script.script_options_json?.har_recipe);
+    const hasEvents = !!(script.raw_events_json || script.script_options_json?.raw_events_json);
+
     const rawCompanions = Array.isArray(script.companion_files) ? [...script.companion_files] : [];
 
     // Fallback: Wenn raw_har_content vorhanden ist, aber noch nicht in companion_files
@@ -362,10 +421,10 @@ export class Explorer {
       return compStem === scriptStem;
     });
     const companion = stemMatches.length > 0 ? stemMatches[0] : (allComps.length > 0 ? allComps[0] : null);
-    const hasCompanion = !!companion;
+    const hasCompanion = !!companion || hasRecipe;
 
     const isScriptActive = this.activeScriptId === script.id && !this.activeCompanionFile;
-    const isCompanionActive = hasCompanion && this.activeScriptId === script.id && this.activeCompanionFile === companion.name;
+    const isCompanionActive = (hasCompanion && companion) && this.activeScriptId === script.id && this.activeCompanionFile === companion.name;
 
     const runInfo = this.testrunStatuses ? this.testrunStatuses[script.name] : null;
     let dotClass = 'bg-slate-500/50 hover:bg-slate-400';
@@ -381,26 +440,60 @@ export class Explorer {
       }
     }
 
+    const isMultiSelected = this.selectedScriptIds.has(script.id);
+
+    // Icon bestimmen
+    let scriptIcon = 'file-code';
+    let scriptIconClass = isScriptActive ? 'text-indigo-400' : 'text-slate-400';
+    if (isHar) {
+      scriptIcon = 'radio';
+      scriptIconClass = isScriptActive ? 'text-amber-300' : 'text-amber-400';
+    } else if (script.name.endsWith('.jmx')) {
+      scriptIcon = 'file-type-xml';
+      scriptIconClass = isScriptActive ? 'text-amber-400' : 'text-slate-400';
+    } else if (script.name.endsWith('.browser.js')) {
+      scriptIcon = 'globe';
+      scriptIconClass = isScriptActive ? 'text-emerald-400' : 'text-emerald-500/70';
+    }
+
     return `
       <div class="script-wrapper" data-script-id="${script.id}">
-        <div class="script-node script-item p-1.5 rounded ${isScriptActive ? 'is-active' : ''} cursor-pointer flex items-center justify-between"
-             data-script-id="${script.id}" draggable="true" title="Skript '${script.name}' öffnen">
+        <div class="script-node script-item group p-1.5 rounded ${isScriptActive ? 'is-active' : ''} ${isMultiSelected ? 'ring-1 ring-indigo-500/60 bg-indigo-500/10' : ''} cursor-pointer flex items-center justify-between"
+             data-script-id="${script.id}" data-is-har="${isHar ? 'true' : 'false'}" draggable="true" title="${isHar ? `HAR-Aufnahme '${script.name}' öffnen` : `Skript '${script.name}' öffnen`}">
           <div class="flex items-center space-x-1.5 truncate">
-            <button class="btn-script-run-dot w-2 h-2 rounded-full shrink-0 transition-transform cursor-pointer ${dotClass}" 
+            <button class="btn-check-script p-0.5 rounded ${isMultiSelected ? 'text-indigo-400 opacity-100' : 'text-slate-500 opacity-0 group-hover:opacity-100 hover:text-indigo-300'} transition-opacity shrink-0 cursor-pointer" 
                     data-script-id="${script.id}" 
-                    title="${this.escape(dotTitle)}"></button>
-            <i data-lucide="${script.name.endsWith('.jmx') ? 'file-type-xml' : 'file-code'}" class="w-3.5 h-3.5 ${isScriptActive ? 'text-indigo-400' : 'text-slate-400'} shrink-0"></i>
-            <span class="truncate font-mono">${script.name}</span>
+                    title="${isMultiSelected ? 'Auswahl abwählen' : 'Skript auswählen'}">
+              <i data-lucide="${isMultiSelected ? 'check-square' : 'square'}" class="w-3.5 h-3.5"></i>
+            </button>
+            ${!isHar ? `
+              <button class="btn-script-run-dot w-2 h-2 rounded-full shrink-0 transition-transform cursor-pointer ${dotClass}" 
+                      data-script-id="${script.id}" 
+                      title="${this.escape(dotTitle)}"></button>
+            ` : `
+              <span class="w-2 h-2 rounded-full bg-amber-400/80 shrink-0" title="Aufgezeichnetes HAR"></span>
+            `}
+            <i data-lucide="${scriptIcon}" class="w-3.5 h-3.5 ${scriptIconClass} shrink-0"></i>
+            <span class="truncate font-mono ${isHar ? 'text-amber-200/90' : ''}">${script.name}</span>
           </div>
           <div class="flex items-center space-x-1 shrink-0">
-            ${hasCompanion ? `
-              <span class="badge ${isCompanionActive ? 'badge-amber is-active ring-1 ring-amber-400' : 'badge-slate'} badge-har cursor-pointer" 
+            ${isHar ? `
+              ${hasEvents ? `
+                <span class="badge badge-indigo text-[9px] px-1 py-0.2 rounded font-mono" title="Enthält Browser-DOM Events für k6 Browser">Events</span>
+              ` : ''}
+              <span class="badge badge-amber text-[9px] px-1.5 py-0.5 rounded font-mono font-semibold cursor-pointer btn-open-har-studio hover:brightness-110" 
                     data-script-id="${script.id}" 
-                    data-companion-name="${companion.name}"
-                    title="Klicken, um Begleitdatei '${companion.name}' im Editor zu öffnen">
+                    title="Im HAR Studio öffnen">
                 HAR
               </span>
-            ` : ''}
+            ` : (hasCompanion ? `
+              <span class="badge ${isCompanionActive ? 'badge-amber is-active ring-1 ring-amber-400' : 'badge-slate'} badge-har cursor-pointer hover:border-amber-400/50" 
+                    data-script-id="${script.id}" 
+                    data-companion-name="${companion ? companion.name : ''}"
+                    title="Klicken, um HAR Studio / Rezept zu öffnen">
+                HAR
+              </span>
+            ` : '')}
             <span class="badge badge-slate font-mono">v${script.version}</span>
           </div>
         </div>
@@ -526,7 +619,12 @@ export class Explorer {
     if (optImportHar && inputImportHar && this.activeProject) {
       optImportHar.onclick = () => {
         addDropdown.classList.add('hidden');
-        this.targetImportFolderId = this.activeFolderId;
+        let targetId = this.activeFolderId;
+        if (!targetId && this.activeProject.folders) {
+          const recFolder = this.activeProject.folders.find(f => (f.name || '').toLowerCase() === 'recordings');
+          if (recFolder) targetId = recFolder.id;
+        }
+        this.targetImportFolderId = targetId;
         inputImportHar.value = '';
         inputImportHar.click();
       };
@@ -540,7 +638,12 @@ export class Explorer {
     if (optRecord) {
       optRecord.onclick = () => {
         addDropdown.classList.add('hidden');
-        this.startBrowserRecording(this.activeFolderId);
+        let targetId = this.activeFolderId;
+        if (!targetId && this.activeProject?.folders) {
+          const recFolder = this.activeProject.folders.find(f => (f.name || '').toLowerCase() === 'recordings');
+          if (recFolder) targetId = recFolder.id;
+        }
+        this.startBrowserRecording(targetId);
       };
     }
 
@@ -550,6 +653,24 @@ export class Explorer {
       saveBtn.onclick = () => {
         if (this.onSaveRequest) this.onSaveRequest();
       };
+    }
+
+    // Speichern unter... Button in Toolbar
+    const saveAsBtn = this.container.querySelector('#btn-save-as-project');
+    if (saveAsBtn) {
+      saveAsBtn.onclick = () => {
+        if (this.onSaveAsRequest) {
+          this.onSaveAsRequest();
+        } else {
+          this.promptSaveAsActiveScript();
+        }
+      };
+    }
+
+    // Mit Festplatte synchronisieren
+    const syncBtn = this.container.querySelector('#btn-sync-project');
+    if (syncBtn && this.activeProject) {
+      syncBtn.onclick = () => this.syncActiveProject();
     }
 
     // Projekt editieren / umbenennen
@@ -587,7 +708,7 @@ export class Explorer {
     // Ordner Auswählen (Klick wechselt, erneuter Klick springt zurück zu 'Skripte' / Root)
     this.container.querySelectorAll('.folder-header').forEach(header => {
       header.onclick = (e) => {
-        if (e.target.closest('.btn-toggle-folder') || e.target.closest('.btn-add-script-to-folder')) return;
+        if (e.target.closest('.btn-toggle-folder') || e.target.closest('.btn-add-script-to-folder') || e.target.closest('.btn-record-in-folder') || e.target.closest('.btn-import-har-to-folder')) return;
         const fId = header.getAttribute('data-folder-id');
         if (fId === 'root') {
           this.activeFolderId = null;
@@ -608,14 +729,49 @@ export class Explorer {
       };
     });
 
-    // Klick auf HAR-Badge öffnet direkt die Begleitdatei im Editor!
-    this.container.querySelectorAll('.badge-har').forEach(badge => {
+    // Aufnahme in recordings Ordner starten
+    this.container.querySelectorAll('.btn-record-in-folder').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const fId = btn.getAttribute('data-folder-id');
+        this.startBrowserRecording(fId);
+      };
+    });
+
+    // HAR in recordings Ordner importieren
+    this.container.querySelectorAll('.btn-import-har-to-folder').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const fId = btn.getAttribute('data-folder-id');
+        this.targetImportFolderId = fId;
+        const input = this.container.querySelector('#input-import-har-file');
+        if (input) {
+          input.value = '';
+          input.click();
+        }
+      };
+    });
+
+    // HAR Studio direkt öffnen (auf .har Script Items)
+    this.container.querySelectorAll('.btn-open-har-studio').forEach(badge => {
       badge.onclick = (e) => {
         e.stopPropagation();
         const sId = badge.getAttribute('data-script-id');
-        const compName = badge.getAttribute('data-companion-name');
-        if (sId && compName) {
-          this.selectCompanionFile(sId, compName);
+        const script = (this.activeProject?.scripts || []).find(s => s.id === sId);
+        if (script && window.openHarStudio) {
+          window.openHarStudio(this.activeProject, script);
+        }
+      };
+    });
+
+    // Klick auf HAR-Badge öffnet HAR Studio / Rezept
+    this.container.querySelectorAll('.badge-har').forEach(badge => {
+      badge.onclick = async (e) => {
+        e.stopPropagation();
+        const sId = badge.getAttribute('data-script-id');
+        const script = (this.activeProject?.scripts || []).find(s => s.id === sId);
+        if (script) {
+          await this.openHarStudioForScript(script);
         }
       };
     });
@@ -632,11 +788,58 @@ export class Explorer {
       };
     });
 
-    // Skripte anklicken öffnet das Skript
+    // Bulk Delete & Clear Selection
+    const bulkDelBtn = this.container.querySelector('#btn-bulk-delete');
+    if (bulkDelBtn) {
+      bulkDelBtn.onclick = () => this.bulkDeleteSelected();
+    }
+    const clearSelBtn = this.container.querySelector('#btn-clear-selection');
+    if (clearSelBtn) {
+      clearSelBtn.onclick = () => {
+        this.selectedScriptIds.clear();
+        this.render();
+      };
+    }
+
+    // Skript Checkbox Toggle
+    this.container.querySelectorAll('.btn-check-script').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const sId = btn.getAttribute('data-script-id');
+        if (this.selectedScriptIds.has(sId)) {
+          this.selectedScriptIds.delete(sId);
+        } else {
+          this.selectedScriptIds.add(sId);
+        }
+        this.render();
+      };
+    });
+
+    // Skripte anklicken öffnet das Skript (oder HAR Studio bei .har, oder toggelt Mehrfachauswahl bei Cmd/Ctrl/Shift)
     this.container.querySelectorAll('.script-item').forEach(item => {
       item.onclick = (e) => {
-        if (e.target.closest('.badge-har') || e.target.closest('.btn-script-run-dot')) return;
+        if (e.target.closest('.badge-har') || e.target.closest('.btn-open-har-studio') || e.target.closest('.btn-script-run-dot') || e.target.closest('.btn-check-script')) return;
         const sId = item.getAttribute('data-script-id');
+        const isHar = item.getAttribute('data-is-har') === 'true';
+
+        if (e.ctrlKey || e.metaKey || e.shiftKey) {
+          if (this.selectedScriptIds.has(sId)) {
+            this.selectedScriptIds.delete(sId);
+          } else {
+            this.selectedScriptIds.add(sId);
+          }
+          this.render();
+          return;
+        }
+
+        if (isHar) {
+          const script = (this.activeProject?.scripts || []).find(s => s.id === sId);
+          if (script && window.openHarStudio) {
+            window.openHarStudio(this.activeProject, script);
+            return;
+          }
+        }
+
         this.selectScript(sId);
       };
     });
@@ -718,9 +921,100 @@ export class Explorer {
         const script = this.activeProject?.scripts?.find(s => s.id === scriptId);
         if (!script) return;
 
+        const isHar = (script.name || '').toLowerCase().endsWith('.har');
+
+        // HAR Datei Kontextmenü
+        if (isHar) {
+          const harMenuItems = [
+            {
+              label: 'Im HAR Studio öffnen...',
+              icon: 'sliders',
+              action: () => {
+                if (window.openHarStudio) {
+                  window.openHarStudio(this.activeProject, script);
+                }
+              }
+            },
+            {
+              label: 'Im Code-Editor öffnen (Roh-JSON)...',
+              icon: 'file-json',
+              action: () => this.selectScript(script.id)
+            },
+            {
+              label: 'HAR speichern unter...',
+              icon: 'copy',
+              shortcut: 'Cmd+Shift+S',
+              action: () => this.promptSaveAs(script)
+            },
+            { separator: true },
+            {
+              label: 'k6 HTTP Skript generieren...',
+              icon: 'zap',
+              action: () => {
+                if (window.openHarStudio) {
+                  window.openHarStudio(this.activeProject, script);
+                }
+              }
+            },
+            {
+              label: 'JMeter JMX generieren...',
+              icon: 'coffee',
+              action: () => {
+                if (window.openHarStudio) {
+                  window.openHarStudio(this.activeProject, script);
+                }
+              }
+            },
+            {
+              label: 'k6 Browser Skript generieren...',
+              icon: 'globe',
+              action: () => {
+                if (window.openHarStudio) {
+                  window.openHarStudio(this.activeProject, script);
+                }
+              }
+            },
+            { separator: true },
+            {
+              label: 'In Ordner verschieben...',
+              icon: 'folder-symlink',
+              action: () => this.promptMoveScript(script)
+            },
+            {
+              label: 'Umbenennen...',
+              icon: 'edit-2',
+              action: () => this.renameScript(script)
+            },
+            {
+              label: 'Duplizieren',
+              icon: 'copy',
+              action: () => this.duplicateScript(script)
+            },
+            { separator: true }
+          ];
+
+          if (this.selectedScriptIds.has(script.id) && this.selectedScriptIds.size > 1) {
+            harMenuItems.push({
+              label: `${this.selectedScriptIds.size} ausgewählte Dateien löschen`,
+              icon: 'trash-2',
+              action: () => this.bulkDeleteSelected()
+            });
+          }
+
+          harMenuItems.push({
+            label: 'Löschen',
+            icon: 'trash-2',
+            action: () => this.deleteScript(script)
+          });
+
+          this.contextMenu.open(e.clientX, e.clientY, harMenuItems);
+          return;
+        }
+
         const compName = (script.companion_files && script.companion_files.length > 0)
           ? script.companion_files[0].name
           : (script.raw_har_content ? (script.name.replace(/\.[^.]+$/, '') + '.har') : null);
+        const hasRecipe = !!(script.script_options_json?.har_recipe);
 
         const menuItems = [
           {
@@ -735,6 +1029,18 @@ export class Explorer {
             action: () => {
               this.selectScript(script.id);
               if (this.onSaveRequest) this.onSaveRequest();
+            }
+          },
+          {
+            label: 'Speichern unter...',
+            icon: 'copy',
+            shortcut: 'Cmd+Shift+S',
+            action: () => {
+              if (this.onSaveAsRequest) {
+                this.onSaveAsRequest(script);
+              } else {
+                this.promptSaveAs(script);
+              }
             }
           },
           {
@@ -754,52 +1060,29 @@ export class Explorer {
           }
         ];
 
-        if (compName) {
+        if (compName || hasRecipe) {
           menuItems.push({
-            label: 'HAR Studio (Filtern, Korrelieren & Generieren)...',
+            label: 'HAR Studio (Rezept bearbeiten & regenerieren)...',
             icon: 'sliders',
-            action: () => {
-              if (window.openHarStudio) {
-                window.openHarStudio(this.activeProject, script);
-              }
-            }
+            action: () => this.openHarStudioForScript(script)
           });
-          menuItems.push({
-            label: `HAR-Datei im Editor öffnen (${compName})`,
-            icon: 'file-json',
-            action: () => this.selectCompanionFile(script.id, compName)
-          });
-          menuItems.push({
-            label: 'k6 Skript aus HAR regenerieren',
-            icon: 'refresh-cw',
-            action: async () => {
-              const token = localStorage.getItem('luprunner_token');
-              try {
-                const res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts/${script.id}/companion/${compName}`, {
-                  headers: { 'Authorization': `Bearer ${token}` }
-                });
-                if (res.ok) {
-                  const data = await res.json();
-                  const convRes = await fetch('/api/v1/projects/convert-har', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
-                    body: JSON.stringify({ name: compName.replace(/\.har$/, '.js'), har_content: data.content, filter_assets: true })
-                  });
-                  if (convRes.ok) {
-                    const convData = await convRes.json();
-                    if (this.onScriptSelect) {
-                      this.onScriptSelect({ id: script.id, name: compName.replace(/\.har$/, '.js'), content: convData.k6_script, version: 1 }, this.activeProject);
-                    }
-                  }
-                }
-              } catch (err) {
-                console.error('Regenerierung fehlgeschlagen:', err);
-              }
-            }
-          });
+          if (compName) {
+            menuItems.push({
+              label: `HAR-Datei im Editor öffnen (${compName})`,
+              icon: 'file-json',
+              action: () => this.selectCompanionFile(script.id, compName)
+            });
+          }
         }
 
         menuItems.push({ separator: true });
+        if (this.selectedScriptIds.has(script.id) && this.selectedScriptIds.size > 1) {
+          menuItems.push({
+            label: `${this.selectedScriptIds.size} ausgewählte Skripte löschen`,
+            icon: 'trash-2',
+            action: () => this.bulkDeleteSelected()
+          });
+        }
         menuItems.push({
           label: 'Löschen',
           icon: 'trash-2',
@@ -810,7 +1093,7 @@ export class Explorer {
       });
     });
 
-    // 2. Kontextmenü auf Ordnern (Unterscheidung zwischen 'Skripte' (Root) und Benutzerordnern)
+    // 2. Kontextmenü auf Ordnern (Unterscheidung zwischen 'Skripte' (Root), 'recordings' und Benutzerordnern)
     this.container.querySelectorAll('.folder-header').forEach(header => {
       header.addEventListener('contextmenu', (e) => {
         e.preventDefault();
@@ -820,6 +1103,7 @@ export class Explorer {
 
         // 2a. Root-Ordner 'Skripte' (kann nicht umbenannt oder gelöscht werden)
         if (folderId === 'root') {
+          const recFolder = (this.activeProject?.folders || []).find(f => (f.name || '').toLowerCase() === 'recordings');
           this.contextMenu.open(e.clientX, e.clientY, [
             {
               label: "Neues Skript in 'Skripte'...",
@@ -848,7 +1132,7 @@ export class Explorer {
               label: 'Aus HAR-Datei importieren...',
               icon: 'file-up',
               action: () => {
-                this.targetImportFolderId = null;
+                this.targetImportFolderId = recFolder ? recFolder.id : null;
                 const input = this.container.querySelector('#input-import-har-file');
                 if (input) {
                   input.value = '';
@@ -859,7 +1143,7 @@ export class Explorer {
             {
               label: 'Browser-Aufzeichnung...',
               icon: 'video',
-              action: () => this.startBrowserRecording(null)
+              action: () => this.startBrowserRecording(recFolder ? recFolder.id : null)
             }
           ]);
           return;
@@ -868,6 +1152,53 @@ export class Explorer {
         // 2b. Benutzerdefinierter Ordner
         const folder = this.activeProject?.folders?.find(f => f.id === folderId);
         if (!folder) return;
+
+        // Spezielles Menü für 'recordings' Ordner
+        if ((folder.name || '').toLowerCase() === 'recordings') {
+          this.contextMenu.open(e.clientX, e.clientY, [
+            {
+              label: 'Browser-Aufzeichnung starten...',
+              icon: 'video',
+              action: () => this.startBrowserRecording(folder.id)
+            },
+            {
+              label: 'HAR-Datei importieren...',
+              icon: 'file-up',
+              action: () => {
+                this.targetImportFolderId = folder.id;
+                const input = this.container.querySelector('#input-import-har-file');
+                if (input) {
+                  input.value = '';
+                  input.click();
+                }
+              }
+            },
+            { separator: true },
+            {
+              label: "Neues Skript in 'recordings'...",
+              icon: 'file-plus',
+              action: () => this.newItemModal.open('script', this.activeProject.id, folder.id, this.activeProject.engine_type)
+            },
+            {
+              label: 'Neuer Unterordner...',
+              icon: 'folder-plus',
+              action: () => this.newItemModal.open('folder', this.activeProject.id, folder.id)
+            },
+            { separator: true },
+            {
+              label: 'Ordner umbenennen...',
+              icon: 'edit-2',
+              action: () => this.renameFolder(folder)
+            },
+            { separator: true },
+            {
+              label: 'Ordner löschen',
+              icon: 'trash-2',
+              action: () => this.deleteFolder(folder)
+            }
+          ]);
+          return;
+        }
 
         this.contextMenu.open(e.clientX, e.clientY, [
           {
@@ -1015,6 +1346,72 @@ export class Explorer {
     }
   }
 
+  async openHarStudioForScript(script) {
+    if (!this.activeProject || !script) return;
+    const token = localStorage.getItem('luprunner_token');
+
+    try {
+      const res = await fetch(`/api/v1/projects/${this.activeProject.id}/har/scripts/${script.id}/recipe-info`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+
+      if (res.ok) {
+        const info = await res.json();
+        if (info.has_recipe && (info.source_har_id || info.source_har_name)) {
+          let sourceHar = (this.activeProject.scripts || []).find(s => s.id === info.source_har_id);
+          if (!sourceHar && info.source_har_name) {
+            sourceHar = (this.activeProject.scripts || []).find(s => s.name === info.source_har_name);
+          }
+
+          if (sourceHar && window.openHarStudio) {
+            window.openHarStudio(this.activeProject, sourceHar, info.recipe, script);
+            return;
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('Fehler beim Laden von Rezept-Info:', e);
+    }
+
+    if (window.openHarStudio) {
+      window.openHarStudio(this.activeProject, script);
+    }
+  }
+
+  promptSaveAs(script, currentContent = null) {
+    if (!this.activeProject || !script) return;
+    this.saveAsModal.open({
+      project: this.activeProject,
+      script,
+      currentContent
+    });
+  }
+
+  promptSaveAsActiveScript(currentContent = null) {
+    if (!this.activeProject) return;
+    const activeScript = (this.activeProject.scripts || []).find(s => s.id === this.activeScriptId);
+    if (activeScript) {
+      this.promptSaveAs(activeScript, currentContent);
+    } else if (this.activeProject.scripts && this.activeProject.scripts.length > 0) {
+      this.promptSaveAs(this.activeProject.scripts[0], currentContent);
+    }
+  }
+
+  async handleSaveAsCompleted(newScript) {
+    await this.loadProjects();
+    if (newScript) {
+      const isHar = (newScript.name || '').toLowerCase().endsWith('.har');
+      if (isHar && window.openHarStudio) {
+        window.openHarStudio(this.activeProject, newScript);
+      } else {
+        this.selectScript(newScript.id);
+      }
+      if (window.luprunnerNotify) {
+        window.luprunnerNotify(`Datei erfolgreich unter '${newScript.name}' gespeichert.`, 'success', 4000);
+      }
+    }
+  }
+
   selectScript(scriptId) {
     this.activeScriptId = scriptId;
     this.activeCompanionFile = null;
@@ -1083,27 +1480,35 @@ export class Explorer {
     const token = localStorage.getItem('luprunner_token');
     if (!token || !this.activeProject) return;
 
-    const targetFolderId = explicitFolderId !== undefined && explicitFolderId !== null 
+    let targetFolderId = explicitFolderId !== undefined && explicitFolderId !== null 
       ? explicitFolderId 
       : this.activeFolderId;
+
+    if (type === 'har' && !targetFolderId && this.activeProject?.folders) {
+      const recFolder = this.activeProject.folders.find(f => (f.name || '').toLowerCase() === 'recordings');
+      if (recFolder) targetFolderId = recFolder.id;
+    }
 
     const isK6 = this.activeProject.engine_type === 'k6';
 
     // 1. Vorgeschlagener Default-Name ermitteln
     let defaultName = file.name;
-    if (type === 'har') {
-      defaultName = file.name.replace(/\.har$/i, '') + (isK6 ? '.js' : '.jmx');
+    if (type === 'har' && !defaultName.toLowerCase().endsWith('.har')) {
+      defaultName = `${defaultName}.har`;
     }
 
     // 2. Benutzer IMMER nach neuem Namen fragen (Default vorausgewählt)
     const promptTitle = type === 'har' 
-      ? `Name für das aus HAR konvertierte ${isK6 ? 'k6' : 'JMeter'}-Skript eingeben:` 
+      ? `Name für die importierte HAR-Datei (.har) eingeben:` 
       : `Name für das importierte Skript eingeben:`;
     const chosenName = prompt(promptTitle, defaultName);
     if (!chosenName || chosenName.trim() === '') {
       return;
     }
-    const finalScriptName = chosenName.trim();
+    let finalScriptName = chosenName.trim();
+    if (type === 'har' && !finalScriptName.toLowerCase().endsWith('.har')) {
+      finalScriptName = `${finalScriptName}.har`;
+    }
 
     // 3. Duplikatsprüfung im Zielordner
     const existingInTarget = (this.activeProject.scripts || []).filter(s => (s.folder_id || null) === (targetFolderId || null));
@@ -1112,7 +1517,7 @@ export class Explorer {
       const targetDesc = targetFolderId 
         ? `im Ordner '${(this.activeProject.folders || []).find(f => f.id === targetFolderId)?.name || 'Ordner'}'` 
         : "in 'Skripte'";
-      if (!confirm(`Achtung: Ein Skript mit dem Namen "${finalScriptName}" existiert bereits ${targetDesc}.\n\nMöchtest du trotzdem fortfahren?`)) {
+      if (!confirm(`Achtung: Eine Datei mit dem Namen "${finalScriptName}" existiert bereits ${targetDesc}.\n\nMöchtest du trotzdem fortfahren?`)) {
         return;
       }
     }
@@ -1123,7 +1528,7 @@ export class Explorer {
 
       if (type === 'har') {
         try {
-          const res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts/import-har`, {
+          const res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts`, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -1131,15 +1536,19 @@ export class Explorer {
             },
             body: JSON.stringify({
               name: finalScriptName,
-              har_content: rawContent,
-              filter_assets: true,
-              folder_id: targetFolderId
+              content: rawContent,
+              raw_har_content: rawContent,
+              folder_id: targetFolderId,
+              script_options_json: {}
             })
           });
 
           if (res.ok) {
             const created = await res.json();
             await this.handleScriptCreated(created);
+            if (window.openHarStudio) {
+              window.openHarStudio(this.activeProject, created);
+            }
           } else {
             const err = await res.json().catch(() => ({}));
             alert(`HAR-Import fehlgeschlagen: ${err.detail || 'Ungültige Datei'}`);
@@ -1183,7 +1592,11 @@ export class Explorer {
       alert('Bitte zuerst ein Projekt auswählen.');
       return;
     }
-    const targetFolder = folderId !== null ? folderId : this.activeFolderId;
+    let targetFolder = folderId !== null ? folderId : this.activeFolderId;
+    if (!targetFolder && this.activeProject?.folders) {
+      const recFolder = this.activeProject.folders.find(f => (f.name || '').toLowerCase() === 'recordings');
+      if (recFolder) targetFolder = recFolder.id;
+    }
     if (this.onOpenRecorder) {
       this.onOpenRecorder(this.activeProject, targetFolder);
     } else if (window.openRecorder) {
@@ -1339,10 +1752,59 @@ export class Explorer {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
+        this.selectedScriptIds.delete(script.id);
         await this.loadProjects();
       }
     } catch (e) {
       console.error('Fehler beim Löschen des Skripts:', e);
+    }
+  }
+
+  async syncActiveProject() {
+    if (!this.activeProject) return;
+    const token = localStorage.getItem('luprunner_token');
+    try {
+      const res = await fetch(`/api/v1/projects/${this.activeProject.id}/sync`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (res.ok) {
+        await this.loadProjects();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(`Synchronisation fehlgeschlagen: ${err.detail || 'Fehler'}`);
+      }
+    } catch (e) {
+      console.error('Fehler bei Synchronisation:', e);
+    }
+  }
+
+  async bulkDeleteSelected() {
+    if (!this.activeProject || this.selectedScriptIds.size === 0) return;
+    const count = this.selectedScriptIds.size;
+    if (!confirm(`${count} ausgewählte Skripte und alle zugehörigen Begleitdateien (.har etc.) wirklich löschen?`)) return;
+
+    const token = localStorage.getItem('luprunner_token');
+    try {
+      const res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts/bulk-delete`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          script_ids: Array.from(this.selectedScriptIds)
+        })
+      });
+      if (res.ok) {
+        this.selectedScriptIds.clear();
+        await this.loadProjects();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        alert(`Löschen fehlgeschlagen: ${err.detail || 'Fehler'}`);
+      }
+    } catch (e) {
+      console.error('Fehler beim Löschen mehrerer Skripte:', e);
     }
   }
 

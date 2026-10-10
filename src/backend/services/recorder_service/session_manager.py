@@ -86,20 +86,24 @@ class RecordingSessionManager:
         mitm_env["LUP_HUD_PATH"] = hud_path
         mitm_env["LUP_DOMAIN_FILTERS"] = json.dumps(domain_filters or [])
 
+        mitm_log_path = os.path.join(temp_dir, "mitm.log")
+        mitm_log_file = open(mitm_log_path, "a", encoding="utf-8")
+
         try:
             mitm_proc = subprocess.Popen(
                 [
                     mitm_bin_str,
                     "-p", str(proxy_port),
                     "-s", addon_path,
-                    "--quiet",
+                    "--ssl-insecure",
                     "--set", "block_global=false"
                 ],
                 env=mitm_env,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL
+                stdout=mitm_log_file,
+                stderr=mitm_log_file
             )
         except Exception as e:
+            mitm_log_file.close()
             return {
                 "success": False,
                 "error": f"Fehler beim Starten des LuP Proxy Recorders: {str(e)}"
@@ -111,6 +115,7 @@ class RecordingSessionManager:
                 mitm_proc.terminate()
             except Exception:
                 pass
+            mitm_log_file.close()
             return {
                 "success": False,
                 "error": f"Der LuP Recorder Proxy konnte auf Port {proxy_port} nicht gestartet werden."
@@ -126,15 +131,20 @@ class RecordingSessionManager:
                 mitm_proc.terminate()
             except Exception:
                 pass
+            mitm_log_file.close()
             return {
                 "success": False,
                 "error": "Google Chrome oder Chromium wurde auf dem System nicht gefunden."
             }
 
+        # WICHTIG: In Chromium darf kein 'http://' Präfix bei --proxy-server stehen,
+        # da sonst NUR plain HTTP geproxt wird und alle HTTPS-Requests ungefiltert am Proxy vorbeigehen!
         chrome_args = [
             chrome_bin,
-            f"--proxy-server=http://127.0.0.1:{proxy_port}",
+            f"--proxy-server=127.0.0.1:{proxy_port}",
+            "--test-type",
             "--ignore-certificate-errors",
+            "--allow-insecure-localhost",
             f"--user-data-dir={profile_dir}",
             "--no-first-run",
             "--no-default-browser-check",
@@ -152,6 +162,7 @@ class RecordingSessionManager:
                 mitm_proc.terminate()
             except Exception:
                 pass
+            mitm_log_file.close()
             return {
                 "success": False,
                 "error": f"Fehler beim Starten von Chrome: {str(e)}"
@@ -165,6 +176,7 @@ class RecordingSessionManager:
             "folder_id": folder_id,
             "proxy_port": proxy_port,
             "mitm_process": mitm_proc,
+            "mitm_log_file": mitm_log_file,
             "chrome_process": chrome_proc,
             "temp_dir": temp_dir,
             "output_path": output_path,
@@ -255,24 +267,42 @@ class RecordingSessionManager:
         session = cls._active_session
         cls._active_session = None
 
-        # 1. Prozesse beenden
+        # 1. Kurz warten damit ausstehende mitmdump-Requests und I/O flushen
+        time.sleep(0.5)
         for proc_key in ["chrome_process", "mitm_process"]:
             proc = session.get(proc_key)
             if proc:
                 try:
                     proc.terminate()
-                    proc.wait(timeout=1.0)
+                    proc.wait(timeout=2.0)
                 except Exception:
                     try:
                         proc.kill()
                     except Exception:
                         pass
 
-        # 2. Flows und Assertions aus der vom Proxy geschriebenen JSON laden
+        log_file = session.get("mitm_log_file")
+        if log_file:
+            try:
+                log_file.close()
+            except Exception:
+                pass
+
+        # 2. Flows, Events und Assertions aus der vom Proxy geschriebenen JSON laden
         output_path = session.get("output_path")
         flows: List[Dict[str, Any]] = []
-        assertions: List[Dict[str, Any]] = session.get("assertions", [])
-        transactions: List[str] = session.get("transactions", ["01_Startseite"])
+        assertions: List[Dict[str, Any]] = list(session.get("assertions", []))
+        transactions: List[str] = list(session.get("transactions", ["01_Startseite"]))
+        events: List[Dict[str, Any]] = list(session.get("events", []))
+
+        if output_path:
+            # Fallback falls der finale Rename noch als .tmp vorliegt
+            tmp_path = output_path + ".tmp"
+            if not os.path.exists(output_path) and os.path.exists(tmp_path):
+                try:
+                    os.replace(tmp_path, output_path)
+                except Exception:
+                    pass
 
         if output_path and os.path.exists(output_path):
             try:
@@ -283,13 +313,16 @@ class RecordingSessionManager:
                         transactions = proxy_data.get("transactions")
                     if proxy_data.get("assertions"):
                         assertions.extend(proxy_data.get("assertions"))
+                    proxy_events = proxy_data.get("events", [])
+                    if proxy_events:
+                        events.extend(proxy_events)
             except Exception as e:
                 print(f"⚠️ [LuP Recorder] Fehler beim Lesen der aufgezeichneten Flows: {e}")
 
         # 3. Standardkonformes HAR 1.2 und Recipe-Manifest generieren
         har_obj = flows_to_har(flows, target_url=session.get("url", ""))
         raw_har_str = json.dumps(har_obj, indent=2)
-        raw_events_str = json.dumps(session.get("events", []), indent=2)
+        raw_events_str = json.dumps(events, indent=2)
         manifest_data = {
             "version": "1.0",
             "target_url": session.get("url", ""),

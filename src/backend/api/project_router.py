@@ -1,5 +1,6 @@
 import uuid
 from typing import List
+from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -16,11 +17,13 @@ from src.backend.models.project_dto import (
     FolderUpdateRequest,
     FolderResponse,
     ScriptCreateRequest,
+    ScriptSaveAsRequest,
     ScriptResponse,
     ScriptUpdateRequest,
     HarImportRequest,
     RecordUrlRequest
 )
+import hashlib
 import json
 import os
 import subprocess
@@ -30,6 +33,7 @@ from src.backend.db.models import ProjectScript
 from src.backend.services.git_workspace_service import GitWorkspaceService
 from src.backend.services.har_service import HarConverterService
 from src.backend.services.recorder_service import RecorderService
+from src.backend.api.har_router import _find_har_text_for_script
 
 router = APIRouter(prefix="/api/v1/projects", tags=["Projects"])
 
@@ -129,7 +133,15 @@ def list_projects(
 ):
     repo = ProjectRepository(db)
     projects = repo.list_by_owner(current_user.id)
+    for p in projects:
+        try:
+            GitWorkspaceService.synchronize_workspace(db, p)
+        except Exception as e:
+            print(f"[list_projects] Sync warning: {e}")
+    db.expire_all()
+    projects = repo.list_by_owner(current_user.id)
     return [enrich_project_with_companions(p) for p in projects]
+
 
 
 @router.post("", response_model=ProjectResponse, status_code=status.HTTP_201_CREATED)
@@ -169,6 +181,9 @@ def create_project(
         name=script_name,
         content=script_content
     )
+
+    # 4. Standardordner 'recordings' in PostgreSQL erfassen
+    script_repo.create_folder(project.id, "recordings")
 
     # Neu laden inklusive Verknüpfungen
     full_project = project_repo.get_by_id(project.id, current_user.id)
@@ -361,12 +376,16 @@ def create_script(
             detail=f"Eine Datei mit dem Namen '{clean_name}' existiert in diesem Ordner bereits!"
         )
 
+    opts = dict(req.script_options_json or {})
+    if req.raw_events_json and "raw_events_json" not in opts:
+        opts["raw_events_json"] = req.raw_events_json
+
     script = s_repo.create_script(
         project_id=project_id,
         name=clean_name,
         content=req.content or "",
         folder_id=req.folder_id,
-        script_options_json=req.script_options_json,
+        script_options_json=opts,
         raw_har_content=req.raw_har_content
     )
 
@@ -434,6 +453,199 @@ def create_script(
 
     resp = ScriptResponse.model_validate(script)
     return enrich_script_companions(project, resp, [resp])
+
+
+@router.post("/{project_id}/scripts/{script_id}/save-as", response_model=ScriptResponse, status_code=status.HTTP_201_CREATED)
+def save_script_as(
+    project_id: uuid.UUID,
+    script_id: uuid.UUID,
+    req: ScriptSaveAsRequest,
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Speichert ein Skript oder eine HAR-Datei unter einem neuen Namen (Save As),
+    optional in einem anderen Ordner. Übernimmt Begleitdateien, Events und Rezepte.
+    """
+    p_repo = ProjectRepository(db)
+    project = p_repo.get_by_id(project_id, current_user.id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
+
+    s_repo = ScriptRepository(db)
+    orig_script = s_repo.get_script(script_id, project_id)
+    if not orig_script:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ursprüngliches Skript nicht gefunden.")
+
+    clean_name = req.name.strip()
+    target_folder_id = req.folder_id if req.folder_id is not None else orig_script.folder_id
+
+    # Duplikat-Check im Zielordner
+    dup = s_repo.db.query(ProjectScript).filter(
+        ProjectScript.project_id == project_id,
+        ProjectScript.folder_id == target_folder_id,
+        func.lower(ProjectScript.name) == clean_name.lower()
+    ).first()
+    if dup:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Eine Datei mit dem Namen '{clean_name}' existiert in diesem Ordner bereits!"
+        )
+
+    # Zielinhalt: Falls req.content mitgegeben wurde (z. B. aus Monaco Editor), diesen verwenden
+    target_content = req.content if req.content is not None else (orig_script.content or "")
+
+    opts = dict(orig_script.script_options_json or {})
+    raw_har = orig_script.raw_har_content
+    raw_events = opts.get("raw_events_json")
+
+    # 1. Fallback für HAR-Content
+    if not raw_har:
+        raw_har = _find_har_text_for_script(orig_script, project, s_repo)
+
+    local_path = project.config_json.get("local_disk_path") if project.config_json else None
+    orig_subfolder = s_repo.get_folder_disk_path(orig_script.folder_id, project_id) if orig_script.folder_id else None
+    orig_stem = Path(orig_script.name).stem
+
+    # 2. Fallback für Kochrezept von Festplatte, falls in DB noch nicht vorhanden
+    if "har_recipe" not in opts and local_path:
+        proj_disk = Path(local_path)
+        recipe_candidates = []
+        if orig_subfolder:
+            recipe_candidates.append(proj_disk / orig_subfolder / f"{orig_stem}.har.recipe.json")
+        recipe_candidates.append(proj_disk / f"{orig_stem}.har.recipe.json")
+        for rc in recipe_candidates:
+            if rc.exists():
+                try:
+                    loaded_recipe = json.loads(rc.read_text(encoding="utf-8", errors="replace"))
+                    if isinstance(loaded_recipe, dict):
+                        opts["har_recipe"] = loaded_recipe
+                        break
+                except Exception:
+                    pass
+        if "har_recipe" not in opts:
+            for rc in proj_disk.rglob(f"{orig_stem}.har.recipe.json"):
+                if rc.exists():
+                    try:
+                        loaded_recipe = json.loads(rc.read_text(encoding="utf-8", errors="replace"))
+                        if isinstance(loaded_recipe, dict):
+                            opts["har_recipe"] = loaded_recipe
+                            break
+                    except Exception:
+                        pass
+
+    # 3. Fallback für Events von Festplatte
+    if not raw_events and local_path:
+        proj_disk = Path(local_path)
+        events_candidates = []
+        if orig_subfolder:
+            events_candidates.append(proj_disk / orig_subfolder / f"{orig_stem}.events.json")
+        events_candidates.append(proj_disk / f"{orig_stem}.events.json")
+        for ec in events_candidates:
+            if ec.exists():
+                try:
+                    raw_events = ec.read_text(encoding="utf-8", errors="replace")
+                    opts["raw_events_json"] = raw_events
+                    break
+                except Exception:
+                    pass
+
+    # Falls das Skript selbst ein HAR ist
+    if clean_name.endswith(".har") or orig_script.name.endswith(".har"):
+        raw_har = target_content
+
+    # Falls ein Kochrezept vorhanden ist, Zieldateinamen anpassen und SHA-256 Hash neu berechnen
+    if "har_recipe" in opts:
+        recipe = dict(opts["har_recipe"])
+        if clean_name.endswith(".har"):
+            recipe["source_har_file"] = clean_name
+        else:
+            recipe["target_script_name"] = clean_name
+            recipe["generated_content_hash"] = hashlib.sha256(target_content.encode("utf-8")).hexdigest()
+        opts["har_recipe"] = recipe
+
+    new_script = s_repo.create_script(
+        project_id=project_id,
+        name=clean_name,
+        content=target_content,
+        folder_id=target_folder_id,
+        script_options_json=opts,
+        raw_har_content=raw_har
+    )
+
+    if local_path:
+        subfolder = s_repo.get_folder_disk_path(target_folder_id, project_id) if target_folder_id else None
+        stem = Path(new_script.name).stem
+
+        # 1. Haupt-Skript auf Festplatte sichern
+        GitWorkspaceService.save_script_file(
+            local_disk_path=local_path,
+            script_name=new_script.name,
+            content=new_script.content,
+            subfolder=subfolder,
+            commit_msg=f"Save as: {new_script.name}"
+        )
+
+        # 2. Falls HAR vorhanden: Begleit-HARs sichern
+        if raw_har:
+            GitWorkspaceService.save_script_file(
+                local_disk_path=local_path,
+                script_name=f"{stem}.original.har",
+                content=raw_har,
+                subfolder=subfolder,
+                commit_msg=f"Archive original HAR: {stem}.original.har"
+            )
+            GitWorkspaceService.save_script_file(
+                local_disk_path=local_path,
+                script_name=f"{stem}.har",
+                content=raw_har,
+                subfolder=subfolder,
+                commit_msg=f"Create working HAR: {stem}.har"
+            )
+
+        # 3. Falls Events vorhanden: Events sichern
+        if raw_events:
+            GitWorkspaceService.save_script_file(
+                local_disk_path=local_path,
+                script_name=f"{stem}.events.json",
+                content=raw_events if isinstance(raw_events, str) else json.dumps(raw_events, indent=2),
+                subfolder=subfolder,
+                commit_msg=f"Save events: {stem}.events.json"
+            )
+
+        # 4. Falls Kochrezept vorhanden: Rezept mitkopieren
+        if "har_recipe" in opts:
+            GitWorkspaceService.save_script_file(
+                local_disk_path=local_path,
+                script_name=f"{stem}.har.recipe.json",
+                content=json.dumps(opts["har_recipe"], indent=2),
+                subfolder=subfolder,
+                commit_msg=f"Save recipe: {stem}.har.recipe.json"
+            )
+
+        # 5. Manifest kopieren, falls beim Original vorhanden
+        proj_disk = Path(local_path)
+        manifest_cand = (proj_disk / orig_subfolder / f"{orig_stem}.har.manifest.json") if orig_subfolder else (proj_disk / f"{orig_stem}.har.manifest.json")
+        if not manifest_cand.exists():
+            for mc in proj_disk.rglob(f"{orig_stem}.har.manifest.json"):
+                manifest_cand = mc
+                break
+        if manifest_cand.exists():
+            try:
+                manifest_content = manifest_cand.read_text(encoding="utf-8", errors="replace")
+                GitWorkspaceService.save_script_file(
+                    local_disk_path=local_path,
+                    script_name=f"{stem}.har.manifest.json",
+                    content=manifest_content,
+                    subfolder=subfolder,
+                    commit_msg=f"Save manifest: {stem}.har.manifest.json"
+                )
+            except Exception:
+                pass
+
+    resp = ScriptResponse.model_validate(new_script)
+    return enrich_script_companions(project, resp, [resp])
+
 
 @router.get("/{project_id}/scripts/{script_id}", response_model=ScriptResponse)
 def get_script(
@@ -566,6 +778,69 @@ def delete_script(
     if not s_repo.delete_script(script_id, project_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skript nicht gefunden.")
     return None
+
+
+class BulkDeleteScriptsRequest(BaseModel):
+    script_ids: List[uuid.UUID]
+
+
+@router.post("/{project_id}/scripts/bulk-delete")
+def bulk_delete_scripts(
+    project_id: uuid.UUID,
+    req: BulkDeleteScriptsRequest,
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Löscht mehrere Skripte und all ihre Begleitdateien auf einen Schlag
+    von der Festplatte und aus der PostgreSQL-Datenbank.
+    """
+    p_repo = ProjectRepository(db)
+    project = p_repo.get_by_id(project_id, current_user.id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
+
+    s_repo = ScriptRepository(db)
+    local_path = project.config_json.get("local_disk_path") if project.config_json else None
+
+    scripts_to_delete = []
+    for sid in req.script_ids:
+        s = s_repo.get_script(sid, project_id)
+        if s:
+            sub = s_repo.get_folder_disk_path(s.folder_id, project_id) if s.folder_id else None
+            scripts_to_delete.append({"id": s.id, "name": s.name, "subfolder": sub})
+
+    # Physisch von Festplatte löschen
+    if local_path and scripts_to_delete:
+        GitWorkspaceService.delete_multiple_scripts_files(local_path, scripts_to_delete)
+
+    # Aus DB löschen
+    deleted_count = 0
+    for item in scripts_to_delete:
+        if s_repo.delete_script(item["id"], project_id):
+            deleted_count += 1
+
+    return {"deleted_count": deleted_count, "success": True}
+
+
+@router.post("/{project_id}/sync")
+def sync_project_workspace_endpoint(
+    project_id: uuid.UUID,
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Synchronisiert den physischen Workspace-Ordner auf der Festplatte
+    bidirektional mit der PostgreSQL-Datenbank.
+    """
+    p_repo = ProjectRepository(db)
+    project = p_repo.get_by_id(project_id, current_user.id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
+
+    result = GitWorkspaceService.synchronize_workspace(db, project)
+    return result
+
 
 @router.post("/{project_id}/scripts/import-har", response_model=ScriptResponse, status_code=status.HTTP_201_CREATED)
 def import_har_script(

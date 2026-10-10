@@ -42,13 +42,13 @@ export function renderCorrelationsTab(view) {
       <!-- HEADER REGEL-TOOLBAR -->
       <div class="panel p-4 flex items-center justify-between flex-wrap gap-3">
         <div>
-          <div class="text-xs font-bold text-slate-200 mb-0.5 flex items-center space-x-2">
+          <div class="text-xs font-bold text-[var(--text-main)] mb-0.5 flex items-center space-x-2">
             <span>Korrelations- & Token-Regelsystem (Dynamic Correlation Rules)</span>
             <span class="badge badge-indigo font-bold">
               ${activeCount} von ${allCorrs.length} Regeln aktiv
             </span>
           </div>
-          <div class="text-[11px] text-slate-400">
+          <div class="text-[11px] text-[var(--text-muted)]">
             Dynamische Tokens (JWT, CSRF, Session IDs), die der Server in Response A liefert, werden als JavaScript-Variablen extrahiert und in nachfolgenden Requests eingesetzt.
           </div>
         </div>
@@ -70,17 +70,17 @@ export function renderCorrelationsTab(view) {
       <!-- REGEL LISTE -->
       <div class="space-y-3">
         ${allCorrs.length === 0 ? `
-          <div class="p-12 text-center text-slate-500 space-y-3 max-w-lg mx-auto border border-[#222227] rounded-xl bg-[#141419]">
-            <i data-lucide="key" class="w-10 h-10 mx-auto text-slate-600"></i>
-            <div class="text-sm font-semibold text-slate-300">Keine Korrelationsregeln vorhanden</div>
-            <div class="text-xs text-slate-400">Es wurden keine automatischen Tokens erkannt. Klicke auf <strong>"Eigene Regel hinzufügen"</strong>, um benutzerdefinierte JWT- oder Session-Tokens zu korrelieren.</div>
+          <div class="panel p-12 text-center text-[var(--text-muted)] space-y-3 max-w-lg mx-auto">
+            <i data-lucide="key" class="w-10 h-10 mx-auto text-[var(--text-muted)] opacity-60"></i>
+            <div class="text-sm font-semibold text-[var(--text-main)]">Keine Korrelationsregeln vorhanden</div>
+            <div class="text-xs text-[var(--text-muted)]">Es wurden keine automatischen Tokens erkannt. Klicke auf <strong>"Eigene Regel hinzufügen"</strong>, um benutzerdefinierte JWT- oder Session-Tokens zu korrelieren.</div>
             <button id="btn-add-first-rule" class="btn btn-primary btn-sm mt-2">
               <i data-lucide="plus" class="w-3.5 h-3.5"></i>
               <span>Erste Regel definieren</span>
             </button>
           </div>
         ` : correlations.length === 0 ? `
-          <div class="p-8 text-center text-slate-400 text-xs border border-[#222227] rounded-xl bg-[#141419]">
+          <div class="panel p-8 text-center text-[var(--text-muted)] text-xs">
             Keine Regeln passend zu "${view.escape(q)}" gefunden.
           </div>
         ` : correlations.map(c => {
@@ -94,23 +94,23 @@ export function renderCorrelationsTab(view) {
                 <input type="checkbox" class="corr-chk mt-1 rounded text-indigo-600 focus:ring-0 cursor-pointer" data-corr-id="${c.id}" ${isApproved ? 'checked' : ''}>
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center space-x-2 flex-wrap gap-y-1">
-                    <span class="text-xs font-bold text-amber-400 font-mono">${view.escape(c.token_name || c.var_name)}</span>
-                    <span class="text-slate-500">→</span>
-                    <span class="text-xs font-bold text-emerald-400 font-mono">let ${view.escape(c.var_name)}</span>
+                    <span class="text-xs font-bold text-amber-500 font-mono">${view.escape(c.token_name || c.var_name)}</span>
+                    <span class="text-[var(--text-muted)]">→</span>
+                    <span class="text-xs font-bold text-emerald-500 font-mono">let ${view.escape(c.var_name)}</span>
                     ${extractorBadge}
                     ${isCustom ? '<span class="badge badge-indigo">Benutzerdefiniert</span>' : ''}
                     ${(c.locations || []).length > 0 ? `<span class="badge badge-slate">${c.locations.join(', ')}</span>` : ''}
                   </div>
 
-                  <div class="text-[11px] text-slate-400 mt-2 space-y-1 font-mono">
+                  <div class="text-[11px] text-[var(--text-muted)] mt-2 space-y-1 font-mono">
                     <div class="truncate">
-                      <span class="text-slate-500 font-sans font-semibold">1. Extrahiert aus:</span>
-                      <span class="text-slate-300 ml-1 font-mono">${view.escape(c.source_url || 'Beliebiger Request')}</span>
-                      ${c.extract_path ? `<span class="text-slate-500 ml-1 font-mono">(Pfad: ${view.escape(c.extract_path)})</span>` : ''}
+                      <span class="text-[var(--text-muted)] font-sans font-semibold">1. Extrahiert aus:</span>
+                      <span class="text-[var(--text-main)] ml-1 font-mono">${view.escape(c.source_url || 'Beliebiger Request')}</span>
+                      ${c.extract_path ? `<span class="text-[var(--text-muted)] ml-1 font-mono">(Pfad: ${view.escape(c.extract_path)})</span>` : ''}
                     </div>
                     <div class="truncate">
-                      <span class="text-slate-500 font-sans font-semibold">2. Eingesetzt in:</span>
-                      <span class="text-slate-300 ml-1 font-mono">${view.escape(c.target_url || 'Nachfolgende Requests')}</span>
+                      <span class="text-[var(--text-muted)] font-sans font-semibold">2. Eingesetzt in:</span>
+                      <span class="text-[var(--text-main)] ml-1 font-mono">${view.escape(c.target_url || 'Nachfolgende Requests')}</span>
                     </div>
                   </div>
                 </div>
@@ -118,8 +118,8 @@ export function renderCorrelationsTab(view) {
 
               <div class="text-right shrink-0 flex flex-col items-end space-y-2">
                 <div>
-                  <div class="text-[10px] text-slate-500 font-mono">Beispielwert:</div>
-                  <div class="text-[10px] text-slate-300 font-mono bg-[#0a0a0e] px-2 py-0.5 rounded border border-[#1f1f26] max-w-[200px] truncate" title="${view.escape(c.exact_value || c.value_sample || '')}">
+                  <div class="text-[10px] text-[var(--text-muted)] font-mono">Beispielwert:</div>
+                  <div class="text-[10px] text-[var(--text-main)] font-mono bg-[var(--bg-subtle)] px-2 py-0.5 rounded border border-[var(--border-color)] max-w-[200px] truncate" title="${view.escape(c.exact_value || c.value_sample || '')}">
                     ${view.escape(c.value_sample || c.exact_value || 'n/a')}
                   </div>
                 </div>
@@ -129,7 +129,7 @@ export function renderCorrelationsTab(view) {
                     <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
                   </button>
                   ${isCustom ? `
-                    <button class="btn btn-icon btn-delete-corr-rule text-rose-400 hover:text-rose-500" data-corr-id="${c.id}" title="Regel löschen">
+                    <button class="btn btn-icon btn-delete-corr-rule text-rose-500 hover:text-rose-600" data-corr-id="${c.id}" title="Regel löschen">
                       <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                     </button>
                   ` : ''}

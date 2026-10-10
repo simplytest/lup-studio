@@ -134,6 +134,58 @@ export function teardown(data) {
 
         raise RuntimeError(f"har-to-k6 Konvertierung via Docker fehlgeschlagen: {last_err}")
 
+    @classmethod
+    def convert_har_to_jmeter(
+        cls,
+        har_content: str,
+        script_name: str = "imported_scenario.jmx",
+        filter_assets: bool = False,
+        selected_entry_ids: Optional[List[int]] = None,
+        excluded_domains: Optional[List[str]] = None,
+        groups: Optional[List[Dict[str, Any]]] = None,
+        correlations: Optional[List[Dict[str, Any]]] = None
+    ) -> str:
+        """
+        Konvertiert ein gefiltertes HAR-Archiv in einen standardkonformen Apache JMeter 5.6 Testplan (.jmx).
+        """
+        from src.backend.services.recorder_service.jmeter_generator import JMeterGenerator
+
+        har_data = json.loads(har_content) if isinstance(har_content, str) else har_content
+        if selected_entry_ids is not None or excluded_domains or filter_assets or groups:
+            har_data = HarFilterService.filter_har(
+                raw_har=har_data,
+                selected_entry_ids=selected_entry_ids,
+                excluded_domains=excluded_domains,
+                filter_assets=filter_assets,
+                groups=groups
+            )
+
+        return JMeterGenerator.generate_jmx(
+            har_data=har_data,
+            script_name=script_name,
+            groups=groups,
+            correlations=correlations
+        )
+
+    @classmethod
+    def convert_events_to_k6_browser(
+        cls,
+        events_json: str,
+        script_name: str = "user_flow.browser.js",
+        target_url: str = ""
+    ) -> str:
+        """
+        Wandelt erfasste DOM- und Navigations-Events in ein k6 Browser Testskript (k6/browser) um.
+        """
+        from src.backend.services.recorder_service.browser_script_generator import BrowserScriptGenerator
+
+        events = json.loads(events_json) if isinstance(events_json, str) else (events_json or [])
+        return BrowserScriptGenerator.generate_script(
+            events=events,
+            script_name=script_name,
+            target_url=target_url
+        )
+
     @staticmethod
     def _clean_har_to_k6_output(raw_output: str) -> str:
         """Filtert Warnungen wie 'warn: Converting ...' aus der Ausgabe von har-to-k6."""
@@ -143,3 +195,4 @@ export function teardown(data) {
                 continue
             lines.append(line)
         return "\n".join(lines).strip()
+

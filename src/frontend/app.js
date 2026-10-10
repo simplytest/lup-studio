@@ -62,7 +62,8 @@ class App {
     this.explorer = new Explorer(
       (script, project) => this.handleScriptSelect(script, project),
       () => this.handleSave(),
-      (project) => this.handleProjectChange(project)
+      (project) => this.handleProjectChange(project),
+      (script) => this.handleSaveAs(null, script)
     );
     this.explorer.render(this.sidebarContainer);
 
@@ -79,7 +80,8 @@ class App {
     // 6. Monaco Editor initialisieren
     this.editor = new Editor(
       (newCode) => this.handleEditorContentChanged(newCode),
-      () => this.handleSave()
+      () => this.handleSave(),
+      () => this.handleSaveAs()
     );
     this.editor.render(this.editorContainer);
 
@@ -105,9 +107,32 @@ class App {
     this.harStudioView = new HarStudioView((updatedScript) => {
       this.handleHarScriptGenerated(updatedScript);
     });
-    window.openHarStudio = (project, script) => {
-      this.openHarStudio(project, script);
+    window.openHarStudio = (project, script, existingRecipe = null, targetScript = null) => {
+      this.openHarStudio(project, script, existingRecipe, targetScript);
     };
+    window.openScriptInCodeEditor = (project, script) => {
+      if (script?.id) {
+        this.selectScript(script.id);
+      }
+    };
+
+    window.promptSaveAsScript = (project, script, content = null) => {
+      this.handleSaveAs(null, script, content);
+    };
+
+    // Globale Tastenkombinationen (Cmd+S / Cmd+Shift+S)
+    window.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && (e.key === 's' || e.key === 'S')) {
+        e.preventDefault();
+        this.handleSaveAs();
+      } else if ((e.metaKey || e.ctrlKey) && !e.shiftKey && (e.key === 's' || e.key === 'S')) {
+        // Nur wenn nicht bereits Monaco den Fokus hat
+        if (!e.target.closest('#monaco-host')) {
+          e.preventDefault();
+          this.handleSave();
+        }
+      }
+    });
 
     // 9. Recorder View initialisieren (In-App Tab View)
     this.recorderView = new RecorderView(
@@ -235,7 +260,7 @@ class App {
       if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
       if (this.harStudioContainer) {
         this.harStudioContainer.classList.remove('hidden');
-        this.harStudioView.open(this.activeProject, tab.script, this.harStudioContainer);
+        this.harStudioView.open(this.activeProject, tab.script, this.harStudioContainer, tab.existingRecipe, tab.targetScript);
       }
       return;
     }
@@ -309,6 +334,45 @@ class App {
     }
   }
 
+  handleSaveAs(targetTab = null, targetScript = null, explicitContent = null) {
+    if (!this.activeProject) return;
+
+    let script = targetScript;
+    let content = explicitContent;
+
+    if (!script) {
+      const tab = targetTab || this.tabBar.getActiveTab();
+      if (tab) {
+        if (tab.type === 'har_studio') {
+          script = this.harStudioView?.script;
+          content = null;
+        } else {
+          script = tab.script || (this.activeProject.scripts || []).find(s => s.id === tab.id);
+          content = this.editor.getValue();
+        }
+      }
+    }
+
+    if (!script) {
+      script = (this.activeProject.scripts || []).find(s => s.id === this.explorer.activeScriptId);
+    }
+
+    if (!script && this.activeProject.scripts && this.activeProject.scripts.length > 0) {
+      script = this.activeProject.scripts[0];
+    }
+
+    if (!script) {
+      if (this.appHeader) {
+        this.appHeader.showMessage('Keine Datei zum Speichern unter ausgewählt.', 'info');
+      }
+      return;
+    }
+
+    if (this.explorer?.promptSaveAs) {
+      this.explorer.promptSaveAs(script, content);
+    }
+  }
+
   handleDebugAction(action, tab) {
     const logFn = window.outputTerminalAddLog || console.log;
 
@@ -350,7 +414,7 @@ class App {
     }
   }
 
-  openHarStudio(project, script) {
+  openHarStudio(project, script, existingRecipe = null, targetScript = null) {
     const proj = project || this.activeProject;
     const scr = script || this.activeScript;
     if (!proj || !scr) {
@@ -358,10 +422,10 @@ class App {
       return;
     }
     this.activeProject = proj;
-    this.tabBar.openHarStudioTab(scr);
+    this.tabBar.openHarStudioTab(scr, existingRecipe, targetScript);
   }
 
-  handleHarScriptGenerated(updatedScript) {
+  async handleHarScriptGenerated(updatedScript) {
     if (!updatedScript) return;
     this.activeScript = updatedScript;
 
@@ -395,7 +459,11 @@ class App {
         pScript.script_options_json = updatedScript.script_options_json;
       }
       this.explorer.render();
+      await this.explorer.loadProjects();
     }
+
+    // 5. Code-Editor Tab für das generierte Skript aktivieren
+    this.tabBar.openTab(updatedScript);
 
     if (this.outputPanel) {
       this.outputPanel.addSystemLog(`✨ k6-Skript '${updatedScript.name}' über HAR Studio neu generiert & gespeichert (v${updatedScript.version}).`);
@@ -467,10 +535,15 @@ class App {
       const createdScript = await res.json();
       // Projekt-Dateibaum neu laden
       await this.explorer.loadProjects();
-      // Neues Skript im Monaco Editor öffnen
-      this.handleScriptSelect(createdScript, this.activeProject);
+
+      // Recorder-Tab schließen
+      this.tabBar.closeTab('recorder_tab');
+
+      // Direkt im HAR Studio öffnen zur Konfiguration & Filterung vor Skript-Generierung
+      this.openHarStudio(this.activeProject, createdScript);
+
       if (this.appHeader) {
-        this.appHeader.showMessage(`k6-Skript '${createdScript.name}' erfolgreich im Projekt angelegt!`, 'success', 4500);
+        this.appHeader.showMessage(`Aufnahme abgeschlossen! Konfiguriere das Szenario im HAR Studio (${createdScript.name})`, 'success', 5000);
       }
     } catch (err) {
       console.error('Fehler beim Speichern des aufgezeichneten Skripts:', err);

@@ -58,6 +58,16 @@ def flows_to_har(flows: List[Dict[str, Any]], target_url: str = "") -> Dict[str,
         # Response Details
         status_code = flow.get("status_code", 200)
         resp_content_type = flow.get("content_type", "text/html")
+        resp_headers = flow.get("response_headers") or [
+            {"name": "Content-Type", "value": resp_content_type}
+        ]
+        resp_body = flow.get("response_body") or ""
+        resp_size = 0
+        if resp_body:
+            try:
+                resp_size = len(resp_body.encode("utf-8"))
+            except Exception:
+                resp_size = len(str(resp_body))
 
         entries.append({
             "pageref": tx_name,
@@ -79,17 +89,15 @@ def flows_to_har(flows: List[Dict[str, Any]], target_url: str = "") -> Dict[str,
                 "statusText": "OK" if status_code == 200 else f"Status {status_code}",
                 "httpVersion": "HTTP/1.1",
                 "cookies": [],
-                "headers": [
-                    {"name": "Content-Type", "value": resp_content_type}
-                ],
+                "headers": resp_headers,
                 "content": {
-                    "size": 0,
+                    "size": resp_size,
                     "mimeType": resp_content_type,
-                    "text": ""
+                    "text": resp_body
                 },
                 "redirectURL": "",
                 "headersSize": -1,
-                "bodySize": 0
+                "bodySize": resp_size
             },
             "cache": {},
             "timings": {

@@ -460,7 +460,7 @@
   // 8. Stopp Handler
   const btnStop = shadow.querySelector('#lup-btn-stop');
   btnStop.addEventListener('click', () => {
-    if (confirm('Aufzeichnung jetzt beenden und Skript im LuP Studio generieren?')) {
+    if (confirm('Aufzeichnung jetzt beenden und im LuP HAR Studio konfigurieren?')) {
       sendRecorderEvent('stop_recording', {
         timestamp: Date.now(),
         final_transaction: STATE.activeTransaction
@@ -484,10 +484,69 @@
     });
   }, { capture: true, passive: true });
 
+  // 10. Formulare & Eingaben erfassen (Input & Change)
+  document.addEventListener('change', (e) => {
+    if (!e.target || host.contains(e.target) || STATE.inspecting) return;
+    const target = e.target;
+    const tagName = (target.tagName || '').toLowerCase();
+    if (!['input', 'textarea', 'select'].includes(tagName)) return;
+
+    const val = target.type === 'checkbox' ? target.checked : (target.value || '');
+    const isPassword = target.type === 'password';
+
+    sendRecorderEvent('dom_input', {
+      tag: tagName,
+      type: target.type || 'text',
+      selector: getCssSelector(target),
+      name: target.name || '',
+      id: target.id || '',
+      value: val,
+      isPassword: isPassword,
+      transaction: STATE.activeTransaction,
+      timestamp: Date.now()
+    });
+  }, { capture: true, passive: true });
+
+  // 11. Navigation & URL-Tracking (Initial & SPAs)
+  let lastRecordedUrl = window.location.href;
+  sendRecorderEvent('navigation', {
+    url: lastRecordedUrl,
+    transaction: STATE.activeTransaction,
+    timestamp: Date.now()
+  });
+
+  function checkUrlChange() {
+    if (window.location.href !== lastRecordedUrl) {
+      lastRecordedUrl = window.location.href;
+      sendRecorderEvent('navigation', {
+        url: lastRecordedUrl,
+        transaction: STATE.activeTransaction,
+        timestamp: Date.now()
+      });
+    }
+  }
+
+  window.addEventListener('popstate', checkUrlChange);
+  window.addEventListener('hashchange', checkUrlChange);
+
+  try {
+    const origPush = history.pushState;
+    if (origPush) {
+      history.pushState = function (...args) {
+        const res = origPush.apply(this, args);
+        setTimeout(checkUrlChange, 50);
+        return res;
+      };
+    }
+  } catch (_) {}
+
   // Helper: CSS Selector generieren
   function getCssSelector(el) {
     if (!el || el.nodeType !== 1) return '';
     if (el.id) return `#${el.id}`;
+    if (el.name && ['input', 'select', 'textarea'].includes((el.tagName || '').toLowerCase())) {
+      return `${(el.tagName || '').toLowerCase()}[name="${el.name}"]`;
+    }
     let path = (el.tagName || '').toLowerCase();
     if (el.className && typeof el.className === 'string') {
       const classes = el.className.trim().split(/\s+/).filter(c => c && !c.includes(':')).slice(0, 2);
@@ -518,3 +577,4 @@
     } catch (_) {}
   }
 })();
+

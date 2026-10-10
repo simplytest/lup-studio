@@ -133,8 +133,8 @@ export function renderRecorderModalTemplate({
           </div>
 
           <div>
-            <label class="text-slate-300 block mb-1 font-semibold">Skriptname für Ziel:</label>
-            <input type="text" id="recorder-script-name" value="${escapeHtml(scriptName)}" placeholder="user_flow.js" class="field font-mono text-[11px]">
+            <label class="text-slate-300 block mb-1 font-semibold">HAR-Dateiname für Ziel:</label>
+            <input type="text" id="recorder-script-name" value="${escapeHtml(scriptName)}" placeholder="user_flow.har" class="field font-mono text-[11px]">
           </div>
         </div>
 

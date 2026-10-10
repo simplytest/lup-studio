@@ -9,11 +9,11 @@ export function renderRequestInspector(view, entry) {
 
   return `
     <!-- INSPEKTOR HEADER -->
-    <div class="px-4 py-3 bg-[#16161c] border-b border-[#222227] shrink-0">
+    <div class="px-4 py-3 panel-header border-b border-[var(--border-color)] shrink-0">
       <div class="flex items-center justify-between gap-3">
         <div class="flex items-center space-x-2 min-w-0 flex-1">
           <span class="badge ${methodBadge} text-xs py-0.5 px-2 font-bold">${entry.method}</span>
-          <span class="text-xs font-mono font-bold text-slate-200 truncate select-all" title="${view.escape(entry.url)}">${view.escape(entry.url)}</span>
+          <span class="text-xs font-mono font-bold text-[var(--text-main)] truncate select-all" title="${view.escape(entry.url)}">${view.escape(entry.url)}</span>
         </div>
         <div class="flex items-center space-x-2 shrink-0">
           <button id="btn-copy-req-url" class="btn btn-icon" data-url="${view.escape(entry.url)}" title="URL in Zwischenablage kopieren">
@@ -23,7 +23,7 @@ export function renderRequestInspector(view, entry) {
         </div>
       </div>
 
-      <div class="flex items-center space-x-4 text-[10px] font-mono text-slate-400 mt-2">
+      <div class="flex items-center space-x-4 text-[10px] font-mono text-[var(--text-muted)] mt-2">
         <span>Dauer: <strong>${entry.time_ms} ms</strong></span>
         <span>Größe: <strong>${Math.round(entry.size_bytes / 1024)} KB</strong></span>
         <span>Protokoll: <strong>${view.escape(entry.http_version || 'HTTP/1.1')}</strong></span>
@@ -32,7 +32,7 @@ export function renderRequestInspector(view, entry) {
     </div>
 
     <!-- INSPEKTOR SUB-TABS -->
-    <div class="px-3 flex items-center space-x-1 shrink-0 py-1.5 text-xs bg-[#16161b] border-b border-[#222227]">
+    <div class="px-3 flex items-center space-x-1 shrink-0 py-1.5 text-xs bg-[var(--bg-subtle)] border-b border-[var(--border-color)]">
       <button class="tab ${view.inspectorTab === 'headers' ? 'is-active' : ''}" data-inspector-tab="headers">
         Headers (${(entry.request_headers || []).length + (entry.response_headers || []).length})
       </button>
@@ -86,36 +86,36 @@ function renderInspectorHeaders(view, entry) {
   return `
     <div class="space-y-4 font-mono text-[11px]">
       <!-- GENERAL INFO -->
-      <div class="border border-[#222227] rounded-lg p-3 bg-[#141419] space-y-1.5">
-        <div class="text-xs font-bold text-slate-300 font-sans border-b border-[#222227] pb-1 mb-2">Allgemeine Informationen</div>
-        <div class="flex items-baseline"><span class="text-slate-500 w-36 shrink-0 font-sans">Request URL:</span> <span class="text-slate-200 truncate select-all">${view.escape(entry.url)}</span></div>
-        <div class="flex items-baseline"><span class="text-slate-500 w-36 shrink-0 font-sans">Request Method:</span> <span class="text-slate-200">${entry.method}</span></div>
-        <div class="flex items-baseline"><span class="text-slate-500 w-36 shrink-0 font-sans">Status Code:</span> <span class="text-slate-200">${entry.status} ${view.escape(entry.status_text || '')}</span></div>
-        <div class="flex items-baseline"><span class="text-slate-500 w-36 shrink-0 font-sans">HTTP Protokoll:</span> <span class="text-slate-200">${view.escape(entry.http_version || 'HTTP/1.1')}</span></div>
+      <div class="border border-[var(--border-color)] rounded-lg p-3 bg-[var(--bg-subtle)] space-y-1.5">
+        <div class="text-xs font-bold text-[var(--text-main)] font-sans border-b border-[var(--border-color)] pb-1 mb-2">Allgemeine Informationen</div>
+        <div class="flex items-baseline"><span class="text-[var(--text-muted)] w-36 shrink-0 font-sans">Request URL:</span> <span class="text-[var(--text-main)] truncate select-all">${view.escape(entry.url)}</span></div>
+        <div class="flex items-baseline"><span class="text-[var(--text-muted)] w-36 shrink-0 font-sans">Request Method:</span> <span class="text-[var(--text-main)]">${entry.method}</span></div>
+        <div class="flex items-baseline"><span class="text-[var(--text-muted)] w-36 shrink-0 font-sans">Status Code:</span> <span class="text-[var(--text-main)]">${entry.status} ${view.escape(entry.status_text || '')}</span></div>
+        <div class="flex items-baseline"><span class="text-[var(--text-muted)] w-36 shrink-0 font-sans">HTTP Protokoll:</span> <span class="text-[var(--text-main)]">${view.escape(entry.http_version || 'HTTP/1.1')}</span></div>
       </div>
 
       <!-- RESPONSE HEADERS -->
-      <div class="border border-[#222227] rounded-lg p-3 bg-[#141419] space-y-1.5">
-        <div class="text-xs font-bold text-slate-300 font-sans border-b border-[#222227] pb-1 mb-2 flex items-center justify-between">
+      <div class="border border-[var(--border-color)] rounded-lg p-3 bg-[var(--bg-subtle)] space-y-1.5">
+        <div class="text-xs font-bold text-[var(--text-main)] font-sans border-b border-[var(--border-color)] pb-1 mb-2 flex items-center justify-between">
           <span>Response Headers (${resHeaders.length})</span>
         </div>
-        ${resHeaders.length === 0 ? '<div class="text-slate-500 text-xs font-sans">Keine Response-Header im HAR hinterlegt.</div>' : resHeaders.map(h => `
-          <div class="flex items-baseline py-0.5 border-b border-[#1b1b22] last:border-none">
+        ${resHeaders.length === 0 ? '<div class="text-[var(--text-muted)] text-xs font-sans">Keine Response-Header im HAR hinterlegt.</div>' : resHeaders.map(h => `
+          <div class="flex items-baseline py-0.5 border-b border-[var(--border-color)] last:border-none">
             <span class="text-indigo-400 font-bold w-48 shrink-0 truncate">${view.escape(h.name)}:</span>
-            <span class="text-slate-300 select-all break-all flex-1">${view.escape(h.value)}</span>
+            <span class="text-[var(--text-muted)] select-all break-all flex-1">${view.escape(h.value)}</span>
           </div>
         `).join('')}
       </div>
 
       <!-- REQUEST HEADERS -->
-      <div class="border border-[#222227] rounded-lg p-3 bg-[#141419] space-y-1.5">
-        <div class="text-xs font-bold text-slate-300 font-sans border-b border-[#222227] pb-1 mb-2 flex items-center justify-between">
+      <div class="border border-[var(--border-color)] rounded-lg p-3 bg-[var(--bg-subtle)] space-y-1.5">
+        <div class="text-xs font-bold text-[var(--text-main)] font-sans border-b border-[var(--border-color)] pb-1 mb-2 flex items-center justify-between">
           <span>Request Headers (${reqHeaders.length})</span>
         </div>
-        ${reqHeaders.length === 0 ? '<div class="text-slate-500 text-xs font-sans">Keine Request-Header im HAR hinterlegt.</div>' : reqHeaders.map(h => `
-          <div class="flex items-baseline py-0.5 border-b border-[#1b1b22] last:border-none">
+        ${reqHeaders.length === 0 ? '<div class="text-[var(--text-muted)] text-xs font-sans">Keine Request-Header im HAR hinterlegt.</div>' : reqHeaders.map(h => `
+          <div class="flex items-baseline py-0.5 border-b border-[var(--border-color)] last:border-none">
             <span class="text-sky-400 font-bold w-48 shrink-0 truncate">${view.escape(h.name)}:</span>
-            <span class="text-slate-300 select-all break-all flex-1">${view.escape(h.value)}</span>
+            <span class="text-[var(--text-muted)] select-all break-all flex-1">${view.escape(h.value)}</span>
           </div>
         `).join('')}
       </div>
@@ -143,13 +143,13 @@ function renderInspectorPayload(view, entry) {
   return `
     <div class="space-y-3 font-mono text-[11px]">
       <div class="flex items-center justify-between text-xs font-sans">
-        <span class="text-slate-400">Content-Type: <strong>${view.escape(entry.post_mime || 'text/plain')}</strong></span>
+        <span class="text-[var(--text-muted)]">Content-Type: <strong>${view.escape(entry.post_mime || 'text/plain')}</strong></span>
         <button id="btn-copy-payload" class="btn btn-secondary btn-sm" data-content="${view.escape(entry.post_data)}">
           <i data-lucide="copy" class="w-3.5 h-3.5"></i>
           <span>Payload kopieren</span>
         </button>
       </div>
-      <pre class="p-3 bg-[#0a0a0e] border border-[#222227] rounded-lg text-slate-200 overflow-x-auto text-[11px] leading-relaxed max-h-[380px]">${view.escape(formatted)}</pre>
+      <pre class="p-3 bg-[var(--bg-subtle)] border border-[var(--border-color)] rounded-lg text-[var(--text-main)] overflow-x-auto text-[11px] leading-relaxed max-h-[380px]">${view.escape(formatted)}</pre>
     </div>
   `;
 }
@@ -157,10 +157,10 @@ function renderInspectorPayload(view, entry) {
 function renderInspectorResponse(view, entry) {
   if (!entry.response_body_preview) {
     return `
-      <div class="p-8 text-center text-slate-500 text-xs">
-        <i data-lucide="file-text" class="w-8 h-8 mx-auto mb-2 text-slate-600"></i>
+      <div class="p-8 text-center text-[var(--text-muted)] text-xs">
+        <i data-lucide="file-text" class="w-8 h-8 mx-auto mb-2 opacity-50"></i>
         <div>Kein Response-Body im HAR-Archiv erfasst.</div>
-        <div class="text-[10px] text-slate-600 mt-1">Der Server lieferte entweder einen leeren Body oder das HAR speicherte nur Header (304 / 204).</div>
+        <div class="text-[10px] opacity-75 mt-1">Der Server lieferte entweder einen leeren Body oder das HAR speicherte nur Header (304 / 204).</div>
       </div>
     `;
   }
@@ -174,13 +174,13 @@ function renderInspectorResponse(view, entry) {
   return `
     <div class="space-y-3 font-mono text-[11px]">
       <div class="flex items-center justify-between text-xs font-sans">
-        <span class="text-slate-400">Vorschau (bis 4000 Zeichen) • MIME: <strong>${view.escape(entry.mime_type || 'unbekannt')}</strong></span>
+        <span class="text-[var(--text-muted)]">Vorschau (bis 4000 Zeichen) • MIME: <strong>${view.escape(entry.mime_type || 'unbekannt')}</strong></span>
         <button id="btn-copy-response" class="btn btn-secondary btn-sm" data-content="${view.escape(entry.response_body_preview)}">
           <i data-lucide="copy" class="w-3.5 h-3.5"></i>
           <span>Response kopieren</span>
         </button>
       </div>
-      <pre class="p-3 bg-[#0a0a0e] border border-[#222227] rounded-lg text-slate-200 overflow-x-auto text-[11px] leading-relaxed max-h-[380px]">${view.escape(formatted)}</pre>
+      <pre class="p-3 bg-[var(--bg-subtle)] border border-[var(--border-color)] rounded-lg text-[var(--text-main)] overflow-x-auto text-[11px] leading-relaxed max-h-[380px]">${view.escape(formatted)}</pre>
     </div>
   `;
 }
@@ -192,17 +192,17 @@ function renderInspectorCookies(view, entry) {
   return `
     <div class="space-y-4 font-mono text-[11px]">
       <!-- RESPONSE COOKIES (Set-Cookie) -->
-      <div class="border border-[#222227] rounded-lg p-3 bg-[#141419] space-y-1.5">
-        <div class="text-xs font-bold text-slate-300 font-sans border-b border-[#222227] pb-1 mb-2">
+      <div class="border border-[var(--border-color)] rounded-lg p-3 bg-[var(--bg-subtle)] space-y-1.5">
+        <div class="text-xs font-bold text-[var(--text-main)] font-sans border-b border-[var(--border-color)] pb-1 mb-2">
           Response Cookies (Set-Cookie) (${resCookies.length})
         </div>
-        ${resCookies.length === 0 ? '<div class="text-slate-500 text-xs font-sans">Keine Set-Cookie Header in diesem Response.</div>' : resCookies.map(c => `
-          <div class="py-1 border-b border-[#1b1b22] last:border-none">
+        ${resCookies.length === 0 ? '<div class="text-[var(--text-muted)] text-xs font-sans">Keine Set-Cookie Header in diesem Response.</div>' : resCookies.map(c => `
+          <div class="py-1 border-b border-[var(--border-color)] last:border-none">
             <div class="flex items-baseline space-x-2">
               <span class="text-amber-400 font-bold">${view.escape(c.name || '')}:</span>
-              <span class="text-slate-300 select-all break-all">${view.escape(c.value || '')}</span>
+              <span class="text-[var(--text-main)] select-all break-all">${view.escape(c.value || '')}</span>
             </div>
-            <div class="text-[10px] text-slate-500 mt-0.5 space-x-2 font-sans">
+            <div class="text-[10px] text-[var(--text-muted)] mt-0.5 space-x-2 font-sans">
               ${c.domain ? `<span>Domain: ${view.escape(c.domain)}</span>` : ''}
               ${c.path ? `<span>Path: ${view.escape(c.path)}</span>` : ''}
               ${c.httpOnly ? '<span class="text-indigo-400">HttpOnly</span>' : ''}
@@ -213,14 +213,14 @@ function renderInspectorCookies(view, entry) {
       </div>
 
       <!-- REQUEST COOKIES -->
-      <div class="border border-[#222227] rounded-lg p-3 bg-[#141419] space-y-1.5">
-        <div class="text-xs font-bold text-slate-300 font-sans border-b border-[#222227] pb-1 mb-2">
+      <div class="border border-[var(--border-color)] rounded-lg p-3 bg-[var(--bg-subtle)] space-y-1.5">
+        <div class="text-xs font-bold text-[var(--text-main)] font-sans border-b border-[var(--border-color)] pb-1 mb-2">
           Mitgesendete Request Cookies (${reqCookies.length})
         </div>
-        ${reqCookies.length === 0 ? '<div class="text-slate-500 text-xs font-sans">Keine Cookies in der Anfrage übermittelt.</div>' : reqCookies.map(c => `
-          <div class="flex items-baseline py-1 border-b border-[#1b1b22] last:border-none">
+        ${reqCookies.length === 0 ? '<div class="text-[var(--text-muted)] text-xs font-sans">Keine Cookies in der Anfrage übermittelt.</div>' : reqCookies.map(c => `
+          <div class="flex items-baseline py-1 border-b border-[var(--border-color)] last:border-none">
             <span class="text-sky-400 font-bold w-48 shrink-0 truncate">${view.escape(c.name || '')}:</span>
-            <span class="text-slate-300 select-all break-all flex-1">${view.escape(c.value || '')}</span>
+            <span class="text-[var(--text-main)] select-all break-all flex-1">${view.escape(c.value || '')}</span>
           </div>
         `).join('')}
       </div>
@@ -233,17 +233,17 @@ function renderInspectorParams(view, entry) {
 
   return `
     <div class="space-y-3 font-mono text-[11px]">
-      <div class="text-xs font-bold text-slate-300 font-sans">URL Query Parameter (${params.length})</div>
+      <div class="text-xs font-bold text-[var(--text-main)] font-sans">URL Query Parameter (${params.length})</div>
       ${params.length === 0 ? `
-        <div class="p-8 text-center text-slate-500 text-xs font-sans">
+        <div class="p-8 text-center text-[var(--text-muted)] text-xs font-sans">
           Keine URL Query-Parameter (?param=value) in dieser Anfrage.
         </div>
       ` : `
-        <div class="border border-[#222227] rounded-lg overflow-hidden bg-[#141419] divide-y divide-[#1e1e24]">
+        <div class="border border-[var(--border-color)] rounded-lg overflow-hidden bg-[var(--bg-subtle)] divide-y divide-[var(--border-color)]">
           ${params.map(p => `
             <div class="px-3.5 py-2 flex items-baseline space-x-3">
               <span class="text-indigo-400 font-bold w-44 shrink-0 truncate">${view.escape(p.name)}:</span>
-              <span class="text-slate-200 select-all break-all flex-1">${view.escape(p.value)}</span>
+              <span class="text-[var(--text-main)] select-all break-all flex-1">${view.escape(p.value)}</span>
             </div>
           `).join('')}
         </div>
@@ -264,58 +264,58 @@ function renderInspectorTimings(view, entry) {
 
   return `
     <div class="space-y-4 text-xs font-sans">
-      <div class="border border-[#222227] rounded-lg p-3 bg-[#141419] space-y-3">
-        <div class="font-bold text-slate-300">Laufzeit-Aufschlüsselung (Total: ${total} ms)</div>
+      <div class="border border-[var(--border-color)] rounded-lg p-3 bg-[var(--bg-subtle)] space-y-3">
+        <div class="font-bold text-[var(--text-main)]">Laufzeit-Aufschlüsselung (Total: ${total} ms)</div>
 
         <div class="space-y-2 font-mono text-[11px]">
           <div>
-            <div class="flex justify-between text-slate-400 mb-1">
+            <div class="flex justify-between text-[var(--text-muted)] mb-1">
               <span>Warten auf Server (TTFB / Wait):</span>
-              <span class="text-slate-200 font-bold">${wait} ms</span>
+              <span class="text-[var(--text-main)] font-bold">${wait} ms</span>
             </div>
-            <div class="w-full bg-[#0a0a0e] h-2 rounded-full overflow-hidden">
+            <div class="w-full bg-[var(--bg-app)] border border-[var(--border-color)] h-2 rounded-full overflow-hidden">
               <div class="bg-indigo-500 h-full" style="width: ${total > 0 ? (wait / total) * 100 : 0}%"></div>
             </div>
           </div>
 
           <div>
-            <div class="flex justify-between text-slate-400 mb-1">
+            <div class="flex justify-between text-[var(--text-muted)] mb-1">
               <span>Antwort empfangen (Receive / Download):</span>
-              <span class="text-slate-200 font-bold">${receive} ms</span>
+              <span class="text-[var(--text-main)] font-bold">${receive} ms</span>
             </div>
-            <div class="w-full bg-[#0a0a0e] h-2 rounded-full overflow-hidden">
+            <div class="w-full bg-[var(--bg-app)] border border-[var(--border-color)] h-2 rounded-full overflow-hidden">
               <div class="bg-emerald-500 h-full" style="width: ${total > 0 ? (receive / total) * 100 : 0}%"></div>
             </div>
           </div>
 
           <div>
-            <div class="flex justify-between text-slate-400 mb-1">
+            <div class="flex justify-between text-[var(--text-muted)] mb-1">
               <span>Anfrage senden (Send):</span>
-              <span class="text-slate-200 font-bold">${send} ms</span>
+              <span class="text-[var(--text-main)] font-bold">${send} ms</span>
             </div>
-            <div class="w-full bg-[#0a0a0e] h-2 rounded-full overflow-hidden">
+            <div class="w-full bg-[var(--bg-app)] border border-[var(--border-color)] h-2 rounded-full overflow-hidden">
               <div class="bg-amber-500 h-full" style="width: ${total > 0 ? (send / total) * 100 : 0}%"></div>
             </div>
           </div>
 
           ${dns > 0 ? `
-            <div class="flex justify-between text-slate-400 pt-1">
+            <div class="flex justify-between text-[var(--text-muted)] pt-1">
               <span>DNS Lookup:</span>
-              <span class="text-slate-200 font-bold">${dns} ms</span>
+              <span class="text-[var(--text-main)] font-bold">${dns} ms</span>
             </div>
           ` : ''}
 
           ${connect > 0 ? `
-            <div class="flex justify-between text-slate-400">
+            <div class="flex justify-between text-[var(--text-muted)]">
               <span>TCP Connect / Handshake:</span>
-              <span class="text-slate-200 font-bold">${connect} ms</span>
+              <span class="text-[var(--text-main)] font-bold">${connect} ms</span>
             </div>
           ` : ''}
 
           ${ssl > 0 ? `
-            <div class="flex justify-between text-slate-400">
+            <div class="flex justify-between text-[var(--text-muted)]">
               <span>SSL / TLS Verhandlung:</span>
-              <span class="text-slate-200 font-bold">${ssl} ms</span>
+              <span class="text-[var(--text-main)] font-bold">${ssl} ms</span>
             </div>
           ` : ''}
         </div>

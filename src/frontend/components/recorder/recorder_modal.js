@@ -13,7 +13,7 @@ export class RecorderModal {
     this.startUrl = 'https://test.k6.io';
     this.domainFilters = ['https://test.k6.io'];
     this.captureBrowserEvents = true;
-    this.scriptName = 'user_flow_k6.js';
+    this.scriptName = 'user_flow.har';
     this.browsers = [];
     this.selectedBrowserId = 'chrome';
     this.isRecording = false;
@@ -258,14 +258,20 @@ export class RecorderModal {
       const headers = { 'Content-Type': 'application/json' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
+      let targetFolderId = this.folderId;
+      if (!targetFolderId && window.app?.activeProject?.folders) {
+        const recFolder = window.app.activeProject.folders.find(f => (f.name || '').toLowerCase() === 'recordings');
+        if (recFolder) targetFolderId = recFolder.id;
+      }
+
       const payload = {
         browser_id: this.selectedBrowserId,
         url: url,
         domain_filters: this.domainFilters,
         capture_browser_events: this.captureBrowserEvents,
-        script_name: this.scriptName || 'user_flow.js',
+        script_name: this.scriptName || 'user_flow.har',
         project_id: this.projectId,
-        folder_id: this.folderId
+        folder_id: targetFolderId
       };
 
       const res = await fetch('/api/v1/recording/session/start', {

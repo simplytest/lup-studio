@@ -15,7 +15,7 @@ export function renderRuleModal(view) {
         <div class="panel-header">
           <div class="flex items-center space-x-2">
             <i data-lucide="key" class="w-4 h-4 text-indigo-400"></i>
-            <span class="text-sm font-bold text-slate-100">${isEdit ? 'Korrelations-Regel bearbeiten' : 'Neue Korrelations-Regel definieren'}</span>
+            <span class="text-sm font-bold text-[var(--text-main)]">${isEdit ? 'Korrelations-Regel bearbeiten' : 'Neue Korrelations-Regel definieren'}</span>
           </div>
           <button id="btn-close-corr-modal" class="btn btn-icon">
             <i data-lucide="x" class="w-4 h-4"></i>
@@ -24,7 +24,7 @@ export function renderRuleModal(view) {
 
         <form id="form-corr-rule" class="p-5 space-y-3.5 text-xs">
           <div>
-            <label class="block text-slate-300 font-semibold mb-1">Regel-Name / Token-Bezeichnung</label>
+            <label class="block text-[var(--text-main)] font-semibold mb-1">Regel-Name / Token-Bezeichnung</label>
             <input type="text" id="modal-rule-token-name" required
                    placeholder="z.B. JWT Auth Token, CSRF Token, Session Cookie"
                    value="${view.escape(rule?.token_name || '')}"
@@ -33,7 +33,7 @@ export function renderRuleModal(view) {
 
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label class="block text-slate-300 font-semibold mb-1">k6 Variablen-Name</label>
+              <label class="block text-[var(--text-main)] font-semibold mb-1">k6 Variablen-Name</label>
               <input type="text" id="modal-rule-var-name" required
                      placeholder="z.B. auth_token"
                      value="${view.escape(rule?.var_name || '')}"
@@ -41,7 +41,7 @@ export function renderRuleModal(view) {
             </div>
 
             <div>
-              <label class="block text-slate-300 font-semibold mb-1">Extraktor-Typ</label>
+              <label class="block text-[var(--text-main)] font-semibold mb-1">Extraktor-Typ</label>
               <select id="modal-rule-extractor-type" class="field cursor-pointer">
                 <option value="json_body" ${rule?.extractor_type === 'json_body' ? 'selected' : ''}>JSON Body (z.B. token, data.jwt)</option>
                 <option value="cookie" ${rule?.extractor_type === 'cookie' ? 'selected' : ''}>Cookie (Set-Cookie)</option>
@@ -53,7 +53,7 @@ export function renderRuleModal(view) {
           </div>
 
           <div>
-            <label class="block text-slate-300 font-semibold mb-1">Extraktions-Pfad / Suchschlüssel / Regex</label>
+            <label class="block text-[var(--text-main)] font-semibold mb-1">Extraktions-Pfad / Suchschlüssel / Regex</label>
             <input type="text" id="modal-rule-extract-path" required
                    placeholder="z.B. access_token oder JSESSIONID oder token_name"
                    value="${view.escape(rule?.extract_path || rule?.token_name || '')}"
@@ -61,7 +61,7 @@ export function renderRuleModal(view) {
           </div>
 
           <div>
-            <label class="block text-slate-300 font-semibold mb-1">Quell-Request (Response mit Token)</label>
+            <label class="block text-[var(--text-main)] font-semibold mb-1">Quell-Request (Response mit Token)</label>
             <select id="modal-rule-source-url" class="field font-mono truncate cursor-pointer">
               <option value="">-- Automatisch / Erster Request --</option>
               ${entries.map(e => `
@@ -73,7 +73,7 @@ export function renderRuleModal(view) {
           </div>
 
           <div>
-            <label class="block text-slate-300 font-semibold mb-1">Zu ersetzender Beispielwert / Original-Token</label>
+            <label class="block text-[var(--text-main)] font-semibold mb-1">Zu ersetzender Beispielwert / Original-Token</label>
             <input type="text" id="modal-rule-exact-value"
                    placeholder="Originalwert aus Aufzeichnung, der durch die Variable ersetzt werden soll"
                    value="${view.escape(rule?.exact_value || rule?.value_sample || '')}"

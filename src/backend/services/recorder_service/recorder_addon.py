@@ -57,6 +57,7 @@ class LupRecorderAddon:
                 "transactions": self.transactions,
                 "assertions": self.assertions,
                 "events_count": len(self.events),
+                "events": self.events,
                 "flows_count": len(self.flows),
                 "flows": self.flows,
                 "assertions_list": self.assertions,
@@ -162,45 +163,59 @@ class LupRecorderAddon:
                 # Fallback falls Dekodierung fehlschlägt
                 pass
 
-        # 3. HTTP Request für k6 Script filtern & erfassen
+        # 3. HTTP Request für k6 Script erfassen
         host = flow.request.host.lower()
         path = flow.request.path.lower()
 
-        # Telemetrie, statische Bildressourcen und interne Server ignorieren
+        # Telemetrie und interne Server ignorieren
         if any(ignored in host for ignored in IGNORE_HOST_PATTERNS):
             return
-        if host in ("127.0.0.1", "localhost") and flow.request.port == 9100:
+        if host in ("127.0.0.1", "localhost") and flow.request.port in (9100, 9880):
             return
         if any(path.endswith(ext) for ext in IGNORE_EXTENSIONS):
-            return
-        if content_type.startswith("image/") or content_type.startswith("font/"):
             return
 
         # Domain-Filter anwenden (wenn konfiguriert)
         if self.domain_filters:
-            url_origin = f"{flow.request.scheme}://{flow.request.host}"
+            clean_host = host.split(":")[0].strip()
             matches = False
             for f in self.domain_filters:
-                if f.lower() in url_origin.lower() or host in f.lower():
+                clean_f = f.lower().replace("https://", "").replace("http://", "").split("/")[0].split(":")[0].strip()
+                if clean_f and (clean_f == clean_host or clean_f in clean_host or clean_host in clean_f):
                     matches = True
                     break
             if not matches:
                 return
 
-        # Request erfassen
+        # Request-Header erfassen
         req_headers = {}
         for k, v in flow.request.headers.items():
-            if k.lower() in ("content-type", "accept", "user-agent", "authorization", "x-requested-with"):
+            if k.lower() not in ("proxy-connection", "proxy-authorization"):
                 req_headers[k.lower()] = v
 
         req_body = None
         if flow.request.method in ("POST", "PUT", "PATCH"):
             try:
                 req_body = flow.request.get_text()
-                if req_body and len(req_body) > 100000:
-                    req_body = req_body[:100000] # Obergrenze gegen riesige Blobs
+                if req_body and len(req_body) > 200000:
+                    req_body = req_body[:200000] # Obergrenze gegen riesige Blobs
             except Exception:
                 req_body = None
+
+        # Response-Header erfassen
+        resp_headers = []
+        for k, v in flow.response.headers.items():
+            resp_headers.append({"name": k, "value": v})
+
+        # Response-Body erfassen (für HAR Studio Detail-Inspektor und Token-Korrelationen)
+        resp_body = ""
+        try:
+            if any(t in content_type for t in ("text/", "json", "xml", "javascript")):
+                text = flow.response.get_text()
+                if text and len(text) <= 300000:
+                    resp_body = text
+        except Exception:
+            resp_body = ""
 
         flow_entry = {
             "method": flow.request.method,
@@ -208,6 +223,8 @@ class LupRecorderAddon:
             "status_code": flow.response.status_code,
             "headers": req_headers,
             "body": req_body,
+            "response_headers": resp_headers,
+            "response_body": resp_body,
             "content_type": content_type,
             "transaction": self.active_transaction,
             "timestamp": time.time()
@@ -216,7 +233,12 @@ class LupRecorderAddon:
         self.flows.append(flow_entry)
         self.save_state()
 
+    def done(self):
+        """Wird aufgerufen wenn mitmdump beendet wird. Garantiert das finale Schreiben."""
+        self.save_state()
+
 
 addons = [
     LupRecorderAddon()
 ]
+
