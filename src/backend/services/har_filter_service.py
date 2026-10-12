@@ -176,6 +176,79 @@ class HarFilterService:
                     count=1
                 )
 
+        # 5. Domains durch Variablen ersetzen
+        script = cls.replace_domains_with_variables(script)
+
+        return script
+
+    @classmethod
+    def replace_domains_with_variables(cls, script: str) -> str:
+        """
+        Ersetzt alle statischen HTTP(S)-Domains im Skript durch dynamische k6-Variablen:
+        const BASE_URL_SIMPLYTEST_DE = __ENV.BASE_URL_SIMPLYTEST_DE || 'https://simplytest.de';
+        und http.get(`${BASE_URL_SIMPLYTEST_DE}/...`)
+        """
+        # Bereits ersetzt?
+        if "BASE_URL_" in script:
+            return script
+
+        # Alle http(s) URLs finden
+        urls = re.findall(r"https?://[a-zA-Z0-9.-]+(?::[0-9]+)?", script)
+        if not urls:
+            return script
+
+        unique_origins = sorted(list(set(urls)), key=lambda x: -len(x))
+        if not unique_origins:
+            return script
+
+        domain_var_map = {}
+        var_definitions = []
+
+        for origin in unique_origins:
+            parsed = urlparse(origin)
+            host = parsed.netloc or parsed.path
+            clean_host = re.sub(r"[^a-zA-Z0-9]", "_", host).upper().strip("_")
+            var_name = f"BASE_URL_{clean_host}" if clean_host else "BASE_URL"
+            domain_var_map[origin] = var_name
+            var_definitions.append(
+                f"const {var_name} = __ENV.{var_name} || '{origin}';"
+            )
+
+        # Im Code ersetzen
+        for origin, var_name in domain_var_map.items():
+            script = re.sub(
+                rf"`{re.escape(origin)}(/?[^`]*)`",
+                rf"`${{{var_name}}}\1`",
+                script
+            )
+            script = re.sub(
+                rf"'{re.escape(origin)}(/?[^']*)'",
+                rf"`${{{var_name}}}\1`",
+                script
+            )
+            script = re.sub(
+                rf'"{re.escape(origin)}(/?[^"]*)"',
+                rf"`${{{var_name}}}\1`",
+                script
+            )
+
+        var_block = (
+            "// =====================================================================\n"
+            "// DOMAIN VARIABLEN (Dynamisch via CLI / Umgebungsvariablen anpassbar)\n"
+            "// =====================================================================\n"
+            + "\n".join(var_definitions)
+            + "\n\n"
+        )
+
+        last_import = -1
+        for m in re.finditer(r"import\s+[^;]+;?\n", script):
+            last_import = max(last_import, m.end())
+
+        if last_import != -1:
+            script = script[:last_import] + "\n" + var_block + script[last_import:]
+        else:
+            script = var_block + script
+
         return script
 
     @classmethod

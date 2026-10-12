@@ -12,12 +12,14 @@ class K6Generator:
         vus: int = 1,
         duration: str = "10s",
         think_time: float = 1.0,
-        assertions: List[Dict[str, Any]] = None
+        assertions: List[Dict[str, Any]] = None,
+        notes: List[Dict[str, Any]] = None
     ) -> str:
         """
         Wandelt aufgezeichnete HTTP-Flows aus dem Proxy in ein sauberes Grafana k6 Skript um.
         """
         assertions = assertions or []
+        notes = notes or []
         if not flows:
             # Fallback wenn keine Requests abgefangen wurden
             return f"""// =====================================================================
@@ -36,13 +38,40 @@ export const options = {{
   }},
 }};
 
+// =====================================================================
+// DENKZEIT-STRATEGIE (THINK TIME)
+// Modi:
+//   - 'fixed'     : Feste Schlafdauer (z. B. fixedDuration: 1.0s)
+//   - 'recorded'  : Bei der Aufzeichnung gemessene Zeitspanne
+//   - 'random'    : Zufällige Denkzeit zwischen randomMin und randomMax
+// =====================================================================
+export const SLEEP_CONFIG = {{
+  mode: 'fixed', // 'fixed' | 'recorded' | 'random'
+  fixedDuration: {think_time},
+  randomMin: 0.5,
+  randomMax: 3.0,
+  maxRecordedLimit: 15.0, // Schutz vor zu langen Pausen während der Aufzeichnung
+}};
+
+export function getSleepTime(recordedSeconds = {think_time}) {{
+  switch (SLEEP_CONFIG.mode) {{
+    case 'recorded':
+      return Math.min(Math.max(recordedSeconds || SLEEP_CONFIG.fixedDuration, 0.1), SLEEP_CONFIG.maxRecordedLimit);
+    case 'random':
+      return Number((SLEEP_CONFIG.randomMin + Math.random() * (SLEEP_CONFIG.randomMax - SLEEP_CONFIG.randomMin)).toFixed(2));
+    case 'fixed':
+    default:
+      return SLEEP_CONFIG.fixedDuration;
+  }}
+}}
+
 export default function () {{
   group('01_Startseite', function () {{
     const res = http.get('{target_url}');
     check(res, {{
       'Status 200': (r) => r.status === 200,
     }});
-    sleep({think_time});
+    sleep(getSleepTime({think_time}));
   }});
 }}
 """
@@ -60,12 +89,42 @@ export default function () {{
                 groups[tx] = []
             groups[tx].append(f)
 
+        # Reale gemessene Denkzeit zwischen Transaktionen berechnen
+        group_keys = list(groups.keys())
+        recorded_sleeps: Dict[str, float] = {}
+        for idx, tx_name in enumerate(group_keys):
+            tx_flows = groups[tx_name]
+            recorded_sec = think_time
+
+            if idx < len(group_keys) - 1:
+                next_tx_name = group_keys[idx + 1]
+                next_tx_flows = groups[next_tx_name]
+                end_ts = tx_flows[-1].get("timestamp")
+                next_start_ts = next_tx_flows[0].get("timestamp")
+                if end_ts and next_start_ts and next_start_ts > end_ts:
+                    diff = next_start_ts - end_ts
+                    recorded_sec = round(min(max(diff, 0.1), 60.0), 2)
+            recorded_sleeps[tx_name] = recorded_sec
+
         groups_code = []
         for tx_name, tx_flows in groups.items():
             tx_block = [f"  group('{tx_name}', function () {{"]
+
+            # Notizen auf Gruppenebene / vor Aktionen einfügen (sofern nicht bereits an Flow gebunden)
+            tx_notes = [n.get("note") for n in notes if n.get("transaction") == tx_name]
+            for tn in tx_notes:
+                if tn and not any(f.get("note") == tn for f in tx_flows):
+                    clean_tn = " ".join(tn.split()).replace("\n", " ").strip()
+                    if clean_tn:
+                        tx_block.append(f"    // 💬 Notiz: {clean_tn}")
             
             # Relevante Flows filtern (z.B. statische Assets reduzieren, HTML/API fokussieren)
             for idx, flow in enumerate(tx_flows):
+                if flow.get("note"):
+                    clean_fn = " ".join(str(flow["note"]).split()).replace("\n", " ").strip()
+                    if clean_fn:
+                        tx_block.append(f"    // 💬 Notiz: {clean_fn}")
+
                 method = flow.get("method", "GET").upper()
                 url = flow.get("url", "")
                 status_code = flow.get("status_code", 200)
@@ -119,8 +178,9 @@ export default function () {{
                 tx_block.append(f"    }});")
                 tx_block.append("")
 
-            tx_block.append(f"    // Künstliche Denkzeit des Nutzers")
-            tx_block.append(f"    sleep({think_time});")
+            group_sleep = recorded_sleeps.get(tx_name, think_time)
+            tx_block.append(f"    // Denkzeit des Nutzers (Strategie konfigurierbar in SLEEP_CONFIG)")
+            tx_block.append(f"    sleep(getSleepTime({group_sleep}));")
             tx_block.append(f"  }});")
             tx_block.append("")
             groups_code.append("\n".join(tx_block))
@@ -146,6 +206,33 @@ export const options = {{
 }};
 
 const BASE_URL = '{base_origin}';
+
+// =====================================================================
+// DENKZEIT-STRATEGIE (THINK TIME)
+// Modi:
+//   - 'fixed'     : Feste Schlafdauer (z. B. fixedDuration: 1.0s)
+//   - 'recorded'  : Bei der Aufzeichnung gemessene Zeitspanne
+//   - 'random'    : Zufällige Denkzeit zwischen randomMin und randomMax
+// =====================================================================
+export const SLEEP_CONFIG = {{
+  mode: 'fixed', // 'fixed' | 'recorded' | 'random'
+  fixedDuration: {think_time},
+  randomMin: 0.5,
+  randomMax: 3.0,
+  maxRecordedLimit: 15.0, // Schutz vor zu langen Pausen während der Aufzeichnung
+}};
+
+export function getSleepTime(recordedSeconds = {think_time}) {{
+  switch (SLEEP_CONFIG.mode) {{
+    case 'recorded':
+      return Math.min(Math.max(recordedSeconds || SLEEP_CONFIG.fixedDuration, 0.1), SLEEP_CONFIG.maxRecordedLimit);
+    case 'random':
+      return Number((SLEEP_CONFIG.randomMin + Math.random() * (SLEEP_CONFIG.randomMax - SLEEP_CONFIG.randomMin)).toFixed(2));
+    case 'fixed':
+    default:
+      return SLEEP_CONFIG.fixedDuration;
+  }}
+}}
 
 export function setup() {{
   console.log('🚀 [SETUP] Initialisierung des Testlaufs für ' + BASE_URL);

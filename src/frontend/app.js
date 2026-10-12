@@ -46,6 +46,7 @@ class App {
     this.authModal = new AuthModal((user) => {
       this.handleAuthChange(user);
     });
+    window.authModal = this.authModal;
 
     // 2. Status Bar ganz unten initialisieren (vor allen anderen UI-Komponenten)
     this.statusBar = new StatusBar(() => this.handleOpenAgentsView());
@@ -104,9 +105,14 @@ class App {
     };
 
     // 8. HAR Studio View initialisieren (In-App Tab View)
-    this.harStudioView = new HarStudioView((updatedScript) => {
-      this.handleHarScriptGenerated(updatedScript);
-    });
+    this.harStudioView = new HarStudioView(
+      (updatedScript) => {
+        this.handleHarScriptGenerated(updatedScript);
+      },
+      () => {
+        this.openRecorderTab();
+      }
+    );
     window.openHarStudio = (project, script, existingRecipe = null, targetScript = null) => {
       this.openHarStudio(project, script, existingRecipe, targetScript);
     };
@@ -191,6 +197,9 @@ class App {
     if (user) {
       console.log(`👤 Angemeldet als ${user.name} (${user.email})`);
       await this.explorer.loadProjects();
+      if (this.harStudioView?.script && (!this.harStudioView?.analysis || this.harStudioView?.sessionExpired) && this.activeProject) {
+        this.harStudioView.open(this.activeProject, this.harStudioView.script, this.harStudioContainer, this.harStudioView.existingRecipe, this.harStudioView.activeEditingTargetScript);
+      }
     } else {
       console.log('👤 Benutzer abgemeldet.');
       this.explorer.projects = [];
@@ -535,12 +544,15 @@ class App {
       const createdScript = await res.json();
       // Projekt-Dateibaum neu laden
       await this.explorer.loadProjects();
-
-      // Recorder-Tab schließen
-      this.tabBar.closeTab('recorder_tab');
+      if (this.explorer.activeProject) {
+        this.activeProject = this.explorer.activeProject;
+      }
 
       // Direkt im HAR Studio öffnen zur Konfiguration & Filterung vor Skript-Generierung
       this.openHarStudio(this.activeProject, createdScript);
+
+      // Recorder-Tab schließen (ohne fälschlicherweise einen alten Tab zwischenzeitlich zu aktivieren)
+      this.tabBar.closeTab('recorder_tab', false);
 
       if (this.appHeader) {
         this.appHeader.showMessage(`Aufnahme abgeschlossen! Konfiguriere das Szenario im HAR Studio (${createdScript.name})`, 'success', 5000);

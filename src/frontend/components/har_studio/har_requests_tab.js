@@ -28,6 +28,10 @@ export function renderRequestsTab(view) {
         <div class="flex items-center space-x-2">
           <button id="btn-select-all-requests" class="btn btn-secondary btn-sm">Alle anhaken</button>
           <button id="btn-deselect-all-requests" class="btn btn-secondary btn-sm">Alle abwählen</button>
+          <button id="btn-har-open-editor" class="btn btn-secondary btn-sm flex items-center gap-1.5" title="HAR Roh-JSON im Monaco Code-Editor anzeigen">
+            <i data-lucide="code" class="w-3.5 h-3.5 opacity-70"></i>
+            <span>Roh-JSON im Editor</span>
+          </button>
         </div>
       </div>
 
@@ -122,6 +126,12 @@ export function bindRequestsTabEvents(view) {
   view.container.querySelector('#btn-deselect-all-requests')?.addEventListener('click', () => {
     view.selectedEntryIds.clear();
     view.render();
+  });
+
+  view.container.querySelector('#btn-har-open-editor')?.addEventListener('click', () => {
+    if (window.openScriptInCodeEditor) {
+      window.openScriptInCodeEditor(view.project, view.script);
+    }
   });
 
   // Delegiert Events an den Inspektor weiter

@@ -69,10 +69,18 @@ def flows_to_har(flows: List[Dict[str, Any]], target_url: str = "") -> Dict[str,
             except Exception:
                 resp_size = len(str(resp_body))
 
+        redirect_url = ""
+        for h in resp_headers:
+            if h.get("name", "").lower() == "location":
+                redirect_url = h.get("value", "")
+                break
+
         entries.append({
             "pageref": tx_name,
             "startedDateTime": dt_str,
             "time": 100,
+            "comment": flow.get("note") or "",
+            "note": flow.get("note") or "",
             "request": {
                 "method": method,
                 "url": url,
@@ -95,7 +103,7 @@ def flows_to_har(flows: List[Dict[str, Any]], target_url: str = "") -> Dict[str,
                     "mimeType": resp_content_type,
                     "text": resp_body
                 },
-                "redirectURL": "",
+                "redirectURL": redirect_url,
                 "headersSize": -1,
                 "bodySize": resp_size
             },

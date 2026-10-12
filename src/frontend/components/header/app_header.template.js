@@ -35,10 +35,11 @@ export function renderAppHeaderTemplate({ projectName = 'Kein Projekt geöffnet'
 
         <!-- POPUP MESSAGE TOAST IM HEADER (Verschwindet automatisch) -->
         <div id="header-toast" class="absolute inset-0 flex items-center justify-center pointer-events-none transition-all duration-300 transform -translate-y-full opacity-0">
-          <div id="header-toast-pill" class="flex items-center space-x-2 px-3.5 py-1 rounded-full text-xs font-medium shadow-xl border pointer-events-auto backdrop-blur-md transition-all">
+          <div id="header-toast-pill" class="flex items-center space-x-2 px-3.5 py-1 rounded-full text-xs font-medium shadow-xl border pointer-events-auto backdrop-blur-md transition-all cursor-pointer" title="Klicken, um Logs & Meldungen im unteren Panel anzuzeigen">
             <i id="header-toast-icon" data-lucide="check-circle" class="w-3.5 h-3.5 shrink-0"></i>
             <span id="header-toast-text" class="truncate max-w-sm"></span>
-            <button id="header-toast-close" class="hover:opacity-75 p-0.5 ml-1.5 opacity-70 cursor-pointer" title="Schließen">
+            <span class="text-[10px] opacity-70 underline ml-1 hover:opacity-100 hidden sm:inline">Logs</span>
+            <button id="header-toast-close" class="hover:opacity-75 p-0.5 ml-1 opacity-70 cursor-pointer" title="Schließen">
               <i data-lucide="x" class="w-2.5 h-2.5"></i>
             </button>
           </div>

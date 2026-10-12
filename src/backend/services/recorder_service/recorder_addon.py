@@ -8,13 +8,17 @@ from mitmproxy import http
 IGNORE_HOST_PATTERNS = [
     "safebrowsing.googleapis.com",
     "clients2.google.com",
+    "clients1.google.com",
+    "clients4.google.com",
+    "clientservices.googleapis.com",
     "optimizationguide-pa.googleapis.com",
     "accounts.google.com",
-    "clients1.google.com",
     "content-autofill.googleapis.com",
     "update.googleapis.com",
     "translate.googleapis.com",
+    "gstatic.com",
     "gvt1.com",
+    "gvt2.com",
 ]
 
 IGNORE_EXTENSIONS = (
@@ -40,11 +44,15 @@ class LupRecorderAddon:
             with open(self.hud_path, "r", encoding="utf-8") as f:
                 self.hud_code = f.read()
 
-        self.active_transaction = "01_Startseite"
-        self.transactions = ["01_Startseite"]
+        initial_tx = os.environ.get("LUP_INITIAL_TRANSACTION", "start")
+        self.active_transaction = initial_tx
+        self.transactions = [initial_tx]
         self.assertions = []
         self.events = []
         self.flows = []
+        self.notes = []
+        self.active_note = None
+        self.paused = False
         self.stopped = False
 
         self.save_state()
@@ -56,11 +64,13 @@ class LupRecorderAddon:
                 "active_transaction": self.active_transaction,
                 "transactions": self.transactions,
                 "assertions": self.assertions,
+                "notes": self.notes,
                 "events_count": len(self.events),
                 "events": self.events,
                 "flows_count": len(self.flows),
                 "flows": self.flows,
                 "assertions_list": self.assertions,
+                "paused": self.paused,
                 "stopped": self.stopped,
                 "updated_at": time.time()
             }
@@ -89,6 +99,25 @@ class LupRecorderAddon:
         elif event_type == "assertion_add":
             self.assertions.append(payload)
             print(f"✅ [LupRecorderAddon] Assertion hinzugefügt: {payload.get('text', '')}")
+
+        elif event_type == "recording_pause":
+            self.paused = True
+            print("⏸️ [LupRecorderAddon] Aufzeichnung pausiert.")
+
+        elif event_type == "recording_resume":
+            self.paused = False
+            print("▶️ [LupRecorderAddon] Aufzeichnung fortgesetzt.")
+
+        elif event_type == "note_add":
+            note_text = (payload.get("note") or "").strip()
+            if note_text:
+                self.notes.append({
+                    "note": note_text,
+                    "transaction": payload.get("transaction") or self.active_transaction,
+                    "timestamp": time.time()
+                })
+                self.active_note = note_text
+                print(f"💬 [LupRecorderAddon] Notiz erfasst: {note_text}")
 
         elif event_type == "stop_recording":
             self.stopped = True
@@ -145,9 +174,22 @@ class LupRecorderAddon:
         ]:
             flow.response.headers.pop(h, None)
 
-        # 2. HTML Injection: LuP Floating HUD in alle text/html Seiten vor </body> einfügen
+        # 2. Redirect-Ziel auto-whitelisten (z. B. test.k6.io -> quickpizza.grafana.com)
+        loc = flow.response.headers.get("location")
+        if loc:
+            try:
+                parsed_loc = urlparse(loc)
+                if parsed_loc.hostname:
+                    clean_loc = parsed_loc.hostname.lower().replace("www.", "")
+                    if clean_loc and not any(clean_loc == f or clean_loc.endswith("." + f) for f in self.domain_filters):
+                        self.domain_filters.append(clean_loc)
+                        print(f"🔀 [LupRecorderAddon] Redirect-Ziel erkannt & freigeschaltet: {clean_loc}")
+            except Exception:
+                pass
+
+        # 3. HTML Injection: LuP Floating HUD in alle text/html Seiten vor </body> einfügen
         content_type = flow.response.headers.get("content-type", "").lower()
-        if "text/html" in content_type and flow.response.status_code == 200 and self.hud_code:
+        if "text/html" in content_type and 200 <= flow.response.status_code < 300 and self.hud_code:
             try:
                 flow.response.decode()
                 body_text = flow.response.text
@@ -163,12 +205,18 @@ class LupRecorderAddon:
                 # Fallback falls Dekodierung fehlschlägt
                 pass
 
-        # 3. HTTP Request für k6 Script erfassen
+        # 4. HTTP Request für k6 Script erfassen
+        # Wenn Aufzeichnung pausiert ist, keine Flows erfassen
+        if self.paused:
+            return
+
         host = flow.request.host.lower()
         path = flow.request.path.lower()
 
         # Telemetrie und interne Server ignorieren
         if any(ignored in host for ignored in IGNORE_HOST_PATTERNS):
+            return
+        if "google.com" in host and "/async/" in path:
             return
         if host in ("127.0.0.1", "localhost") and flow.request.port in (9100, 9880):
             return
@@ -177,11 +225,11 @@ class LupRecorderAddon:
 
         # Domain-Filter anwenden (wenn konfiguriert)
         if self.domain_filters:
-            clean_host = host.split(":")[0].strip()
+            clean_host = host.split(":")[0].strip().replace("www.", "")
             matches = False
             for f in self.domain_filters:
-                clean_f = f.lower().replace("https://", "").replace("http://", "").split("/")[0].split(":")[0].strip()
-                if clean_f and (clean_f == clean_host or clean_f in clean_host or clean_host in clean_f):
+                clean_f = f.lower().replace("https://", "").replace("http://", "").split("/")[0].split(":")[0].strip().replace("www.", "")
+                if clean_f and (clean_f == clean_host or clean_host.endswith("." + clean_f) or clean_f.endswith("." + clean_host)):
                     matches = True
                     break
             if not matches:
@@ -227,8 +275,13 @@ class LupRecorderAddon:
             "response_body": resp_body,
             "content_type": content_type,
             "transaction": self.active_transaction,
+            "note": self.active_note,
             "timestamp": time.time()
         }
+
+        # Falls eine Notiz aktiv war, wurde sie nun an den Folge-Flow geheftet
+        if self.active_note:
+            self.active_note = None
 
         self.flows.append(flow_entry)
         self.save_state()

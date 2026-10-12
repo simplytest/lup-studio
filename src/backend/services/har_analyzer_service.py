@@ -132,7 +132,11 @@ class HarAnalyzerService:
                 "query_params": query_params,
                 "post_data": post_data,
                 "post_mime": post_mime,
+                "response_body": res_text,
                 "response_body_preview": res_preview,
+                "group_name": entry.get("pageref") or "",
+                "transaction": entry.get("pageref") or "",
+                "note": entry.get("comment") or entry.get("note") or "",
                 "timings": timings
             }
             parsed_entries.append(parsed_entry)
@@ -213,6 +217,24 @@ class HarAnalyzerService:
         groups: List[Dict[str, Any]] = []
         current_group: Optional[Dict[str, Any]] = None
         group_idx = 1
+
+        has_pagerefs = any(bool(e.get("group_name")) for e in entries)
+        if has_pagerefs:
+            seen_groups: Dict[str, Dict[str, Any]] = {}
+            for e in entries:
+                g_name = e.get("group_name") or "01_Startseite"
+                if g_name not in seen_groups:
+                    group_obj = {
+                        "id": f"group_{len(seen_groups) + 1}",
+                        "name": g_name,
+                        "entry_ids": [e["id"]],
+                        "main_url": e["url"]
+                    }
+                    seen_groups[g_name] = group_obj
+                    groups.append(group_obj)
+                else:
+                    seen_groups[g_name]["entry_ids"].append(e["id"])
+            return groups
 
         for e in entries:
             is_new_page = e["category"] == "document" or (

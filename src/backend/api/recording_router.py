@@ -81,21 +81,31 @@ def start_recording_session(
     """
     Startet eine interaktive LuP Studio Recording Session mit injiziertem Floating HUD.
     """
-    result = RecordingSessionManager.start_session(
-        url=req.url,
-        browser_id=req.browser_id,
-        domain_filters=req.domain_filters,
-        capture_browser_events=req.capture_browser_events,
-        script_name=req.script_name,
-        project_id=req.project_id,
-        folder_id=req.folder_id
-    )
-    if not result.get("success"):
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=result.get("error", "Recording-Session konnte nicht gestartet werden.")
+    try:
+        result = RecordingSessionManager.start_session(
+            url=req.url,
+            browser_id=req.browser_id,
+            domain_filters=req.domain_filters,
+            capture_browser_events=req.capture_browser_events,
+            script_name=req.script_name,
+            project_id=req.project_id,
+            folder_id=req.folder_id
         )
-    return result
+        if not result.get("success"):
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=result.get("error", "Recording-Session konnte nicht gestartet werden.")
+            )
+        return result
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Server-Fehler beim Starten der Aufnahme: {str(e)}"
+        )
 
 
 @router.post("/session/stop")

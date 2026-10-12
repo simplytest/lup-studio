@@ -13,15 +13,33 @@ import { renderCorrelationsTab, bindCorrelationsTabEvents } from './har_correlat
 import { renderGroupsTab, bindGroupsTabEvents } from './har_groups_tab.js';
 import { renderRequestsTab, bindRequestsTabEvents } from './har_requests_tab.js';
 import { renderRuleModal, bindRuleModalEvents } from './har_rule_modal.js';
+import { HarRecordingInspector } from './har_recording_inspector.js';
+import { HarHttpGenerator } from './har_http_generator.js';
+import { HarBrowserStudio } from './har_browser_studio.js';
+import {
+  renderHarStudioTemplate,
+  renderGenerateModalTemplate,
+  renderConflictModalTemplate,
+  renderLoadingTemplate,
+  renderSessionExpiredTemplate,
+  renderErrorTemplate
+} from './har_studio_view.template.js';
+import { logService } from '../../services/log_service.js';
 
 export class HarStudioView {
-  constructor(onScriptGenerated) {
+  constructor(onScriptGenerated, onOpenRecorder = null) {
     this.onScriptGenerated = onScriptGenerated;
+    this.onOpenRecorder = onOpenRecorder;
+    this.studioMode = 'inspector'; // 'inspector' | 'http_generator' | 'browser_generator' | 'legacy_converter'
+    this.recordingInspector = new HarRecordingInspector(this);
+    this.httpGenerator = new HarHttpGenerator(this);
+    this.browserStudio = new HarBrowserStudio(this);
     this.container = null;
     this.project = null;
     this.script = null;
     this.analysis = null;
     this.activeTab = 'domains'; // 'domains' | 'correlations' | 'groups' | 'requests'
+    this.sessionExpired = false;
 
     // Konsistente Filter: Checked [✓] = Im Test enthalten (Bleibt drin)
     this.includeHtml = true;
@@ -59,10 +77,16 @@ export class HarStudioView {
     this.showGenerateModal = false;
   }
 
+  setStudioMode(mode) {
+    this.studioMode = mode;
+    this.render();
+  }
+
   async open(project, script, container, existingRecipe = null, targetScript = null) {
     if (container) this.container = container;
     this.project = project;
     this.script = script;
+    this.studioMode = 'inspector';
     this.existingRecipe = existingRecipe;
     this.activeEditingTargetScript = targetScript;
     this.isLoading = true;
@@ -79,15 +103,34 @@ export class HarStudioView {
 
     try {
       const token = localStorage.getItem('luprunner_token');
-      const res = await fetch(`/api/v1/projects/${project.id}/har/scripts/${script.id}/analysis`, {
+      let res = await fetch(`/api/v1/projects/${project.id}/har/scripts/${script.id}/analysis`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
 
+      // Kurzer Retry bei 404 (z.B. wenn Skript frisch aus Recorder gespeichert wurde)
+      if (res.status === 404) {
+        await new Promise(r => setTimeout(r, 350));
+        res = await fetch(`/api/v1/projects/${project.id}/har/scripts/${script.id}/analysis`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+      }
+
       if (!res.ok) {
+        if (res.status === 401) {
+          logService.warn('Ihre Sitzung ist abgelaufen. Bitte erneut anmelden.', 'Session');
+          if (window.authModal) {
+            window.authModal.open('login');
+          }
+          this.sessionExpired = true;
+          this.isLoading = false;
+          this.render();
+          return;
+        }
         const err = await res.json().catch(() => ({ detail: 'HTTP ' + res.status }));
         throw new Error(err.detail || 'Fehler beim Laden der HAR-Analyse');
       }
 
+      this.sessionExpired = false;
       this.analysis = await res.json();
 
       if (this.existingRecipe) {
@@ -95,8 +138,13 @@ export class HarStudioView {
       } else {
         this.initDefaultSelections();
       }
+
+      if (this.analysis && (!this.analysis.entries || this.analysis.entries.length === 0)) {
+        logService.info(`HAR '${script.name}' enthält keine HTTP-Requests (Aufzeichnung war leer oder vorzeitig abgebrochen).`, 'HAR Studio');
+      }
     } catch (e) {
       this.statusMessage = `Fehler: ${e.message}`;
+      logService.error(this.statusMessage, 'HAR Studio');
     } finally {
       this.isLoading = false;
       this.render();
@@ -198,41 +246,52 @@ export class HarStudioView {
     });
   }
 
+  getDefaultTargetName() {
+    const stem = (this.script?.name || 'user_flow').replace(/\.(har|js|jmx)$/i, '');
+    return this.targetScriptName || (this.targetEngine === 'jmeter' ? `${stem}.jmx` : (this.targetEngine === 'k6_browser' ? `${stem}.browser.js` : `${stem}.js`));
+  }
+
   render(container) {
     if (container) this.container = container;
     if (!this.container) return;
 
     if (this.isLoading) {
-      this.container.innerHTML = `
-        <div id="har-studio-loading-wrap" class="h-full w-full flex items-center justify-center bg-[var(--bg-app)] text-[var(--text-main)] select-none font-sans">
-          <div class="text-center space-y-4 max-w-sm p-6">
-            <div class="w-10 h-10 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
-            <div class="text-sm font-semibold text-[var(--text-main)]">HAR Studio lädt & analysiert Aufzeichnung...</div>
-            <div class="text-xs text-[var(--text-muted)]">Scannt nach Domains, Third-Party Trackern, Transaktionsgruppen und dynamischen Tokens...</div>
-          </div>
-        </div>
-      `;
+      this.container.innerHTML = renderLoadingTemplate();
+      if (window.lucide) window.lucide.createIcons();
+      return;
+    }
+
+    if (this.sessionExpired && !this.analysis) {
+      this.container.innerHTML = renderSessionExpiredTemplate();
+      if (window.lucide) window.lucide.createIcons();
+      this.container.querySelector('#btn-har-relogin')?.addEventListener('click', () => {
+        if (window.authModal) window.authModal.open('login');
+      });
       return;
     }
 
     if (this.statusMessage && !this.analysis) {
-      this.container.innerHTML = `
-        <div id="har-studio-error-wrap" class="h-full w-full flex items-center justify-center bg-[var(--bg-app)] p-6 text-center select-none font-sans">
-          <div class="space-y-3 max-w-md">
-            <i data-lucide="alert-triangle" class="w-10 h-10 text-rose-500 mx-auto"></i>
-            <div class="text-sm font-bold text-[var(--text-main)]">HAR Studio konnte nicht geladen werden</div>
-            <div class="text-xs text-rose-400">${this.escape(this.statusMessage)}</div>
-            <button id="btn-retry-har-analysis" class="btn btn-primary btn-sm mt-2">
-              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
-              <span>Erneut versuchen</span>
-            </button>
-          </div>
-        </div>
-      `;
+      this.container.innerHTML = renderErrorTemplate({ statusMessage: this.statusMessage });
       if (window.lucide) window.lucide.createIcons();
       this.container.querySelector('#btn-retry-har-analysis')?.addEventListener('click', () => {
         this.open(this.project, this.script, this.container, this.existingRecipe, this.activeEditingTargetScript);
       });
+      return;
+    }
+
+    // Moderne Dual-Engine Studio Modi (Grafana k6 Cloud Style)
+    if (this.studioMode === 'inspector') {
+      this.recordingInspector.render(this.container);
+      return;
+    }
+
+    if (this.studioMode === 'http_generator') {
+      this.httpGenerator.render(this.container);
+      return;
+    }
+
+    if (this.studioMode === 'browser_generator') {
+      this.browserStudio.render(this.container);
       return;
     }
 
@@ -243,117 +302,36 @@ export class HarStudioView {
     const domainsCount = (this.analysis?.domains || []).length;
     const groupsCount = (this.analysis?.groups || []).length;
 
-    this.container.innerHTML = `
-      <div id="har-studio-view-wrap" class="h-full w-full flex flex-col bg-[var(--bg-app)] overflow-hidden select-none font-sans relative">
-        
-        <!-- 1. STUDIO HEADER & TOOLBAR -->
-        <div class="px-5 py-3 panel-header flex items-center justify-between shrink-0 gap-4 har-studio-header">
-          <div class="flex items-center space-x-3 min-w-0 flex-1">
-            <div class="w-8 h-8 rounded-lg bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-400 shadow-sm shrink-0">
-              <i data-lucide="sliders" class="w-4 h-4"></i>
-            </div>
-            <div class="min-w-0">
-              <div class="flex items-center space-x-2 flex-wrap gap-y-1">
-                <span class="text-sm font-bold text-[var(--text-main)]">HAR Studio & Smart Converter</span>
-                <span class="badge badge-indigo truncate max-w-[200px]">${this.escape(this.script?.name || '')}</span>
-                ${this.activeEditingTargetScript ? `
-                  <span class="badge badge-amber ring-1 ring-amber-400 shrink-0">
-                    <i data-lucide="edit-3" class="w-3 h-3"></i>
-                    <span>Re-Generierung für: ${this.escape(this.activeEditingTargetScript.name)}</span>
-                  </span>
-                ` : `
-                  <span class="badge badge-emerald shrink-0">
-                    <i data-lucide="shield-check" class="w-3 h-3"></i>
-                    <span>Original HAR</span>
-                  </span>
-                `}
-              </div>
-              <div class="text-[11px] text-[var(--text-muted)] truncate mt-0.5">Filtere Traffic, wähle Ziel-Engine (k6 / JMeter / Browser) und generiere sauberen Testcode.</div>
-            </div>
-          </div>
+    const tabContentHtml = this.renderTabContent();
+    const generateModalHtml = this.showGenerateModal ? renderGenerateModalTemplate({
+      targetScriptName: this.getDefaultTargetName(),
+      targetEngine: this.targetEngine,
+      hasEvents: this.hasEvents,
+      activeEditingTargetScript: this.activeEditingTargetScript
+    }) : '';
+    const conflictModalHtml = this.conflictDialogData ? renderConflictModalTemplate({
+      conflictDialogData: this.conflictDialogData
+    }) : '';
+    const ruleModalHtml = this.isRuleModalOpen ? renderRuleModal(this) : '';
 
-          <!-- RECHTE AKTIONEN (ROH-JSON SWITCH & GENERATE BUTTON) -->
-          <div class="flex items-center space-x-2.5 shrink-0">
-            <!-- Umschalter zum Code-Editor (Roh JSON) -->
-            <button id="btn-har-open-editor" class="btn btn-secondary btn-sm flex items-center gap-1.5" title="HAR Roh-JSON im Monaco Code-Editor anzeigen">
-              <i data-lucide="code" class="w-3.5 h-3.5 opacity-70"></i>
-              <span>Roh-JSON</span>
-            </button>
-
-            <!-- HAR Speichern unter -->
-            <button id="btn-har-save-as" class="btn btn-secondary btn-sm flex items-center gap-1.5" title="Diese HAR-Aufzeichnung unter neuem Namen speichern (Cmd+Shift+S)">
-              <i data-lucide="copy" class="w-3.5 h-3.5 opacity-70"></i>
-              <span>HAR speichern unter...</span>
-            </button>
-
-            <span class="badge badge-indigo text-xs py-1 px-2.5 font-bold">
-              <span class="font-bold text-sm text-indigo-400 mr-1">${selectedCount}</span> / ${totalRequests} aktiv
-            </span>
-
-            <button id="btn-open-generate-dialog" class="btn btn-primary btn-md shrink-0 shadow flex items-center gap-1.5 ${this.isGenerating ? 'opacity-50 pointer-events-none' : ''}">
-              <i data-lucide="${this.isGenerating ? 'loader-2' : 'sparkles'}" class="w-4 h-4 ${this.isGenerating ? 'animate-spin' : ''}"></i>
-              <span>${this.activeEditingTargetScript ? 'Skript aktualisieren...' : 'Skript generieren...'}</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- 2. STUDIO TABS & SUCHE -->
-        <div class="px-5 flex items-center justify-between text-xs shrink-0 py-1.5 gap-3 flex-wrap border-b border-[var(--border-color)] bg-[var(--bg-subtle)]">
-          <div class="flex items-center space-x-1 py-0.5">
-            <button class="tab ${this.activeTab === 'domains' ? 'is-active' : ''}" data-tab="domains">
-              <i data-lucide="globe" class="w-3.5 h-3.5 inline mr-1"></i> Domains & Filter (${domainsCount})
-            </button>
-            <button class="tab ${this.activeTab === 'correlations' ? 'is-active' : ''}" data-tab="correlations">
-              <i data-lucide="key" class="w-3.5 h-3.5 inline mr-1"></i> Korrelation & Tokens ${allCorrs.length > 0 ? `<span class="badge badge-amber ml-1.5">${activeCorrsCount}/${allCorrs.length}</span>` : ''}
-            </button>
-            <button class="tab ${this.activeTab === 'groups' ? 'is-active' : ''}" data-tab="groups">
-              <i data-lucide="folder" class="w-3.5 h-3.5 inline mr-1"></i> Schritte & Gruppen (${groupsCount})
-            </button>
-            <button class="tab ${this.activeTab === 'requests' ? 'is-active' : ''}" data-tab="requests">
-              <i data-lucide="list" class="w-3.5 h-3.5 inline mr-1"></i> Alle Aufrufe (${totalRequests})
-            </button>
-          </div>
-
-          <!-- SUCHE & STATUS MELDUNG -->
-          <div class="flex items-center space-x-2 shrink-0">
-            ${this.statusMessage ? `<div class="text-xs text-emerald-400 font-mono mr-2">${this.escape(this.statusMessage)}</div>` : ''}
-            <div class="relative flex items-center">
-              <i data-lucide="search" class="w-3.5 h-3.5 absolute left-2.5 opacity-60 pointer-events-none"></i>
-              <input type="text" id="har-search-input"
-                     value="${this.escape(this.searchQuery || '')}"
-                     placeholder="Filter & Suchen (Domain, URL, Token)..."
-                     class="field pl-8 pr-7 py-1 text-xs font-mono w-64 focus:w-80">
-              ${this.searchQuery ? `
-                <button id="btn-clear-har-search" class="btn btn-icon absolute right-1 p-0.5" title="Suche zurücksetzen">
-                  <i data-lucide="x" class="w-3 h-3"></i>
-                </button>
-              ` : ''}
-            </div>
-          </div>
-        </div>
-
-        <!-- 3. STUDIO CONTENT BODY -->
-        <div id="har-studio-content-body" class="flex-1 overflow-y-auto p-4 select-text">
-          ${this.renderTabContent()}
-        </div>
-
-        <!-- 4. BOTTOM STATUS BAR -->
-        <div class="px-5 py-2 text-[11px] flex items-center justify-between shrink-0 font-mono border-t border-[var(--border-color)] bg-[var(--bg-subtle)] text-[var(--text-muted)]">
-          <div>💡 Alle Filter-Anweisungen werden als Rezept mit dem Skript gesichert und bleiben jederzeit editierbar.</div>
-          <div>Gesamtvolumen: ${Math.round((this.analysis?.stats?.total_bytes || 0) / 1024)} KB</div>
-        </div>
-
-        <!-- 5. GENERATOR DIALOG MODAL -->
-        ${this.showGenerateModal ? this.renderGenerateModal() : ''}
-
-        <!-- 6. KONFLIKT- / WARN-MODAL BEI MANUELLEN ÄNDERUNGEN ODER EXISTIERENDER DATEI -->
-        ${this.conflictDialogData ? this.renderConflictModal() : ''}
-
-        <!-- 7. KORRELATIONS-REGEL MODAL -->
-        ${this.isRuleModalOpen ? renderRuleModal(this) : ''}
-
-      </div>
-    `;
+    this.container.innerHTML = renderHarStudioTemplate({
+      selectedCount,
+      totalRequests,
+      activeCorrsCount,
+      allCorrsCount: allCorrs.length,
+      domainsCount,
+      groupsCount,
+      activeTab: this.activeTab,
+      searchQuery: this.searchQuery,
+      statusMessage: this.statusMessage,
+      isGenerating: this.isGenerating,
+      activeEditingTargetScript: this.activeEditingTargetScript,
+      tabContentHtml,
+      generateModalHtml,
+      conflictModalHtml,
+      ruleModalHtml,
+      totalBytes: this.analysis?.stats?.total_bytes || 0
+    });
 
     if (window.lucide) window.lucide.createIcons();
     this.bindEvents();
@@ -365,141 +343,6 @@ export class HarStudioView {
     if (this.activeTab === 'groups') return renderGroupsTab(this);
     if (this.activeTab === 'requests') return renderRequestsTab(this);
     return '';
-  }
-
-  renderGenerateModal() {
-    const stem = (this.script.name || 'user_flow').replace(/\.(har|js|jmx)$/i, '');
-    const currentName = this.targetScriptName || (this.targetEngine === 'jmeter' ? `${stem}.jmx` : (this.targetEngine === 'k6_browser' ? `${stem}.browser.js` : `${stem}.js`));
-
-    return `
-      <div id="har-generate-modal-overlay" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-        <div class="panel border border-[var(--border-color)] rounded-xl shadow-2xl max-w-md w-full overflow-hidden text-[var(--text-main)]">
-          
-          <div class="px-5 py-4 border-b border-[var(--border-color)] flex items-center justify-between panel-header">
-            <div class="flex items-center space-x-2.5">
-              <div class="w-7 h-7 rounded bg-indigo-600/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400">
-                <i data-lucide="sparkles" class="w-4 h-4"></i>
-              </div>
-              <span class="text-sm font-bold text-[var(--text-main)]">
-                ${this.activeEditingTargetScript ? 'Skript re-generieren & sichern' : 'Neues Skript generieren'}
-              </span>
-            </div>
-            <button id="btn-close-generate-modal" class="btn btn-icon">
-              <i data-lucide="x" class="w-4 h-4"></i>
-            </button>
-          </div>
-
-          <div class="p-5 space-y-4 text-xs">
-            
-            <!-- 1. ENGINE AUSWAHL -->
-            <div class="space-y-1.5">
-              <label class="font-semibold text-[var(--text-main)] block">Ziel-Engine & Format:</label>
-              <div class="grid grid-cols-1 gap-2">
-                <label class="flex items-center space-x-3 p-2.5 rounded-lg border ${this.targetEngine === 'k6_http' ? 'bg-indigo-500/10 border-indigo-500' : 'bg-[var(--bg-subtle)] border-[var(--border-color)]'} cursor-pointer hover:border-indigo-500/60 transition">
-                  <input type="radio" name="target_engine" value="k6_http" ${this.targetEngine === 'k6_http' ? 'checked' : ''} class="text-indigo-600 focus:ring-0">
-                  <div class="flex-1">
-                    <div class="font-bold text-[var(--text-main)] flex items-center gap-1.5">
-                      <span>⚡ Grafana k6 (HTTP Protokoll)</span>
-                      <span class="badge badge-indigo text-[9px]">Standard</span>
-                    </div>
-                    <div class="text-[10px] text-[var(--text-muted)] mt-0.5">Erzeugt JavaScript (.js) für 50.000 VUs Lasttests mit HTTP-Metriken.</div>
-                  </div>
-                </label>
-
-                <label class="flex items-center space-x-3 p-2.5 rounded-lg border ${this.targetEngine === 'jmeter' ? 'bg-indigo-500/10 border-indigo-500' : 'bg-[var(--bg-subtle)] border-[var(--border-color)]'} cursor-pointer hover:border-indigo-500/60 transition">
-                  <input type="radio" name="target_engine" value="jmeter" ${this.targetEngine === 'jmeter' ? 'checked' : ''} class="text-indigo-600 focus:ring-0">
-                  <div class="flex-1">
-                    <div class="font-bold text-[var(--text-main)] flex items-center gap-1.5">
-                      <span>☕ Apache JMeter (XML Testplan)</span>
-                      <span class="badge border border-amber-500/40 text-amber-300 text-[9px]">JMX</span>
-                    </div>
-                    <div class="text-[10px] text-[var(--text-muted)] mt-0.5">Erzeugt standardkonformes JMeter 5.6 XML (.jmx) mit HTTPSamplern.</div>
-                  </div>
-                </label>
-
-                <label class="flex items-center space-x-3 p-2.5 rounded-lg border ${this.targetEngine === 'k6_browser' ? 'bg-indigo-500/10 border-indigo-500' : 'bg-[var(--bg-subtle)] border-[var(--border-color)]'} ${this.hasEvents ? 'cursor-pointer hover:border-indigo-500/60' : 'opacity-50 cursor-not-allowed'} transition">
-                  <input type="radio" name="target_engine" value="k6_browser" ${this.targetEngine === 'k6_browser' ? 'checked' : ''} ${this.hasEvents ? '' : 'disabled'} class="text-indigo-600 focus:ring-0">
-                  <div class="flex-1">
-                    <div class="font-bold text-[var(--text-main)] flex items-center gap-1.5">
-                      <span>🌐 Grafana k6 Browser (End-to-End)</span>
-                      ${this.hasEvents ? '<span class="badge badge-emerald text-[9px]">Events bereit</span>' : '<span class="badge badge-slate text-[9px]">Keine Events erfasst</span>'}
-                    </div>
-                    <div class="text-[10px] text-[var(--text-muted)] mt-0.5">Erzeugt Playwright-basiertes k6 Browser-Skript (.browser.js) aus DOM-Events.</div>
-                  </div>
-                </label>
-              </div>
-            </div>
-
-            <!-- 2. DATEINAME -->
-            <div class="space-y-1">
-              <label class="font-semibold text-[var(--text-main)] block">Zieldateiname:</label>
-              <input type="text" id="modal-target-script-name" value="${this.escape(currentName)}" class="field w-full font-mono text-xs">
-            </div>
-
-            <div class="p-2.5 rounded bg-[var(--bg-subtle)] border border-[var(--border-color)] text-[11px] text-[var(--text-muted)] flex items-center gap-2">
-              <i data-lucide="info" class="w-4 h-4 text-indigo-400 shrink-0"></i>
-              <span>Alle Filter- & Korrelationseinstellungen werden im Rezept <code class="text-indigo-400">.har.recipe.json</code> mitgesichert.</span>
-            </div>
-
-          </div>
-
-          <div class="px-5 py-3 border-t border-[var(--border-color)] flex items-center justify-end space-x-2 panel-footer">
-            <button id="btn-cancel-generate-modal" class="btn btn-secondary btn-sm">Abbrechen</button>
-            <button id="btn-confirm-generate" class="btn btn-primary btn-sm flex items-center gap-1.5 shadow">
-              <i data-lucide="check" class="w-3.5 h-3.5"></i>
-              <span>Generieren & Speichern</span>
-            </button>
-          </div>
-
-        </div>
-      </div>
-    `;
-  }
-
-  renderConflictModal() {
-    const c = this.conflictDialogData;
-    const isManual = c.conflict_type === 'manual_edits';
-
-    return `
-      <div id="har-conflict-modal-overlay" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-        <div class="panel border ${isManual ? 'border-amber-500/60' : 'border-indigo-500/60'} rounded-xl shadow-2xl max-w-lg w-full overflow-hidden text-[var(--text-main)]">
-          
-          <div class="px-5 py-4 border-b border-[var(--border-color)] flex items-center space-x-3 ${isManual ? 'bg-amber-500/10' : 'bg-indigo-500/10'}">
-            <div class="w-8 h-8 rounded-full ${isManual ? 'bg-amber-500/20 text-amber-400' : 'bg-indigo-500/20 text-indigo-400'} flex items-center justify-center shrink-0">
-              <i data-lucide="${isManual ? 'alert-triangle' : 'help-circle'}" class="w-4 h-4"></i>
-            </div>
-            <div>
-              <div class="text-sm font-bold text-[var(--text-main)]">
-                ${isManual ? '⚠️ Manuelle Skript-Änderungen erkannt' : 'Datei existiert bereits'}
-              </div>
-              <div class="text-[11px] text-[var(--text-muted)]">${this.escape(c.target_script_name)}</div>
-            </div>
-          </div>
-
-          <div class="p-5 space-y-3 text-xs leading-relaxed">
-            <p class="text-[var(--text-main)]">
-              ${this.escape(c.message)}
-            </p>
-            ${isManual ? `
-              <div class="p-3 rounded bg-amber-500/10 border border-amber-500/30 text-amber-500 text-[11px]">
-                <strong>Hinweis:</strong> Wenn du überschreibst, wird das Skript vollständig durch den neuen Stand aus dem HAR ersetzt.
-              </div>
-            ` : ''}
-          </div>
-
-          <div class="px-5 py-3 border-t border-[var(--border-color)] flex items-center justify-end space-x-2 panel-footer flex-wrap gap-y-2">
-            <button id="btn-conflict-cancel" class="btn btn-secondary btn-sm">Abbrechen</button>
-            <button id="btn-conflict-new-name" class="btn btn-secondary btn-sm text-indigo-400 hover:border-indigo-500">
-              Als neues Skript speichern
-            </button>
-            <button id="btn-conflict-overwrite" class="btn btn-sm ${isManual ? 'bg-amber-600 hover:bg-amber-500 text-white' : 'btn-primary'} shadow">
-              Trotzdem überschreiben
-            </button>
-          </div>
-
-        </div>
-      </div>
-    `;
   }
 
   bindEvents() {
@@ -520,12 +363,6 @@ export class HarStudioView {
       }
     });
 
-    // 2b. HAR speichern unter...
-    this.container.querySelector('#btn-har-save-as')?.addEventListener('click', () => {
-      if (window.promptSaveAsScript) {
-        window.promptSaveAsScript(this.project, this.script);
-      }
-    });
 
     // 3. Live Suchfeld
     const searchInput = this.container.querySelector('#har-search-input');

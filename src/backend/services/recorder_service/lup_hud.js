@@ -17,11 +17,35 @@
   if (window.__LUP_RECORDER_INITIALIZED__) return;
   window.__LUP_RECORDER_INITIALIZED__ = true;
 
+  let initialTx = 'start';
+  let initialActionCount = 0;
+  let initialPaused = false;
+  try {
+    const hostName = window.location.hostname.replace(/^www\./, '');
+    if (hostName) {
+      initialTx = `${hostName} - start`;
+    }
+    const savedTx = sessionStorage.getItem('__lup_active_tx');
+    if (savedTx) {
+      initialTx = savedTx;
+    }
+    const savedCount = sessionStorage.getItem('__lup_action_count');
+    if (savedCount !== null) {
+      initialActionCount = parseInt(savedCount, 10) || 0;
+    }
+    const savedPaused = sessionStorage.getItem('__lup_is_paused');
+    if (savedPaused === 'true') {
+      initialPaused = true;
+    }
+  } catch (_) {}
+
   const STATE = {
-    activeTransaction: '01_Startseite',
+    activeTransaction: initialTx,
     startTime: Date.now(),
     requestCount: 0,
-    actionCount: 0,
+    actionCount: initialActionCount,
+    isPaused: initialPaused,
+    pausedAt: null,
     inspecting: false,
     sessionUrl: window.location.href,
     serverPort: 9100
@@ -30,7 +54,7 @@
   // 1. Host Container erstellen
   const host = document.createElement('div');
   host.id = 'lup-recording-dock-host';
-  host.style.cssText = 'all: initial; position: fixed !important; z-index: 2147483647 !important; top: 16px !important; right: 20px !important; display: block !important; pointer-events: auto !important; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;';
+  host.style.cssText = 'all: initial; position: fixed !important; z-index: 2147483647 !important; top: 16px !important; right: 20px !important; display: block !important; pointer-events: auto !important; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important; background: transparent !important;';
 
   // Position aus vorheriger Seite wiederherstellen
   try {
@@ -56,31 +80,37 @@
       padding: 0;
     }
     .lup-dock {
+      position: relative;
       display: flex;
       align-items: center;
-      gap: 9px;
-      background: rgba(18, 18, 22, 0.94);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(99, 102, 241, 0.25);
+      gap: 6px;
+      background: rgba(15, 23, 42, 0.18);
+      backdrop-filter: blur(12px) saturate(180%);
+      -webkit-backdrop-filter: blur(12px) saturate(180%);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(99, 102, 241, 0.1);
       border-radius: 9999px;
-      padding: 6px 14px;
+      padding: 4px 10px;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       font-size: 11px;
       color: #f1f5f9;
       user-select: none;
-      transition: box-shadow 0.2s;
+      transition: background 0.2s, box-shadow 0.2s, border-color 0.2s;
     }
     .lup-dock:hover {
-      box-shadow: 0 20px 42px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(99, 102, 241, 0.45);
+      background: rgba(15, 23, 42, 0.35);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.25), 0 0 0 1px rgba(99, 102, 241, 0.25);
+    }
+    .lup-dock.is-paused {
+      border-color: rgba(245, 158, 11, 0.5);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2), 0 0 16px rgba(245, 158, 11, 0.25);
     }
     .lup-drag {
       cursor: grab;
       display: flex;
       align-items: center;
-      opacity: 0.6;
-      padding: 2px 4px 2px 0;
+      opacity: 0.5;
+      padding: 2px 2px 2px 0;
     }
     .lup-drag:hover {
       opacity: 1;
@@ -91,9 +121,6 @@
     .lup-logo {
       display: flex;
       align-items: center;
-      gap: 6px;
-      font-weight: 700;
-      letter-spacing: -0.2px;
       color: #e2e8f0;
     }
     .lup-logo svg {
@@ -102,65 +129,133 @@
     }
     .lup-divider {
       width: 1px;
-      height: 16px;
-      background: rgba(255, 255, 255, 0.12);
+      height: 14px;
+      background: rgba(255, 255, 255, 0.14);
     }
     .lup-status {
       display: flex;
       align-items: center;
-      gap: 6px;
-      font-weight: 600;
-      font-size: 10px;
-      color: #fda4af;
-      background: rgba(225, 29, 72, 0.15);
-      border: 1px solid rgba(225, 29, 72, 0.3);
-      padding: 2px 7px;
-      border-radius: 9999px;
+      padding: 2px;
     }
     .lup-pulse {
-      width: 6px;
-      height: 6px;
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
       background: #f43f5e;
+      box-shadow: 0 0 8px rgba(244, 63, 94, 0.8);
       animation: lupPulse 1.4s infinite;
+      transition: all 0.2s;
+    }
+    .lup-pulse.is-paused {
+      background: #f59e0b;
+      box-shadow: 0 0 8px rgba(245, 158, 11, 0.8);
+      animation: none;
     }
     @keyframes lupPulse {
       0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.7); }
-      70% { transform: scale(1.1); box-shadow: 0 0 0 6px rgba(244, 63, 94, 0); }
+      70% { transform: scale(1.15); box-shadow: 0 0 0 6px rgba(244, 63, 94, 0); }
       100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(244, 63, 94, 0); }
     }
     .lup-timer {
       font-family: monospace;
       font-size: 11px;
       color: #94a3b8;
+      font-weight: 600;
+    }
+    .lup-counter {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(99, 102, 241, 0.12);
+      border: 1px solid rgba(99, 102, 241, 0.25);
+      padding: 2px 7px;
+      border-radius: 9999px;
+      color: #c7d2fe;
+      font-size: 11px;
+      font-weight: 700;
+      font-family: monospace;
+      line-height: 1;
+    }
+    .lup-counter svg {
+      width: 11px;
+      height: 11px;
+      color: #818cf8;
+    }
+    @keyframes lupBump {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.35); color: #38bdf8; }
+      100% { transform: scale(1); }
+    }
+    .lup-bump {
+      display: inline-block;
+      animation: lupBump 0.25s ease-out;
     }
     .lup-btn {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      justify-content: center;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
       color: #e2e8f0;
-      padding: 4px 9px;
       border-radius: 6px;
       cursor: pointer;
       font-size: 11px;
       font-weight: 500;
       transition: all 0.15s;
     }
+    .lup-btn-icon {
+      width: 24px;
+      height: 24px;
+      padding: 0;
+    }
     .lup-btn:hover {
-      background: rgba(255, 255, 255, 0.12);
-      border-color: rgba(99, 102, 241, 0.5);
+      background: rgba(255, 255, 255, 0.15);
+      border-color: rgba(99, 102, 241, 0.4);
       color: #fff;
     }
     .lup-btn-primary {
       background: rgba(99, 102, 241, 0.2);
       border-color: rgba(99, 102, 241, 0.4);
-      color: #a5b4fc;
+      color: #c7d2fe;
     }
     .lup-btn-primary:hover {
-      background: rgba(99, 102, 241, 0.35);
+      background: rgba(99, 102, 241, 0.38);
       border-color: rgba(99, 102, 241, 0.7);
+      color: #ffffff;
+    }
+    .lup-btn-note {
+      background: rgba(245, 158, 11, 0.12);
+      border-color: rgba(245, 158, 11, 0.28);
+      color: #fbbf24;
+    }
+    .lup-btn-note:hover {
+      background: rgba(245, 158, 11, 0.28);
+      border-color: rgba(245, 158, 11, 0.55);
+      color: #ffffff;
+    }
+    .lup-btn-note.has-note {
+      background: rgba(245, 158, 11, 0.3);
+      border-color: rgba(245, 158, 11, 0.7);
+      box-shadow: 0 0 6px rgba(245, 158, 11, 0.4);
+    }
+    .lup-btn-pause {
+      background: rgba(245, 158, 11, 0.15);
+      border-color: rgba(245, 158, 11, 0.35);
+      color: #fcd34d;
+    }
+    .lup-btn-pause:hover {
+      background: rgba(245, 158, 11, 0.3);
+      border-color: rgba(245, 158, 11, 0.6);
+      color: #ffffff;
+    }
+    .lup-btn-pause.is-resuming {
+      background: rgba(16, 185, 129, 0.2);
+      border-color: rgba(16, 185, 129, 0.45);
+      color: #6ee7b7;
+    }
+    .lup-btn-pause.is-resuming:hover {
+      background: rgba(16, 185, 129, 0.35);
+      border-color: rgba(16, 185, 129, 0.7);
       color: #ffffff;
     }
     .lup-btn-stop {
@@ -169,7 +264,7 @@
       color: #fda4af;
     }
     .lup-btn-stop:hover {
-      background: rgba(225, 29, 72, 0.35);
+      background: rgba(225, 29, 72, 0.38);
       border-color: rgba(225, 29, 72, 0.8);
       color: #ffffff;
     }
@@ -179,8 +274,8 @@
       gap: 5px;
       padding: 2px 7px;
       border-radius: 6px;
-      background: rgba(99, 102, 241, 0.15);
-      border: 1px solid rgba(99, 102, 241, 0.3);
+      background: rgba(99, 102, 241, 0.1);
+      border: 1px solid rgba(99, 102, 241, 0.22);
       color: #c7d2fe;
       max-width: 140px;
     }
@@ -195,12 +290,14 @@
       position: absolute;
       top: calc(100% + 8px);
       right: 0;
-      background: #18181b;
-      border: 1px solid #27272a;
+      background: rgba(15, 23, 42, 0.8);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.18);
       border-radius: 8px;
-      box-shadow: 0 14px 30px rgba(0,0,0,0.6);
+      box-shadow: 0 14px 30px rgba(0,0,0,0.5);
       padding: 10px;
-      width: 260px;
+      width: 270px;
       display: none;
       flex-direction: column;
       gap: 8px;
@@ -210,25 +307,50 @@
       display: flex;
     }
     .lup-input {
-      background: #09090b;
-      border: 1px solid #3f3f46;
+      background: rgba(10, 12, 18, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.15);
       border-radius: 4px;
-      padding: 5px 8px;
+      padding: 6px 9px;
       color: #fff;
       font-size: 11px;
       outline: none;
       font-family: inherit;
+      transition: border-color 0.15s;
     }
     .lup-input:focus {
       border-color: #6366f1;
+    }
+    .lup-toast {
+      position: absolute;
+      bottom: calc(100% + 8px);
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 10px;
+      color: #f1f5f9;
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s, transform 0.2s;
+      z-index: 20;
+    }
+    .lup-toast.is-visible {
+      opacity: 1;
+      transform: translateX(-50%) translateY(-2px);
     }
   `;
   shadow.appendChild(style);
 
   // 3. HTML Markup im Shadow DOM
   const wrapper = document.createElement('div');
-  wrapper.className = 'lup-dock';
+  wrapper.className = `lup-dock ${initialPaused ? 'is-paused' : ''}`;
   wrapper.innerHTML = `
+    <!-- TOAST NOTIFICATION -->
+    <div class="lup-toast" id="lup-toast-msg"></div>
+
     <!-- DRAG HANDLE -->
     <div class="lup-drag" id="lup-drag-handle" title="Ziehen zum Verschieben">
       <svg width="10" height="14" viewBox="0 0 10 14" fill="currentColor">
@@ -241,9 +363,9 @@
       </svg>
     </div>
 
-    <!-- LOGO -->
-    <div class="lup-logo">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="text-indigo-400">
+    <!-- LOGO (ICON ONLY) -->
+    <div class="lup-logo" title="LuP Studio Recorder">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="12" cy="12" r="9" stroke="url(#lupGlow)" />
         <path d="M12 7v5l3 3" stroke="#818cf8" />
         <defs>
@@ -253,54 +375,115 @@
           </linearGradient>
         </defs>
       </svg>
-      <span>LuP Studio</span>
     </div>
 
     <div class="lup-divider"></div>
 
     <!-- STATUS & TIMER -->
-    <div class="lup-status">
-      <div class="lup-pulse"></div>
-      <span>REC</span>
+    <div class="lup-status" id="lup-status-wrap" title="${initialPaused ? 'Aufzeichnung pausiert' : 'Aufnahme läuft'}">
+      <div class="lup-pulse ${initialPaused ? 'is-paused' : ''}" id="lup-status-pulse"></div>
     </div>
     <span class="lup-timer" id="lup-timer-text">00:00</span>
+
+    <div class="lup-divider"></div>
+
+    <!-- SCHRITTE-ZÄHLER (LIVE) -->
+    <div class="lup-counter" id="lup-counter-badge" title="Aufgezeichnete Schritte (Klicks, Eingaben, Navigationen)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <path d="m3 3 7.07 16.97 2.51-7.39 7.39-2.51L3 3z"/>
+        <path d="m13 13 6 6"/>
+      </svg>
+      <span id="lup-step-count">${initialActionCount}</span>
+    </div>
 
     <div class="lup-divider"></div>
 
     <!-- AKTIVE TRANSAKTION -->
     <div class="lup-tx-badge" title="Aktuelle Transaktionsgruppe">
       <span>🚩</span>
-      <span class="lup-tx-name" id="lup-current-tx-name">01_Startseite</span>
+      <span class="lup-tx-name" id="lup-current-tx-name">${initialTx}</span>
     </div>
 
-    <!-- ACTION: NEUE TRANSAKTION -->
-    <button class="lup-btn lup-btn-primary" id="lup-btn-new-tx" title="Neue Transaktionsgruppe starten">
-      <span>+ Transaktion</span>
+    <!-- ACTION: NEUE TRANSAKTION (ICON ONLY) -->
+    <button class="lup-btn lup-btn-primary lup-btn-icon" id="lup-btn-new-tx" title="Neue Transaktionsgruppe starten (+)">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="12" y1="5" x2="12" y2="19"></line>
+        <line x1="5" y1="12" x2="19" y2="12"></line>
+      </svg>
     </button>
 
-    <!-- ACTION: ASSERTION / CHECK -->
-    <button class="lup-btn" id="lup-btn-check" title="Klick-Check oder Text auf der Seite prüfen">
-      <span>🎯 Check</span>
+    <!-- ACTION: NOTIZ / KOMMENTAR (ICON ONLY) -->
+    <button class="lup-btn lup-btn-note lup-btn-icon" id="lup-btn-note" title="Notiz / Kommentar vor nächster Aktion hinzufügen (💬)">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+        <line x1="9" y1="9" x2="15" y2="9"></line>
+        <line x1="9" y1="13" x2="13" y2="13"></line>
+      </svg>
+    </button>
+
+    <!-- ACTION: ASSERTION / CHECK (ICON ONLY) -->
+    <button class="lup-btn lup-btn-icon" id="lup-btn-check" title="Klick-Check oder Text auf der Seite prüfen (🎯)">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"></circle>
+        <circle cx="12" cy="12" r="6"></circle>
+        <circle cx="12" cy="12" r="2"></circle>
+      </svg>
     </button>
 
     <div class="lup-divider"></div>
 
-    <!-- STOPP BUTTON -->
-    <button class="lup-btn lup-btn-stop" id="lup-btn-stop" title="Aufzeichnung abschließen und im LuP Studio öffnen">
-      <span>⏹ Beenden</span>
+    <!-- ACTION: PAUSE / RESUME BUTTON -->
+    <button class="lup-btn lup-btn-pause lup-btn-icon ${initialPaused ? 'is-resuming' : ''}" id="lup-btn-pause" title="${initialPaused ? 'Aufzeichnung fortsetzen (▶)' : 'Aufzeichnung pausieren (⏸)'}">
+      ${initialPaused ? `
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+          <polygon points="5 3 19 12 5 21 5 3"></polygon>
+        </svg>
+      ` : `
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+          <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+          <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+        </svg>
+      `}
+    </button>
+
+    <!-- ACTION: STOPP BUTTON (ICON ONLY) -->
+    <button class="lup-btn lup-btn-stop lup-btn-icon" id="lup-btn-stop" title="Aufzeichnung abschließen und im LuP Studio öffnen (⏹)">
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+        <rect x="5" y="5" width="14" height="14" rx="2"></rect>
+      </svg>
     </button>
 
     <!-- POPOVER: NEUE TRANSAKTION -->
     <div class="lup-popover" id="lup-popover-tx">
-      <span style="font-weight: 600; color: #e2e8f0;">Neue Transaktion / Gruppe:</span>
+      <span style="font-weight: 600; color: #e2e8f0; font-size: 11px;">Neue Transaktion / Gruppe:</span>
       <input type="text" class="lup-input" id="lup-input-tx-name" placeholder="z. B. 02_Login oder 03_Warenkorb">
       <div style="display: flex; justify-content: flex-end; gap: 6px;">
         <button class="lup-btn" id="lup-btn-cancel-tx">Abbrechen</button>
         <button class="lup-btn lup-btn-primary" id="lup-btn-confirm-tx">Starten</button>
       </div>
     </div>
+
+    <!-- POPOVER: NOTIZ / KOMMENTAR -->
+    <div class="lup-popover" id="lup-popover-note">
+      <span style="font-weight: 600; color: #fbbf24; font-size: 11px;">💬 Notiz vor der nächsten Aktion:</span>
+      <input type="text" class="lup-input" id="lup-input-note-text" placeholder="z. B. Nach Preisprüfung auf Warenkorb klicken">
+      <div style="display: flex; justify-content: flex-end; gap: 6px;">
+        <button class="lup-btn" id="lup-btn-cancel-note">Abbrechen</button>
+        <button class="lup-btn lup-btn-primary" id="lup-btn-confirm-note">Speichern</button>
+      </div>
+    </div>
   `;
   shadow.appendChild(wrapper);
+
+  function showToast(text, duration = 2200) {
+    const toast = shadow.querySelector('#lup-toast-msg');
+    if (!toast) return;
+    toast.textContent = text;
+    toast.classList.add('is-visible');
+    setTimeout(() => {
+      toast.classList.remove('is-visible');
+    }, duration);
+  }
 
   function mountHud() {
     try {
@@ -330,6 +513,7 @@
 
   // 4. Timer Aktualisierung
   setInterval(() => {
+    if (STATE.isPaused) return;
     const elapsedSec = Math.floor((Date.now() - STATE.startTime) / 1000);
     const m = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
     const s = String(elapsedSec % 60).padStart(2, '0');
@@ -370,7 +554,7 @@
     isDragging = false;
   });
 
-  // 6. Transaktions-Popover Handler
+  // 6a. Transaktions-Popover Handler
   const btnNewTx = shadow.querySelector('#lup-btn-new-tx');
   const popoverTx = shadow.querySelector('#lup-popover-tx');
   const inputTx = shadow.querySelector('#lup-input-tx-name');
@@ -379,6 +563,7 @@
   const labelTx = shadow.querySelector('#lup-current-tx-name');
 
   btnNewTx.addEventListener('click', () => {
+    popoverNote.classList.remove('is-open');
     popoverTx.classList.toggle('is-open');
     if (popoverTx.classList.contains('is-open')) {
       inputTx.value = '';
@@ -396,17 +581,129 @@
     labelTx.textContent = STATE.activeTransaction;
     popoverTx.classList.remove('is-open');
 
+    try {
+      sessionStorage.setItem('__lup_active_tx', STATE.activeTransaction);
+    } catch (_) {}
+
     // Signal an LuP Recorder Backend senden
     sendRecorderEvent('transaction_start', {
       transaction_name: STATE.activeTransaction,
       timestamp: Date.now()
     });
+
+    showToast(`🚩 Transaktion: ${STATE.activeTransaction}`);
   };
 
   btnConfirmTx.addEventListener('click', () => commitTransaction(inputTx.value));
   inputTx.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') commitTransaction(inputTx.value);
     if (e.key === 'Escape') popoverTx.classList.remove('is-open');
+  });
+
+  // 6b. Notiz-Popover Handler
+  const btnNote = shadow.querySelector('#lup-btn-note');
+  const popoverNote = shadow.querySelector('#lup-popover-note');
+  const inputNote = shadow.querySelector('#lup-input-note-text');
+  const btnConfirmNote = shadow.querySelector('#lup-btn-confirm-note');
+  const btnCancelNote = shadow.querySelector('#lup-btn-cancel-note');
+
+  btnNote.addEventListener('click', () => {
+    popoverTx.classList.remove('is-open');
+    popoverNote.classList.toggle('is-open');
+    if (popoverNote.classList.contains('is-open')) {
+      inputNote.value = '';
+      setTimeout(() => inputNote.focus(), 50);
+    }
+  });
+
+  btnCancelNote.addEventListener('click', () => {
+    popoverNote.classList.remove('is-open');
+  });
+
+  const commitNote = (noteText) => {
+    if (!noteText || !noteText.trim()) return;
+    const cleanNote = noteText.trim();
+    popoverNote.classList.remove('is-open');
+
+    // Signal an LuP Recorder Backend senden
+    sendRecorderEvent('note_add', {
+      note: cleanNote,
+      transaction: STATE.activeTransaction,
+      timestamp: Date.now()
+    });
+
+    btnNote.classList.add('has-note');
+    btnNote.title = `Aktive Notiz: "${cleanNote}"`;
+    showToast(`💬 Notiz hinzugefügt: "${cleanNote.slice(0, 30)}..."`);
+    setTimeout(() => {
+      btnNote.classList.remove('has-note');
+    }, 3000);
+  };
+
+  btnConfirmNote.addEventListener('click', () => commitNote(inputNote.value));
+  inputNote.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') commitNote(inputNote.value);
+    if (e.key === 'Escape') popoverNote.classList.remove('is-open');
+  });
+
+  // 6c. Pause / Resume Handler
+  const btnPause = shadow.querySelector('#lup-btn-pause');
+  const statusPulse = shadow.querySelector('#lup-status-pulse');
+  const statusWrap = shadow.querySelector('#lup-status-wrap');
+
+  function updatePauseUI() {
+    if (STATE.isPaused) {
+      btnPause.classList.add('is-resuming');
+      btnPause.title = 'Aufzeichnung fortsetzen (▶)';
+      btnPause.innerHTML = `
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+          <polygon points="5 3 19 12 5 21 5 3"></polygon>
+        </svg>
+      `;
+      statusPulse.classList.add('is-paused');
+      wrapper.classList.add('is-paused');
+      if (statusWrap) statusWrap.title = 'Aufzeichnung pausiert (⏸)';
+    } else {
+      btnPause.classList.remove('is-resuming');
+      btnPause.title = 'Aufzeichnung pausieren (⏸)';
+      btnPause.innerHTML = `
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+          <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+          <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+        </svg>
+      `;
+      statusPulse.classList.remove('is-paused');
+      wrapper.classList.remove('is-paused');
+      if (statusWrap) statusWrap.title = 'Aufnahme läuft (🔴)';
+    }
+  }
+
+  btnPause.addEventListener('click', () => {
+    STATE.isPaused = !STATE.isPaused;
+    try {
+      sessionStorage.setItem('__lup_is_paused', STATE.isPaused ? 'true' : 'false');
+    } catch (_) {}
+
+    if (STATE.isPaused) {
+      STATE.pausedAt = Date.now();
+      sendRecorderEvent('recording_pause', {
+        timestamp: Date.now(),
+        transaction: STATE.activeTransaction
+      });
+      showToast('⏸️ Aufzeichnung pausiert');
+    } else {
+      if (STATE.pausedAt) {
+        STATE.startTime += (Date.now() - STATE.pausedAt);
+        STATE.pausedAt = null;
+      }
+      sendRecorderEvent('recording_resume', {
+        timestamp: Date.now(),
+        transaction: STATE.activeTransaction
+      });
+      showToast('▶️ Aufzeichnung fortgesetzt');
+    }
+
+    updatePauseUI();
   });
 
   // 7. Check / Assertion Tool (Fadenkreuz Element Picker)
@@ -450,7 +747,7 @@
         timestamp: Date.now()
       });
 
-      alert(`✅ LuP Check hinzugefügt:\nPrüft auf: "${targetText}" (${selector})`);
+      showToast(`🎯 Check erfasst: "${targetText.slice(0, 25)}..."`);
     };
 
     document.addEventListener('mouseover', highlightOutline, true);
@@ -460,18 +757,53 @@
   // 8. Stopp Handler
   const btnStop = shadow.querySelector('#lup-btn-stop');
   btnStop.addEventListener('click', () => {
-    if (confirm('Aufzeichnung jetzt beenden und im LuP HAR Studio konfigurieren?')) {
-      sendRecorderEvent('stop_recording', {
-        timestamp: Date.now(),
-        final_transaction: STATE.activeTransaction
-      });
-      window.close();
-    }
+    btnStop.disabled = true;
+    btnStop.style.opacity = '0.7';
+    btnStop.innerHTML = '<span style="font-size: 11px;">⏳</span>';
+
+    // 1. Proxy Signal
+    sendRecorderEvent('stop_recording', {
+      timestamp: Date.now(),
+      final_transaction: STATE.activeTransaction
+    });
+
+    // 2. Direkter Stopp-Aufruf an das LuP Backend
+    try {
+      fetch('http://127.0.0.1:9100/api/v1/recording/session/stop', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stopped_by: 'hud' }),
+        mode: 'no-cors',
+        keepalive: true
+      }).catch(() => {});
+    } catch (_) {}
+
+    setTimeout(() => {
+      try {
+        window.close();
+      } catch (_) {}
+    }, 350);
   });
+
+  // Helper: Schritt-Zähler inkrementieren & UI animieren
+  function registerStepAction() {
+    if (STATE.isPaused) return;
+    STATE.actionCount++;
+    try {
+      sessionStorage.setItem('__lup_action_count', String(STATE.actionCount));
+    } catch (_) {}
+    const el = shadow.querySelector('#lup-step-count');
+    if (el) {
+      el.textContent = String(STATE.actionCount);
+      el.classList.remove('lup-bump');
+      void el.offsetWidth;
+      el.classList.add('lup-bump');
+    }
+  }
 
   // 9. DOM Event Capture (Klicks, Navigationen) - unblockierend & passiv
   document.addEventListener('click', (e) => {
-    if (!e.target || host.contains(e.target) || STATE.inspecting) return;
+    if (!e.target || host.contains(e.target) || STATE.inspecting || STATE.isPaused) return;
     const target = e.target;
     const text = (target.textContent || target.value || '').trim().slice(0, 50);
 
@@ -486,7 +818,7 @@
 
   // 10. Formulare & Eingaben erfassen (Input & Change)
   document.addEventListener('change', (e) => {
-    if (!e.target || host.contains(e.target) || STATE.inspecting) return;
+    if (!e.target || host.contains(e.target) || STATE.inspecting || STATE.isPaused) return;
     const target = e.target;
     const tagName = (target.tagName || '').toLowerCase();
     if (!['input', 'textarea', 'select'].includes(tagName)) return;
@@ -509,13 +841,16 @@
 
   // 11. Navigation & URL-Tracking (Initial & SPAs)
   let lastRecordedUrl = window.location.href;
-  sendRecorderEvent('navigation', {
-    url: lastRecordedUrl,
-    transaction: STATE.activeTransaction,
-    timestamp: Date.now()
-  });
+  if (!STATE.isPaused) {
+    sendRecorderEvent('navigation', {
+      url: lastRecordedUrl,
+      transaction: STATE.activeTransaction,
+      timestamp: Date.now()
+    });
+  }
 
   function checkUrlChange() {
+    if (STATE.isPaused) return;
     if (window.location.href !== lastRecordedUrl) {
       lastRecordedUrl = window.location.href;
       sendRecorderEvent('navigation', {
@@ -557,6 +892,9 @@
 
   // Helper: Recorder Event an Backend / Proxy senden
   function sendRecorderEvent(type, payload) {
+    if (['dom_click', 'dom_input', 'navigation', 'assertion_add'].includes(type)) {
+      registerStepAction();
+    }
     try {
       // 1. Primär: Proxy-Endpunkt auf gleicher Origin (wird von mitmdump direkt abgefangen, 100% CORS- und HTTPS-sicher)
       fetch('/__lup_recorder_event', {

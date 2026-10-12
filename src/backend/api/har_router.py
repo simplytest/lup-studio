@@ -120,6 +120,32 @@ def analyze_har_content(
 
     try:
         analysis = HarAnalyzerService.analyze_har(har_text)
+        # Browser events anhängen, falls companion events existieren
+        events = []
+        if req.script_id:
+            s_repo = ScriptRepository(db)
+            script = s_repo.get_script(req.script_id, project_id)
+            if script:
+                if script.script_options_json and "raw_events_json" in script.script_options_json:
+                    raw_ev = script.script_options_json["raw_events_json"]
+                    if isinstance(raw_ev, str):
+                        try:
+                            events = json.loads(raw_ev)
+                        except Exception:
+                            pass
+                    elif isinstance(raw_ev, list):
+                        events = raw_ev
+                if not events and project and project.config_json and project.config_json.get("local_disk_path"):
+                    proj_disk = Path(project.config_json["local_disk_path"])
+                    stem = Path(script.name).stem
+                    for cand in [proj_disk / f"{stem}.events.json", proj_disk / "recordings" / f"{stem}.events.json"]:
+                        if cand.exists():
+                            try:
+                                events = json.loads(cand.read_text(encoding="utf-8"))
+                                break
+                            except Exception:
+                                pass
+        analysis["browser_events"] = events
         return analysis
     except Exception as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Fehler bei der HAR-Analyse: {str(e)}")

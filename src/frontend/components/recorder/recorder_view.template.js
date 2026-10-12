@@ -19,44 +19,38 @@ export function renderRecorderViewTemplate({
   return `
     <div class="h-full w-full flex flex-col bg-[var(--vscode-bg)] text-slate-200 select-none overflow-hidden">
       <!-- TOP STATUS & TOOLBAR LEISTE DER RECORDER VIEW -->
-      <div class="h-11 px-4 border-b border-[var(--border-color)] bg-[var(--vscode-activitybar)] flex items-center justify-between shrink-0">
+      <div class="h-10 px-4 border-b border-[var(--border-color)] bg-transparent flex items-center justify-between shrink-0">
         <div class="flex items-center space-x-3">
-          <div class="w-6 h-6 rounded bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-400">
+          <div class="w-6 h-6 rounded bg-rose-500/10 border border-rose-500/30 flex items-center justify-center text-rose-400" title="LuP User Flow Recorder Engine">
             <i data-lucide="video" class="w-3.5 h-3.5"></i>
           </div>
-          <div class="flex items-center space-x-2">
-            <span class="font-bold text-sm text-slate-100">User Flow Recorder</span>
-            <span class="badge border border-indigo-500/30 text-indigo-300 bg-indigo-500/10 text-[10px] px-1.5 py-0.2 rounded font-mono">LuP Engine</span>
-          </div>
 
-          <div class="h-4 w-px bg-[var(--border-color)]"></div>
-
-          <!-- SESSION STATUS ANZEIGE -->
+          <!-- SESSION STATUS ANZEIGE (TRANSPARENT MIT TOOLTIP) -->
           ${isRecording ? `
-            <div class="flex items-center space-x-2 px-2.5 py-1 rounded-full bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs">
+            <div class="flex items-center space-x-2 px-2.5 py-0.5 rounded-full bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs" title="Aufnahme läuft – Chromium mit LuP In-Browser Dock ist verbunden">
               <span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
-              <span class="font-semibold">AUFNAHME AKTIV</span>
-              <span class="font-mono text-slate-300 ml-1">⏱️ ${escapeHtml(elapsedTime)}</span>
+              <span class="font-semibold text-[11px]">REC</span>
+              <span class="font-mono text-slate-300 text-[11px] ml-0.5">⏱️ ${escapeHtml(elapsedTime)}</span>
             </div>
           ` : `
-            <div class="flex items-center space-x-1.5 text-slate-400 text-xs">
-              <span class="w-2 h-2 rounded-full bg-slate-500"></span>
-              <span>Bereit für Aufzeichnung</span>
+            <div class="flex items-center space-x-1.5 text-slate-400 text-xs" title="Bereit für Aufzeichnung">
+              <span class="w-2 h-2 rounded-full bg-slate-600"></span>
+              <span class="text-[11px]">Bereit</span>
             </div>
           `}
         </div>
 
-        <!-- RECHTE AKTIONEN -->
+        <!-- RECHTE AKTIONEN (KOMPAKTE ICONS MIT TOOLTIP) -->
         <div class="flex items-center space-x-2">
           ${isRecording ? `
-            <button id="btn-recorder-stop-view" class="btn btn-primary bg-rose-600 hover:bg-rose-500 text-white font-medium flex items-center gap-1.5 shadow-lg shadow-rose-600/20">
-              <i data-lucide="square" class="w-3.5 h-3.5 fill-current"></i>
-              <span>Aufnahme beenden & im HAR Studio öffnen</span>
+            <button id="btn-recorder-stop-view" class="btn btn-icon bg-rose-600/20 hover:bg-rose-600/40 text-rose-200 border border-rose-500/50 px-2.5 py-1 rounded flex items-center gap-1.5 text-xs transition" title="Aufnahme beenden & im HAR Studio öffnen">
+              <i data-lucide="square" class="w-3.5 h-3.5 fill-current text-rose-400"></i>
+              <span class="text-[11px] font-medium">Stopp & Öffnen</span>
             </button>
           ` : `
-            <button id="btn-recorder-start-top" class="btn btn-primary flex items-center gap-2">
-              <span class="w-2 h-2 rounded-full bg-rose-400 animate-pulse"></span>
-              <span>Aufnahme starten</span>
+            <button id="btn-recorder-start-top" class="btn btn-icon bg-rose-500/15 hover:bg-rose-500/30 text-rose-300 border border-rose-500/40 px-2.5 py-1 rounded flex items-center gap-1.5 text-xs transition" title="Aufnahme starten (Chromium mit LuP Dock öffnen)">
+              <span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
+              <span class="text-[11px] font-medium">Start</span>
             </button>
           `}
         </div>
@@ -66,9 +60,14 @@ export function renderRecorderViewTemplate({
       <div class="flex-1 flex overflow-hidden">
         <!-- LINKE SPALTE: SETUP & FILTER (ca. 420px) -->
         <div class="w-[430px] border-r border-[var(--border-color)] p-5 overflow-y-auto space-y-4 bg-[var(--vscode-bg)] shrink-0">
-          <div id="recorder-view-error" class="hidden p-2.5 rounded bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs flex items-center gap-2">
-            <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
-            <span id="recorder-view-error-text"></span>
+          <div id="recorder-view-error" class="hidden p-2.5 rounded bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
+              <span id="recorder-view-error-text" class="break-words"></span>
+            </div>
+            <button id="btn-recorder-view-logs" class="btn btn-secondary text-[10px] px-2 py-0.5 shrink-0 bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border-rose-500/40" title="Output-Panel mit detaillierten Logs öffnen">
+              Logs öffnen
+            </button>
           </div>
 
           <!-- 1. START-URL MIT HAUPT-BUTTON -->

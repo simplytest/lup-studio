@@ -5,14 +5,21 @@
  * sowie interaktivem Multi-Terminal.
  */
 
+import { logService } from '../../services/log_service.js';
+import { renderLogsTabTemplate } from './logs_tab.template.js';
+
 export class OutputPanel {
   constructor() {
     this.isCollapsed = false;
     this.height = parseInt(localStorage.getItem('luprunner_panel_height') || '240', 10);
-    this.activeTab = '1vu'; // '1vu', 'git', 'telemetry' oder 'term-X'
+    this.activeTab = '1vu'; // '1vu', 'logs', 'git', 'telemetry' oder 'term-X'
     this.vuSubTab = 'protocol'; // 'protocol' (Calls), 'metrics' (TTFB/TTR), 'console' (k6 Log)
     this.activeProject = null;
     this.activeScript = null;
+
+    // Logs & Meldungen State
+    this.logsFilterLevel = 'all';
+    this.logsSearchQuery = '';
 
     // 1-VU Execution & Testrun State
     this.is1VuRunning = false;
@@ -49,6 +56,29 @@ export class OutputPanel {
 
     // Globale Log-Funktion für Systemmeldungen
     window.outputTerminalAddLog = (msg) => this.addSystemLog(msg);
+
+    // Globaler Shortcut zum Öffnen des Logs-Tabs
+    window.openLogsPanel = () => {
+      this.isCollapsed = false;
+      this.activeTab = 'logs';
+      this.render();
+    };
+
+    // Reagieren auf neue Log-Einträge
+    logService.addListener((entry) => {
+      const isSearchActive = document.activeElement?.id === 'logs-search-input';
+      if (entry?.level === 'error' && this.isCollapsed) {
+        this.isCollapsed = false;
+      }
+      this.render();
+      if (isSearchActive) {
+        const searchInput = this.container?.querySelector('#logs-search-input');
+        if (searchInput) {
+          searchInput.focus();
+          searchInput.setSelectionRange(searchInput.value.length, searchInput.value.length);
+        }
+      }
+    });
   }
 
   setActiveProject(project) {
@@ -270,13 +300,16 @@ export class OutputPanel {
     if (container) this.container = container;
     if (!this.container) return;
 
+    const allSystemLogs = logService.getLogs();
+    const systemErrorCount = allSystemLogs.filter(l => l.level === 'error').length;
+
     this.container.innerHTML = `
-      <div id="bottom-panel-wrap" class="bg-[#111115] border-t border-[#27272a] flex flex-col select-none relative" style="height: ${this.isCollapsed ? '32px' : this.height + 'px'}">
+      <div id="bottom-panel-wrap" class="bg-[var(--bg-app)] border-t border-[var(--border-color)] flex flex-col select-none relative" style="height: ${this.isCollapsed ? '32px' : this.height + 'px'}">
         <!-- 1. SPLITTER (DRAG HANDLE ZUM VERGRÖSSERN) -->
         <div id="panel-splitter" class="h-1.5 w-full bg-transparent hover:bg-indigo-500/50 cursor-ns-resize shrink-0 absolute -top-1 left-0 z-30 transition-colors" title="Klicken und ziehen, um die Leiste zu vergrößern"></div>
 
         <!-- 2. PANEL HEADER & TABS -->
-        <div class="h-8 px-2 bg-[#16161b] border-b border-[#27272a] flex items-center justify-between text-xs shrink-0 z-10">
+        <div class="h-8 px-2 bg-[var(--bg-subtle)] border-b border-[var(--border-color)] flex items-center justify-between text-xs shrink-0 z-10">
           <!-- Terminal Tabs Liste -->
           <div class="flex items-center space-x-1 overflow-x-auto no-scrollbar h-full">
             <!-- 1-VU Output Tab -->
@@ -284,6 +317,13 @@ export class OutputPanel {
               <i data-lucide="${this.is1VuRunning ? 'loader-2' : 'play-circle'}" class="w-3.5 h-3.5 ${this.is1VuRunning ? 'animate-spin text-amber-400' : ''}"></i>
               <span>1-VU Output</span>
               ${this.vuCalls.length > 0 ? `<span class="badge badge-indigo">${this.vuCalls.length}</span>` : ''}
+            </button>
+
+            <!-- Logs & Meldungen Tab -->
+            <button class="tab ${this.activeTab === 'logs' ? 'is-active' : ''}" data-tab="logs" title="Systemmeldungen, Toaster-Events & Fehlerprotokoll">
+              <i data-lucide="scroll-text" class="w-3.5 h-3.5 ${systemErrorCount > 0 ? 'text-rose-400' : 'text-indigo-400'}"></i>
+              <span>Logs</span>
+              ${systemErrorCount > 0 ? `<span class="badge badge-rose text-[9px] py-0 px-1 font-mono">${systemErrorCount}</span>` : (allSystemLogs.length > 0 ? `<span class="badge badge-slate text-[9px] py-0 px-1 font-mono">${allSystemLogs.length}</span>` : '')}
             </button>
 
             <!-- Git Tab -->
@@ -299,7 +339,7 @@ export class OutputPanel {
             </button>
 
             <!-- Trenner zu Terminals -->
-            <div class="h-3 w-[1px] bg-[#27272a] mx-1"></div>
+            <div class="h-3 w-[1px] bg-[var(--border-color)] mx-1"></div>
 
             <!-- Interaktive Workspace-Terminal-Tabs -->
             ${this.terminals.map(term => `
@@ -336,7 +376,7 @@ export class OutputPanel {
         </div>
 
         <!-- 3. PANEL CONTENT BODY -->
-        <div id="panel-content-body" class="flex-1 overflow-hidden flex flex-col bg-[#0e0e12] select-text font-mono text-[11px] ${this.isCollapsed ? 'hidden' : ''}">
+        <div id="panel-content-body" class="flex-1 overflow-hidden flex flex-col bg-[var(--bg-app)] select-text font-mono text-[11px] ${this.isCollapsed ? 'hidden' : ''}">
           ${this.renderBodyContent()}
         </div>
       </div>
@@ -349,6 +389,10 @@ export class OutputPanel {
   renderBodyContent() {
     if (this.activeTab === '1vu') {
       return this.render1VuTab();
+    }
+
+    if (this.activeTab === 'logs') {
+      return this.renderLogsTab();
     }
 
     if (this.activeTab.startsWith('term-')) {
@@ -377,6 +421,28 @@ export class OutputPanel {
         <div class="text-slate-400">${this.activeTab === 'git' ? 'Git Workspace bereit auf branch main.' : 'Cluster-Telemetrie aktiv.'}</div>
       </div>
     `;
+  }
+
+  renderLogsTab() {
+    const allLogs = logService.getLogs();
+    const filtered = logService.getFilteredLogs({
+      level: this.logsFilterLevel,
+      query: this.logsSearchQuery
+    });
+    const counts = {
+      all: allLogs.length,
+      error: allLogs.filter(l => l.level === 'error').length,
+      warning: allLogs.filter(l => l.level === 'warning').length,
+      info: allLogs.filter(l => l.level === 'info').length,
+      success: allLogs.filter(l => l.level === 'success').length,
+    };
+
+    return renderLogsTabTemplate({
+      logs: filtered,
+      activeLevel: this.logsFilterLevel,
+      searchQuery: this.logsSearchQuery,
+      counts
+    });
   }
 
   render1VuTab() {
@@ -1560,6 +1626,8 @@ export class OutputPanel {
           this.vuLogs = [];
           this.vuCalls = [];
           this.vuSummary = null;
+        } else if (this.activeTab === 'logs') {
+          logService.clearLogs();
         } else if (this.activeTab.startsWith('term-')) {
           const term = this.terminals.find(t => t.id === this.activeTab);
           if (term) term.logs = [];
@@ -1568,7 +1636,52 @@ export class OutputPanel {
       });
     }
 
-    // 10. Inline Stop Button im 1-VU Header
+    // 10. Logs Tab Events
+    if (this.activeTab === 'logs') {
+      this.container.querySelectorAll('.btn-log-filter').forEach(btn => {
+        btn.addEventListener('click', () => {
+          this.logsFilterLevel = btn.getAttribute('data-level') || 'all';
+          this.render();
+        });
+      });
+
+      const searchInput = this.container.querySelector('#logs-search-input');
+      if (searchInput) {
+        searchInput.addEventListener('input', () => {
+          this.logsSearchQuery = searchInput.value;
+          this.render();
+          const reInput = this.container.querySelector('#logs-search-input');
+          if (reInput) {
+            reInput.focus();
+            reInput.setSelectionRange(reInput.value.length, reInput.value.length);
+          }
+        });
+      }
+
+      this.container.querySelector('#btn-clear-logs-search')?.addEventListener('click', () => {
+        this.logsSearchQuery = '';
+        this.render();
+      });
+
+      this.container.querySelector('#btn-clear-logs')?.addEventListener('click', () => {
+        logService.clearLogs();
+        this.render();
+      });
+
+      this.container.querySelector('#btn-copy-logs')?.addEventListener('click', () => {
+        const filtered = logService.getFilteredLogs({
+          level: this.logsFilterLevel,
+          query: this.logsSearchQuery
+        });
+        const text = filtered.map(l => `[${l.timeFormatted}] [${l.level.toUpperCase()}] [${l.source}]: ${l.message}${l.details ? '\n  ' + l.details : ''}`).join('\n');
+        navigator.clipboard.writeText(text);
+        if (window.luprunnerNotify) {
+          window.luprunnerNotify(`${filtered.length} Log-Einträge in Zwischenablage kopiert`, 'info', 2000);
+        }
+      });
+    }
+
+    // 11. Inline Stop Button im 1-VU Header
     const stopInlineBtn = this.container.querySelector('#btn-stop-vu-inline');
     if (stopInlineBtn) {
       stopInlineBtn.addEventListener('click', () => {

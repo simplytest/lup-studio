@@ -50,6 +50,24 @@ class BrowserScriptGenerator:
         # 2. Transaktions-Blöcke in k6/browser Syntax generieren
         group_code_blocks = []
 
+        group_keys = list(groups.keys())
+        recorded_sleeps: Dict[str, float] = {}
+        for idx, tx_name in enumerate(group_keys):
+            tx_events = groups[tx_name]
+            recorded_sec = 1.0
+
+            if idx < len(group_keys) - 1:
+                next_tx_name = group_keys[idx + 1]
+                next_tx_events = groups[next_tx_name]
+                end_ts = tx_events[-1].get("timestamp")
+                next_start_ts = next_tx_events[0].get("timestamp")
+                if end_ts and next_start_ts and next_start_ts > end_ts:
+                    diff = next_start_ts - end_ts
+                    if diff > 10000:
+                        diff = diff / 1000.0
+                    recorded_sec = round(min(max(diff, 0.1), 60.0), 2)
+            recorded_sleeps[tx_name] = recorded_sec
+
         for tx_name, tx_events in groups.items():
             tx_lines = [
                 f"    // -----------------------------------------------------------------",
@@ -104,8 +122,15 @@ class BrowserScriptGenerator:
                         tx_lines.append(f"        'Sichtbar ({clean_text or clean_sel})': async () => await el_{len(tx_lines)}.isVisible(),")
                         tx_lines.append(f"      }});")
 
-            # Kurze Standard-Pause am Ende jeder Transaktion
-            tx_lines.append(f"      sleep(1);")
+                elif etype == "note_add":
+                    note_txt = (payload.get("note") or "").strip()
+                    if note_txt:
+                        tx_lines.append(f"      // 💬 Notiz: {note_txt}")
+
+            # Denkzeit des Nutzers
+            group_sleep = recorded_sleeps.get(tx_name, 1.0)
+            tx_lines.append(f"      // Denkzeit des Nutzers (Modus konfigurierbar in SLEEP_CONFIG)")
+            tx_lines.append(f"      sleep(getSleepTime({group_sleep}));")
             tx_lines.append(f"    }});")
             tx_lines.append("")
 
@@ -141,6 +166,33 @@ export const options = {{
     browser_web_vital_lcp: ['p(95)<3000'],
   }},
 }};
+
+// =====================================================================
+// DENKZEIT-STRATEGIE (THINK TIME)
+// Modi:
+//   - 'fixed'     : Feste Schlafdauer (z. B. fixedDuration: 1.0s)
+//   - 'recorded'  : Bei der Aufzeichnung gemessene Zeitspanne
+//   - 'random'    : Zufällige Denkzeit zwischen randomMin und randomMax
+// =====================================================================
+export const SLEEP_CONFIG = {{
+  mode: 'fixed', // 'fixed' | 'recorded' | 'random'
+  fixedDuration: 1.0,
+  randomMin: 0.5,
+  randomMax: 3.0,
+  maxRecordedLimit: 15.0, // Schutz vor zu langen Pausen während der Aufzeichnung
+}};
+
+export function getSleepTime(recordedSeconds = 1.0) {{
+  switch (SLEEP_CONFIG.mode) {{
+    case 'recorded':
+      return Math.min(Math.max(recordedSeconds || SLEEP_CONFIG.fixedDuration, 0.1), SLEEP_CONFIG.maxRecordedLimit);
+    case 'random':
+      return Number((SLEEP_CONFIG.randomMin + Math.random() * (SLEEP_CONFIG.randomMax - SLEEP_CONFIG.randomMin)).toFixed(2));
+    case 'fixed':
+    default:
+      return SLEEP_CONFIG.fixedDuration;
+  }}
+}}
 
 export default async function () {{
   const page = await browser.newPage();

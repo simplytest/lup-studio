@@ -1,4 +1,5 @@
 import { renderRecorderViewTemplate, renderViewDomainChips } from './recorder_view.template.js';
+import { logService } from '../../services/log_service.js';
 
 /**
  * Controller für die Recorder-View (Editor Tab).
@@ -22,9 +23,22 @@ export class RecorderView {
     this.isRecording = false;
     this.startTime = null;
     this.pollTimer = null;
-    this.transactions = ['01_Startseite'];
+    this.transactions = [this.getDefaultTransactionName(this.startUrl)];
     this.events = [];
     this.requestsCount = 0;
+  }
+
+  getDefaultTransactionName(url = this.startUrl) {
+    if (!url) return 'start';
+    try {
+      let fullUrl = url.trim();
+      if (!fullUrl.startsWith('http://') && !fullUrl.startsWith('https://')) {
+        fullUrl = 'https://' + fullUrl;
+      }
+      const host = new URL(fullUrl).hostname.replace(/^www\./, '');
+      if (host) return `${host} - start`;
+    } catch (_) {}
+    return 'start';
   }
 
   getUniqueScriptName(baseName = 'user_flow.har') {
@@ -104,6 +118,9 @@ export class RecorderView {
 
       urlInput.addEventListener('change', () => {
         this.extractDomainAndAddFilter(this.startUrl);
+        if (!this.isRecording) {
+          this.transactions = [this.getDefaultTransactionName(this.startUrl)];
+        }
         this.renderChips();
       });
     }
@@ -160,6 +177,13 @@ export class RecorderView {
 
     // Aufnahme beenden
     this.container.querySelector('#btn-recorder-stop-view')?.addEventListener('click', () => this.stopRecording());
+
+    // Logs-Button in der Fehlerbox
+    this.container.querySelector('#btn-recorder-view-logs')?.addEventListener('click', () => {
+      if (window.openLogsPanel) {
+        window.openLogsPanel();
+      }
+    });
 
     // Domain entfernen
     this.bindChipEvents();
@@ -274,6 +298,8 @@ export class RecorderView {
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
     try {
+      logService.info(`Starte Recording-Session für: ${url} (Browser: ${this.selectedBrowserId})...`, 'Recorder');
+
       const payload = {
         browser_id: this.selectedBrowserId,
         url: url,
@@ -292,14 +318,18 @@ export class RecorderView {
 
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}));
-        throw new Error(errData.detail || 'Fehler beim Starten der Recording Session.');
+        const errMsg = errData.detail || `HTTP ${res.status}: Fehler beim Starten der Recording Session.`;
+        logService.error(`Recording Session Start fehlgeschlagen: ${errMsg}`, 'Recorder', errData);
+        throw new Error(errMsg);
       }
 
       this.isRecording = true;
       this.startTime = Date.now();
-      this.transactions = ['01_Startseite'];
+      this.transactions = [this.getDefaultTransactionName(url)];
       this.events = [];
       this.requestsCount = 0;
+
+      logService.success(`Recording Session aktiv. Chromium & LuP Dock gestartet für ${url}`, 'Recorder');
 
       // Status an App & TabBar melden (damit Run-Toolbar auf REC umschaltet)
       if (this.onRecordingStateChange) {
@@ -314,73 +344,109 @@ export class RecorderView {
       this.render();
 
     } catch (err) {
+      logService.error(`Recorder Fehler beim Starten: ${err.message}`, 'Recorder');
       this.showError(err.message || 'Verbindungsfehler beim Recorder-Start.');
+      if (window.openLogsPanel) {
+        window.openLogsPanel();
+      }
     }
   }
 
-  async stopRecording() {
+  async stopRecording(preloadedResult = null) {
     if (!this.isRecording) return;
+    this.stopPollingStatus();
+    this.isRecording = false;
 
-    const token = localStorage.getItem('luprunner_token');
-    const headers = { 'Content-Type': 'application/json' };
-    if (token) headers['Authorization'] = `Bearer ${token}`;
+    let stopData = preloadedResult;
+    if (!stopData || !stopData.raw_har) {
+      const token = localStorage.getItem('luprunner_token');
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = `Bearer ${token}`;
 
-    try {
-      const res = await fetch('/api/v1/recording/session/stop', {
-        method: 'POST',
-        headers
-      });
-
-      const stopData = await res.json().catch(() => ({}));
-      if (stopData.transactions && stopData.transactions.length > 0) {
-        this.transactions = stopData.transactions;
-      }
-
-      this.stopPollingStatus();
-      this.isRecording = false;
-
-      if (this.onRecordingStateChange) {
-        this.onRecordingStateChange(false, '00:00');
-      }
-
-      if (window.luprunnerNotify) {
-        window.luprunnerNotify('Aufnahme beendet. Öffne Aufzeichnung im HAR Studio...', 'info', 3500);
-      }
-
-      // Als echte .har Datei im 'recordings' Ordner anlegen
-      let targetFolderId = this.folderId;
-      if (!targetFolderId && this.activeProject?.folders) {
-        const recFolder = this.activeProject.folders.find(f => (f.name || '').toLowerCase() === 'recordings');
-        if (recFolder) targetFolderId = recFolder.id;
-      }
-
-      if (this.onScriptCreated && this.activeProject) {
-        const baseName = (this.scriptName || 'user_flow').replace(/\.(js|har|jmx)$/i, '') || 'user_flow';
-        const harName = `${baseName}.har`;
-        const harContent = stopData.raw_har || JSON.stringify({ log: { version: "1.2", entries: [] } }, null, 2);
-
-        this.onScriptCreated({
-          name: harName,
-          folder_id: targetFolderId,
-          content: harContent,
-          raw_har_content: harContent,
-          raw_events_json: stopData.raw_events || null,
-          script_options_json: {
-            har_studio_manifest: stopData.manifest || null,
-            raw_events_json: stopData.raw_events || null
-          }
+      try {
+        logService.info('Beende Recording Session...', 'Recorder');
+        const res = await fetch('/api/v1/recording/session/stop', {
+          method: 'POST',
+          headers
         });
+
+        stopData = await res.json().catch(() => ({}));
+      } catch (err) {
+        logService.error(`Recorder Fehler beim Beenden: ${err.message}`, 'Recorder');
+        this.showError(err.message || 'Fehler beim Beenden der Aufnahme.');
       }
-
-      this.render();
-
-    } catch (err) {
-      this.showError(err.message || 'Fehler beim Beenden der Aufnahme.');
     }
+
+    if (!stopData || (stopData.status === 'no_active_session' && !stopData.raw_har)) {
+      logService.warn('Recorder: Keine aktiven Aufzeichnungsdaten gefunden.', 'Recorder');
+      if (window.luprunnerNotify) {
+        window.luprunnerNotify('Aufnahme beendet, aber keine Daten empfangen.', 'warning', 4000);
+      }
+      this.render();
+      return;
+    }
+
+    if (stopData.warning) {
+      logService.warn(`Recorder: ${stopData.warning}`, 'Recorder');
+    }
+    if (stopData.error) {
+      logService.error(`Recorder Fehler: ${stopData.error}`, 'Recorder');
+      if (window.openLogsPanel) {
+        window.openLogsPanel();
+      }
+    }
+
+    if (stopData.transactions && stopData.transactions.length > 0) {
+      this.transactions = stopData.transactions;
+    }
+    if (typeof stopData.flows_count === 'number') {
+      this.requestsCount = stopData.flows_count;
+    }
+
+    if (this.requestsCount === 0 && (!stopData.flows_count || stopData.flows_count === 0)) {
+      logService.warn('Aufnahme beendet: Es wurden 0 HTTP-Requests erfasst. Wurde die Seite im gestarteten Browser aufgerufen?', 'Recorder');
+    }
+
+    logService.success(`Aufnahme beendet: ${this.transactions.length} Transaktion(en), ${this.requestsCount} Requests erfasst.`, 'Recorder');
+
+    if (this.onRecordingStateChange) {
+      this.onRecordingStateChange(false, '00:00');
+    }
+
+    if (window.luprunnerNotify) {
+      window.luprunnerNotify(`Aufnahme beendet: ${this.requestsCount} Requests erfasst. Öffne HAR Studio...`, 'info', 3500);
+    }
+
+    // Als echte .har Datei im 'recordings' Ordner anlegen
+    let targetFolderId = this.folderId;
+    if (!targetFolderId && this.activeProject?.folders) {
+      const recFolder = this.activeProject.folders.find(f => (f.name || '').toLowerCase() === 'recordings');
+      if (recFolder) targetFolderId = recFolder.id;
+    }
+
+    if (this.onScriptCreated && this.activeProject) {
+      const baseName = (this.scriptName || 'user_flow').replace(/\.(js|har|jmx)$/i, '') || 'user_flow';
+      const harName = `${baseName}.har`;
+      const harContent = stopData.raw_har || JSON.stringify({ log: { version: "1.2", entries: [] } }, null, 2);
+
+      await this.onScriptCreated({
+        name: harName,
+        folder_id: targetFolderId,
+        content: harContent,
+        raw_har_content: harContent,
+        raw_events_json: stopData.raw_events || null,
+        script_options_json: {
+          har_studio_manifest: stopData.manifest || null,
+          raw_events_json: stopData.raw_events || null
+        }
+      });
+    }
+
+    this.render();
   }
 
   generateK6ScriptContent() {
-    const transactions = this.transactions || ['01_Startseite'];
+    const transactions = this.transactions || [this.getDefaultTransactionName()];
     return `// =====================================================================
 // luprunner Studio – Aufgezeichnetes Lastszenario (${this.scriptName})
 // Ziel-URL: ${this.startUrl}
@@ -399,15 +465,25 @@ export class RecorderView {
         const res = await fetch('/api/v1/recording/session/status');
         if (res.ok) {
           const data = await res.json();
+          if (data.error) {
+            logService.error(`Recorder Fehler: ${data.error}`, 'Recorder');
+            this.showError(data.error);
+            if (window.openLogsPanel) {
+              window.openLogsPanel();
+            }
+            this.stopRecording();
+            return;
+          }
           if (data.active) {
             this.transactions = data.transactions || this.transactions;
-            this.requestsCount = data.flows_count ?? data.events_count ?? 0;
+            this.requestsCount = data.flows_count ?? 0;
+            this.eventsCount = data.events_count ?? 0;
             if (this.onRecordingStateChange) {
               this.onRecordingStateChange(true, this.getElapsedFormatted());
             }
           } else if (this.isRecording) {
             // Aufnahme wurde extern beendet (z.B. im In-Browser HUD)
-            this.stopRecording();
+            this.stopRecording(data.result);
           }
         }
       } catch (_) {}

@@ -317,7 +317,7 @@ export class Explorer {
       let folderIconClass = 'w-3.5 h-3.5 shrink-0';
       if (isRecordings) {
         folderIcon = isSelected ? 'disc-3' : (isCollapsed ? 'video' : 'disc');
-        folderIconClass += ' text-rose-400';
+        folderIconClass += ' text-rose-500 dark:text-rose-400';
       }
 
       return `
@@ -329,7 +329,7 @@ export class Explorer {
                 <i data-lucide="${isCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-3.5 h-3.5 shrink-0"></i>
               </button>
               <i data-lucide="${folderIcon}" class="${folderIconClass}"></i>
-              <span class="font-mono folder-name ${isRecordings ? 'text-rose-200 font-semibold' : ''}">${folder.name}</span>
+              <span class="font-mono folder-name font-semibold">${folder.name}</span>
             </div>
             <div class="flex items-center space-x-1">
               ${isRecordings ? `
@@ -357,15 +357,24 @@ export class Explorer {
       `;
     };
 
-    // 2. ROOT-CONTAINER "Skripte" (Hält alle Ordner und Root-Skripte des Projekts)
+    // 2. ROOT-CONTAINER "Skripte" & "recordings" AUF GLEICHER TOP-LEVEL EBENE
     const folderIds = new Set(folders.map(f => f.id));
     const rootFolders = folders.filter(f => !f.parent_id || !folderIds.has(f.parent_id));
+
+    // Recordings-Ordner herausfiltern, um ihn als eigenständigen Top-Level Ordner neben "Skripte" zu platzieren
+    const recFolder = rootFolders.find(f => (f.name || '').toLowerCase() === 'recordings');
+    const scriptRootFolders = rootFolders.filter(f => (f.name || '').toLowerCase() !== 'recordings');
 
     const isRootActive = (this.activeFolderId === null);
     const isRootCollapsed = this.collapsedFolders.has('root');
 
+    const recFolderId = recFolder ? recFolder.id : null;
+    const recScriptsCount = scripts.filter(s => s.folder_id === recFolderId).length;
+    const skripteScriptsCount = scripts.length - recScriptsCount;
+
+    // 1. "Skripte" Container (enthält normale Skripte und benutzerdefinierte Unterordner)
     html += `
-        <div class="space-y-0.5 folder-node root-folder-node" data-folder-id="root">
+      <div class="space-y-0.5 folder-node root-folder-node" data-folder-id="root">
         <div class="folder-header group px-2 py-1 rounded cursor-pointer flex items-center justify-between transition ${isRootActive ? 'is-active' : ''}"
              data-folder-id="root" title="${isRootActive ? 'Hauptverzeichnis (Skripte) aktiv' : 'Klicken, um Hauptverzeichnis auszuwählen'}">
           <div class="flex items-center space-x-1.5 truncate">
@@ -379,17 +388,22 @@ export class Explorer {
             <button class="btn btn-icon btn-add-script-to-folder opacity-0 group-hover:opacity-100 hover:text-indigo-400 p-0.5" data-folder-id="root" title="Neues Skript in 'Skripte' erstellen">
               <i data-lucide="plus" class="w-3 h-3"></i>
             </button>
-            <span class="badge font-mono" title="Gesamtzahl aller Skripte im Projekt: ${scripts.length}">${scripts.length}</span>
+            <span class="badge font-mono" title="Skripte im Projekt: ${skripteScriptsCount}">${skripteScriptsCount}</span>
           </div>
         </div>
         ${!isRootCollapsed ? `
           <div class="pl-3.5 border-l border-[var(--border-color)] ml-2 space-y-0.5">
-            ${rootFolders.map(folder => renderFolderNode(folder)).join('')}
+            ${scriptRootFolders.map(folder => renderFolderNode(folder)).join('')}
             ${rootScripts.map(script => this.renderScriptItem(script)).join('')}
           </div>
         ` : ''}
       </div>
     `;
+
+    // 2. "recordings" Container (auf gleicher oberster Ebene neben "Skripte")
+    if (recFolder) {
+      html += renderFolderNode(recFolder);
+    }
 
     return html;
   }
@@ -447,13 +461,13 @@ export class Explorer {
     let scriptIconClass = isScriptActive ? 'text-indigo-400' : 'text-slate-400';
     if (isHar) {
       scriptIcon = 'radio';
-      scriptIconClass = isScriptActive ? 'text-amber-300' : 'text-amber-400';
+      scriptIconClass = isScriptActive ? 'text-amber-500 dark:text-amber-300' : 'text-amber-600 dark:text-amber-400';
     } else if (script.name.endsWith('.jmx')) {
       scriptIcon = 'file-type-xml';
-      scriptIconClass = isScriptActive ? 'text-amber-400' : 'text-slate-400';
+      scriptIconClass = isScriptActive ? 'text-amber-500 dark:text-amber-400' : 'text-amber-600 dark:text-amber-500';
     } else if (script.name.endsWith('.browser.js')) {
       scriptIcon = 'globe';
-      scriptIconClass = isScriptActive ? 'text-emerald-400' : 'text-emerald-500/70';
+      scriptIconClass = isScriptActive ? 'text-emerald-500 dark:text-emerald-400' : 'text-emerald-600 dark:text-emerald-500';
     }
 
     return `
@@ -471,10 +485,10 @@ export class Explorer {
                       data-script-id="${script.id}" 
                       title="${this.escape(dotTitle)}"></button>
             ` : `
-              <span class="w-2 h-2 rounded-full bg-amber-400/80 shrink-0" title="Aufgezeichnetes HAR"></span>
+              <span class="w-2 h-2 rounded-full bg-amber-500 dark:bg-amber-400 shrink-0" title="Aufgezeichnetes HAR"></span>
             `}
             <i data-lucide="${scriptIcon}" class="w-3.5 h-3.5 ${scriptIconClass} shrink-0"></i>
-            <span class="truncate font-mono ${isHar ? 'text-amber-200/90' : ''}">${script.name}</span>
+            <span class="truncate font-mono">${script.name}</span>
           </div>
           <div class="flex items-center space-x-1 shrink-0">
             ${isHar ? `

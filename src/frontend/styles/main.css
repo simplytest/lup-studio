@@ -385,6 +385,17 @@ body {
   color: var(--text-main);
   border-top: 2px solid var(--color-primary);
 }
+.editor-tab.editor-tab-recorder {
+  background-color: transparent !important;
+  padding: 0 10px;
+}
+.editor-tab.editor-tab-recorder:hover {
+  background-color: rgba(255, 255, 255, 0.05) !important;
+}
+.editor-tab.editor-tab-recorder.is-active {
+  background-color: rgba(244, 63, 94, 0.08) !important;
+  border-top: 2px solid #f43f5e !important;
+}
 
 /* --------------------------------------------------------------------------
    5. VERBINDLICHE KOMPONENTE: .field (FORMULARE, INPUTS, SELECTS, TEXTAREAS)

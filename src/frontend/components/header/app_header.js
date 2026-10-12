@@ -15,7 +15,12 @@ export class AppHeader {
     this.helpModal = new HelpModal();
 
     // Globale Helper-Funktion für Benachrichtigungen im Header
-    window.luprunnerNotify = (text, type, duration) => this.showMessage(text, type, duration);
+    window.luprunnerNotify = (text, type = 'info', duration = 3500, recordInLog = true) => {
+      this.showMessage(text, type, duration);
+      if (recordInLog && typeof window.logService !== 'undefined') {
+        window.logService.log(type, text, 'System', null, false);
+      }
+    };
   }
 
   render(container) {
@@ -76,20 +81,20 @@ export class AppHeader {
     label.textContent = text;
 
     // Basisklassen für den Toast-Pill
-    pill.className = 'flex items-center space-x-2 px-3.5 py-1 rounded-full text-xs font-medium shadow-xl border pointer-events-auto backdrop-blur-md transition-all';
+    pill.className = 'flex items-center space-x-2 px-3.5 py-1 rounded-full text-xs font-medium shadow-xl border pointer-events-auto backdrop-blur-md transition-all cursor-pointer';
 
     let iconName = 'check-circle-2';
     if (type === 'success') {
-      pill.classList.add('bg-emerald-950/90', 'border-emerald-500/40', 'text-emerald-300');
+      pill.classList.add('bg-emerald-100', 'border-emerald-300', 'text-emerald-900', 'dark:bg-emerald-950/90', 'dark:border-emerald-500/40', 'dark:text-emerald-300');
       iconName = 'check-circle-2';
     } else if (type === 'warning') {
-      pill.classList.add('bg-amber-950/90', 'border-amber-500/40', 'text-amber-300');
+      pill.classList.add('bg-amber-100', 'border-amber-300', 'text-amber-900', 'dark:bg-amber-950/90', 'dark:border-amber-500/40', 'dark:text-amber-300');
       iconName = 'alert-triangle';
     } else if (type === 'error') {
-      pill.classList.add('bg-rose-950/90', 'border-rose-500/40', 'text-rose-300');
+      pill.classList.add('bg-rose-100', 'border-rose-300', 'text-rose-900', 'dark:bg-rose-950/90', 'dark:border-rose-500/40', 'dark:text-rose-300');
       iconName = 'alert-circle';
     } else {
-      pill.classList.add('bg-indigo-950/90', 'border-indigo-500/40', 'text-indigo-300');
+      pill.classList.add('bg-indigo-100', 'border-indigo-300', 'text-indigo-900', 'dark:bg-indigo-950/90', 'dark:border-indigo-500/40', 'dark:text-indigo-300');
       iconName = 'info';
     }
 
@@ -145,6 +150,17 @@ export class AppHeader {
     const btnHelp = this.container.querySelector('#header-btn-help');
     if (btnHelp) {
       btnHelp.onclick = () => this.helpModal.open();
+    }
+
+    // Toast Klick -> öffnet unteres Logs-Panel
+    const pill = this.container.querySelector('#header-toast-pill');
+    if (pill) {
+      pill.onclick = (e) => {
+        if (e.target.closest('#header-toast-close')) return;
+        if (typeof window.openLogsPanel === 'function') {
+          window.openLogsPanel();
+        }
+      };
     }
 
     // Toast Schließen-Button
