@@ -1378,6 +1378,7 @@ export class Explorer {
           }
 
           if (sourceHar && window.openHarStudio) {
+            script.has_manual_edits = !!info.has_manual_edits;
             window.openHarStudio(this.activeProject, sourceHar, info.recipe, script);
             return;
           }

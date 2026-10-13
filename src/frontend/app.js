@@ -113,6 +113,15 @@ class App {
         this.openRecorderTab();
       }
     );
+    this.harStudioView.onValidateScript = async (code, script) => {
+      const targetScript = script || this.harStudioView.script;
+      if (this.outputPanel && this.activeProject && targetScript) {
+        this.outputPanel.start1VuRun(this.activeProject, targetScript, code);
+        if (this.appHeader) {
+          this.appHeader.showMessage(`1-VU Probelauf gestartet (${targetScript.name})`, 'info');
+        }
+      }
+    };
     window.openHarStudio = (project, script, existingRecipe = null, targetScript = null) => {
       this.openHarStudio(project, script, existingRecipe, targetScript);
     };
@@ -436,10 +445,94 @@ class App {
 
   async handleHarScriptGenerated(updatedScript) {
     if (!updatedScript) return;
+
+    // Falls das Skript noch keine Backend-ID hat (z. B. frisch aus dem HTTP/Browser Generator):
+    if (!updatedScript.id && this.activeProject) {
+      try {
+        const token = localStorage.getItem('luprunner_token');
+        const existing = this.activeProject.scripts?.find(s => 
+          s.name === updatedScript.name && String(s.folder_id || '') === String(updatedScript.folder_id || '')
+        );
+
+        let res;
+        if (existing) {
+          res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts/${existing.id}`, {
+            method: 'PUT',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({
+              name: updatedScript.name,
+              folder_id: updatedScript.folder_id,
+              content: updatedScript.content,
+              script_options_json: {
+                target_engine: updatedScript.target_engine || 'k6_http',
+                har_recipe: updatedScript.har_recipe
+              }
+            })
+          });
+        } else {
+          res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${token}`
+            },
+            body: JSON.stringify({
+              name: updatedScript.name,
+              folder_id: updatedScript.folder_id,
+              content: updatedScript.content,
+              script_options_json: {
+                target_engine: updatedScript.target_engine || 'k6_http',
+                har_recipe: updatedScript.har_recipe
+              }
+            })
+          });
+        }
+
+        if (!res.ok && res.status === 400) {
+          // Falls die Datei bereits existiert: Hole das Projekt neu und aktualisiere per PUT
+          const allRes = await fetch(`/api/v1/projects/${this.activeProject.id}`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+          });
+          if (allRes.ok) {
+            const projData = await allRes.json();
+            const existingScript = projData.scripts?.find(s => s.name === updatedScript.name);
+            if (existingScript) {
+              res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts/${existingScript.id}`, {
+                method: 'PUT',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Authorization': `Bearer ${token}`
+                },
+                body: JSON.stringify({
+                  name: updatedScript.name,
+                  folder_id: updatedScript.folder_id,
+                  content: updatedScript.content,
+                  script_options_json: {
+                    target_engine: updatedScript.target_engine || 'k6_http',
+                    har_recipe: updatedScript.har_recipe
+                  }
+                })
+              });
+            }
+          }
+        }
+
+        if (res && res.ok) {
+          const saved = await res.json();
+          updatedScript = saved;
+        }
+      } catch (err) {
+        console.error('Fehler beim Speichern des generierten Skripts:', err);
+      }
+    }
+
     this.activeScript = updatedScript;
 
     // 1. Aktualisiere zugehöriges Skript im Tab falls vorhanden
-    let codeTab = this.tabBar.tabs.find(t => t.id === updatedScript.id);
+    let codeTab = this.tabBar.tabs.find(t => String(t.id) === String(updatedScript.id));
     if (codeTab) {
       codeTab.script = updatedScript;
       codeTab.content = updatedScript.content;
@@ -447,7 +540,7 @@ class App {
     }
 
     // 2. Auch im HAR Studio Tab aktualisieren
-    let harTab = this.tabBar.tabs.find(t => t.id === `har_studio_${updatedScript.id}`);
+    let harTab = this.tabBar.tabs.find(t => String(t.id) === `har_studio_${updatedScript.id}`);
     if (harTab) {
       harTab.script = updatedScript;
     }
@@ -459,23 +552,20 @@ class App {
       this.editor.setContent(updatedScript.content || '', updatedScript.name);
     }
 
-    // 4. Explorer-Baum synchronisieren
-    if (this.explorer && this.activeProject) {
-      const pScript = this.activeProject.scripts?.find(s => s.id === updatedScript.id);
-      if (pScript) {
-        pScript.content = updatedScript.content;
-        pScript.version = updatedScript.version;
-        pScript.script_options_json = updatedScript.script_options_json;
-      }
-      this.explorer.render();
+    // 4. Explorer-Baum synchronisieren damit das neue Skript im Ordner erscheint
+    if (this.explorer) {
       await this.explorer.loadProjects();
+      if (this.explorer.activeProject) {
+        this.activeProject = this.explorer.activeProject;
+      }
     }
 
     // 5. Code-Editor Tab für das generierte Skript aktivieren
     this.tabBar.openTab(updatedScript);
 
+    const versionStr = updatedScript.version ? ` (v${updatedScript.version})` : '';
     if (this.outputPanel) {
-      this.outputPanel.addSystemLog(`✨ k6-Skript '${updatedScript.name}' über HAR Studio neu generiert & gespeichert (v${updatedScript.version}).`);
+      this.outputPanel.addSystemLog(`✨ k6-Skript '${updatedScript.name}' über HAR Studio neu generiert & gespeichert${versionStr}.`);
     }
     if (this.appHeader) {
       this.appHeader.showMessage(`k6-Skript '${updatedScript.name}' generiert & gespeichert`, 'success');
@@ -507,11 +597,11 @@ class App {
         const dotIdx = scriptName.lastIndexOf('.');
         const prefix = dotIdx !== -1 ? scriptName.substring(0, dotIdx) : scriptName;
         const ext = dotIdx !== -1 ? scriptName.substring(dotIdx) : '';
-        let counter = 1;
-        while (existingScripts.some(s => (s.name || '').toLowerCase() === `${prefix}_${counter}${ext}`.toLowerCase())) {
+        let counter = 2;
+        while (existingScripts.some(s => (s.name || '').toLowerCase() === `${prefix} (${counter})${ext}`.toLowerCase())) {
           counter++;
         }
-        scriptName = `${prefix}_${counter}${ext}`;
+        scriptName = `${prefix} (${counter})${ext}`;
       }
 
       const res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts`, {

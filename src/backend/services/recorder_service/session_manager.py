@@ -38,6 +38,7 @@ class RecordingSessionManager:
     _active_session: Optional[Dict[str, Any]] = None
     _last_stopped_result: Optional[Dict[str, Any]] = None
     _last_stopped_time: float = 0.0
+    _is_stopping: bool = False
 
     @classmethod
     def start_session(
@@ -229,11 +230,13 @@ class RecordingSessionManager:
             return {"status": "no_active_session"}
 
         session = cls._active_session
-        session["events"].append({
-            "type": event_type,
-            "payload": payload,
-            "time": time.time()
-        })
+        # Nur echte Test-Events aufzeichnen (kein hud_mounted, stop_recording, etc.)
+        if event_type not in ("hud_mounted", "stop_recording", "recording_pause", "recording_resume"):
+            session["events"].append({
+                "type": event_type,
+                "payload": payload,
+                "time": time.time()
+            })
 
         if event_type == "transaction_start":
             tx_name = payload.get("transaction_name")
@@ -318,6 +321,13 @@ class RecordingSessionManager:
         Beendet die Aufzeichnungssitzung, liest aufgezeichnete Flows aus dem Proxy
         und generiert das vollständige Grafana k6 Testskript.
         """
+        if cls._is_stopping:
+            deadline = time.time() + 4.0
+            while time.time() < deadline and not cls._last_stopped_result:
+                time.sleep(0.1)
+            if cls._last_stopped_result:
+                return cls._last_stopped_result
+
         if not cls._active_session:
             # Wenn bereits beendet, geben wir für 60 Sekunden das gecachte Ergebnis zurück,
             # damit konkurrierende Aufrufe (HUD-Stopp, Frontend-Stopp, Polling) nicht leer ausgehen!
@@ -325,6 +335,7 @@ class RecordingSessionManager:
                 return cls._last_stopped_result
             return None
 
+        cls._is_stopping = True
         session = cls._active_session
         cls._active_session = None
 
@@ -452,4 +463,5 @@ class RecordingSessionManager:
             result["warning"] = warning_msg
         cls._last_stopped_result = result
         cls._last_stopped_time = time.time()
+        cls._is_stopping = False
         return result

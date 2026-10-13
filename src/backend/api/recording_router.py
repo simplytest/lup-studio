@@ -9,6 +9,7 @@ from src.backend.services.recorder_service.session_manager import RecordingSessi
 from src.backend.api.auth_router import get_current_user, security
 from src.backend.db.connection import get_db
 from src.backend.models.auth_dto import UserResponse
+from src.backend.db.repositories.settings_repo import UserSettingsRepository
 
 router = APIRouter(prefix="/api/v1/recording", tags=["Recording"])
 
@@ -45,6 +46,51 @@ class RecordingEventRequest(BaseModel):
     payload: Dict[str, Any]
 
 
+class RecentUrlRequest(BaseModel):
+    url: str
+
+
+@router.get("/recent-urls")
+def get_recent_recording_urls(
+    current_user: Optional[UserResponse] = Depends(get_optional_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Gibt die zuletzt verwendeten Aufnahme-URLs / Domains (LRU-Liste) aus der Datenbank zurück.
+    """
+    repo = UserSettingsRepository(db)
+    urls = repo.get_recent_recording_urls(current_user.id if current_user else None)
+    return {"recent_urls": urls}
+
+
+@router.post("/recent-urls")
+def add_recent_recording_url(
+    req: RecentUrlRequest,
+    current_user: Optional[UserResponse] = Depends(get_optional_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Fügt eine URL zur LRU-Liste der zuletzt verwendeten Domains hinzu.
+    """
+    repo = UserSettingsRepository(db)
+    urls = repo.add_recent_recording_url(req.url, current_user.id if current_user else None)
+    return {"recent_urls": urls}
+
+
+@router.delete("/recent-urls")
+def remove_recent_recording_url(
+    url: str,
+    current_user: Optional[UserResponse] = Depends(get_optional_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Entfernt eine URL aus der LRU-Liste der zuletzt verwendeten Domains.
+    """
+    repo = UserSettingsRepository(db)
+    urls = repo.remove_recent_recording_url(url, current_user.id if current_user else None)
+    return {"recent_urls": urls}
+
+
 @router.get("/browsers", response_model=List[Dict[str, Any]])
 def list_browsers():
     """
@@ -76,12 +122,21 @@ def launch_browser(
 @router.post("/session/start")
 def start_recording_session(
     req: RecordingSessionStartRequest,
-    current_user: Optional[UserResponse] = Depends(get_optional_current_user)
+    current_user: Optional[UserResponse] = Depends(get_optional_current_user),
+    db: Session = Depends(get_db)
 ):
     """
     Startet eine interaktive LuP Studio Recording Session mit injiziertem Floating HUD.
+    Speichert die aufgerufene URL automatisch in der LRU-Liste der DB.
     """
     try:
+        # In LRU-Historie in DB sichern
+        try:
+            repo = UserSettingsRepository(db)
+            repo.add_recent_recording_url(req.url, current_user.id if current_user else None)
+        except Exception as e:
+            print(f"[recording_router] Notice: Konnte URL nicht in LRU speichern: {e}")
+
         result = RecordingSessionManager.start_session(
             url=req.url,
             browser_id=req.browser_id,

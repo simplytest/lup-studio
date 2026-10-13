@@ -86,9 +86,26 @@ export class HarStudioView {
     if (container) this.container = container;
     this.project = project;
     this.script = script;
-    this.studioMode = 'inspector';
-    this.existingRecipe = existingRecipe;
+    this.existingRecipe = existingRecipe || targetScript?.script_options_json?.har_recipe || null;
     this.activeEditingTargetScript = targetScript;
+    this.hasManualEdits = false;
+
+    if (targetScript?.has_manual_edits) {
+      this.hasManualEdits = true;
+    } else if (this.existingRecipe?.generated_content_hash && targetScript?.content) {
+      if (window.crypto && window.crypto.subtle) {
+        try {
+          const msgUint8 = new TextEncoder().encode(targetScript.content || '');
+          const hashBuffer = await crypto.subtle.digest('SHA-256', msgUint8);
+          const hashArray = Array.from(new Uint8Array(hashBuffer));
+          const currentHash = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+          if (currentHash !== this.existingRecipe.generated_content_hash) {
+            this.hasManualEdits = true;
+          }
+        } catch (_) {}
+      }
+    }
+
     this.isLoading = true;
     this.statusMessage = '';
     this.searchQuery = '';
@@ -217,6 +234,21 @@ export class HarStudioView {
 
     if (this.analysis?.entries && this.analysis.entries.length > 0) {
       this.selectedRequestId = this.analysis.entries[0].id;
+    }
+
+    if (this.httpGenerator) {
+      if (recipe.allowed_hosts && Array.isArray(recipe.allowed_hosts)) {
+        this.httpGenerator.allowedHosts = new Set(recipe.allowed_hosts);
+      }
+      if (recipe.excluded_entry_ids && Array.isArray(recipe.excluded_entry_ids)) {
+        this.httpGenerator.excludedEntryIds = new Set(recipe.excluded_entry_ids);
+      }
+      if (recipe.deleted_entry_ids && Array.isArray(recipe.deleted_entry_ids)) {
+        this.httpGenerator.deletedEntryIds = new Set(recipe.deleted_entry_ids);
+      }
+      if (recipe.test_rules && Array.isArray(recipe.test_rules)) {
+        this.httpGenerator.testRules = recipe.test_rules;
+      }
     }
   }
 

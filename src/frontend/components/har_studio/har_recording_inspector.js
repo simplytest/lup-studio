@@ -91,7 +91,9 @@ export class HarRecordingInspector {
       reqTab: this.reqTab,
       resTab: this.resTab,
       resContentMode: this.resContentMode,
-      isCreateDropdownOpen: this.isCreateDropdownOpen
+      isCreateDropdownOpen: this.isCreateDropdownOpen,
+      hasManualEdits: !!this.studioView.hasManualEdits,
+      targetScriptName: this.studioView.activeEditingTargetScript?.name || this.studioView.targetScriptName || ''
     });
 
     if (window.lucide) window.lucide.createIcons();
@@ -100,6 +102,28 @@ export class HarRecordingInspector {
 
   bindEvents(container) {
     if (!container) return;
+
+    // 0. Manual Edits Warning Banner Buttons
+    const btnViewScript = container.querySelector('#btn-inspector-view-script');
+    if (btnViewScript) {
+      btnViewScript.onclick = () => {
+        if (this.studioView.activeEditingTargetScript && window.openScriptInCodeEditor) {
+          window.openScriptInCodeEditor(this.studioView.project, this.studioView.activeEditingTargetScript);
+        }
+      };
+    }
+
+    const btnSaveAsBanner = container.querySelector('#btn-inspector-save-as');
+    if (btnSaveAsBanner) {
+      btnSaveAsBanner.onclick = () => {
+        if (window.promptSaveAsScript && this.studioView.script && this.studioView.project) {
+          window.promptSaveAsScript(
+            this.studioView.project,
+            this.studioView.activeEditingTargetScript || this.studioView.script
+          );
+        }
+      };
+    }
 
     // 1. Dropdown Toggle "Create test"
     const btnToggleCreate = container.querySelector('#btn-toggle-create-test');
@@ -129,6 +153,19 @@ export class HarRecordingInspector {
         this.isCreateDropdownOpen = false;
         if (this.studioView.setStudioMode) {
           this.studioView.setStudioMode('http_generator');
+        }
+      };
+    }
+
+    const btnCreateJMeter = container.querySelector('#btn-create-jmeter-test');
+    if (btnCreateJMeter) {
+      btnCreateJMeter.onclick = () => {
+        this.isCreateDropdownOpen = false;
+        if (this.studioView.generateScript) {
+          this.studioView.targetEngine = 'jmeter';
+          const stem = (this.studioView.script?.name || 'test').replace(/\.(har|js|jmx)$/i, '');
+          this.studioView.targetScriptName = `${stem}.jmx`;
+          this.studioView.generateScript();
         }
       };
     }

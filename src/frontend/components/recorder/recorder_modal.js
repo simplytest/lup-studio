@@ -10,8 +10,8 @@ export class RecorderModal {
     this.projectId = null;
     this.folderId = null;
 
-    this.startUrl = 'https://test.k6.io';
-    this.domainFilters = ['https://test.k6.io'];
+    this.startUrl = '';
+    this.domainFilters = [];
     this.captureBrowserEvents = true;
     this.scriptName = 'user_flow.har';
     this.browsers = [];

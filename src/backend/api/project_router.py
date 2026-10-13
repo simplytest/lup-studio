@@ -725,6 +725,23 @@ def update_script(
             subfolder=new_subfolder
         )
 
+        # Wenn eine HAR-Datei umbenannt wurde: Alle abhängigen Skript-Rezepte im Projekt synchronisieren
+        if old_name.endswith(".har"):
+            all_scripts = s_repo.get_scripts_by_project(project_id)
+            for other_s in all_scripts:
+                if other_s.id != script_id and other_s.script_options_json:
+                    opts = dict(other_s.script_options_json)
+                    rec = opts.get("har_recipe")
+                    if rec and (rec.get("source_har_id") == str(script_id) or rec.get("source_har_file") == old_name or rec.get("source_har_name") == old_name):
+                        rec["source_har_file"] = new_name
+                        rec["source_har_name"] = new_name
+                        opts["har_recipe"] = rec
+                        s_repo.update_script(
+                            script_id=other_s.id,
+                            project_id=project_id,
+                            script_options_json=opts
+                        )
+
     # 3. Wenn Content aktualisiert wurde: Auf Festplatte sichern
     if req.content is not None and local_path:
         GitWorkspaceService.save_script_file(

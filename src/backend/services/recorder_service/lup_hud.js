@@ -39,10 +39,19 @@
     }
   } catch (_) {}
 
+  let initialFlowsCount = 0;
+  try {
+    const savedFlows = sessionStorage.getItem('__lup_flows_count');
+    if (savedFlows !== null) {
+      initialFlowsCount = parseInt(savedFlows, 10) || 0;
+    }
+  } catch (_) {}
+
   const STATE = {
     activeTransaction: initialTx,
     startTime: Date.now(),
     requestCount: 0,
+    flowsCount: initialFlowsCount,
     actionCount: initialActionCount,
     isPaused: initialPaused,
     pausedAt: null,
@@ -387,13 +396,25 @@
 
     <div class="lup-divider"></div>
 
+    <!-- HAR REQUESTS (LIVE) -->
+    <div class="lup-counter" id="lup-har-badge" title="Aufgezeichnete HTTP / HAR Requests (Live)">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="10"></circle>
+        <line x1="2" y1="12" x2="22" y2="12"></line>
+        <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+      </svg>
+      <span id="lup-har-count">${initialFlowsCount}</span>
+      <span style="font-size: 10px; opacity: 0.7; margin-left: 2px;">HAR</span>
+    </div>
+
     <!-- SCHRITTE-ZÄHLER (LIVE) -->
-    <div class="lup-counter" id="lup-counter-badge" title="Aufgezeichnete Schritte (Klicks, Eingaben, Navigationen)">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <div class="lup-counter" id="lup-counter-badge" title="Aufgezeichnete Interaktions-Schritte (Klicks, Eingaben)">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
         <path d="m3 3 7.07 16.97 2.51-7.39 7.39-2.51L3 3z"/>
         <path d="m13 13 6 6"/>
       </svg>
       <span id="lup-step-count">${initialActionCount}</span>
+      <span style="font-size: 10px; opacity: 0.7; margin-left: 2px;">Steps</span>
     </div>
 
     <div class="lup-divider"></div>
@@ -491,7 +512,6 @@
       if (target && !target.contains(host)) {
         target.appendChild(host);
         console.log('🚀 [LuP Studio HUD] Aktiv!');
-        sendRecorderEvent('hud_mounted', { url: window.location.href });
       }
     } catch (_) {}
   }
@@ -800,6 +820,37 @@
       el.classList.add('lup-bump');
     }
   }
+
+  // Helper: Live HAR Request-Zähler aktualisieren & UI animieren
+  function updateHarCount(count) {
+    if (typeof count !== 'number') return;
+    STATE.flowsCount = count;
+    try {
+      sessionStorage.setItem('__lup_flows_count', String(count));
+    } catch (_) {}
+    const el = shadow.querySelector('#lup-har-count');
+    if (el && el.textContent !== String(count)) {
+      el.textContent = String(count);
+      el.classList.remove('lup-bump');
+      void el.offsetWidth;
+      el.classList.add('lup-bump');
+    }
+  }
+
+  // Live HAR-Status periodisch beim Proxy anfragen
+  async function pollRecorderStatus() {
+    try {
+      const res = await fetch('/__lup_recorder_status', { cache: 'no-store' });
+      if (res.ok) {
+        const data = await res.json();
+        if (typeof data.flows_count === 'number') {
+          updateHarCount(data.flows_count);
+        }
+      }
+    } catch (_) {}
+  }
+  setInterval(pollRecorderStatus, 1200);
+  pollRecorderStatus();
 
   // 9. DOM Event Capture (Klicks, Navigationen) - unblockierend & passiv
   document.addEventListener('click', (e) => {

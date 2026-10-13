@@ -22,7 +22,9 @@ export function renderRecordingInspectorTemplate({
   reqTab = 'headers', // 'headers' | 'payload' | 'cookies' | 'params'
   resTab = 'headers', // 'headers' | 'content' | 'cookies'
   resContentMode = 'content', // 'content' | 'preview'
-  isCreateDropdownOpen = false
+  isCreateDropdownOpen = false,
+  hasManualEdits = false,
+  targetScriptName = ''
 }) {
   const safeName = escapeHtml(recordingName);
   const safeSearch = escapeHtml(searchQuery);
@@ -66,8 +68,18 @@ export function renderRecordingInspectorTemplate({
                       <i data-lucide="zap" class="w-4 h-4"></i>
                     </div>
                     <div>
-                      <div class="font-bold text-xs text-[var(--text-main)] group-hover:text-indigo-400">HTTP test</div>
+                      <div class="font-bold text-xs text-[var(--text-main)] group-hover:text-indigo-400">HTTP test (k6)</div>
                       <div class="text-[11px] text-[var(--text-muted)] mt-0.5 leading-snug">Generate a k6 script from HTTP requests using rules (bis 50k VUs)</div>
+                    </div>
+                  </button>
+
+                  <button id="btn-create-jmeter-test" class="w-full text-left px-3 py-2.5 rounded hover:bg-[var(--bg-hover)] transition flex items-start gap-3 group">
+                    <div class="p-1.5 rounded bg-rose-500/10 text-rose-400 group-hover:bg-rose-500/20 shrink-0 mt-0.5">
+                      <i data-lucide="file-code" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                      <div class="font-bold text-xs text-[var(--text-main)] group-hover:text-rose-400">JMeter test (.jmx)</div>
+                      <div class="text-[11px] text-[var(--text-muted)] mt-0.5 leading-snug">Apache JMeter Testplan mit Thread-Groups & HTTP-Samplern</div>
                     </div>
                   </button>
 
@@ -76,7 +88,7 @@ export function renderRecordingInspectorTemplate({
                       <i data-lucide="monitor" class="w-4 h-4"></i>
                     </div>
                     <div>
-                      <div class="font-bold text-xs text-[var(--text-main)] group-hover:text-amber-500">Browser test</div>
+                      <div class="font-bold text-xs text-[var(--text-main)] group-hover:text-amber-500">Browser test (k6-browser)</div>
                       <div class="text-[11px] text-[var(--text-muted)] mt-0.5 leading-snug">Create a browser test from recorded interactions (k6-browser)</div>
                     </div>
                   </button>
@@ -86,6 +98,27 @@ export function renderRecordingInspectorTemplate({
           </div>
         </div>
       </div>
+      ${hasManualEdits ? `
+      <!-- DRIFT / MANUELLE ÄNDERUNGEN BANNER -->
+      <div class="bg-amber-500/15 border-b border-amber-500/30 px-5 py-2.5 flex items-center justify-between text-xs text-amber-200 shrink-0">
+        <div class="flex items-center gap-2.5 min-w-0 mr-4">
+          <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-400 shrink-0"></i>
+          <span class="truncate">
+            <strong>Manuelle Code-Änderungen erkannt:</strong> Das Zielskript <code class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono text-[11px]">${escapeHtml(targetScriptName)}</code> wurde manuell im Editor angepasst.
+          </span>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="btn-inspector-view-script" class="btn btn-secondary btn-xs text-amber-300 border-amber-500/40 hover:bg-amber-500/20 flex items-center gap-1" title="Im Code-Editor öffnen">
+            <i data-lucide="external-link" class="w-3 h-3"></i>
+            <span>Im Editor öffnen</span>
+          </button>
+          <button id="btn-inspector-save-as" class="btn btn-primary btn-xs bg-amber-600 hover:bg-amber-500 text-white flex items-center gap-1" title="Als neues Skript speichern unter...">
+            <i data-lucide="file-plus" class="w-3 h-3"></i>
+            <span>Speichern unter...</span>
+          </button>
+        </div>
+      </div>
+      ` : ''}
 
       <!-- 2. SUB-TABS: REQUESTS (X) | BROWSER EVENTS (Y) -->
       <div class="h-10 px-5 border-b border-[var(--border-color)] bg-[var(--bg-subtle)] flex items-center justify-between shrink-0">
@@ -507,7 +540,8 @@ function renderResTabContent(entry, tab, mode) {
 }
 
 function renderBrowserEventsView({ events }) {
-  if (!events || events.length === 0) {
+  const cleanEvents = (events || []).filter(e => !['hud_mounted', 'stop_recording', 'recording_pause', 'recording_resume'].includes(e.type));
+  if (cleanEvents.length === 0) {
     return `
       <div class="h-full flex flex-col items-center justify-center p-8 text-center text-[var(--text-muted)]">
         <i data-lucide="radio" class="w-8 h-8 mb-2 opacity-40"></i>
@@ -521,12 +555,12 @@ function renderBrowserEventsView({ events }) {
     <div class="flex-1 overflow-y-auto p-5 font-sans bg-[var(--bg-app)]">
       <div class="max-w-4xl mx-auto space-y-3 font-mono text-xs">
         <div class="flex items-center justify-between pb-2 border-b border-[var(--border-color)] text-[var(--text-muted)] text-[11px]">
-          <span>Aufgezeichnete Benutzeraktionen (${events.length})</span>
+          <span>Aufgezeichnete Benutzeraktionen (${cleanEvents.length})</span>
           <span class="badge badge-emerald font-semibold">100% Interaktions-Treue</span>
         </div>
 
         <div class="space-y-2">
-          ${events.map((ev, idx) => {
+          ${cleanEvents.map((ev, idx) => {
             const p = ev.payload || {};
             const txName = p.transaction || p.transaction_name || '';
 

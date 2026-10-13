@@ -22,9 +22,15 @@ export function renderHttpGeneratorTemplate({
   resTab = 'headers',
   resContentMode = 'content',
   isRuleModalOpen = false,
-  editingRule = null
+  editingRule = null,
+  excludedEntryIds = new Set(),
+  deletedEntryIds = new Set(),
+  hasManualEdits = false,
+  targetScriptName = ''
 }) {
   const safeName = escapeHtml(generatorName);
+  const activeRequestsCount = entries.filter(e => !excludedEntryIds.has(e.id)).length;
+  const totalRequestsCount = entries.length;
 
   return `
     <div class="h-full w-full flex flex-col bg-[var(--bg-app)] text-[var(--text-main)] select-none overflow-hidden font-sans">
@@ -52,6 +58,12 @@ export function renderHttpGeneratorTemplate({
             <span>Skript sichern</span>
           </button>
 
+          <!-- SPEICHERN UNTER MIT REZEPT (SAVE AS) -->
+          <button id="btn-save-as-http-script" class="btn btn-secondary btn-sm flex items-center gap-1.5" title="Skript unter neuem Namen speichern">
+            <i data-lucide="file-plus" class="w-3.5 h-3.5 text-slate-400"></i>
+            <span>Speichern unter...</span>
+          </button>
+
           <!-- VALIDATE (1-VU PROBELAUF) -->
           <button id="btn-validate-script" class="btn btn-secondary btn-sm flex items-center gap-1.5 text-emerald-500" title="1-VU Syntax- & Korrelations-Check">
             <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>
@@ -65,13 +77,34 @@ export function renderHttpGeneratorTemplate({
           </button>
         </div>
       </div>
+      ${hasManualEdits ? `
+      <!-- DRIFT / MANUELLE ÄNDERUNGEN BANNER -->
+      <div class="bg-amber-500/15 border-b border-amber-500/30 px-5 py-2.5 flex items-center justify-between text-xs text-amber-200 shrink-0">
+        <div class="flex items-center gap-2.5 min-w-0 mr-4">
+          <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-400 shrink-0"></i>
+          <span class="truncate">
+            <strong>Manuelle Code-Änderungen erkannt:</strong> Das Skript <code class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono text-[11px]">${escapeHtml(targetScriptName)}</code> weicht von der letzten Generierung ab. Speichern überschreibt den manuellen Code.
+          </span>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          <button id="btn-gen-view-script" class="btn btn-secondary btn-xs text-amber-300 border-amber-500/40 hover:bg-amber-500/20 flex items-center gap-1" title="Im Code-Editor öffnen">
+            <i data-lucide="external-link" class="w-3 h-3"></i>
+            <span>Im Editor öffnen</span>
+          </button>
+          <button id="btn-gen-save-as-warning" class="btn btn-primary btn-xs bg-amber-600 hover:bg-amber-500 text-white flex items-center gap-1" title="Als neues Skript speichern unter...">
+            <i data-lucide="file-plus" class="w-3 h-3"></i>
+            <span>Speichern unter...</span>
+          </button>
+        </div>
+      </div>
+      ` : ''}
 
       <!-- 2. SUB-NAVIGATION TABS -->
       <div class="h-10 px-5 border-b border-[var(--border-color)] bg-[var(--bg-subtle)] flex items-center justify-between shrink-0">
         <div class="flex items-center space-x-2 h-full py-1">
           <button class="tab ${activeTab === 'requests' ? 'is-active' : ''}" data-gen-tab="requests">
             <span>Requests</span>
-            <span class="badge ${activeTab === 'requests' ? 'badge-indigo' : 'badge-slate'} ml-1.5">${entries.length}</span>
+            <span class="badge ${activeTab === 'requests' ? 'badge-indigo' : 'badge-slate'} ml-1.5">${activeRequestsCount}/${totalRequestsCount}</span>
           </button>
 
           <button class="tab ${activeTab === 'script' ? 'is-active' : ''}" data-gen-tab="script">
@@ -96,7 +129,9 @@ export function renderHttpGeneratorTemplate({
           testRules,
           reqTab,
           resTab,
-          resContentMode
+          resContentMode,
+          excludedEntryIds,
+          deletedCount: deletedEntryIds.size
         }) : activeTab === 'script' ? renderGeneratorScriptView({
           generatedScript
         }) : renderAllowedHostsView({
@@ -118,8 +153,12 @@ function renderGeneratorRequestsSplitView({
   testRules,
   reqTab,
   resTab,
-  resContentMode
+  resContentMode,
+  excludedEntryIds = new Set(),
+  deletedCount = 0
 }) {
+  const allSelected = entries.length > 0 && entries.every(e => !excludedEntryIds.has(e.id));
+
   return `
     <div class="flex-1 flex w-full overflow-hidden" style="min-height: 0;">
       <!-- LINKE SPALTE: REQUESTS TABELLE + TEST RULES PANEL (50%) -->
@@ -127,26 +166,58 @@ function renderGeneratorRequestsSplitView({
         
         <!-- OBERER TEIL: REQUESTS TABELLE -->
         <div class="flex-1 flex flex-col overflow-hidden border-b border-[var(--border-color)]">
-          <div class="h-8 px-4 border-b border-[var(--border-color)] bg-[var(--bg-subtle)] flex items-center gap-2 text-[10px] font-bold tracking-wider text-[var(--text-muted)] uppercase select-none shrink-0">
+          ${deletedCount > 0 ? `
+            <div class="px-4 py-1.5 bg-amber-500/10 border-b border-amber-500/20 text-amber-300 text-[11px] flex items-center justify-between shrink-0">
+              <span class="flex items-center gap-1.5">
+                <i data-lucide="info" class="w-3.5 h-3.5 text-amber-400"></i>
+                <strong>${deletedCount} Request${deletedCount > 1 ? 's' : ''} gelöscht</strong> (werden nicht im Skript generiert)
+              </span>
+              <button id="btn-restore-deleted-gen-entries" class="text-amber-400 hover:text-amber-300 hover:underline font-semibold cursor-pointer">Wiederherstellen</button>
+            </div>
+          ` : ''}
+
+          <div class="h-8 px-3 border-b border-[var(--border-color)] bg-[var(--bg-subtle)] flex items-center gap-2 text-[10px] font-bold tracking-wider text-[var(--text-muted)] uppercase select-none shrink-0">
+            <div class="w-7 shrink-0 flex items-center justify-center">
+              <input type="checkbox" id="chk-toggle-all-gen-entries" class="rounded text-[var(--color-primary)] focus:ring-0 cursor-pointer" ${allSelected ? 'checked' : ''} title="Alle Requests an-/abwählen">
+            </div>
             <div class="w-14 shrink-0">METHOD</div>
             <div class="w-14 shrink-0">STATUS</div>
             <div class="w-16 shrink-0">TYPE</div>
-            <div class="w-36 min-w-0 flex-1 truncate">HOST</div>
+            <div class="w-32 min-w-0 flex-1 truncate">HOST</div>
             <div class="w-36 min-w-0 flex-1 truncate">PATH</div>
+            <div class="w-10 shrink-0 text-center">AKTION</div>
           </div>
 
           <div class="flex-1 overflow-y-auto divide-y divide-[var(--border-subtle)] font-mono text-[11px]">
-            ${entries.map(e => {
+            ${entries.length === 0 ? `
+              <div class="h-32 flex items-center justify-center text-xs text-[var(--text-muted)]">
+                Keine Requests vorhanden oder alle gefiltert.
+              </div>
+            ` : entries.map(e => {
               const isSelected = selectedEntry && selectedEntry.id === e.id;
+              const isExcluded = excludedEntryIds.has(e.id);
               const methodBadge = e.method === 'GET' ? 'badge-emerald' : 'badge-amber';
               const statusBadge = (e.status >= 200 && e.status < 300) ? 'badge-emerald' : 'badge-slate';
+              const noteText = (e.note || e.comment || '').trim();
+
               return `
-                <div class="gen-req-row px-4 py-2 flex items-center gap-2 hover:bg-[var(--bg-hover)] cursor-pointer transition select-text border-b border-[var(--border-subtle)] ${isSelected ? 'bg-[var(--bg-hover)] border-l-2 border-[var(--color-primary)] font-semibold' : ''}" data-entry-id="${e.id}">
+                <div class="gen-req-row px-3 py-2 flex items-center gap-2 hover:bg-[var(--bg-hover)] cursor-pointer transition select-text border-b border-[var(--border-subtle)] ${isSelected ? 'bg-[var(--bg-hover)] border-l-2 border-[var(--color-primary)] font-semibold' : ''} ${isExcluded ? 'opacity-40 line-through bg-[var(--bg-subtle)]/40' : ''}" data-entry-id="${e.id}">
+                  <div class="w-7 shrink-0 flex items-center justify-center" onclick="event.stopPropagation()">
+                    <input type="checkbox" class="gen-entry-chk rounded text-[var(--color-primary)] focus:ring-0 cursor-pointer" data-entry-id="${e.id}" ${isExcluded ? '' : 'checked'} title="${isExcluded ? 'Request einschließen' : 'Request abwählen'}">
+                  </div>
                   <div class="w-14 shrink-0"><span class="badge ${methodBadge} w-12 justify-center">${e.method}</span></div>
                   <div class="w-14 shrink-0"><span class="badge ${statusBadge}">${e.status || '-'}</span></div>
                   <div class="w-16 shrink-0 text-[var(--text-muted)] text-[10px] truncate">${e.category || 'fetch'}</div>
-                  <div class="w-36 min-w-0 flex-1 text-[var(--text-main)] font-medium truncate" title="${escapeHtml(e.domain || '')}">${escapeHtml(e.domain || '')}</div>
-                  <div class="w-36 min-w-0 flex-1 text-[var(--text-muted)] truncate" title="${escapeHtml(e.path || '/')}">${escapeHtml(e.path || '/')}</div>
+                  <div class="w-32 min-w-0 flex-1 text-[var(--text-main)] font-medium truncate" title="${escapeHtml(e.domain || '')}">${escapeHtml(e.domain || '')}</div>
+                  <div class="w-36 min-w-0 flex-1 text-[var(--text-muted)] truncate flex items-center gap-1.5" title="${escapeHtml(e.path || '/')}">
+                    <span class="truncate">${escapeHtml(e.path || '/')}</span>
+                    ${noteText ? `<span class="badge badge-amber text-[9px] shrink-0 px-1 py-0.5" title="${escapeHtml(noteText)}">💬 Notiz</span>` : ''}
+                  </div>
+                  <div class="w-10 shrink-0 flex items-center justify-center" onclick="event.stopPropagation()">
+                    <button class="btn btn-icon btn-sm btn-delete-gen-entry text-[var(--text-muted)] hover:text-rose-500 hover:bg-rose-500/10 p-1 rounded" data-entry-id="${e.id}" title="Request löschen">
+                      <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    </button>
+                  </div>
                 </div>
               `;
             }).join('')}
@@ -340,37 +411,146 @@ function renderSplitInspectorDetailGen({ entry, reqTab, resTab, resContentMode }
               <button class="tab ${resTab === 'content' ? 'is-active' : ''}" data-gen-ins-tab="res-content">Content</button>
               <button class="tab ${resTab === 'cookies' ? 'is-active' : ''}" data-gen-ins-tab="res-cookies">Cookies</button>
             </div>
+            ${resTab === 'content' ? `
+              <div class="flex items-center space-x-1 ml-2">
+                <button class="tab tab-xs ${resContentMode === 'content' ? 'is-active' : ''}" data-gen-content-mode="content">Raw/JSON</button>
+                <button class="tab tab-xs ${resContentMode === 'preview' ? 'is-active' : ''}" data-gen-content-mode="preview">Preview</button>
+              </div>
+            ` : ''}
+          </div>
+
+          <!-- KORRELATIONS- & EXTRAKTIONS-WERKZEUG -->
+          <div class="flex items-center space-x-1">
+            <button id="btn-extract-from-selection" class="btn btn-secondary btn-xs flex items-center gap-1 text-indigo-400 hover:text-indigo-300 shadow-sm" title="Markierten Text als Token/Variable extrahieren">
+              <i data-lucide="wand-2" class="w-3 h-3"></i>
+              <span>Token extrahieren</span>
+            </button>
           </div>
         </div>
 
         <div class="flex-1 overflow-y-auto p-4 font-mono text-[11px] select-text bg-[var(--bg-app)]">
-          <div class="panel p-3 space-y-1.5 mb-3 text-xs">
-            <div class="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1">General</div>
-            <div class="flex items-baseline gap-2"><span class="text-[var(--text-muted)] w-28 shrink-0">Status code:</span> <span class="text-[var(--text-main)] font-bold">${entry.status || 0}</span></div>
-          </div>
-          <div class="space-y-1">
-            <div class="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1">Headers (${resHeaders.length})</div>
-            ${resHeaders.map(h => `
-              <div class="flex items-start gap-2 py-0.5 border-b border-[var(--border-subtle)]">
-                <span class="text-[var(--text-muted)] font-medium shrink-0 min-w-[140px]">${escapeHtml(h.name)}:</span>
-                <span class="text-[var(--text-main)] break-all select-all font-mono">${escapeHtml(h.value)}</span>
-              </div>
-            `).join('')}
-          </div>
+          ${renderGenResTabContent(entry, resTab, resContentMode)}
         </div>
       </div>
     </div>
   `;
 }
 
-function renderRuleModal({ editingRule }) {
+function renderGenResTabContent(entry, tab, mode) {
+  if (tab === 'content') {
+    const resText = entry.response_body || entry.response_body_preview || '';
+    if (!resText) return `<div class="text-[var(--text-muted)] italic">Kein Response Body verfügbar.</div>`;
+
+    if (mode === 'preview') {
+      const mime = (entry.mime_type || '').toLowerCase();
+      if (mime.includes('html')) {
+        let previewHtml = resText;
+        try {
+          const parsed = new URL(entry.url);
+          const baseTag = `<base href="${parsed.origin}/">`;
+          previewHtml = previewHtml.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '');
+          if (previewHtml.includes('<head>')) {
+            previewHtml = previewHtml.replace('<head>', `<head>${baseTag}`);
+          } else if (previewHtml.includes('<html>')) {
+            previewHtml = previewHtml.replace('<html>', `<html><head>${baseTag}</head>`);
+          } else {
+            previewHtml = `${baseTag}${previewHtml}`;
+          }
+        } catch (_) {}
+
+        return `
+          <div class="w-full h-96 border border-[var(--border-color)] rounded overflow-hidden bg-white">
+            <iframe sandbox="" srcdoc="${escapeHtml(previewHtml)}" class="w-full h-full border-none"></iframe>
+          </div>
+        `;
+      }
+      if (mime.includes('image')) {
+        return `
+          <div class="flex items-center justify-center p-4 bg-[var(--bg-surface)] rounded border border-[var(--border-color)]">
+            <img src="${escapeHtml(entry.url)}" alt="Preview" class="max-w-full max-h-80 object-contain rounded">
+          </div>
+        `;
+      }
+    }
+
+    let formatted = resText;
+    try {
+      formatted = JSON.stringify(JSON.parse(resText), null, 2);
+    } catch (_) {}
+    return `
+      <div class="space-y-2">
+        <div class="flex items-center justify-between text-[11px] text-[var(--text-muted)] font-sans">
+          <span>Tipp: Markiere einen Wert (z.B. ID oder Token) und klicke oben auf <strong>„Token extrahieren“</strong>.</span>
+        </div>
+        <pre class="text-[var(--text-main)] bg-[var(--bg-surface)] p-3 rounded border border-[var(--border-color)] leading-relaxed font-mono whitespace-pre-wrap select-text">${escapeHtml(formatted)}</pre>
+      </div>
+    `;
+  }
+
+  if (tab === 'cookies') {
+    const cookies = entry.response_cookies || [];
+    if (cookies.length === 0) return `<div class="text-[var(--text-muted)] italic">Keine Response Cookies gesetzt.</div>`;
+    return `
+      <div class="space-y-1">
+        ${cookies.map(c => `
+          <div class="flex items-center justify-between py-1 border-b border-[var(--border-subtle)] group">
+            <div class="flex items-start gap-2 min-w-0 flex-1">
+              <span class="text-emerald-400 font-bold shrink-0 font-mono">${escapeHtml(c.name)}:</span>
+              <span class="text-[var(--text-main)] break-all select-all font-mono">${escapeHtml(c.value)}</span>
+            </div>
+            <button class="btn btn-secondary btn-xs btn-extract-cookie ml-2 shrink-0 opacity-80 group-hover:opacity-100 flex items-center gap-1" data-cookie-name="${escapeHtml(c.name)}" data-cookie-value="${escapeHtml(c.value)}" title="Als Variable extrahieren">
+              <i data-lucide="wand-2" class="w-3 h-3 text-indigo-400"></i>
+              <span>Extrahieren</span>
+            </button>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  // General & Response Headers (Default)
+  const resHeaders = entry.response_headers || [];
+  return `
+    <div class="space-y-3">
+      <div class="panel p-3 space-y-1.5 text-xs">
+        <div class="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1">General</div>
+        <div class="flex items-baseline gap-2"><span class="text-[var(--text-muted)] w-28 shrink-0">Status code:</span> <span class="text-[var(--text-main)] font-bold">${entry.status || 0}</span></div>
+        <div class="flex items-baseline gap-2"><span class="text-[var(--text-muted)] w-28 shrink-0">Duration:</span> <span class="text-[var(--text-main)]">${entry.time_ms || 0} ms</span></div>
+      </div>
+      <div class="space-y-1">
+        <div class="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1">Headers (${resHeaders.length})</div>
+        ${resHeaders.map(h => `
+          <div class="flex items-center justify-between py-0.5 border-b border-[var(--border-subtle)] group">
+            <div class="flex items-start gap-2 min-w-0 flex-1">
+              <span class="text-[var(--text-muted)] font-medium shrink-0 min-w-[140px]">${escapeHtml(h.name)}:</span>
+              <span class="text-[var(--text-main)] break-all select-all font-mono">${escapeHtml(h.value)}</span>
+            </div>
+            <button class="btn btn-secondary btn-xs btn-extract-header ml-2 shrink-0 opacity-0 group-hover:opacity-100 flex items-center gap-1" data-header-name="${escapeHtml(h.name)}" data-header-value="${escapeHtml(h.value)}" title="Als Variable extrahieren">
+              <i data-lucide="wand-2" class="w-3 h-3 text-indigo-400"></i>
+              <span>Extrahieren</span>
+            </button>
+          </div>
+        `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function renderRuleModal({ editingRule = null }) {
+  const r = editingRule || {};
+  const defaultType = r.type || 'EXTRACTION';
+  const defaultScope = r.scope || 'All requests';
+  const defaultDesc = r.description || (r.tokenName ? `Extract ${r.tokenName}` : 'Custom rule');
+  const defaultToken = r.tokenName || '';
+  const defaultValue = r.tokenValue || '';
+
   return `
     <div id="rule-modal-overlay" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
       <div class="panel shadow-2xl max-w-lg w-full overflow-hidden text-[var(--text-main)] bg-[var(--bg-elevated)]">
         <div class="panel-header">
           <div class="flex items-center space-x-2">
-            <i data-lucide="plus-circle" class="w-4 h-4 text-indigo-400"></i>
-            <span class="font-bold text-sm">Neue Test-Regel hinzufügen</span>
+            <i data-lucide="wand-2" class="w-4 h-4 text-indigo-400"></i>
+            <span class="font-bold text-sm">${editingRule ? 'Token- / Test-Regel anpassen' : 'Neue Test- / Korrelations-Regel hinzufügen'}</span>
           </div>
           <button id="btn-close-rule-modal" class="btn btn-icon btn-sm text-[var(--text-muted)] hover:text-[var(--text-main)]">
             <i data-lucide="x" class="w-4 h-4"></i>
@@ -382,27 +562,37 @@ function renderRuleModal({ editingRule }) {
           <div>
             <label class="block font-semibold mb-1 text-[var(--text-muted)]">Regeltyp:</label>
             <select id="modal-rule-type" class="field">
-              <option value="VERIFICATION">1. VERIFICATION – Status-Code Check (z. B. status == 200)</option>
-              <option value="EXTRACTION">2. EXTRACTION – Token / Wert aus Body/Header in Variable speichern</option>
-              <option value="CORRELATION">3. CORRELATION – Automatische Korrelation (Extractor & Replacer)</option>
-              <option value="CRITERIA">4. CRITERIA – SLA / Antwortzeit-Schwellenwert (z. B. &lt; 500ms)</option>
+              <option value="EXTRACTION" ${defaultType === 'EXTRACTION' ? 'selected' : ''}>1. EXTRACTION – Token / Wert aus Body/Header in Variable speichern</option>
+              <option value="CORRELATION" ${defaultType === 'CORRELATION' ? 'selected' : ''}>2. CORRELATION – Automatische Korrelation (Extractor & Replacer)</option>
+              <option value="VERIFICATION" ${defaultType === 'VERIFICATION' ? 'selected' : ''}>3. VERIFICATION – Status-Code Check (z. B. status == 200)</option>
+              <option value="CRITERIA" ${defaultType === 'CRITERIA' ? 'selected' : ''}>4. CRITERIA – SLA / Antwortzeit-Schwellenwert (z. B. &lt; 500ms)</option>
             </select>
           </div>
 
           <div>
+            <label class="block font-semibold mb-1 text-[var(--text-muted)]">Variablen- / Tokenname:</label>
+            <input type="text" id="modal-rule-token-name" placeholder="z. B. auth_token oder session_id" value="${escapeHtml(defaultToken)}" class="field font-mono">
+          </div>
+
+          <div>
+            <label class="block font-semibold mb-1 text-[var(--text-muted)]">Extrahierter Beispielwert / Pfad:</label>
+            <input type="text" id="modal-rule-token-value" placeholder="z. B. eyJhbGciOi... oder json.token" value="${escapeHtml(defaultValue)}" class="field font-mono">
+          </div>
+
+          <div>
             <label class="block font-semibold mb-1 text-[var(--text-muted)]">Gültigkeitsbereich (Scope):</label>
-            <input type="text" id="modal-rule-scope" placeholder="All requests oder URL-Pattern (z.B. */api/*)" value="All requests" class="field font-mono">
+            <input type="text" id="modal-rule-scope" placeholder="All requests oder URL-Pattern (z.B. */api/*)" value="${escapeHtml(defaultScope)}" class="field font-mono">
           </div>
 
           <div>
             <label class="block font-semibold mb-1 text-[var(--text-muted)]">Beschreibung / Regelname:</label>
-            <input type="text" id="modal-rule-desc" placeholder="z. B. Verify status equals 200 oder Extract CSRF Token" value="Verify status equals recorded value" class="field font-mono">
+            <input type="text" id="modal-rule-desc" placeholder="z. B. Extract CSRF Token" value="${escapeHtml(defaultDesc)}" class="field font-mono">
           </div>
         </div>
 
         <div class="panel-footer">
           <button id="btn-cancel-rule-modal" class="btn btn-secondary btn-sm">Abbrechen</button>
-          <button id="btn-confirm-rule-modal" class="btn btn-primary btn-sm">Hinzufügen</button>
+          <button id="btn-confirm-rule-modal" class="btn btn-primary btn-sm">Regel hinzufügen</button>
         </div>
       </div>
     </div>

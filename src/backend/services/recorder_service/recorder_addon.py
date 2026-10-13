@@ -29,6 +29,14 @@ IGNORE_EXTENSIONS = (
 )
 
 
+INTERNAL_CONTROL_EVENTS = {
+    "hud_mounted",
+    "stop_recording",
+    "recording_pause",
+    "recording_resume"
+}
+
+
 class LupRecorderAddon:
     def __init__(self):
         self.output_path = os.environ.get("LUP_RECORD_OUTPUT_PATH", "/tmp/lup_recorded_flows.json")
@@ -82,11 +90,13 @@ class LupRecorderAddon:
             print(f"⚠️ [LupRecorderAddon] Fehler beim Speichern: {e}")
 
     def handle_event(self, event_type: str, payload: dict):
-        self.events.append({
-            "type": event_type,
-            "payload": payload,
-            "timestamp": time.time()
-        })
+        # Nur echte Test-Aktionen in events aufnehmen (kein hud_mounted, stop_recording, pause/resume)
+        if event_type not in INTERNAL_CONTROL_EVENTS:
+            self.events.append({
+                "type": event_type,
+                "payload": payload,
+                "timestamp": time.time()
+            })
 
         if event_type == "transaction_start":
             tx_name = payload.get("transaction_name")
@@ -126,7 +136,26 @@ class LupRecorderAddon:
         self.save_state()
 
     def request(self, flow: http.HTTPFlow):
-        # 1. Interne HUD-Events abfangen
+        # 1. Live HUD-Status Endpoint (liefert HAR Requests und Events an Dock)
+        if "/__lup_recorder_status" in flow.request.path:
+            flow.response = http.Response.make(
+                200,
+                json.dumps({
+                    "status": "ok",
+                    "flows_count": len(self.flows),
+                    "events_count": len(self.events),
+                    "active_transaction": self.active_transaction,
+                    "paused": self.paused
+                }).encode("utf-8"),
+                {
+                    "Content-Type": "application/json",
+                    "Access-Control-Allow-Origin": "*",
+                    "Access-Control-Allow-Headers": "*",
+                }
+            )
+            return
+
+        # 2. Interne HUD-Events abfangen
         if "/__lup_recorder_event" in flow.request.path:
             if flow.request.method == "OPTIONS":
                 flow.response = http.Response.make(
@@ -151,7 +180,11 @@ class LupRecorderAddon:
 
             flow.response = http.Response.make(
                 200,
-                b'{"status":"ok"}',
+                json.dumps({
+                    "status": "ok",
+                    "flows_count": len(self.flows),
+                    "events_count": len(self.events)
+                }).encode("utf-8"),
                 {
                     "Content-Type": "application/json",
                     "Access-Control-Allow-Origin": "*",
@@ -161,8 +194,8 @@ class LupRecorderAddon:
             return
 
     def response(self, flow: http.HTTPFlow):
-        # Ignoriere interne Event-Calls
-        if "/__lup_recorder_event" in flow.request.path:
+        # Ignoriere interne Event- und Status-Calls
+        if "/__lup_recorder_event" in flow.request.path or "/__lup_recorder_status" in flow.request.path:
             return
 
         # 1. CSP Header entfernen, damit das LuP Floating Dock in allen Domains ungehindert läuft
@@ -220,20 +253,11 @@ class LupRecorderAddon:
             return
         if host in ("127.0.0.1", "localhost") and flow.request.port in (9100, 9880):
             return
-        if any(path.endswith(ext) for ext in IGNORE_EXTENSIONS):
-            return
 
-        # Domain-Filter anwenden (wenn konfiguriert)
-        if self.domain_filters:
-            clean_host = host.split(":")[0].strip().replace("www.", "")
-            matches = False
-            for f in self.domain_filters:
-                clean_f = f.lower().replace("https://", "").replace("http://", "").split("/")[0].split(":")[0].strip().replace("www.", "")
-                if clean_f and (clean_f == clean_host or clean_host.endswith("." + clean_f) or clean_f.endswith("." + clean_host)):
-                    matches = True
-                    break
-            if not matches:
-                return
+        # Neu erkannte Domains für Manifest tracken, aber NIEMALS Requests aus dem Browser verwerfen
+        clean_host = host.split(":")[0].strip().replace("www.", "")
+        if clean_host and clean_host not in self.domain_filters:
+            self.domain_filters.append(clean_host)
 
         # Request-Header erfassen
         req_headers = {}

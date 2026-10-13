@@ -204,20 +204,47 @@ class GitWorkspaceService:
             except Exception as e:
                 print(f"[GitWorkspaceService] Fehler beim Umbenennen des Skripts {old_name}: {e}")
 
-        # 2. Begleitende HAR-Datei umbenennen
+        # 2. Begleitende Companion-Dateien (.original.har, .events.json, .har.manifest.json, .har.recipe.json, .har) umbenennen
         old_stem = Path(old_name).stem
         new_stem = Path(new_name).stem
-        old_har_path = (target_dir / f"{old_stem}.har") if (target_dir / f"{old_stem}.har").exists() else (p / f"{old_stem}.har")
-        new_har_path = target_dir / f"{new_stem}.har"
+        
+        companion_suffixes = [".original.har", ".events.json", ".har.manifest.json", ".har.recipe.json", ".har"]
+        for suff in companion_suffixes:
+            old_comp = (target_dir / f"{old_stem}{suff}") if (target_dir / f"{old_stem}{suff}").exists() else (p / f"{old_stem}{suff}")
+            new_comp = target_dir / f"{new_stem}{suff}"
+            if old_comp.exists() and old_comp != new_comp and old_comp != old_script_path:
+                try:
+                    old_comp.rename(new_comp)
+                    renamed_any = True
+                except Exception as e:
+                    print(f"[GitWorkspaceService] Fehler beim Umbenennen der Begleitdatei {old_comp.name}: {e}")
 
-        if old_har_path.exists() and old_har_path != new_har_path:
+        # 3. Falls .har.recipe.json existiert: Referenz im Rezept aktualisieren
+        recipe_file = target_dir / f"{new_stem}.har.recipe.json"
+        if not recipe_file.exists():
+            recipe_file = p / f"{new_stem}.har.recipe.json"
+        if recipe_file.exists():
             try:
-                old_har_path.rename(new_har_path)
-                renamed_any = True
+                import json
+                with open(recipe_file, "r", encoding="utf-8") as rf:
+                    recipe_data = json.load(rf)
+                modified = False
+                if recipe_data.get("target_script_name") == old_name:
+                    recipe_data["target_script_name"] = new_name
+                    modified = True
+                if recipe_data.get("source_har_file") == old_name:
+                    recipe_data["source_har_file"] = new_name
+                    modified = True
+                if recipe_data.get("source_har_name") == old_name:
+                    recipe_data["source_har_name"] = new_name
+                    modified = True
+                if modified:
+                    with open(recipe_file, "w", encoding="utf-8") as wf:
+                        json.dump(recipe_data, wf, indent=2, ensure_ascii=False)
             except Exception as e:
-                print(f"[GitWorkspaceService] Fehler beim Umbenennen der Begleit-HAR {old_har_path.name}: {e}")
+                print(f"[GitWorkspaceService] Fehler beim Aktualisieren des Rezept-JSON: {e}")
 
-        # 3. Git add & commit
+        # 4. Git add & commit
         if renamed_any:
             try:
                 subprocess.run(["git", "add", "-A"], cwd=str(p), check=True, capture_output=True)

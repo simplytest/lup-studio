@@ -90,14 +90,18 @@ class HarFilterService:
         cls,
         k6_script: str,
         groups: Optional[List[Dict[str, Any]]] = None,
-        correlations: Optional[List[Dict[str, Any]]] = None
+        correlations: Optional[List[Dict[str, Any]]] = None,
+        notes: Optional[List[Dict[str, Any]]] = None
     ) -> str:
         """
         Reichert das aus har-to-k6 generierte k6-Skript an:
         - Säubert Gruppen-Titel (entfernt 'group_1 - ' Prefix)
+        - Fügt Notizen als Kommentare ein (// 💬 Notiz: ...)
+        - Ersetzt statisches sleep(1) durch dynamische getSleepTime-Funktion
         - Ersetzt statische Token-Werte durch dynamische JS-Variablen
         - Fügt Extraktionslogik in die Quell-Requests ein
         - Deklariert dynamische Variablen
+        - Ersetzt Domains durch Umgebungsvariablen
         """
         script = k6_script
 
@@ -109,72 +113,129 @@ class HarFilterService:
             script
         )
 
-        # Sicherstellen, dass group importiert ist wenn group() verwendet wird
-        if "group(" in script and "from 'k6'" in script:
+        # Sicherstellen, dass group und sleep importiert sind wenn verwendet
+        if ("group(" in script or "sleep(" in script) and "from 'k6'" in script:
             import_line_match = re.search(r"import\s*\{([^}]+)\}\s*from\s*'k6'", script)
-            if import_line_match and "group" not in import_line_match.group(1):
-                script = re.sub(
-                    r"import\s*\{\s*([^}]+)\s*\}\s*from\s*'k6'",
-                    r"import { \1, group } from 'k6'",
-                    script,
-                    count=1
-                )
+            if import_line_match:
+                imports_part = import_line_match.group(1)
+                needed = []
+                if "group(" in script and "group" not in imports_part:
+                    needed.append("group")
+                if "sleep(" in script and "sleep" not in imports_part:
+                    needed.append("sleep")
+                if needed:
+                    new_imports = imports_part.strip() + ", " + ", ".join(needed)
+                    script = re.sub(
+                        r"import\s*\{([^}]+)\}\s*from\s*'k6'",
+                        f"import {{ {new_imports} }} from 'k6'",
+                        script,
+                        count=1
+                    )
 
-        if not correlations:
-            return script
+        # 2. Notizen als Kommentare einfügen
+        if notes:
+            for n in notes:
+                n_text = (n.get("note") or "").strip()
+                n_tx = (n.get("transaction") or "").strip()
+                if not n_text:
+                    continue
+                clean_note = " ".join(n_text.split()).replace("\n", " ").strip()
+                comment_line = f"    // 💬 Notiz: {clean_note}\n"
+                if comment_line in script:
+                    continue
+                if n_tx and f"group('{n_tx}'" in script:
+                    script = script.replace(f"group('{n_tx}', function () {{\n", f"group('{n_tx}', function () {{\n{comment_line}", 1)
+                elif n_tx and f'group("{n_tx}"' in script:
+                    script = script.replace(f'group("{n_tx}", function () {{\n', f'group("{n_tx}", function () {{\n{comment_line}', 1)
 
-        declared_vars = set()
+        # 3. SLEEP_CONFIG und getSleepTime definieren & sleep(1) ersetzen
+        if "sleep(" in script:
+            script = re.sub(r"sleep\(\s*(\d+(?:\.\d+)?)\s*\)", r"sleep(getSleepTime(\1))", script)
+            if "getSleepTime" not in script:
+                sleep_def = """// =====================================================================
+// DENKZEIT-STRATEGIE (THINK TIME)
+// Modi:
+//   - 'fixed'     : Feste Schlafdauer (z. B. fixedDuration: 1.0s)
+//   - 'recorded'  : Bei der Aufzeichnung gemessene Zeitspanne
+//   - 'random'    : Zufällige Denkzeit zwischen randomMin und randomMax
+// =====================================================================
+export const SLEEP_CONFIG = {
+  mode: 'fixed', // 'fixed' | 'recorded' | 'random'
+  fixedDuration: 1.0,
+  randomMin: 0.5,
+  randomMax: 3.0,
+  maxRecordedLimit: 15.0, // Schutz vor zu langen Pausen während der Aufzeichnung
+};
 
-        for corr in correlations:
-            if not corr.get("auto_apply", True):
-                continue
+export function getSleepTime(recordedSeconds = 1.0) {
+  switch (SLEEP_CONFIG.mode) {
+    case 'recorded':
+      return Math.min(Math.max(recordedSeconds || SLEEP_CONFIG.fixedDuration, 0.1), SLEEP_CONFIG.maxRecordedLimit);
+    case 'random':
+      return Number((SLEEP_CONFIG.randomMin + Math.random() * (SLEEP_CONFIG.randomMax - SLEEP_CONFIG.randomMin)).toFixed(2));
+    case 'fixed':
+    default:
+      return SLEEP_CONFIG.fixedDuration;
+  }
+}
+"""
+                if "export default function" in script:
+                    script = script.replace("export default function", f"{sleep_def}\nexport default function", 1)
 
-            var_name = corr.get("var_name", "token")
-            val_sample = corr.get("exact_value") or corr.get("value_sample", "")
-            extractor_type = corr.get("extractor_type", "json_body")
-            extract_path = corr.get("extract_path") or corr.get("token_name", "")
-            source_url = corr.get("source_url", "")
+        # 4. Korrelationen verarbeiten
+        if correlations:
+            declared_vars = set()
 
-            # 2. Extraktions-Code generieren und nach Quell-Request injizieren
-            if source_url and extract_path:
-                ext_code = cls._build_extraction_code(var_name, extractor_type, extract_path)
-                script = cls._inject_code_after_request(script, source_url, ext_code)
+            for corr in correlations:
+                if not corr.get("auto_apply", True):
+                    continue
 
-            # 3. Wenn der Token-Wert im Skript auftaucht, ersetze ihn durch die Variable
-            if val_sample and val_sample in script:
-                # Bearer Header
-                if f"'Bearer {val_sample}'" in script:
-                    script = script.replace(f"'Bearer {val_sample}'", f"`Bearer ${{{var_name}}}`")
-                elif f'"Bearer {val_sample}"' in script:
-                    script = script.replace(f'"Bearer {val_sample}"', f"`Bearer ${{{var_name}}}`")
-                # Exakter String
-                elif f"'{val_sample}'" in script:
-                    script = script.replace(f"'{val_sample}'", var_name)
-                elif f'"{val_sample}"' in script:
-                    script = script.replace(f'"{val_sample}"', var_name)
-                # Substring
-                else:
-                    script = script.replace(val_sample, f"${{{var_name}}}")
+                var_name = corr.get("var_name", "token")
+                val_sample = corr.get("exact_value") or corr.get("value_sample", "")
+                extractor_type = corr.get("extractor_type", "json_body")
+                extract_path = corr.get("extract_path") or corr.get("token_name", "")
+                source_url = corr.get("source_url", "")
 
-            declared_vars.add(var_name)
+                # Extraktions-Code generieren und nach Quell-Request injizieren
+                if source_url and extract_path:
+                    ext_code = cls._build_extraction_code(var_name, extractor_type, extract_path)
+                    script = cls._inject_code_after_request(script, source_url, ext_code)
 
-        # 4. Variablen-Deklaration im Skript ergänzen
-        if declared_vars:
-            declarations = "\n".join(f"  let {v} = '';" for v in sorted(declared_vars))
-            decl_block = f"\n  // Dynamische Korrelations-Variablen (HAR Studio)\n{declarations}\n"
+                # Wenn der Token-Wert im Skript auftaucht, ersetze ihn durch die Variable
+                if val_sample and val_sample in script:
+                    # Bearer Header
+                    if f"'Bearer {val_sample}'" in script:
+                        script = script.replace(f"'Bearer {val_sample}'", f"`Bearer ${{{var_name}}}`")
+                    elif f'"Bearer {val_sample}"' in script:
+                        script = script.replace(f'"Bearer {val_sample}"', f"`Bearer ${{{var_name}}}`")
+                    # Exakter String
+                    elif f"'{val_sample}'" in script:
+                        script = script.replace(f"'{val_sample}'", var_name)
+                    elif f'"{val_sample}"' in script:
+                        script = script.replace(f'"{val_sample}"', var_name)
+                    # Substring
+                    else:
+                        script = script.replace(val_sample, f"${{{var_name}}}")
 
-            # Vorzugsweise direkt nach 'let response' im export default function
-            if "let response\n" in script:
-                script = script.replace("let response\n", f"let response\n{decl_block}", 1)
-            elif "let response;\n" in script:
-                script = script.replace("let response;\n", f"let response;\n{decl_block}", 1)
-            elif "export default function" in script:
-                script = re.sub(
-                    r"(export default function[^{]*\{)",
-                    rf"\1\n{decl_block}",
-                    script,
-                    count=1
-                )
+                declared_vars.add(var_name)
+
+            # Variablen-Deklaration im Skript ergänzen
+            if declared_vars:
+                declarations = "\n".join(f"  let {v} = '';" for v in sorted(declared_vars))
+                decl_block = f"\n  // Dynamische Korrelations-Variablen (HAR Studio)\n{declarations}\n"
+
+                # Vorzugsweise direkt nach 'let response' im export default function
+                if "let response\n" in script:
+                    script = script.replace("let response\n", f"let response\n{decl_block}", 1)
+                elif "let response;\n" in script:
+                    script = script.replace("let response;\n", f"let response;\n{decl_block}", 1)
+                elif "export default function" in script:
+                    script = re.sub(
+                        r"(export default function[^{]*\{)",
+                        rf"\1\n{decl_block}",
+                        script,
+                        count=1
+                    )
 
         # 5. Domains durch Variablen ersetzen
         script = cls.replace_domains_with_variables(script)

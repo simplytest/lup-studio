@@ -1,9 +1,14 @@
-import { renderRecorderViewTemplate, renderViewDomainChips } from './recorder_view.template.js';
+import {
+  renderRecorderViewTemplate,
+  renderRecordingsList,
+  renderRecentUrlsList,
+  renderRecentChips
+} from './recorder_view.template.js';
 import { logService } from '../../services/log_service.js';
 
 /**
- * Controller für die Recorder-View (Editor Tab).
- * Trennung nach Option A: Reiner Controller ohne Inline-HTML.
+ * Controller für die Recorder-View im Grafana k6 Studio Stil.
+ * Reiner Controller ohne Inline-HTML (gemäß AGENTS.md Clean-Code-Standard).
  */
 export class RecorderView {
   constructor(onScriptCreated, onRecordingStateChange) {
@@ -13,19 +18,21 @@ export class RecorderView {
     this.activeProject = null;
     this.folderId = null;
 
-    this.startUrl = 'https://test.k6.io';
-    this.domainFilters = [];
+    this.startUrl = '';
     this.captureBrowserEvents = true;
-    this.scriptName = 'user_flow.har';
+    this.scriptName = '';
     this.browsers = [];
     this.selectedBrowserId = 'chrome';
 
     this.isRecording = false;
     this.startTime = null;
     this.pollTimer = null;
-    this.transactions = [this.getDefaultTransactionName(this.startUrl)];
+    this.transactions = [];
     this.events = [];
     this.requestsCount = 0;
+
+    this.recentUrls = [];
+    this.searchQuery = '';
   }
 
   getDefaultTransactionName(url = this.startUrl) {
@@ -41,28 +48,56 @@ export class RecorderView {
     return 'start';
   }
 
-  getUniqueScriptName(baseName = 'user_flow.har') {
-    if (!this.activeProject || !this.activeProject.scripts) return baseName;
-    const existing = new Set(this.activeProject.scripts.map(s => (s.name || '').toLowerCase()));
-    if (!existing.has(baseName.toLowerCase())) return baseName;
+  /**
+   * Generiert automatisch den Aufnahmenamen nach dem Schema: <domain> - <YYYY-MM-DD_HH-mm>.har
+   * (bzw. mit Zähler ' (2)', falls am selben Tag/Minute doppelt).
+   */
+  generateRecordingScriptName(url = this.startUrl) {
+    let domain = 'user_flow';
+    if (url) {
+      try {
+        let fullUrl = url.trim();
+        if (!fullUrl.startsWith('http://') && !fullUrl.startsWith('https://')) {
+          fullUrl = 'https://' + fullUrl;
+        }
+        domain = new URL(fullUrl).hostname.replace(/^www\./, '') || 'user_flow';
+      } catch (_) {
+        domain = 'user_flow';
+      }
+    }
 
-    const dotIdx = baseName.lastIndexOf('.');
-    const prefix = dotIdx !== -1 ? baseName.substring(0, dotIdx) : baseName;
-    const ext = dotIdx !== -1 ? baseName.substring(dotIdx) : '';
-    let counter = 1;
-    while (existing.has(`${prefix}_${counter}${ext}`.toLowerCase())) {
+    const now = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const dateStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const timeStr = `${pad(now.getHours())}-${pad(now.getMinutes())}`;
+
+    const baseName = `${domain} - ${dateStr}_${timeStr}.har`;
+    const existing = new Set((this.activeProject?.scripts || []).map(s => (s.name || '').toLowerCase()));
+    if (!existing.has(baseName.toLowerCase())) {
+      return baseName;
+    }
+
+    let counter = 2;
+    while (existing.has(`${domain} - ${dateStr}_${timeStr} (${counter}).har`.toLowerCase())) {
       counter++;
     }
-    return `${prefix}_${counter}${ext}`;
+    return `${domain} - ${dateStr}_${timeStr} (${counter}).har`;
+  }
+
+  getRecordings() {
+    if (!this.activeProject || !this.activeProject.scripts) return [];
+    return this.activeProject.scripts.filter(s => {
+      const n = (s.name || '').toLowerCase();
+      return n.endsWith('.har') && !n.endsWith('.original.har');
+    });
   }
 
   async open(project, folderId = null, container = null) {
     this.activeProject = project;
     this.folderId = folderId;
     if (container) this.container = container;
-    this.scriptName = this.getUniqueScriptName('user_flow_k6.js');
 
-    // Browser-Liste abrufen
+    // 1. Browser-Liste abrufen
     try {
       const res = await fetch('/api/v1/recording/browsers');
       if (res.ok) {
@@ -73,70 +108,134 @@ export class RecorderView {
         { id: 'chrome', name: 'Google Chrome', installed: true }
       ];
     }
-
     const installed = this.browsers.filter(b => b.installed);
     this.selectedBrowserId = installed.length > 0 ? installed[0].id : 'chrome';
 
+    // 2. Zuletzt genutzte URLs (LRU aus DB) laden
+    await this.loadRecentUrls();
+
+    // Default URL setzen falls leer
+    if (!this.startUrl) {
+      if (this.recentUrls.length > 0) {
+        this.startUrl = this.recentUrls[0];
+      } else {
+        this.startUrl = 'https://test.k6.io';
+      }
+    }
+
     this.render();
+  }
+
+  async loadRecentUrls() {
+    try {
+      const token = localStorage.getItem('luprunner_token');
+      const headers = {};
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      const res = await fetch('/api/v1/recording/recent-urls', { headers });
+      if (res.ok) {
+        const data = await res.json();
+        this.recentUrls = data.recent_urls || [];
+      }
+    } catch (e) {
+      console.warn('[RecorderView] Fehler beim Laden der Recent URLs:', e);
+      this.recentUrls = [];
+    }
+  }
+
+  async removeRecentUrl(url) {
+    if (!url) return;
+    try {
+      const token = localStorage.getItem('luprunner_token');
+      const headers = {};
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+
+      const res = await fetch(`/api/v1/recording/recent-urls?url=${encodeURIComponent(url)}`, {
+        method: 'DELETE',
+        headers
+      });
+      if (res.ok) {
+        const data = await res.json();
+        this.recentUrls = data.recent_urls || this.recentUrls.filter(u => u !== url);
+      } else {
+        this.recentUrls = this.recentUrls.filter(u => u !== url);
+      }
+    } catch (e) {
+      this.recentUrls = this.recentUrls.filter(u => u !== url);
+    }
+    this.renderRecentSections();
   }
 
   render() {
     if (!this.container) return;
 
     const elapsedTime = this.getElapsedFormatted();
+    const recordings = this.getRecordings();
 
     this.container.innerHTML = renderRecorderViewTemplate({
       startUrl: this.startUrl,
-      domainFilters: this.domainFilters,
       captureBrowserEvents: this.captureBrowserEvents,
-      scriptName: this.scriptName,
       browsers: this.browsers,
       selectedBrowserId: this.selectedBrowserId,
       isRecording: this.isRecording,
       elapsedTime,
       transactions: this.transactions,
       events: this.events,
-      requestsCount: this.requestsCount
+      requestsCount: this.requestsCount,
+      recordings,
+      recentUrls: this.recentUrls,
+      searchQuery: this.searchQuery
     });
 
     if (window.lucide) window.lucide.createIcons();
     this.bindEvents();
   }
 
+  renderRecentSections() {
+    if (!this.container) return;
+
+    // Chips im Hero aktualisieren
+    const chipsContainer = this.container.querySelector('#view-recent-chips');
+    if (chipsContainer) {
+      chipsContainer.innerHTML = renderRecentChips(this.recentUrls);
+    }
+
+    // Sidebar RECENT URLS aktualisieren
+    const recentSidebar = this.container.querySelector('#rec-recent-urls-list');
+    if (recentSidebar) {
+      recentSidebar.innerHTML = renderRecentUrlsList(this.recentUrls);
+    }
+
+    if (window.lucide) window.lucide.createIcons();
+    this.bindRecentUrlEvents();
+  }
+
+  renderRecordingsOnly() {
+    const listEl = this.container?.querySelector('#rec-recordings-list');
+    if (!listEl) return;
+    listEl.innerHTML = renderRecordingsList(this.getRecordings(), this.searchQuery);
+    if (window.lucide) window.lucide.createIcons();
+    this.bindRecordingListEvents();
+  }
+
   bindEvents() {
     if (!this.container) return;
 
-    // URL Input & Clear
+    // 1. Starting URL Input
     const urlInput = this.container.querySelector('#view-start-url');
-    const clearBtn = this.container.querySelector('#view-btn-clear-url');
-
     if (urlInput) {
       urlInput.addEventListener('input', (e) => {
         this.startUrl = e.target.value.trim();
-        if (clearBtn) clearBtn.classList.toggle('hidden', !this.startUrl);
       });
-
-      urlInput.addEventListener('change', () => {
-        this.extractDomainAndAddFilter(this.startUrl);
-        if (!this.isRecording) {
-          this.transactions = [this.getDefaultTransactionName(this.startUrl)];
+      urlInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          this.startRecording();
         }
-        this.renderChips();
       });
     }
 
-    if (clearBtn) {
-      clearBtn.addEventListener('click', () => {
-        this.startUrl = '';
-        if (urlInput) {
-          urlInput.value = '';
-          urlInput.focus();
-        }
-        clearBtn.classList.add('hidden');
-      });
-    }
-
-    // Capture Browser Events Checkbox
+    // 2. Checkbox: Browser Events
     const chkEvents = this.container.querySelector('#view-capture-events');
     if (chkEvents) {
       chkEvents.addEventListener('change', (e) => {
@@ -144,7 +243,7 @@ export class RecorderView {
       });
     }
 
-    // Browser & Script Name
+    // 3. Browser Select
     const selBrowser = this.container.querySelector('#view-browser-select');
     if (selBrowser) {
       selBrowser.addEventListener('change', (e) => {
@@ -152,117 +251,191 @@ export class RecorderView {
       });
     }
 
-    const inpScript = this.container.querySelector('#view-script-name');
-    if (inpScript) {
-      inpScript.addEventListener('input', (e) => {
-        this.scriptName = e.target.value.trim();
-      });
-    }
-
-    // Domain hinzufügen via Enter
-    const addDomainInput = this.container.querySelector('#view-add-domain-input');
-    if (addDomainInput) {
-      addDomainInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          this.addDomainFilter(addDomainInput.value.trim());
-          addDomainInput.value = '';
-        }
-      });
-    }
-
-    // Aufnahme starten (Einheitlicher Button)
+    // 4. Start & Stop Buttons
     this.container.querySelector('#btn-recorder-start-main')?.addEventListener('click', () => this.startRecording());
-    this.container.querySelector('#btn-recorder-start-top')?.addEventListener('click', () => this.startRecording());
-
-    // Aufnahme beenden
     this.container.querySelector('#btn-recorder-stop-view')?.addEventListener('click', () => this.stopRecording());
 
-    // Logs-Button in der Fehlerbox
+    // 5. Neuer Aufnahme-Button (Reset)
+    this.container.querySelector('#btn-rec-new-recording')?.addEventListener('click', () => {
+      this.startUrl = '';
+      this.hideError();
+      const inp = this.container.querySelector('#view-start-url');
+      if (inp) {
+        inp.value = '';
+        inp.focus();
+      }
+    });
+
+    // 6. HAR Import Button & Input
+    const importBtn = this.container.querySelector('#btn-rec-import-har');
+    const fileInput = this.container.querySelector('#rec-file-import-har');
+    if (importBtn && fileInput) {
+      importBtn.addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (file) this.importHarFile(file);
+      });
+    }
+
+    // 7. Search Input in Sidebar
+    const searchInput = this.container.querySelector('#rec-search-input');
+    if (searchInput) {
+      searchInput.addEventListener('input', (e) => {
+        this.searchQuery = e.target.value;
+        this.renderRecordingsOnly();
+      });
+    }
+
+    // 8. Logs-Button in der Fehlerbox
     this.container.querySelector('#btn-recorder-view-logs')?.addEventListener('click', () => {
       if (window.openLogsPanel) {
         window.openLogsPanel();
       }
     });
 
-    // Domain entfernen
-    this.bindChipEvents();
+    // 9. Events für Recordings & Recent URLs
+    this.bindRecordingListEvents();
+    this.bindRecentUrlEvents();
   }
 
-  renderChips() {
-    const container = this.container?.querySelector('#view-domain-chips');
-    if (!container) return;
-
-    const inputWrapper = container.querySelector('div:has(#view-add-domain-input)') || container.lastElementChild;
-    const chipsHtml = renderViewDomainChips(this.domainFilters);
-
-    container.innerHTML = chipsHtml;
-    if (inputWrapper) container.appendChild(inputWrapper);
-
-    if (window.lucide) window.lucide.createIcons();
-    this.bindChipEvents();
-
-    const addDomainInput = container.querySelector('#view-add-domain-input');
-    if (addDomainInput) {
-      addDomainInput.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') {
-          e.preventDefault();
-          this.addDomainFilter(addDomainInput.value.trim());
-          addDomainInput.value = '';
-        }
-      });
-    }
-  }
-
-  bindChipEvents() {
+  bindRecordingListEvents() {
     if (!this.container) return;
-    this.container.querySelectorAll('.view-btn-remove-domain').forEach(btn => {
-      btn.onclick = () => {
-        const domain = btn.getAttribute('data-domain');
-        this.removeDomainFilter(domain);
+
+    // Klick auf eine Aufnahme in der Liste -> Öffnen in HAR Studio
+    this.container.querySelectorAll('.rec-item').forEach(item => {
+      item.onclick = (e) => {
+        // Falls Rename-Button geklickt wurde, nicht öffnen
+        if (e.target.closest('.rec-btn-rename')) return;
+        const scriptId = item.getAttribute('data-script-id');
+        this.openRecordingById(scriptId);
+      };
+    });
+
+    // Klick auf Umbenennen-Icon
+    this.container.querySelectorAll('.rec-btn-rename').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const scriptId = btn.getAttribute('data-script-id');
+        const scriptName = btn.getAttribute('data-script-name');
+        this.renameRecording(scriptId, scriptName);
       };
     });
   }
 
-  extractDomainAndAddFilter(url) {
+  bindRecentUrlEvents() {
+    if (!this.container) return;
+
+    // Klick auf Chip-URL -> Übernehmen in Input
+    this.container.querySelectorAll('.rec-chip-url').forEach(chip => {
+      chip.onclick = () => {
+        const url = chip.getAttribute('data-url');
+        this.setUrl(url);
+      };
+    });
+
+    // Klick auf Chip-Entfernen (x)
+    this.container.querySelectorAll('.rec-chip-remove').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const url = btn.getAttribute('data-url');
+        this.removeRecentUrl(url);
+      };
+    });
+
+    // Klick auf Recent URL in Sidebar -> Übernehmen in Input
+    this.container.querySelectorAll('.rec-recent-url-item').forEach(item => {
+      item.onclick = () => {
+        const url = item.getAttribute('data-url');
+        this.setUrl(url);
+      };
+    });
+  }
+
+  setUrl(url) {
     if (!url) return;
-    try {
-      let fullUrl = url;
-      if (!fullUrl.startsWith('http://') && !fullUrl.startsWith('https://')) {
-        fullUrl = 'https://' + fullUrl;
-      }
-      const parsed = new URL(fullUrl);
-      const origin = `${parsed.protocol}//${parsed.hostname}`;
-      if (!this.domainFilters.includes(origin)) {
-        this.domainFilters.push(origin);
-      }
-    } catch (_) {}
-  }
-
-  addDomainFilter(domain) {
-    if (!domain) return;
-    let clean = domain.trim();
-    if (!clean.startsWith('http://') && !clean.startsWith('https://')) {
-      clean = 'https://' + clean;
-    }
-    try {
-      const parsed = new URL(clean);
-      const origin = `${parsed.protocol}//${parsed.hostname}`;
-      if (!this.domainFilters.includes(origin)) {
-        this.domainFilters.push(origin);
-        this.renderChips();
-      }
-    } catch (_) {
-      if (!this.domainFilters.includes(clean)) {
-        this.domainFilters.push(clean);
-        this.renderChips();
-      }
+    this.startUrl = url;
+    const inp = this.container?.querySelector('#view-start-url');
+    if (inp) {
+      inp.value = url;
+      inp.focus();
     }
   }
 
-  removeDomainFilter(domain) {
-    this.domainFilters = this.domainFilters.filter(d => d !== domain);
-    this.renderChips();
+  openRecordingById(scriptId) {
+    if (!this.activeProject || !this.activeProject.scripts) return;
+    const script = this.activeProject.scripts.find(s => String(s.id) === String(scriptId));
+    if (script && window.openHarStudio) {
+      window.openHarStudio(this.activeProject, script);
+    }
+  }
+
+  async renameRecording(scriptId, currentName) {
+    if (!this.activeProject) return;
+    const newName = prompt('Neuer Name für die Aufnahme (.har):', currentName);
+    if (!newName || newName.trim() === '' || newName === currentName) return;
+
+    let cleanName = newName.trim();
+    if (!cleanName.endsWith('.har')) {
+      cleanName += '.har';
+    }
+
+    const token = localStorage.getItem('luprunner_token');
+    try {
+      const res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts/${scriptId}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ name: cleanName })
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(`Umbenennen fehlgeschlagen: ${err.detail || 'Fehler'}`);
+        return;
+      }
+
+      const updated = await res.json();
+      // Lokales Skript aktualisieren
+      const existing = (this.activeProject.scripts || []).find(s => String(s.id) === String(scriptId));
+      if (existing) {
+        existing.name = updated.name;
+      }
+
+      this.renderRecordingsOnly();
+
+      if (window.luprunnerNotify) {
+        window.luprunnerNotify(`Aufnahme umbenannt in '${updated.name}'`, 'success', 3000);
+      }
+    } catch (e) {
+      console.error('Fehler beim Umbenennen der Aufnahme:', e);
+    }
+  }
+
+  async importHarFile(file) {
+    if (!file || !this.activeProject) return;
+    const reader = new FileReader();
+    reader.onload = async (e) => {
+      const content = e.target.result;
+      let targetFolderId = this.folderId;
+      if (!targetFolderId && this.activeProject.folders) {
+        const recFolder = this.activeProject.folders.find(f => (f.name || '').toLowerCase() === 'recordings');
+        if (recFolder) targetFolderId = recFolder.id;
+      }
+
+      const harName = file.name.endsWith('.har') ? file.name : `${file.name}.har`;
+      if (this.onScriptCreated) {
+        await this.onScriptCreated({
+          name: harName,
+          folder_id: targetFolderId,
+          content: content,
+          raw_har_content: content,
+          script_options_json: {}
+        });
+      }
+    };
+    reader.readAsText(file);
   }
 
   showError(msg) {
@@ -293,19 +466,29 @@ export class RecorderView {
       url = 'https://' + url;
     }
 
+    // Automatische Namensgenerierung: <domain> - <YYYY-MM-DD_HH-mm>.har
+    this.scriptName = this.generateRecordingScriptName(url);
+
+    // Filter auf Ursprungs-Domain
+    let domainFilters = [];
+    try {
+      const parsed = new URL(url);
+      domainFilters.push(`${parsed.protocol}//${parsed.hostname}`);
+    } catch (_) {}
+
     const token = localStorage.getItem('luprunner_token');
     const headers = { 'Content-Type': 'application/json' };
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
     try {
-      logService.info(`Starte Recording-Session für: ${url} (Browser: ${this.selectedBrowserId})...`, 'Recorder');
+      logService.info(`Starte Recording-Session für: ${url} (Skript: ${this.scriptName})...`, 'Recorder');
 
       const payload = {
         browser_id: this.selectedBrowserId,
         url: url,
-        domain_filters: this.domainFilters,
+        domain_filters: domainFilters,
         capture_browser_events: this.captureBrowserEvents,
-        script_name: this.scriptName || 'user_flow.js',
+        script_name: this.scriptName,
         project_id: this.activeProject?.id || null,
         folder_id: this.folderId
       };
@@ -329,9 +512,11 @@ export class RecorderView {
       this.events = [];
       this.requestsCount = 0;
 
+      // LRU-Liste nach dem Start neu laden (Backend hat URL gespeichert)
+      await this.loadRecentUrls();
+
       logService.success(`Recording Session aktiv. Chromium & LuP Dock gestartet für ${url}`, 'Recorder');
 
-      // Status an App & TabBar melden (damit Run-Toolbar auf REC umschaltet)
       if (this.onRecordingStateChange) {
         this.onRecordingStateChange(true, this.getElapsedFormatted());
       }
@@ -404,7 +589,7 @@ export class RecorderView {
     }
 
     if (this.requestsCount === 0 && (!stopData.flows_count || stopData.flows_count === 0)) {
-      logService.warn('Aufnahme beendet: Es wurden 0 HTTP-Requests erfasst. Wurde die Seite im gestarteten Browser aufgerufen?', 'Recorder');
+      logService.warn('Aufnahme beendet: Es wurden 0 HTTP-Requests erfasst.', 'Recorder');
     }
 
     logService.success(`Aufnahme beendet: ${this.transactions.length} Transaktion(en), ${this.requestsCount} Requests erfasst.`, 'Recorder');
@@ -417,7 +602,7 @@ export class RecorderView {
       window.luprunnerNotify(`Aufnahme beendet: ${this.requestsCount} Requests erfasst. Öffne HAR Studio...`, 'info', 3500);
     }
 
-    // Als echte .har Datei im 'recordings' Ordner anlegen
+    // Als .har Datei im 'recordings' Ordner anlegen
     let targetFolderId = this.folderId;
     if (!targetFolderId && this.activeProject?.folders) {
       const recFolder = this.activeProject.folders.find(f => (f.name || '').toLowerCase() === 'recordings');
@@ -425,8 +610,7 @@ export class RecorderView {
     }
 
     if (this.onScriptCreated && this.activeProject) {
-      const baseName = (this.scriptName || 'user_flow').replace(/\.(js|har|jmx)$/i, '') || 'user_flow';
-      const harName = `${baseName}.har`;
+      const harName = this.scriptName || this.generateRecordingScriptName(this.startUrl);
       const harContent = stopData.raw_har || JSON.stringify({ log: { version: "1.2", entries: [] } }, null, 2);
 
       await this.onScriptCreated({
@@ -443,19 +627,6 @@ export class RecorderView {
     }
 
     this.render();
-  }
-
-  generateK6ScriptContent() {
-    const transactions = this.transactions || [this.getDefaultTransactionName()];
-    return `// =====================================================================
-// luprunner Studio – Aufgezeichnetes Lastszenario (${this.scriptName})
-// Ziel-URL: ${this.startUrl}
-// Transaktionen: ${transactions.join(', ')}
-// ---------------------------------------------------------------------
-// HAR-Aufzeichnung abgeschlossen. Konfiguriere Domains, Assets und 
-// Korrelationen im HAR Studio und klicke auf 'k6-Skript generieren'.
-// =====================================================================
-`;
   }
 
   startPollingStatus() {
@@ -482,7 +653,6 @@ export class RecorderView {
               this.onRecordingStateChange(true, this.getElapsedFormatted());
             }
           } else if (this.isRecording) {
-            // Aufnahme wurde extern beendet (z.B. im In-Browser HUD)
             this.stopRecording(data.result);
           }
         }

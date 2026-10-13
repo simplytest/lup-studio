@@ -98,7 +98,7 @@ export class TabBar {
   }
 
   openTab(script) {
-    let tab = this.tabs.find(t => t.id === script.id);
+    let tab = this.tabs.find(t => String(t.id) === String(script.id));
     if (!tab) {
       tab = {
         id: script.id,
@@ -122,7 +122,7 @@ export class TabBar {
 
   openHarStudioTab(script, existingRecipe = null, targetScript = null) {
     const tabId = `har_studio_${script.id}`;
-    let tab = this.tabs.find(t => t.id === tabId);
+    let tab = this.tabs.find(t => String(t.id) === String(tabId));
     if (!tab) {
       tab = {
         id: tabId,
@@ -150,7 +150,7 @@ export class TabBar {
 
   openRecorderTab(project, folderId = null) {
     const tabId = 'recorder_tab';
-    let tab = this.tabs.find(t => t.id === tabId);
+    let tab = this.tabs.find(t => String(t.id) === String(tabId));
     if (!tab) {
       tab = {
         id: tabId,
@@ -181,7 +181,7 @@ export class TabBar {
   }
 
   closeTab(tabId, activateNext = true) {
-    const idx = this.tabs.findIndex(t => t.id === tabId);
+    const idx = this.tabs.findIndex(t => String(t.id) === String(tabId));
     if (idx === -1) return;
 
     const wasActive = this.tabs[idx].active;
@@ -201,7 +201,7 @@ export class TabBar {
   }
 
   setActive(tabId) {
-    this.tabs.forEach(t => t.active = (t.id === tabId));
+    this.tabs.forEach(t => t.active = (String(t.id) === String(tabId)));
     this.render();
     const active = this.getActiveTab();
     if (active && this.onTabChange) this.onTabChange(active);
@@ -212,7 +212,7 @@ export class TabBar {
   }
 
   markDirty(tabId, isDirty) {
-    const tab = this.tabs.find(t => t.id === tabId);
+    const tab = this.tabs.find(t => String(t.id) === String(tabId));
     if (tab && tab.isDirty !== isDirty) {
       tab.isDirty = isDirty;
       this.render();

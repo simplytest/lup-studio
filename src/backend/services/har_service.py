@@ -15,7 +15,8 @@ class HarConverterService:
         selected_entry_ids: Optional[List[int]] = None,
         excluded_domains: Optional[List[str]] = None,
         groups: Optional[List[Dict[str, Any]]] = None,
-        correlations: Optional[List[Dict[str, Any]]] = None
+        correlations: Optional[List[Dict[str, Any]]] = None,
+        notes: Optional[List[Dict[str, Any]]] = None
     ) -> str:
         """
         Konvertiert ein HAR-Archiv unter Verwendung des offiziellen Tools 'har-to-k6'
@@ -30,6 +31,16 @@ class HarConverterService:
         entries = har_data.get("log", {}).get("entries", [])
         if not entries:
             raise ValueError("Das HAR-Archiv enthält keine HTTP-Aufrufe (log.entries ist leer).")
+
+        # Notizen aus HAR-Einträgen sammeln falls nicht explizit übergeben
+        extracted_notes = list(notes or [])
+        for entry in entries:
+            n_text = entry.get("comment") or entry.get("note")
+            if n_text:
+                extracted_notes.append({
+                    "note": n_text,
+                    "transaction": entry.get("pageref", "")
+                })
 
         # 2. HAR vorfiltern und mit Gruppen/Pages anreichern
         if selected_entry_ids is not None or excluded_domains or filter_assets or groups:
@@ -49,11 +60,12 @@ class HarConverterService:
         # 3. Ausführen über har-to-k6 in Docker
         converted_script = cls._run_har_to_k6_docker(raw_har_str)
 
-        # 4. Korrelationen und Gruppen injizieren
+        # 4. Korrelationen, Notizen und Gruppen injizieren
         converted_script = HarFilterService.inject_correlations_and_groups(
             converted_script,
             groups=groups,
-            correlations=correlations
+            correlations=correlations,
+            notes=extracted_notes
         )
 
         # 5. Falls setup() oder teardown() noch nicht vorhanden sind, Lifecycle-Blöcke ergänzen
