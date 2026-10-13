@@ -53,6 +53,7 @@ from src.backend.api.system_router import router as system_router
 from src.backend.api.recording_router import router as recording_router
 from src.backend.api.execution_router import router as execution_router
 from src.backend.api.har_router import router as har_router
+from src.backend.api.sla_router import router as sla_router
 app.include_router(auth_router)
 app.include_router(project_router)
 app.include_router(settings_router)
@@ -61,6 +62,15 @@ app.include_router(system_router)
 app.include_router(recording_router)
 app.include_router(execution_router)
 app.include_router(har_router)
+app.include_router(sla_router)
+
+# Neue Tabellen (z.B. sla_classes) automatisch anlegen
+try:
+    from src.backend.db.connection import Base
+    import src.backend.db.models
+    Base.metadata.create_all(bind=engine)
+except Exception as e:
+    print(f"[DB Init Notice] {e}")
 
 # Statisches modulares Frontend ausliefern
 FRONTEND_DIR = Path(__file__).parent.parent / "frontend"

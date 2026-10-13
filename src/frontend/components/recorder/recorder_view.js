@@ -620,6 +620,7 @@ export class RecorderView {
         raw_har_content: harContent,
         raw_events_json: stopData.raw_events || null,
         script_options_json: {
+          display_name: harName.replace(/\.har$/i, ''),
           har_studio_manifest: stopData.manifest || null,
           raw_events_json: stopData.raw_events || null
         }

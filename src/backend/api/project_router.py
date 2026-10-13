@@ -1,7 +1,8 @@
 import uuid
-from typing import List
+from datetime import datetime, timezone
+from typing import List, Optional
 from pydantic import BaseModel
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Body
 from sqlalchemy.orm import Session
 
 from src.backend.db.connection import get_db
@@ -58,10 +59,18 @@ def enrich_script_companions(p, s: ScriptResponse, all_scripts: List[ScriptRespo
     script_stem = Path(s.name).stem
     expected_har_name = f"{script_stem}.har"
 
+    # Wenn ein Kochrezept vorhanden ist: Die Quell-HAR direkt als Begleitdatei referenzieren (KEINE Umbenennung auf Disk!)
+    recipe = (s.script_options_json or {}).get("har_recipe")
+    if recipe and recipe.get("source_har_file"):
+        source_har_name = recipe.get("source_har_file")
+        companions.append({"name": source_har_name, "type": "har", "source": "recipe"})
+        s.companion_files = companions
+        return s
+
     # 1. Exakter Match auf Festplatte (case-insensitive stem match)
     exact_disk_file = next((df for df in disk_har_files if df.stem.lower() == script_stem.lower()), None)
 
-    # 2. Self-Healing: Falls noch kein exakter Treffer existiert, aber eine alte/unbenannte HAR auf Disk liegt
+    # 2. Self-Healing: Nur für Legacy-Skripte im selben Ordner; NIEMALS Dateien im recordings-Ordner umbenennen!
     if not exact_disk_file and dp and dp.exists() and disk_har_files:
         other_stems = [
             Path(other.name).stem.lower()
@@ -69,6 +78,9 @@ def enrich_script_companions(p, s: ScriptResponse, all_scripts: List[ScriptRespo
             if str(other.id) != str(s.id)
         ]
         for df in list(disk_har_files):
+            # Standalone HARs im recordings-Ordner sind vollwertige Aufnahmen und dürfen niemals umbenannt werden
+            if "recordings" in df.parts:
+                continue
             if df.stem.lower() not in other_stems:
                 is_candidate = (
                     (len(all_scripts or []) <= 1) or
@@ -286,6 +298,15 @@ def create_folder(
     if local_path:
         folder_disk_path = s_repo.get_folder_disk_path(folder.id, project_id)
         GitWorkspaceService.create_folder(local_path, folder_disk_path)
+        all_s = s_repo.list_scripts(project_id)
+        all_f = s_repo.list_folders(project_id)
+        GitWorkspaceService.save_workspace_manifest(
+            local_disk_path=local_path,
+            project=project,
+            scripts=all_s,
+            folders=all_f,
+            commit_msg=f"Add folder to workspace manifest: {req.name}"
+        )
 
     return FolderResponse.model_validate(folder)
 
@@ -315,8 +336,18 @@ def update_folder(
 
     new_disk_path = s_repo.get_folder_disk_path(folder_id, project_id)
     local_path = project.config_json.get("local_disk_path") if project.config_json else None
-    if local_path and old_disk_path != new_disk_path:
-        GitWorkspaceService.rename_folder(local_path, old_disk_path, new_disk_path)
+    if local_path:
+        if old_disk_path != new_disk_path:
+            GitWorkspaceService.rename_folder(local_path, old_disk_path, new_disk_path)
+        all_s = s_repo.list_scripts(project_id)
+        all_f = s_repo.list_folders(project_id)
+        GitWorkspaceService.save_workspace_manifest(
+            local_disk_path=local_path,
+            project=project,
+            scripts=all_s,
+            folders=all_f,
+            commit_msg=f"Update folder in workspace manifest: {updated.name}"
+        )
 
     return FolderResponse.model_validate(updated)
 
@@ -339,11 +370,22 @@ def delete_folder(
 
     old_disk_path = s_repo.get_folder_disk_path(folder_id, project_id)
     local_path = project.config_json.get("local_disk_path") if project.config_json else None
-    if local_path:
+    if local_path and old_disk_path:
         GitWorkspaceService.delete_folder(local_path, old_disk_path)
 
     if not s_repo.delete_folder(folder_id, project_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ordner nicht gefunden.")
+
+    if local_path:
+        all_s = s_repo.list_scripts(project_id)
+        all_f = s_repo.list_folders(project_id)
+        GitWorkspaceService.save_workspace_manifest(
+            local_disk_path=local_path,
+            project=project,
+            scripts=all_s,
+            folders=all_f,
+            commit_msg=f"Delete folder from workspace manifest: {existing_folder.name}"
+        )
     return None
 
 # ==========================================
@@ -380,13 +422,27 @@ def create_script(
     if req.raw_events_json and "raw_events_json" not in opts:
         opts["raw_events_json"] = req.raw_events_json
 
+    is_har_recording = clean_name.lower().endswith(".har") or bool(req.raw_har_content)
+    display_candidate = clean_name
+    if opts.get("display_name"):
+        display_candidate = opts["display_name"]
+
+    target_script_id = uuid.uuid4()
+    if is_har_recording:
+        physical_script_name = f"{target_script_id}.har"
+        opts["display_name"] = display_candidate
+    else:
+        physical_script_name = clean_name
+        opts.setdefault("display_name", clean_name)
+
     script = s_repo.create_script(
         project_id=project_id,
-        name=clean_name,
+        name=physical_script_name,
         content=req.content or "",
         folder_id=req.folder_id,
         script_options_json=opts,
-        raw_har_content=req.raw_har_content
+        raw_har_content=req.raw_har_content,
+        script_id=target_script_id
     )
 
     local_path = project.config_json.get("local_disk_path") if project.config_json else None
@@ -400,7 +456,7 @@ def create_script(
             script_name=script.name,
             content=script.content,
             subfolder=subfolder,
-            commit_msg=f"Create script: {script.name}"
+            commit_msg=f"Create script: {script.name} ({display_candidate})"
         )
 
         # 2. Wenn HAR vorhanden: Original-HAR und Arbeitskopie-HAR sichern
@@ -432,24 +488,35 @@ def create_script(
                 commit_msg=f"Save recording events: {stem}.events.json"
             )
 
-        # 4. Initiales Recipe-Manifest sichern
-        manifest_data = (req.script_options_json or {}).get("har_studio_manifest")
-        if not manifest_data and req.raw_har_content:
-            manifest_data = {
-                "version": "1.0",
-                "source_har": f"{stem}.original.har",
-                "filter_assets": True,
-                "excluded_domains": [],
-                "correlations": []
+        # 4. Metadaten in DB aktualisieren
+        meta_data = dict(script.script_options_json or {})
+        meta_data.setdefault("$schema_version", "1.0")
+        meta_data.setdefault("id", str(script.id))
+        meta_data.setdefault("display_name", display_candidate)
+        meta_data.setdefault("description", meta_data.get("description") or "")
+        meta_data.setdefault("tags", meta_data.get("tags") or [])
+        meta_data.setdefault("references", meta_data.get("references") or {})
+
+        if (req.name.endswith(".har") or is_har_recording) and "recording_context" not in meta_data:
+            meta_data["recording_context"] = {
+                "recorded_at": datetime.now(timezone.utc).isoformat(),
+                "has_events": bool(req.raw_events_json)
             }
-        if manifest_data:
-            GitWorkspaceService.save_script_file(
-                local_disk_path=local_path,
-                script_name=f"{stem}.har.manifest.json",
-                content=json.dumps(manifest_data, indent=2),
-                subfolder=subfolder,
-                commit_msg=f"Save initial recipe manifest: {stem}.har.manifest.json"
-            )
+
+        script.script_options_json = meta_data
+        db.commit()
+        db.refresh(script)
+
+        # 5. Zentrales workspace.json aktualisieren (ersetzt einzelne .meta.json)
+        all_s = s_repo.list_scripts(project_id)
+        all_f = s_repo.list_folders(project_id)
+        GitWorkspaceService.save_workspace_manifest(
+            local_disk_path=local_path,
+            project=project,
+            scripts=all_s,
+            folders=all_f,
+            commit_msg=f"Add script to workspace manifest: {req.name}"
+        )
 
     resp = ScriptResponse.model_validate(script)
     return enrich_script_companions(project, resp, [resp])
@@ -643,6 +710,17 @@ def save_script_as(
             except Exception:
                 pass
 
+        # 6. Zentrales workspace.json Manifest aktualisieren (ersetzt einzelne .meta.json)
+        all_s = s_repo.list_scripts(project_id)
+        all_f = s_repo.list_folders(project_id)
+        GitWorkspaceService.save_workspace_manifest(
+            local_disk_path=local_path,
+            project=project,
+            scripts=all_s,
+            folders=all_f,
+            commit_msg=f"Save As script in workspace manifest: {new_script.name}"
+        )
+
     resp = ScriptResponse.model_validate(new_script)
     return enrich_script_companions(project, resp, [resp])
 
@@ -752,16 +830,40 @@ def update_script(
             commit_msg=f"Update script content: {new_name}"
         )
 
+    # 4. Metadaten in DB aktualisieren
+    new_stem = Path(new_name).stem
+    current_opts = dict(existing.script_options_json or {})
+    if req.script_options_json is not None:
+        current_opts.update(req.script_options_json)
+    current_opts.setdefault("$schema_version", "1.0")
+    current_opts.setdefault("id", str(script_id))
+    current_opts.setdefault("display_name", current_opts.get("display_name") or new_stem)
+    current_opts.setdefault("description", current_opts.get("description") or "")
+    current_opts.setdefault("tags", current_opts.get("tags") or [])
+    current_opts.setdefault("references", current_opts.get("references") or {})
+
     updated = s_repo.update_script(
         script_id=script_id,
         project_id=project_id,
         content=req.content,
         name=new_name,
         folder_id=target_folder_id,
-        script_options_json=req.script_options_json
+        script_options_json=current_opts
     )
     if not updated:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skript nicht gefunden.")
+
+    # 5. Zentrales workspace.json synchronisieren
+    if local_path:
+        all_s = s_repo.list_scripts(project_id)
+        all_f = s_repo.list_folders(project_id)
+        GitWorkspaceService.save_workspace_manifest(
+            local_disk_path=local_path,
+            project=project,
+            scripts=all_s,
+            folders=all_f,
+            commit_msg=f"Update workspace manifest: {new_name}"
+        )
 
     resp = ScriptResponse.model_validate(updated)
     return enrich_script_companions(project, resp, [resp])
@@ -794,6 +896,17 @@ def delete_script(
 
     if not s_repo.delete_script(script_id, project_id):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skript nicht gefunden.")
+
+    if local_path:
+        all_s = s_repo.list_scripts(project_id)
+        all_f = s_repo.list_folders(project_id)
+        GitWorkspaceService.save_workspace_manifest(
+            local_disk_path=local_path,
+            project=project,
+            scripts=all_s,
+            folders=all_f,
+            commit_msg=f"Remove script from workspace manifest: {script.name}"
+        )
     return None
 
 
@@ -836,6 +949,17 @@ def bulk_delete_scripts(
     for item in scripts_to_delete:
         if s_repo.delete_script(item["id"], project_id):
             deleted_count += 1
+
+    if local_path and deleted_count > 0:
+        all_s = s_repo.list_scripts(project_id)
+        all_f = s_repo.list_folders(project_id)
+        GitWorkspaceService.save_workspace_manifest(
+            local_disk_path=local_path,
+            project=project,
+            scripts=all_s,
+            folders=all_f,
+            commit_msg="Update workspace manifest after bulk delete"
+        )
 
     return {"deleted_count": deleted_count, "success": True}
 
@@ -1054,5 +1178,82 @@ def get_companion_file(
         return {"name": filename, "content": script.raw_har_content, "type": "har"}
 
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Datei '{filename}' nicht gefunden.")
+
+
+class RevealInExplorerRequest(BaseModel):
+    script_id: Optional[uuid.UUID] = None
+    folder_id: Optional[uuid.UUID] = None
+    filename: Optional[str] = None
+
+
+@router.post("/{project_id}/reveal")
+def reveal_in_explorer(
+    project_id: uuid.UUID,
+    req: RevealInExplorerRequest = Body(default=RevealInExplorerRequest()),
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Öffnet das System-Dateifenster (macOS Finder, Windows Explorer, Linux File Manager)
+    und markiert die angegebene Datei bzw. öffnet den Ordner.
+    """
+    p_repo = ProjectRepository(db)
+    project = p_repo.get_by_id(project_id, current_user.id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
+
+    local_disk = project.config_json.get("local_disk_path") if project.config_json else None
+    if not local_disk:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Projekt besitzt keinen lokalen Festplattenpfad.")
+
+    base_dir = Path(os.path.expanduser(local_disk)).resolve()
+    if not base_dir.exists():
+        base_dir.mkdir(parents=True, exist_ok=True)
+
+    s_repo = ScriptRepository(db)
+    target_path = base_dir
+
+    if req.script_id:
+        script = s_repo.get_script(req.script_id, project_id)
+        if script:
+            sub = s_repo.get_folder_disk_path(script.folder_id, project_id) if script.folder_id else None
+            if sub:
+                target_path = base_dir / sub / script.name
+            else:
+                target_path = base_dir / script.name
+    elif req.folder_id:
+        sub = s_repo.get_folder_disk_path(req.folder_id, project_id)
+        if sub:
+            target_path = base_dir / sub
+    elif req.filename:
+        target_path = base_dir / req.filename
+
+    reveal_target = target_path
+    if not reveal_target.exists():
+        if reveal_target.parent.exists():
+            reveal_target = reveal_target.parent
+        else:
+            reveal_target = base_dir
+
+    import platform
+    sys_name = platform.system()
+    try:
+        if sys_name == "Darwin":  # macOS Finder
+            if reveal_target.is_file():
+                subprocess.Popen(["open", "-R", str(reveal_target)])
+            else:
+                subprocess.Popen(["open", str(reveal_target)])
+        elif sys_name == "Windows":  # Windows Explorer
+            if reveal_target.is_file():
+                subprocess.Popen(["explorer.exe", f"/select,{str(reveal_target)}"])
+            else:
+                subprocess.Popen(["explorer.exe", str(reveal_target)])
+        else:  # Linux
+            folder_to_open = reveal_target if reveal_target.is_dir() else reveal_target.parent
+            subprocess.Popen(["xdg-open", str(folder_to_open)])
+        return {"success": True, "path": str(reveal_target)}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Fehler beim Öffnen des Dateimanagers: {e}")
+
 
 

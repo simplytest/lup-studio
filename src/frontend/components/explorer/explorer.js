@@ -17,8 +17,10 @@
 import { ProjectModal } from './project_modal.js';
 import { NewItemModal } from './new_item_modal.js';
 import { SaveAsModal } from './save_as_modal.js';
+import { MetadataModal } from './metadata_modal.js';
 import { RecorderModal as RecordModal } from '../recorder/recorder_modal.js';
 import { ContextMenu } from './context_menu.js';
+import { renderPropertiesPanelTemplate } from './properties_panel.template.js';
 
 export class Explorer {
   constructor(onScriptSelect, onSaveRequest, onProjectChange, onSaveAsRequest = null) {
@@ -37,6 +39,7 @@ export class Explorer {
     this.activeFolderId = null; // null = Standard-Root 'Skripte'
     this.targetImportFolderId = null;
     this.collapsedFolders = new Set(); // Eingeklappte Ordner ('root' oder folder.id)
+    this.isPropertiesCollapsed = localStorage.getItem('luprunner_explorer_props_collapsed') === 'true';
     this.width = parseInt(localStorage.getItem('luprunner_sidebar_width') || '260', 10);
 
     this.projectModal = new ProjectModal(
@@ -273,9 +276,16 @@ export class Explorer {
         ` : ''}
 
         <!-- DATEI- & ORDNERBAUM -->
-        <div id="explorer-tree-content" class="flex-1 overflow-y-auto p-1.5 space-y-0.5">
+        <div id="explorer-tree-content" class="flex-1 overflow-y-auto p-1.5 space-y-0.5 min-h-0">
           ${this.renderTreeHtml()}
         </div>
+
+        <!-- AUSKLAPPBARE EIGENSCHAFTEN (PROPERTIES) -->
+        ${renderPropertiesPanelTemplate({
+          isCollapsed: this.isPropertiesCollapsed,
+          script: (this.activeProject?.scripts || []).find(s => s.id === this.activeScriptId) || null,
+          project: this.activeProject
+        })}
       </div>
     `;
 
@@ -470,10 +480,13 @@ export class Explorer {
       scriptIconClass = isScriptActive ? 'text-emerald-500 dark:text-emerald-400' : 'text-emerald-600 dark:text-emerald-500';
     }
 
+    const displayName = script.script_options_json?.display_name || script.name;
+    const isCustomDisplay = !!(script.script_options_json?.display_name && script.script_options_json.display_name !== script.name);
+
     return `
       <div class="script-wrapper" data-script-id="${script.id}">
         <div class="script-node script-item group p-1.5 rounded ${isScriptActive ? 'is-active' : ''} ${isMultiSelected ? 'ring-1 ring-indigo-500/60 bg-indigo-500/10' : ''} cursor-pointer flex items-center justify-between"
-             data-script-id="${script.id}" data-is-har="${isHar ? 'true' : 'false'}" draggable="true" title="${isHar ? `HAR-Aufnahme '${script.name}' öffnen` : `Skript '${script.name}' öffnen`}">
+             data-script-id="${script.id}" data-is-har="${isHar ? 'true' : 'false'}" draggable="true" title="${isHar ? `HAR-Aufnahme '${this.escape(displayName)}' öffnen` : `Skript '${this.escape(displayName)}' öffnen`}">
           <div class="flex items-center space-x-1.5 truncate">
             <button class="btn-check-script p-0.5 rounded ${isMultiSelected ? 'text-indigo-400 opacity-100' : 'text-slate-500 opacity-0 group-hover:opacity-100 hover:text-indigo-300'} transition-opacity shrink-0 cursor-pointer" 
                     data-script-id="${script.id}" 
@@ -488,7 +501,10 @@ export class Explorer {
               <span class="w-2 h-2 rounded-full bg-amber-500 dark:bg-amber-400 shrink-0" title="Aufgezeichnetes HAR"></span>
             `}
             <i data-lucide="${scriptIcon}" class="w-3.5 h-3.5 ${scriptIconClass} shrink-0"></i>
-            <span class="truncate font-mono">${script.name}</span>
+            <span class="truncate ${isCustomDisplay ? 'font-sans font-medium text-slate-100' : 'font-mono'}" 
+                  title="${this.escape(displayName)}">
+              ${this.escape(displayName)}
+            </span>
           </div>
           <div class="flex items-center space-x-1 shrink-0">
             ${isHar ? `
@@ -771,9 +787,12 @@ export class Explorer {
       badge.onclick = (e) => {
         e.stopPropagation();
         const sId = badge.getAttribute('data-script-id');
+        this.activeScriptId = sId;
+        this.activeCompanionFile = null;
         const script = (this.activeProject?.scripts || []).find(s => s.id === sId);
         if (script && window.openHarStudio) {
           window.openHarStudio(this.activeProject, script);
+          this.render();
         }
       };
     });
@@ -783,9 +802,12 @@ export class Explorer {
       badge.onclick = async (e) => {
         e.stopPropagation();
         const sId = badge.getAttribute('data-script-id');
+        this.activeScriptId = sId;
+        this.activeCompanionFile = null;
         const script = (this.activeProject?.scripts || []).find(s => s.id === sId);
         if (script) {
           await this.openHarStudioForScript(script);
+          this.render();
         }
       };
     });
@@ -849,7 +871,10 @@ export class Explorer {
         if (isHar) {
           const script = (this.activeProject?.scripts || []).find(s => s.id === sId);
           if (script && window.openHarStudio) {
+            this.activeScriptId = sId;
+            this.activeCompanionFile = null;
             window.openHarStudio(this.activeProject, script);
+            this.render();
             return;
           }
         }
@@ -858,11 +883,123 @@ export class Explorer {
       };
     });
 
+    // AUSKLAPPBARE EIGENSCHAFTEN (PROPERTIES) PANEL EVENTS
+    this.bindPropertiesPanelEvents();
+
     // DRAG & DROP FÜR SKRIPTE (In Ordner verschieben)
     this.bindDragAndDrop();
 
     // KONTEXTMENÜS AN DEN BAUMKNOTEN
     this.bindContextMenus();
+  }
+
+  bindPropertiesPanelEvents() {
+    // 1. Accordion Toggle (Auf-/Zuklappen)
+    const btnToggle = this.container.querySelector('#btn-toggle-properties');
+    if (btnToggle) {
+      btnToggle.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.isPropertiesCollapsed = !this.isPropertiesCollapsed;
+        try {
+          localStorage.setItem('luprunner_explorer_props_collapsed', String(this.isPropertiesCollapsed));
+        } catch (_) {}
+        this.render();
+      };
+    }
+
+    // 2. Eigenschaften speichern
+    const btnSave = this.container.querySelector('#btn-save-properties');
+    if (btnSave) {
+      btnSave.onclick = async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!this.activeProject || !this.activeScriptId) return;
+        const script = (this.activeProject.scripts || []).find(s => s.id === this.activeScriptId);
+        if (!script) return;
+
+        const inpDisplay = this.container.querySelector('#prop-display-name');
+        const txtDesc = this.container.querySelector('#prop-description');
+        const inpTags = this.container.querySelector('#prop-tags');
+        const inpTicket = this.container.querySelector('#prop-ticket-url');
+
+        const displayName = inpDisplay ? inpDisplay.value.trim() : script.name;
+        const description = txtDesc ? txtDesc.value.trim() : '';
+        const rawTags = inpTags ? inpTags.value : '';
+        const tags = rawTags.split(',').map(t => t.trim()).filter(Boolean);
+        const ticketUrl = inpTicket ? inpTicket.value.trim() : '';
+
+        let opts = {};
+        try {
+          opts = JSON.parse(JSON.stringify(script.script_options_json || {}));
+        } catch (_) {
+          opts = { ...(script.script_options_json || {}) };
+        }
+
+        opts.$schema_version = '1.0';
+        opts.id = String(script.id);
+        opts.display_name = displayName || script.name;
+        opts.description = description;
+        opts.tags = tags;
+        opts.references = opts.references || {};
+        if (ticketUrl) {
+          opts.references.ticket_url = ticketUrl;
+        } else {
+          delete opts.references.ticket_url;
+        }
+
+        const token = localStorage.getItem('luprunner_token');
+        const headers = { 'Content-Type': 'application/json' };
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+
+        try {
+          btnSave.disabled = true;
+          const res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts/${script.id}`, {
+            method: 'PUT',
+            headers,
+            body: JSON.stringify({
+              script_options_json: opts
+            })
+          });
+
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            alert(`Fehler beim Speichern der Eigenschaften: ${err.detail || 'Serverfehler'}`);
+            btnSave.disabled = false;
+            return;
+          }
+
+          const updated = await res.json();
+          script.script_options_json = updated.script_options_json;
+
+          if (window.luprunnerNotify) {
+            window.luprunnerNotify(`Eigenschaften für '${opts.display_name}' gespeichert`, 'success', 3000);
+          }
+
+          this.render();
+        } catch (e) {
+          console.error('Fehler beim Speichern der Eigenschaften:', e);
+          alert('Verbindungsfehler beim Speichern der Eigenschaften.');
+          if (btnSave) btnSave.disabled = false;
+        }
+      };
+    }
+
+    // 3. Enter-Taste in einzeiligen Eingabefeldern löst Speichern aus
+    [
+      this.container.querySelector('#prop-display-name'),
+      this.container.querySelector('#prop-tags'),
+      this.container.querySelector('#prop-ticket-url')
+    ].forEach(input => {
+      if (input) {
+        input.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            this.container.querySelector('#btn-save-properties')?.click();
+          }
+        });
+      }
+    });
   }
 
   bindDragAndDrop() {
@@ -922,6 +1059,31 @@ export class Explorer {
           }
         }
       });
+    }
+  }
+
+  async revealInExplorer({ scriptId = null, folderId = null, filename = null } = {}) {
+    if (!this.activeProject) return;
+    const token = localStorage.getItem('luprunner_token');
+    try {
+      const resp = await fetch(`/api/v1/projects/${this.activeProject.id}/reveal`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          script_id: scriptId,
+          folder_id: (folderId && folderId !== 'root') ? folderId : null,
+          filename: filename
+        })
+      });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        console.warn('Reveal in Explorer fehlgeschlagen:', err);
+      }
+    } catch (e) {
+      console.warn('Reveal in Explorer Fehler:', e);
     }
   }
 
@@ -1004,6 +1166,20 @@ export class Explorer {
               icon: 'copy',
               action: () => this.duplicateScript(script)
             },
+            {
+              label: 'Im Datei-Manager anzeigen (Reveal in Finder)',
+              icon: 'folder-open',
+              action: () => this.revealInExplorer({ scriptId: script.id })
+            },
+            {
+              label: 'Eigenschaften anzeigen / bearbeiten',
+              icon: 'sliders-horizontal',
+              action: () => {
+                this.activeScriptId = script.id;
+                this.isPropertiesCollapsed = false;
+                this.render();
+              }
+            },
             { separator: true }
           ];
 
@@ -1063,7 +1239,12 @@ export class Explorer {
             action: () => this.promptMoveScript(script)
           },
           {
-            label: 'Umbenennen...',
+            label: 'Metadaten & Notizen bearbeiten...',
+            icon: 'file-text',
+            action: () => this.openMetadataModal(script)
+          },
+          {
+            label: 'Umbenennen (Dateiname)...',
             icon: 'edit-2',
             action: () => this.renameScript(script)
           },
@@ -1071,6 +1252,11 @@ export class Explorer {
             label: 'Duplizieren',
             icon: 'copy',
             action: () => this.duplicateScript(script)
+          },
+          {
+            label: 'Im Datei-Manager anzeigen (Reveal in Finder)',
+            icon: 'folder-open',
+            action: () => this.revealInExplorer({ scriptId: script.id })
           }
         ];
 
@@ -1158,6 +1344,12 @@ export class Explorer {
               label: 'Browser-Aufzeichnung...',
               icon: 'video',
               action: () => this.startBrowserRecording(recFolder ? recFolder.id : null)
+            },
+            { separator: true },
+            {
+              label: 'Im Datei-Manager anzeigen (Reveal in Finder)',
+              icon: 'folder-open',
+              action: () => this.revealInExplorer({ folderId: null })
             }
           ]);
           return;
@@ -1203,6 +1395,11 @@ export class Explorer {
               label: 'Ordner umbenennen...',
               icon: 'edit-2',
               action: () => this.renameFolder(folder)
+            },
+            {
+              label: 'Im Datei-Manager anzeigen (Reveal in Finder)',
+              icon: 'folder-open',
+              action: () => this.revealInExplorer({ folderId: folder.id })
             },
             { separator: true },
             {
@@ -1261,6 +1458,11 @@ export class Explorer {
             icon: 'edit-2',
             action: () => this.renameFolder(folder)
           },
+          {
+            label: 'Im Datei-Manager anzeigen (Reveal in Finder)',
+            icon: 'folder-open',
+            action: () => this.revealInExplorer({ folderId: folder.id })
+          },
           { separator: true },
           {
             label: 'Ordner löschen',
@@ -1288,6 +1490,11 @@ export class Explorer {
             label: 'Neuer Ordner...',
             icon: 'folder-plus',
             action: () => this.newItemModal.open('folder', this.activeProject.id, null)
+          },
+          {
+            label: 'Projekt im Datei-Manager anzeigen (Reveal in Finder)',
+            icon: 'folder-open',
+            action: () => this.revealInExplorer()
           },
           { separator: true },
           {
@@ -1690,34 +1897,38 @@ export class Explorer {
   }
 
   async renameScript(script) {
-    const newName = prompt('Neuer Skriptname:', script.name);
-    if (!newName || newName.trim() === '' || newName === script.name) return;
-
-    const existingInFolder = (this.activeProject.scripts || []).filter(s => (s.folder_id || null) === (script.folder_id || null) && s.id !== script.id);
-    if (existingInFolder.some(s => s.name.toLowerCase() === newName.trim().toLowerCase())) {
-      alert(`Ein Skript mit dem Namen "${newName.trim()}" existiert bereits in diesem Ordner.`);
-      return;
-    }
+    const isHar = (script.name || '').toLowerCase().endsWith('.har');
+    const currentDisplay = script.script_options_json?.display_name || script.name;
+    const newName = prompt('Neuer Name:', currentDisplay);
+    if (!newName || newName.trim() === '' || newName === currentDisplay) return;
 
     const token = localStorage.getItem('luprunner_token');
     try {
+      let bodyData = {};
+      if (isHar) {
+        // Bei HAR-Aufnahmen bleibt die GUID der physische Dateiname, nur display_name wird aktualisiert
+        const cleanDisplay = newName.trim();
+        const updatedOpts = { ...(script.script_options_json || {}), display_name: cleanDisplay };
+        bodyData = { script_options_json: updatedOpts };
+      } else {
+        const cleanName = newName.trim();
+        const existingInFolder = (this.activeProject.scripts || []).filter(s => (s.folder_id || null) === (script.folder_id || null) && s.id !== script.id);
+        if (existingInFolder.some(s => s.name.toLowerCase() === cleanName.toLowerCase())) {
+          alert(`Ein Skript mit dem Namen "${cleanName}" existiert bereits in diesem Ordner.`);
+          return;
+        }
+        bodyData = { name: cleanName };
+      }
+
       const res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts/${script.id}`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${token}`
         },
-        body: JSON.stringify({ name: newName.trim() })
+        body: JSON.stringify(bodyData)
       });
       if (res.ok) {
-        const updated = await res.json().catch(() => null);
-        if (this.activeCompanionFile && updated && updated.name) {
-          const oldStem = script.name.includes('.') ? script.name.substring(0, script.name.lastIndexOf('.')) : script.name;
-          const newStem = updated.name.includes('.') ? updated.name.substring(0, updated.name.lastIndexOf('.')) : updated.name;
-          if (this.activeCompanionFile.toLowerCase() === `${oldStem}.har`.toLowerCase()) {
-            this.activeCompanionFile = `${newStem}.har`;
-          }
-        }
         await this.loadProjects();
       } else {
         const err = await res.json().catch(() => ({}));
@@ -1726,6 +1937,14 @@ export class Explorer {
     } catch (e) {
       console.error('Fehler beim Umbenennen des Skripts:', e);
     }
+  }
+
+  openMetadataModal(script) {
+    if (!this.activeProject || !script) return;
+    const modal = new MetadataModal(this.activeProject, script, async () => {
+      await this.loadProjects();
+    });
+    modal.open();
   }
 
   async duplicateScript(script) {

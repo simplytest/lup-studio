@@ -3,7 +3,7 @@ import shutil
 import json
 import subprocess
 from pathlib import Path
-from typing import Tuple, Dict, Any, Optional
+from typing import Tuple, Dict, Any, Optional, List
 
 K6_STARTER_TEMPLATE = """import http from 'k6/http';
 import { check, group, sleep } from 'k6';
@@ -132,6 +132,37 @@ class GitWorkspaceService:
         recordings_dir.mkdir(parents=True, exist_ok=True)
         (recordings_dir / ".gitkeep").touch()
 
+        # Initiales Workspace-Manifest schreiben (Multi-Protokoll: files mit type & script_type)
+        initial_manifest = {
+            "$schema_version": "2.0",
+            "workspace": {
+                "id": None,
+                "name": project_name,
+                "type": "multiprotocol",
+                "default_engine": engine_type
+            },
+            "folders": [
+                { "id": None, "name": "recordings", "parent_id": None }
+            ],
+            "files": [
+                {
+                    "id": None,
+                    "name": script_name,
+                    "folder_id": None,
+                    "display_name": script_name,
+                    "type": "script",
+                    "script_type": engine_type,
+                    "properties": {
+                        "description": "",
+                        "tags": [],
+                        "references": {},
+                        "har_recipe": None
+                    }
+                }
+            ]
+        }
+        (project_dir / "workspace.json").write_text(json.dumps(initial_manifest, indent=2, ensure_ascii=False), encoding="utf-8")
+
         # 6. Initialer Git Commit
         try:
             subprocess.run(["git", "add", "."], cwd=str(project_dir), check=True, capture_output=True)
@@ -173,6 +204,253 @@ class GitWorkspaceService:
             return True
 
     @classmethod
+    def save_workspace_manifest(
+        cls,
+        local_disk_path: str,
+        project,
+        scripts: list,
+        folders: list,
+        commit_msg: str = None
+    ) -> bool:
+        """
+        Sichert den gesamten Workspace-Zustand (Ordner, Skripte, Metadaten, Rezepte)
+        in einer hierarchischen, top-down gegliederten workspace.json im Projekt-Root
+        (workspace -> folders -> scripts -> properties) und committet in Git.
+        Entfernt alte, redundante .meta.json und .har.recipe.json Dateien.
+        """
+        if not local_disk_path:
+            return False
+        p = Path(os.path.expanduser(local_disk_path)).resolve()
+        if not p.exists():
+            p.mkdir(parents=True, exist_ok=True)
+
+        # 1. Ordnerliste (flach mit Referenz auf parent_id)
+        folder_list = []
+        for f in (folders or []):
+            f_id = getattr(f, "id", None) or (f.get("id") if isinstance(f, dict) else None)
+            f_name = getattr(f, "name", None) or (f.get("name") if isinstance(f, dict) else None)
+            f_parent = getattr(f, "parent_id", None) or (f.get("parent_id") if isinstance(f, dict) else None)
+            folder_list.append({
+                "id": str(f_id) if f_id else None,
+                "name": f_name,
+                "parent_id": str(f_parent) if f_parent else None
+            })
+
+        default_eng = getattr(project, "engine_type", "k6") if hasattr(project, "engine_type") else str(project.get("engine_type", "k6") if isinstance(project, dict) else "k6")
+
+        # 2. Dateiliste (files statt scripts) mit expliziten Typen & Multi-Protokoll Unterstützung
+        file_list = []
+        for s in (scripts or []):
+            s_id = getattr(s, "id", None) or (s.get("id") if isinstance(s, dict) else None)
+            s_name = getattr(s, "name", None) or (s.get("name") if isinstance(s, dict) else None)
+            s_folder_id = getattr(s, "folder_id", None) or (s.get("folder_id") if isinstance(s, dict) else None)
+            s_opts = getattr(s, "script_options_json", None) or (s.get("script_options_json") if isinstance(s, dict) else {})
+            opts = dict(s_opts or {})
+
+            display_name = opts.get("display_name") or s_name
+            properties = {
+                "description": opts.get("description") or "",
+                "tags": opts.get("tags") or [],
+                "references": opts.get("references") or {},
+                "har_recipe": opts.get("har_recipe"),
+            }
+            # Alle weiteren benutzerdefinierten Eigenschaften übernehmen (Große Payloads wie raw_events_json ausschließen!)
+            for k, v in opts.items():
+                if k not in properties and k not in (
+                    "display_name", "id", "$schema_version", "target_engine",
+                    "script_type", "raw_events_json", "raw_har_content", "content"
+                ):
+                    properties[k] = v
+
+            # Dateityp (type) und Skripttyp (script_type) bestimmen
+            is_har = s_name.lower().endswith(".har")
+            if is_har:
+                file_type = "recording-har"
+                script_type = None
+            elif s_name.lower().endswith(".events.json"):
+                file_type = "recording-event"
+                script_type = None
+            elif s_name.lower().endswith(".recipe.json"):
+                file_type = "recipe"
+                script_type = None
+            else:
+                file_type = "script"
+                target_eng = opts.get("target_engine") or (opts.get("har_recipe", {}).get("target_engine") if isinstance(opts.get("har_recipe"), dict) else None)
+                if target_eng == "jmeter" or s_name.lower().endswith(".jmx"):
+                    script_type = "jmeter"
+                elif target_eng in ("k6_browser", "playwright"):
+                    script_type = "k6_browser"
+                elif target_eng == "k6_http" or s_name.lower().endswith((".js", ".ts")):
+                    script_type = "k6"
+                elif s_name.lower().endswith(".py"):
+                    script_type = "python"
+                else:
+                    script_type = default_eng
+
+            rec_info = opts.get("har_recipe") if isinstance(opts.get("har_recipe"), dict) else {}
+            source_rec_id = rec_info.get("source_har_id") or opts.get("source_har_id") or (opts.get("source_reference", {}).get("source_har_id") if isinstance(opts.get("source_reference"), dict) else None)
+            source_rec_file = rec_info.get("source_har_file") or opts.get("source_har_file") or (opts.get("source_reference", {}).get("source_har_file") if isinstance(opts.get("source_reference"), dict) else None)
+
+            file_entry = {
+                "id": str(s_id) if s_id else None,
+                "name": s_name,
+                "folder_id": str(s_folder_id) if s_folder_id else None,
+                "display_name": display_name,
+                "type": file_type
+            }
+
+            if script_type:
+                file_entry["script_type"] = script_type
+
+            if source_rec_id or source_rec_file:
+                file_entry["source_recording_id"] = str(source_rec_id) if source_rec_id else None
+                file_entry["source_recording_file"] = source_rec_file
+
+            # Begleitdateien für HAR-Dateien erfassen
+            if is_har:
+                stem = Path(s_name).stem
+                companions = {}
+                events_disk = (p / "recordings" / f"{stem}.events.json") if (p / "recordings" / f"{stem}.events.json").exists() else (p / f"{stem}.events.json")
+                if events_disk.exists() or opts.get("raw_events_json"):
+                    companions["events"] = f"{stem}.events.json"
+                orig_disk = (p / "recordings" / f"{stem}.original.har") if (p / "recordings" / f"{stem}.original.har").exists() else (p / f"{stem}.original.har")
+                if orig_disk.exists():
+                    companions["original"] = f"{stem}.original.har"
+                if companions:
+                    file_entry["companions"] = companions
+
+            file_entry["properties"] = properties
+            file_list.append(file_entry)
+
+            # Falls es eine HAR-Aufnahme ist und ein separates events.json auf Disk existiert:
+            # Als recording-event Eintrag in die Dateiliste aufnehmen
+            if is_har:
+                stem = Path(s_name).stem
+                events_disk = (p / "recordings" / f"{stem}.events.json") if (p / "recordings" / f"{stem}.events.json").exists() else (p / f"{stem}.events.json")
+                if events_disk.exists():
+                    file_list.append({
+                        "id": f"{s_id}-events" if s_id else None,
+                        "name": f"{stem}.events.json",
+                        "folder_id": str(s_folder_id) if s_folder_id else None,
+                        "display_name": f"{display_name} (Events)",
+                        "type": "recording-event",
+                        "source_recording_id": str(s_id) if s_id else None,
+                        "properties": {}
+                    })
+
+        proj_id = str(project.id) if hasattr(project, "id") else str(project.get("id") if isinstance(project, dict) else "")
+        proj_name = project.name if hasattr(project, "name") else str(project.get("name") if isinstance(project, dict) else "")
+
+        existing_manifest = cls.read_workspace_manifest(local_disk_path) or {}
+        sla_classes_cache = existing_manifest.get("sla_classes") or []
+
+        manifest = {
+            "$schema_version": "2.0",
+            "workspace": {
+                "id": proj_id,
+                "name": proj_name,
+                "type": "multiprotocol",
+                "default_engine": default_eng
+            },
+            "sla_classes": sla_classes_cache,
+            "folders": folder_list,
+            "files": file_list
+        }
+
+        manifest_file = p / "workspace.json"
+        manifest_file.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
+
+        # Säubern von veralteten .meta.json und .har.recipe.json Dateien
+        for old_meta in p.rglob("*.meta.json"):
+            try:
+                old_meta.unlink()
+            except Exception:
+                pass
+        for old_recipe in p.rglob("*.har.recipe.json"):
+            try:
+                old_recipe.unlink()
+            except Exception:
+                pass
+
+        try:
+            subprocess.run(["git", "add", "-A"], cwd=str(p), check=True, capture_output=True)
+            msg = commit_msg or f"Update workspace manifest: {proj_name}"
+            subprocess.run(["git", "commit", "-m", msg], cwd=str(p), check=True, capture_output=True)
+            return True
+        except Exception as e:
+            return True
+
+    @classmethod
+    def extract_manifest_entities(cls, manifest: Optional[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+        """
+        Extrahiert Skripte und Ordner aus dem zentralen workspace.json,
+        unterstützt 'files' (mit type/script_type) sowie ältere 'scripts' Schemata.
+        Gibt (all_scripts, all_folders) zurück.
+        """
+        if not manifest or not isinstance(manifest, dict):
+            return [], []
+
+        all_scripts = []
+        all_folders = []
+
+        raw_files = manifest.get("files") or manifest.get("scripts") or []
+        for s in raw_files:
+            s_type = s.get("type")
+            # Begleit-Events und reine Deskriptor-Dateien werden nicht als eigenständige Skript-Zeilen in die DB geladen
+            if s_type in ("recording-event", "recipe"):
+                continue
+
+            props = dict(s.get("properties") or s.get("options") or {})
+            disp = s.get("display_name") or props.get("display_name") or s.get("name")
+            props.setdefault("display_name", disp)
+            for k in ("description", "tags", "references", "har_recipe"):
+                if k in s and k not in props:
+                    props[k] = s[k]
+            if s.get("script_type"):
+                props["script_type"] = s["script_type"]
+            if s.get("source_recording_id"):
+                props["source_recording_id"] = s["source_recording_id"]
+            if s.get("source_recording_file"):
+                props["source_recording_file"] = s["source_recording_file"]
+
+            all_scripts.append({
+                "id": s.get("id"),
+                "name": s.get("name"),
+                "folder_id": s.get("folder_id"),
+                "display_name": disp,
+                "type": s_type or ("recording-har" if (s.get("name") or "").endswith(".har") else "script"),
+                "script_type": s.get("script_type"),
+                "properties": props,
+                "options": props
+            })
+
+        for f_node in manifest.get("folders", []):
+            all_folders.append({
+                "id": f_node.get("id"),
+                "name": f_node.get("name"),
+                "parent_id": f_node.get("parent_id")
+            })
+
+        return all_scripts, all_folders
+
+    @classmethod
+    def read_workspace_manifest(cls, local_disk_path: str) -> Optional[Dict[str, Any]]:
+        """
+        Liest das zentrale workspace.json Manifest, falls vorhanden.
+        """
+        if not local_disk_path:
+            return None
+        p = Path(os.path.expanduser(local_disk_path)).resolve()
+        manifest_file = p / "workspace.json"
+        if not manifest_file.exists():
+            return None
+        try:
+            return json.loads(manifest_file.read_text(encoding="utf-8"))
+        except Exception as e:
+            print(f"[GitWorkspaceService] Fehler beim Lesen von workspace.json: {e}")
+            return None
+
+    @classmethod
     def rename_script_files(
         cls,
         local_disk_path: str,
@@ -204,11 +482,11 @@ class GitWorkspaceService:
             except Exception as e:
                 print(f"[GitWorkspaceService] Fehler beim Umbenennen des Skripts {old_name}: {e}")
 
-        # 2. Begleitende Companion-Dateien (.original.har, .events.json, .har.manifest.json, .har.recipe.json, .har) umbenennen
+        # 2. Begleitende Companion-Dateien (.meta.json, .original.har, .events.json, .har.manifest.json, .har.recipe.json, .har) umbenennen
         old_stem = Path(old_name).stem
         new_stem = Path(new_name).stem
         
-        companion_suffixes = [".original.har", ".events.json", ".har.manifest.json", ".har.recipe.json", ".har"]
+        companion_suffixes = [".meta.json", ".original.har", ".events.json", ".har.manifest.json", ".har.recipe.json", ".har"]
         for suff in companion_suffixes:
             old_comp = (target_dir / f"{old_stem}{suff}") if (target_dir / f"{old_stem}{suff}").exists() else (p / f"{old_stem}{suff}")
             new_comp = target_dir / f"{new_stem}{suff}"
@@ -219,7 +497,31 @@ class GitWorkspaceService:
                 except Exception as e:
                     print(f"[GitWorkspaceService] Fehler beim Umbenennen der Begleitdatei {old_comp.name}: {e}")
 
-        # 3. Falls .har.recipe.json existiert: Referenz im Rezept aktualisieren
+        # 3. Falls .meta.json existiert: Referenzen im Deskriptor aktualisieren
+        meta_file = target_dir / f"{new_stem}.meta.json"
+        if not meta_file.exists():
+            meta_file = p / f"{new_stem}.meta.json"
+        if meta_file.exists():
+            try:
+                import json
+                with open(meta_file, "r", encoding="utf-8") as mf:
+                    meta_data = json.load(mf)
+                modified = False
+                src_ref = meta_data.get("source_reference")
+                if src_ref and isinstance(src_ref, dict):
+                    if src_ref.get("source_har_file") == old_name:
+                        src_ref["source_har_file"] = new_name
+                        modified = True
+                if meta_data.get("target_script_name") == old_name:
+                    meta_data["target_script_name"] = new_name
+                    modified = True
+                if modified:
+                    with open(meta_file, "w", encoding="utf-8") as mf:
+                        json.dump(meta_data, mf, indent=2, ensure_ascii=False)
+            except Exception as e:
+                print(f"[GitWorkspaceService] Fehler beim Aktualisieren der .meta.json: {e}")
+
+        # 4. Falls .har.recipe.json existiert: Referenz im Legacy-Rezept aktualisieren
         recipe_file = target_dir / f"{new_stem}.har.recipe.json"
         if not recipe_file.exists():
             recipe_file = p / f"{new_stem}.har.recipe.json"
@@ -244,7 +546,7 @@ class GitWorkspaceService:
             except Exception as e:
                 print(f"[GitWorkspaceService] Fehler beim Aktualisieren des Rezept-JSON: {e}")
 
-        # 4. Git add & commit
+        # 5. Git add & commit
         if renamed_any:
             try:
                 subprocess.run(["git", "add", "-A"], cwd=str(p), check=True, capture_output=True)
@@ -340,10 +642,12 @@ class GitWorkspaceService:
 
         stem = Path(script_name).stem
         for comp_name in [
+            f"{stem}.meta.json",
             f"{stem}.har",
             f"{stem}.original.har",
             f"{stem}.events.json",
-            f"{stem}.har.manifest.json"
+            f"{stem}.har.manifest.json",
+            f"{stem}.har.recipe.json"
         ]:
             comp_path = (target_dir / comp_name) if (target_dir / comp_name).exists() else (p / comp_name)
             if comp_path.exists():
@@ -399,10 +703,12 @@ class GitWorkspaceService:
 
             stem = Path(script_name).stem
             for comp_name in [
+                f"{stem}.meta.json",
                 f"{stem}.har",
                 f"{stem}.original.har",
                 f"{stem}.events.json",
-                f"{stem}.har.manifest.json"
+                f"{stem}.har.manifest.json",
+                f"{stem}.har.recipe.json"
             ]:
                 comp_path = (target_dir / comp_name) if (target_dir / comp_name).exists() else (p / comp_name)
                 if comp_path.exists():
@@ -499,7 +805,18 @@ class GitWorkspaceService:
 
         # 4. Physische Dateien auf Festplatte scannen
         script_extensions = {".js", ".jmx", ".ts", ".py", ".har"}
-        companion_suffixes = {".original.har", ".events.json", ".har.manifest.json", ".har.recipe.json"}
+        companion_suffixes = {".meta.json", ".original.har", ".events.json", ".har.manifest.json", ".har.recipe.json"}
+
+        # Zentrales workspace.json einlesen (falls bereits vorhanden)
+        manifest = cls.read_workspace_manifest(local_disk_path)
+        manifest_scripts, _ = cls.extract_manifest_entities(manifest)
+        manifest_by_name = {}
+        manifest_by_file = {}
+        for ms in manifest_scripts:
+            ms_name = (ms.get("name") or "").lower()
+            ms_fid = str(ms.get("folder_id")) if ms.get("folder_id") else None
+            manifest_by_name[(ms_fid, ms_name)] = ms
+            manifest_by_file[ms_name] = ms
 
         disk_scripts_found = set()
         active_stems = set()
@@ -512,7 +829,7 @@ class GitWorkspaceService:
             curr_folder_id = current_folder.id if current_folder else None
 
             for file_name in files:
-                if file_name.startswith(".") or file_name in ("config.json", "README.md", ".gitkeep"):
+                if file_name.startswith(".") or file_name in ("config.json", "README.md", ".gitkeep", "workspace.json"):
                     continue
 
                 file_path = Path(root) / file_name
@@ -531,14 +848,37 @@ class GitWorkspaceService:
                     disk_scripts_found.add(key)
                     active_stems.add(stem.lower())
 
-                    # Zugehöriges Recipe oder Events finden
-                    recipe_data = None
-                    recipe_file = Path(root) / f"{stem}.har.recipe.json"
-                    if recipe_file.exists():
-                        try:
-                            recipe_data = json.loads(recipe_file.read_text(encoding="utf-8"))
-                        except Exception:
-                            pass
+                    # Metadaten primär aus workspace.json beziehen
+                    manifest_entry = (
+                        manifest_by_name.get((str(curr_folder_id) if curr_folder_id else None, file_name.lower()))
+                        or manifest_by_file.get(file_name.lower())
+                    )
+                    meta_data = None
+                    if manifest_entry:
+                        meta_data = dict(manifest_entry.get("properties") or manifest_entry.get("options") or {})
+                        for opt_key in ("display_name", "description", "tags", "references", "har_recipe"):
+                            if opt_key in manifest_entry and not meta_data.get(opt_key):
+                                meta_data[opt_key] = manifest_entry[opt_key]
+
+                    # Disk-Fallback für Legacy-Workspaces (.meta.json / .har.recipe.json)
+                    if not meta_data:
+                        meta_file = Path(root) / f"{stem}.meta.json"
+                        if meta_file.exists():
+                            try:
+                                meta_data = json.loads(meta_file.read_text(encoding="utf-8"))
+                            except Exception:
+                                pass
+
+                    recipe_data = meta_data.get("har_recipe") if meta_data else None
+                    if not recipe_data:
+                        recipe_file = Path(root) / f"{stem}.har.recipe.json"
+                        if recipe_file.exists():
+                            try:
+                                recipe_data = json.loads(recipe_file.read_text(encoding="utf-8"))
+                            except Exception:
+                                pass
+                        elif meta_data and meta_data.get("recipe"):
+                            recipe_data = meta_data.get("recipe")
 
                     events_str = None
                     events_file = Path(root) / f"{stem}.events.json"
@@ -564,8 +904,8 @@ class GitWorkspaceService:
                                     except Exception:
                                         pass
 
-                        opts = {}
-                        if recipe_data:
+                        opts = dict(meta_data) if meta_data else {}
+                        if recipe_data and "har_recipe" not in opts:
                             opts["har_recipe"] = recipe_data
                         if events_str:
                             opts["raw_events_json"] = events_str
@@ -582,6 +922,11 @@ class GitWorkspaceService:
                     else:
                         s_obj = db_script_map[key]
                         updated_opts = False
+                        if meta_data:
+                            merged = {**(s_obj.script_options_json or {}), **meta_data}
+                            if merged != s_obj.script_options_json:
+                                s_obj.script_options_json = merged
+                                updated_opts = True
                         if recipe_data and s_obj.script_options_json.get("har_recipe") != recipe_data:
                             s_obj.script_options_json = {**(s_obj.script_options_json or {}), "har_recipe": recipe_data}
                             updated_opts = True
@@ -617,8 +962,8 @@ class GitWorkspaceService:
                     except Exception as e:
                         print(f"[GitWorkspaceService] Restore error: {e}")
 
+                s_stem = Path(s_obj.name).stem
                 if s_obj.raw_har_content:
-                    s_stem = Path(s_obj.name).stem
                     har_file = target_d / f"{s_stem}.har"
                     orig_file = target_d / f"{s_stem}.original.har"
                     if not har_file.exists():
@@ -633,13 +978,13 @@ class GitWorkspaceService:
                             pass
                 active_stems.add(Path(s_obj.name).stem.lower())
 
-        # 6. Verwaiste Companion-Dateien (.original.har, .events.json, etc.) löschen wenn Hauptskript nicht existiert
+        # 6. Verwaiste Companion-Dateien (.original.har, .events.json, .meta.json, etc.) löschen wenn Hauptskript nicht existiert
         for root, dirs, files in os.walk(str(p)):
             dirs[:] = [d for d in dirs if d not in ignored_dir_names and not d.startswith(".")]
             for file_name in files:
                 if any(file_name.endswith(suff) for suff in companion_suffixes) or file_name.endswith(".har"):
                     f_stem = file_name
-                    for suff in [".original.har", ".events.json", ".har.manifest.json", ".har"]:
+                    for suff in [".meta.json", ".original.har", ".events.json", ".har.manifest.json", ".har.recipe.json", ".har"]:
                         if f_stem.endswith(suff):
                             f_stem = f_stem[:-len(suff)]
                             break
@@ -649,14 +994,16 @@ class GitWorkspaceService:
                         except Exception:
                             pass
 
-        # 7. Git Änderungen committen falls nötig
-        try:
-            status_proc = subprocess.run(["git", "status", "--porcelain"], cwd=str(p), capture_output=True, text=True)
-            if status_proc.stdout and status_proc.stdout.strip():
-                subprocess.run(["git", "add", "-A"], cwd=str(p), check=True, capture_output=True)
-                subprocess.run(["git", "commit", "-m", "Sync workspace with database"], cwd=str(p), check=True, capture_output=True)
-        except Exception as e:
-            print(f"[GitWorkspaceService] Git sync notice: {e}")
+        # 7. Zentrales workspace.json schreiben & Git-Status committen
+        all_final_scripts = db.query(ProjectScript).filter(ProjectScript.project_id == project.id).all()
+        all_final_folders = db.query(ProjectFolder).filter(ProjectFolder.project_id == project.id).all()
+        cls.save_workspace_manifest(
+            local_disk_path=local_disk_path,
+            project=project,
+            scripts=all_final_scripts,
+            folders=all_final_folders,
+            commit_msg="Sync workspace with database"
+        )
 
         return {"status": "ok", "synced": True}
 

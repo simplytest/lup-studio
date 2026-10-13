@@ -106,6 +106,17 @@ export class HarStudioView {
       }
     }
 
+    if (this.existingRecipe || targetScript) {
+      const engine = this.existingRecipe?.target_engine || 
+                     targetScript?.script_options_json?.har_recipe?.target_engine ||
+                     (targetScript?.name?.endsWith('.browser.js') ? 'k6_browser' : 'k6_http');
+      this.targetEngine = engine;
+      this.targetScriptName = this.existingRecipe?.target_script_name || targetScript?.name || '';
+      this.studioMode = engine === 'k6_browser' ? 'browser_generator' : 'http_generator';
+    } else {
+      this.studioMode = 'inspector';
+    }
+
     this.isLoading = true;
     this.statusMessage = '';
     this.searchQuery = '';
@@ -150,9 +161,27 @@ export class HarStudioView {
       this.sessionExpired = false;
       this.analysis = await res.json();
 
+      // SLAs für das Projekt abrufen (aus DB)
+      try {
+        const slaRes = await fetch(`/api/v1/projects/${project.id}/slas`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (slaRes.ok) {
+          this.availableSlas = await slaRes.json();
+        }
+      } catch (_) {}
+
       if (this.existingRecipe) {
         this.applyRecipe(this.existingRecipe);
+        this.studioMode = this.targetEngine === 'k6_browser' ? 'browser_generator' : 'http_generator';
+      } else if (this.activeEditingTargetScript) {
+        const engine = this.activeEditingTargetScript.script_options_json?.har_recipe?.target_engine ||
+                       (this.activeEditingTargetScript.name?.endsWith('.browser.js') ? 'k6_browser' : 'k6_http');
+        this.targetEngine = engine;
+        this.targetScriptName = this.activeEditingTargetScript.name;
+        this.studioMode = engine === 'k6_browser' ? 'browser_generator' : 'http_generator';
       } else {
+        this.studioMode = 'inspector';
         this.initDefaultSelections();
       }
 
@@ -195,9 +224,8 @@ export class HarStudioView {
     );
 
     // Zielname vorbelegen
-    const stem = (this.script.name || 'user_flow').replace(/\.(har|js|jmx)$/i, '');
     this.targetEngine = 'k6_http';
-    this.targetScriptName = `${stem}.js`;
+    this.targetScriptName = this.getDefaultTargetName('k6_http');
 
     if (this.analysis.entries && this.analysis.entries.length > 0) {
       this.selectedRequestId = this.analysis.entries[0].id;
@@ -249,6 +277,15 @@ export class HarStudioView {
       if (recipe.test_rules && Array.isArray(recipe.test_rules)) {
         this.httpGenerator.testRules = recipe.test_rules;
       }
+      if (recipe.sla_assignments && typeof recipe.sla_assignments === 'object') {
+        this.httpGenerator.slaAssignments = { ...recipe.sla_assignments };
+      }
+      if (recipe.transactions && Array.isArray(recipe.transactions)) {
+        this.httpGenerator.transactions = recipe.transactions;
+      }
+      if (recipe.entry_transaction_map && typeof recipe.entry_transaction_map === 'object') {
+        this.httpGenerator.entryTransactionMap = { ...recipe.entry_transaction_map };
+      }
     }
   }
 
@@ -278,9 +315,32 @@ export class HarStudioView {
     });
   }
 
-  getDefaultTargetName() {
-    const stem = (this.script?.name || 'user_flow').replace(/\.(har|js|jmx)$/i, '');
-    return this.targetScriptName || (this.targetEngine === 'jmeter' ? `${stem}.jmx` : (this.targetEngine === 'k6_browser' ? `${stem}.browser.js` : `${stem}.js`));
+  getDefaultTargetName(engine = this.targetEngine) {
+    const raw = this.script?.script_options_json?.display_name || this.script?.name || 'test';
+    const stem = raw.replace(/\.(har|js|jmx|browser\.js)$/i, '');
+    if (engine === 'jmeter') return `${stem}.jmx`;
+    if (engine === 'k6_browser') return `${stem}.browser.js`;
+    return `${stem}.js`;
+  }
+
+  promptForScriptName(engine = this.targetEngine) {
+    const defaultName = this.getDefaultTargetName(engine);
+    const engineLabel = engine === 'jmeter' ? 'JMeter-Skript (.jmx)' : (engine === 'k6_browser' ? 'k6 Browser-Skript (.browser.js)' : 'k6 HTTP-Skript (.js)');
+    const entered = window.prompt(
+      `Name für das ${engineLabel} eingeben:\n(Wird im Hauptordner "Skripte" gespeichert)`,
+      defaultName
+    );
+    if (!entered || !entered.trim()) return null;
+    let clean = entered.trim();
+    if (engine === 'jmeter' && !clean.endsWith('.jmx')) {
+      clean = clean.replace(/\.[^.]+$/, '') + '.jmx';
+    } else if (engine === 'k6_browser' && !clean.endsWith('.browser.js')) {
+      clean = clean.replace(/\.[^.]+$/, '') + '.browser.js';
+    } else if (engine === 'k6_http' && !clean.endsWith('.js')) {
+      clean = clean.replace(/\.[^.]+$/, '') + '.js';
+    }
+    this.targetScriptName = clean;
+    return clean;
   }
 
   render(container) {

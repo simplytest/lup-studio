@@ -84,9 +84,11 @@ class ScriptRepository:
         content: str,
         folder_id: Optional[uuid.UUID] = None,
         script_options_json: Optional[Dict[str, Any]] = None,
-        raw_har_content: Optional[str] = None
+        raw_har_content: Optional[str] = None,
+        script_id: Optional[uuid.UUID] = None
     ) -> ProjectScript:
         script = ProjectScript(
+            id=script_id or uuid.uuid4(),
             project_id=project_id,
             folder_id=folder_id,
             name=name,

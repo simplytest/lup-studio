@@ -37,8 +37,8 @@ export function renderTabBarTemplate({
            data-tab-id="${escapeHtml(tab.id)}"
            title="${safeTitle}">
         <i data-lucide="${iconName}" 
-           class="w-3.5 h-3.5 ${iconClass} ${!isRecorder ? 'mr-1.5' : ''}"></i>
-        ${isRecorder ? '' : `<span class="font-mono text-xs truncate max-w-[140px]">${safeName}</span>`}
+           class="w-3.5 h-3.5 ${iconClass} mr-1.5"></i>
+        <span class="font-mono text-xs truncate max-w-[140px]">${isRecorder ? (safeName || 'Recorder') : safeName}</span>
         ${tab.isDirty ? '<span class="w-2 h-2 rounded-full bg-amber-400 ml-1.5" title="Ungespeicherte Änderungen"></span>' : ''}
         <button class="btn btn-icon btn-close-tab ml-1.5 p-0.5 opacity-60 hover:opacity-100" data-tab-id="${escapeHtml(tab.id)}" title="Tab schließen">
           <i data-lucide="x" class="w-3 h-3"></i>

@@ -122,11 +122,16 @@ export class TabBar {
 
   openHarStudioTab(script, existingRecipe = null, targetScript = null) {
     const tabId = `har_studio_${script.id}`;
+    const displayName = script.script_options_json?.display_name || script.name;
+    const tabName = targetScript 
+      ? `Rezept: ${targetScript.name}` 
+      : `HAR: ${displayName}`;
+
     let tab = this.tabs.find(t => String(t.id) === String(tabId));
     if (!tab) {
       tab = {
         id: tabId,
-        name: `HAR: ${script.name}`,
+        name: tabName,
         script: script,
         existingRecipe: existingRecipe,
         targetScript: targetScript,
@@ -139,6 +144,7 @@ export class TabBar {
     } else {
       this.tabs.forEach(t => t.active = false);
       tab.active = true;
+      tab.name = tabName;
       tab.script = script;
       tab.existingRecipe = existingRecipe;
       tab.targetScript = targetScript;

@@ -5,6 +5,7 @@
  */
 
 import { renderRecordingInspectorTemplate } from './har_recording_inspector.template.js';
+import { MetadataModal } from '../explorer/metadata_modal.js';
 
 export class HarRecordingInspector {
   constructor(studioView) {
@@ -75,9 +76,16 @@ export class HarRecordingInspector {
     }
 
     const recordingName = this.studioView.script?.name || 'recording.har';
+    const scriptOpts = this.studioView.script?.script_options_json || {};
+    const displayName = scriptOpts.display_name || '';
+    const tags = Array.isArray(scriptOpts.tags) ? scriptOpts.tags : [];
+    const notes = scriptOpts.description || '';
 
     container.innerHTML = renderRecordingInspectorTemplate({
       recordingName,
+      displayName,
+      tags,
+      notes,
       entries: filteredEntries,
       allEntries,
       events,
@@ -102,6 +110,17 @@ export class HarRecordingInspector {
 
   bindEvents(container) {
     if (!container) return;
+
+    // Metadaten & Notizen bearbeiten
+    const openMetadata = () => {
+      if (this.studioView.project && this.studioView.script) {
+        const modal = new MetadataModal(this.studioView.project, this.studioView.script, () => {
+          this.render(container);
+        });
+        modal.open();
+      }
+    };
+    container.querySelector('#btn-inspector-edit-metadata')?.addEventListener('click', openMetadata);
 
     // 0. Manual Edits Warning Banner Buttons
     const btnViewScript = container.querySelector('#btn-inspector-view-script');
@@ -151,6 +170,10 @@ export class HarRecordingInspector {
     if (btnCreateHttp) {
       btnCreateHttp.onclick = () => {
         this.isCreateDropdownOpen = false;
+        const chosenName = this.studioView.promptForScriptName ? this.studioView.promptForScriptName('k6_http') : null;
+        if (!chosenName) return; // Benutzer hat abgebrochen
+        this.studioView.targetEngine = 'k6_http';
+        this.studioView.targetScriptName = chosenName;
         if (this.studioView.setStudioMode) {
           this.studioView.setStudioMode('http_generator');
         }
@@ -161,10 +184,11 @@ export class HarRecordingInspector {
     if (btnCreateJMeter) {
       btnCreateJMeter.onclick = () => {
         this.isCreateDropdownOpen = false;
+        const chosenName = this.studioView.promptForScriptName ? this.studioView.promptForScriptName('jmeter') : null;
+        if (!chosenName) return; // Benutzer hat abgebrochen
+        this.studioView.targetEngine = 'jmeter';
+        this.studioView.targetScriptName = chosenName;
         if (this.studioView.generateScript) {
-          this.studioView.targetEngine = 'jmeter';
-          const stem = (this.studioView.script?.name || 'test').replace(/\.(har|js|jmx)$/i, '');
-          this.studioView.targetScriptName = `${stem}.jmx`;
           this.studioView.generateScript();
         }
       };
@@ -174,6 +198,10 @@ export class HarRecordingInspector {
     if (btnCreateBrowser) {
       btnCreateBrowser.onclick = () => {
         this.isCreateDropdownOpen = false;
+        const chosenName = this.studioView.promptForScriptName ? this.studioView.promptForScriptName('k6_browser') : null;
+        if (!chosenName) return; // Benutzer hat abgebrochen
+        this.studioView.targetEngine = 'k6_browser';
+        this.studioView.targetScriptName = chosenName;
         if (this.studioView.setStudioMode) {
           this.studioView.setStudioMode('browser_generator');
         }

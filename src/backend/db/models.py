@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import Column, String, Integer, Text, DateTime, ForeignKey, Index
+from sqlalchemy import Column, String, Integer, Text, DateTime, ForeignKey, Index, Boolean
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import relationship, backref
 
@@ -23,6 +23,7 @@ class User(Base):
     projects = relationship("Project", back_populates="owner", cascade="all, delete-orphan")
     sessions = relationship("UserSession", back_populates="user", cascade="all, delete-orphan")
     settings = relationship("UserSettings", back_populates="user", uselist=False, cascade="all, delete-orphan")
+    sla_classes = relationship("SlaClass", back_populates="owner", cascade="all, delete-orphan")
 
 
 class Project(Base):
@@ -43,6 +44,7 @@ class Project(Base):
     releases = relationship("ProjectRelease", back_populates="project", cascade="all, delete-orphan")
     test_runs = relationship("TestRun", back_populates="project", cascade="all, delete-orphan")
     data_pools = relationship("DataPool", back_populates="project", cascade="all, delete-orphan")
+    sla_classes = relationship("SlaClass", back_populates="project", cascade="all, delete-orphan")
 
 
 class ProjectFolder(Base):
@@ -169,3 +171,34 @@ class UserSettings(Base):
     updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
 
     user = relationship("User", back_populates="settings")
+
+
+class SlaClass(Base):
+    __tablename__ = "sla_classes"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    owner_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    # project_id IS NULL: Global für alle Projekte des Eigentümers
+    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=True, index=True)
+
+    name = Column(String(255), nullable=False)
+    description = Column(Text, nullable=True)
+    color = Column(String(32), default="#10b981", nullable=False)
+    is_global = Column(Boolean, default=True, nullable=False)
+
+    # Metriken: p90_ms, p95_ms, p99_ms, avg_ms, max_ms
+    metrics_json = Column(JSONB, default=dict, nullable=False)
+    # Toleranz: consecutive_breaches, warmup_grace_seconds, error_rate_percent, abort_on_breach
+    tolerance_json = Column(JSONB, default=dict, nullable=False)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+
+    owner = relationship("User", back_populates="sla_classes")
+    project = relationship("Project", back_populates="sla_classes")
+
+    __table_args__ = (
+        Index("idx_sla_owner_global", "owner_id", "is_global"),
+        Index("idx_sla_project", "project_id"),
+    )
+

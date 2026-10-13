@@ -9,6 +9,9 @@
 
 export function renderRecordingInspectorTemplate({
   recordingName = 'recording',
+  displayName = '',
+  tags = [],
+  notes = '',
   entries = [],
   allEntries = [],
   events = [],
@@ -38,8 +41,8 @@ export function renderRecordingInspectorTemplate({
           <span class="text-xs font-semibold text-[var(--text-muted)]">Recording</span>
           <div class="h-3.5 w-px bg-[var(--border-color)]"></div>
           <div class="flex items-center space-x-2 min-w-0">
-            <span class="text-sm font-bold text-[var(--text-main)] truncate">${safeName}</span>
-            <button class="btn btn-icon btn-sm text-[var(--text-muted)] hover:text-[var(--text-main)]" title="Name bearbeiten">
+            <span class="text-sm font-bold text-[var(--text-main)] truncate" title="${displayName ? escapeHtml(displayName) : safeName}">${displayName ? escapeHtml(displayName) : safeName}</span>
+            <button id="btn-inspector-edit-metadata" class="btn btn-icon btn-sm text-[var(--text-muted)] hover:text-[var(--text-main)]" title="Metadaten & Notizen bearbeiten">
               <i data-lucide="edit-2" class="w-3.5 h-3.5"></i>
             </button>
           </div>

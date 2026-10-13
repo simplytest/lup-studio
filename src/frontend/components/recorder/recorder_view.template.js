@@ -1,6 +1,7 @@
 /**
  * Pure HTML Template für die Recorder-View im Grafana k6 Studio Look & Feel.
- * Trennung nach Clean-Code-Standard: Reines HTML-Template ohne Business-Logik / DOM-Zugriffe.
+ * Verwendet strikt die Design System CSS-Variablen (--bg-app, --text-main, etc.),
+ * damit das Layout sowohl im Light- als auch im Dark-Mode fehlerfrei und kontraststark dargestellt wird.
  */
 
 export function renderRecorderViewTemplate({
@@ -18,40 +19,40 @@ export function renderRecorderViewTemplate({
   searchQuery = ''
 }) {
   return `
-    <div class="h-full w-full flex bg-[#111217] text-slate-200 select-none overflow-hidden font-sans">
+    <div class="h-full w-full flex bg-[var(--bg-app)] text-[var(--text-main)] select-none overflow-hidden font-sans">
       <!-- HIDDEN INPUT FÜR HAR-IMPORT -->
       <input type="file" id="rec-file-import-har" accept=".har" class="hidden">
 
       <!-- =================================================================== -->
       <!-- LINKE SPALTE: RECORDINGS SIDEBAR & RECENT URLS (GRAFANA K6 STYLE)  -->
       <!-- =================================================================== -->
-      <div class="w-[280px] bg-[#16171d] border-r border-[#262833] flex flex-col shrink-0 overflow-hidden">
+      <div class="w-[280px] bg-[var(--bg-sidebar)] border-r border-[var(--border-color)] flex flex-col shrink-0 overflow-hidden">
         
         <!-- SIDEBAR HEADER: RECORDINGS + AKTIONEN -->
-        <div class="h-11 px-3.5 border-b border-[#262833] flex items-center justify-between shrink-0">
+        <div class="h-11 px-3.5 border-b border-[var(--border-color)] flex items-center justify-between shrink-0">
           <div class="flex items-center gap-2">
-            <i data-lucide="video" class="w-4 h-4 text-orange-400"></i>
-            <span class="text-[11px] font-bold text-slate-300 tracking-wider">RECORDINGS</span>
+            <i data-lucide="video" class="w-4 h-4 text-orange-500"></i>
+            <span class="text-[11px] font-bold text-[var(--text-main)] tracking-wider">RECORDINGS</span>
           </div>
           <div class="flex items-center gap-1">
-            <button id="btn-rec-import-har" class="p-1.5 hover:bg-[#20222b] text-slate-400 hover:text-slate-200 rounded transition" title="HAR-Aufzeichnung importieren">
+            <button id="btn-rec-import-har" class="p-1.5 hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-main)] rounded transition" title="HAR-Aufzeichnung importieren">
               <i data-lucide="upload" class="w-3.5 h-3.5"></i>
             </button>
-            <button id="btn-rec-new-recording" class="p-1.5 hover:bg-[#20222b] text-slate-400 hover:text-slate-200 rounded transition" title="Neue Aufzeichnung">
+            <button id="btn-rec-new-recording" class="p-1.5 hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-main)] rounded transition" title="Neue Aufzeichnung">
               <i data-lucide="plus" class="w-4 h-4"></i>
             </button>
           </div>
         </div>
 
         <!-- SEARCH INPUT -->
-        <div class="p-2.5 border-b border-[#262833]/60 shrink-0">
+        <div class="p-2.5 border-b border-[var(--border-color)] shrink-0">
           <div class="relative">
-            <i data-lucide="search" class="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <i data-lucide="search" class="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
             <input type="text" 
                    id="rec-search-input" 
                    value="${escapeHtml(searchQuery)}" 
                    placeholder="Search recordings..." 
-                   class="w-full bg-[#1e2029] border border-[#2b2d38] rounded px-2.5 py-1.5 pl-8 text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-orange-500/70 transition">
+                   class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1.5 pl-8 text-xs placeholder:text-[var(--field-placeholder)] focus:outline-none focus:border-orange-500 transition">
           </div>
         </div>
 
@@ -61,9 +62,9 @@ export function renderRecorderViewTemplate({
         </div>
 
         <!-- BOTTOM SECTION: RECENT URLS -->
-        <div class="border-t border-[#262833] bg-[#14151a] flex flex-col shrink-0 max-h-[220px]">
-          <div class="h-9 px-3.5 flex items-center gap-2 text-slate-400 text-[11px] font-bold tracking-wider shrink-0 border-b border-[#262833]/40">
-            <i data-lucide="history" class="w-3.5 h-3.5 text-slate-400"></i>
+        <div class="border-t border-[var(--border-color)] bg-[var(--bg-surface)] flex flex-col shrink-0 max-h-[220px]">
+          <div class="h-9 px-3.5 flex items-center gap-2 text-[var(--text-muted)] text-[11px] font-bold tracking-wider shrink-0 border-b border-[var(--border-color)]">
+            <i data-lucide="history" class="w-3.5 h-3.5 text-[var(--text-muted)]"></i>
             <span>RECENT URLS</span>
           </div>
           <div id="rec-recent-urls-list" class="overflow-y-auto p-2 space-y-0.5 flex-1">
@@ -73,28 +74,28 @@ export function renderRecorderViewTemplate({
       </div>
 
       <!-- =================================================================== -->
-      <!-- RECHTE HAUPTSPÄTE: RECORDER VIEW (GRAFANA HERO ODER LIVE SESSION)  -->
+      <!-- RECHTE HAUPTSPALTE: RECORDER VIEW (GRAFANA HERO ODER LIVE SESSION) -->
       <!-- =================================================================== -->
-      <div class="flex-1 flex flex-col overflow-hidden bg-[#111217]">
+      <div class="flex-1 flex flex-col overflow-hidden bg-[var(--bg-app)]">
         <!-- TOP BREADCRUMB / STATUS HEADER -->
-        <div class="h-11 px-6 border-b border-[#262833] flex items-center justify-between shrink-0 bg-[#16171d]/60">
+        <div class="h-11 px-6 border-b border-[var(--border-color)] flex items-center justify-between shrink-0 bg-[var(--bg-surface)]">
           <div class="flex items-center gap-2">
-            <span class="text-xs font-semibold text-slate-200">Recorder</span>
+            <span class="text-xs font-semibold text-[var(--text-main)]">Recorder</span>
           </div>
 
           <div class="flex items-center gap-3">
             ${isRecording ? `
-              <div class="flex items-center gap-2 px-2.5 py-1 rounded bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs">
+              <div class="flex items-center gap-2 px-2.5 py-1 rounded bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs font-medium">
                 <span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
                 <span class="font-bold text-[11px]">REC</span>
-                <span class="font-mono text-slate-300 text-[11px] ml-1">⏱️ ${escapeHtml(elapsedTime)}</span>
+                <span class="font-mono text-[var(--text-main)] text-[11px] ml-1">⏱️ ${escapeHtml(elapsedTime)}</span>
               </div>
               <button id="btn-recorder-stop-view" class="bg-rose-600 hover:bg-rose-700 text-white font-medium text-xs px-3 py-1.5 rounded flex items-center gap-1.5 transition cursor-pointer shadow-sm">
                 <i data-lucide="square" class="w-3.5 h-3.5 fill-white text-rose-600"></i>
                 <span>Aufnahme beenden & öffnen</span>
               </button>
             ` : `
-              <span class="text-[11px] text-slate-500 flex items-center gap-1.5">
+              <span class="text-[11px] text-[var(--text-muted)] flex items-center gap-1.5">
                 <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
                 <span>Bereit für Aufzeichnung</span>
               </span>
@@ -124,29 +125,34 @@ export function renderRecordingsList(recordings = [], searchQuery = '') {
   let filtered = recordings || [];
   if (searchQuery && searchQuery.trim()) {
     const q = searchQuery.trim().toLowerCase();
-    filtered = filtered.filter(s => (s.name || '').toLowerCase().includes(q));
+    filtered = filtered.filter(s => {
+      const nameMatch = (s.name || '').toLowerCase().includes(q);
+      const dispMatch = (s.script_options_json?.display_name || '').toLowerCase().includes(q);
+      return nameMatch || dispMatch;
+    });
   }
 
   if (filtered.length === 0) {
     return `
-      <div class="py-6 px-3 text-center text-slate-500 text-xs italic">
+      <div class="py-6 px-3 text-center text-[var(--text-muted)] text-xs italic">
         ${searchQuery ? 'Keine Treffer' : 'Keine Aufnahmen vorhanden'}
       </div>
     `;
   }
 
   return filtered.map(s => {
-    const displayName = (s.name || '').replace(/\.har$/i, '');
+    const rawDisp = s.script_options_json?.display_name || s.name || '';
+    const displayName = rawDisp.replace(/\.har$/i, '');
     return `
-      <div class="rec-item group flex items-center justify-between px-2.5 py-1.5 rounded hover:bg-[#20222b] cursor-pointer text-xs text-slate-300 transition" 
+      <div class="rec-item group flex items-center justify-between px-2.5 py-1.5 rounded hover:bg-[var(--bg-hover)] cursor-pointer text-xs text-[var(--text-main)] transition" 
            data-script-id="${escapeHtml(s.id)}" 
            data-script-name="${escapeHtml(s.name)}" 
-           title="${escapeHtml(s.name)} (Klicken zum Öffnen)">
+           title="${escapeHtml(rawDisp)} (Klicken zum Öffnen)">
         <div class="flex items-center gap-2 min-w-0 flex-1">
-          <i data-lucide="folder" class="w-3.5 h-3.5 text-orange-400 shrink-0 fill-orange-400/20"></i>
-          <span class="truncate text-[12px] text-slate-200 group-hover:text-white font-mono">${escapeHtml(displayName)}</span>
+          <i data-lucide="folder" class="w-3.5 h-3.5 text-orange-500 shrink-0 fill-orange-500/20"></i>
+          <span class="truncate text-[12px] text-[var(--text-main)] font-mono">${escapeHtml(displayName)}</span>
         </div>
-        <button class="rec-btn-rename opacity-0 group-hover:opacity-100 p-1 hover:text-white text-slate-400 hover:bg-[#2c2f3d] rounded transition ml-1 shrink-0" 
+        <button class="rec-btn-rename opacity-0 group-hover:opacity-100 p-1 hover:text-[var(--text-main)] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] rounded transition ml-1 shrink-0" 
                 data-script-id="${escapeHtml(s.id)}" 
                 data-script-name="${escapeHtml(s.name)}" 
                 title="Aufnahme umbenennen">
@@ -163,18 +169,18 @@ export function renderRecordingsList(recordings = [], searchQuery = '') {
 export function renderRecentUrlsList(recentUrls = []) {
   if (!recentUrls || recentUrls.length === 0) {
     return `
-      <div class="py-3 px-2 text-center text-slate-500 text-[11px] italic">
+      <div class="py-3 px-2 text-center text-[var(--text-muted)] text-[11px] italic">
         Noch keine URLs verwendet
       </div>
     `;
   }
 
   return recentUrls.map(url => `
-    <div class="rec-recent-url-item flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-[#20222b] cursor-pointer text-xs text-slate-300 transition group" 
+    <div class="rec-recent-url-item flex items-center gap-2 px-2.5 py-1.5 rounded hover:bg-[var(--bg-hover)] cursor-pointer text-xs transition group" 
          data-url="${escapeHtml(url)}" 
          title="${escapeHtml(url)}">
-      <i data-lucide="globe" class="w-3.5 h-3.5 text-sky-400 shrink-0"></i>
-      <span class="truncate text-[12px] text-slate-300 group-hover:text-white font-mono">${escapeHtml(url)}</span>
+      <i data-lucide="globe" class="w-3.5 h-3.5 text-sky-500 shrink-0"></i>
+      <span class="truncate text-[12px] text-[var(--text-main)] font-mono">${escapeHtml(url)}</span>
     </div>
   `).join('');
 }
@@ -186,9 +192,9 @@ export function renderRecentChips(recentUrls = []) {
   if (!recentUrls || recentUrls.length === 0) return '';
 
   return recentUrls.slice(0, 8).map(url => `
-    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#1e2029] hover:bg-[#272935] border border-[#2e313d] text-[11px] text-slate-300 transition shadow-sm font-mono">
-      <span class="cursor-pointer rec-chip-url hover:text-white" data-url="${escapeHtml(url)}" title="URL übernehmen">${escapeHtml(url)}</span>
-      <button class="rec-chip-remove text-slate-400 hover:text-rose-400 p-0.5 transition" data-url="${escapeHtml(url)}" title="Aus Verlauf entfernen">
+    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] border border-[var(--border-color)] text-[11px] text-[var(--text-main)] transition shadow-sm font-mono">
+      <span class="cursor-pointer rec-chip-url hover:text-orange-500 transition" data-url="${escapeHtml(url)}" title="URL übernehmen">${escapeHtml(url)}</span>
+      <button class="rec-chip-remove text-[var(--text-muted)] hover:text-rose-500 p-0.5 transition" data-url="${escapeHtml(url)}" title="Aus Verlauf entfernen">
         <i data-lucide="x" class="w-3 h-3"></i>
       </button>
     </span>
@@ -210,69 +216,69 @@ function renderHeroForm({
       
       <!-- HERO TITLE & SUBTITLE -->
       <div class="text-center space-y-1.5">
-        <h1 class="text-3xl font-semibold text-slate-100 tracking-tight">Record your user flow</h1>
-        <p class="text-xs text-slate-400">Once you begin recording, requests will appear in this area</p>
+        <h1 class="text-3xl font-bold text-[var(--text-main)] tracking-tight">Record your user flow</h1>
+        <p class="text-xs text-[var(--text-muted)]">Once you begin recording, requests will appear in this area</p>
       </div>
 
       <!-- FEHLERBOX -->
-      <div id="recorder-view-error" class="hidden p-3 rounded bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex items-center justify-between gap-2">
+      <div id="recorder-view-error" class="hidden p-3 rounded bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs flex items-center justify-between gap-2">
         <div class="flex items-center gap-2 min-w-0">
-          <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 text-rose-400"></i>
-          <span id="recorder-view-error-text" class="break-words"></span>
+          <i data-lucide="alert-circle" class="w-4 h-4 shrink-0 text-rose-500"></i>
+          <span id="recorder-view-error-text" class="break-words font-medium"></span>
         </div>
-        <button id="btn-recorder-view-logs" class="text-[11px] px-2 py-0.5 shrink-0 bg-rose-500/20 hover:bg-rose-500/30 text-rose-200 border border-rose-500/40 rounded transition">
+        <button id="btn-recorder-view-logs" class="text-[11px] px-2 py-0.5 shrink-0 bg-rose-500/20 hover:bg-rose-500/30 text-rose-600 border border-rose-500/40 rounded transition">
           Logs öffnen
         </button>
       </div>
 
       <!-- FORM SECTION: STARTING URL -->
       <div class="space-y-1.5">
-        <label class="block text-xs font-semibold text-slate-200">Starting URL</label>
-        <p class="text-[11px] text-slate-400">Enter the URL of the website or service you want to test</p>
+        <label class="block text-xs font-semibold text-[var(--text-main)]">Starting URL</label>
+        <p class="text-[11px] text-[var(--text-muted)]">Enter the URL of the website or service you want to test</p>
         
         <!-- COMBINED INPUT & START BUTTON -->
-        <div class="flex items-stretch rounded border border-[#2e313d] bg-[#16171d] focus-within:border-orange-500 transition shadow-sm overflow-hidden">
+        <div class="flex items-stretch rounded-md border border-[var(--field-border)] bg-[var(--field-bg)] focus-within:border-orange-500 focus-within:ring-1 focus-within:ring-orange-500/40 transition shadow-sm overflow-hidden">
           <input type="text" 
                  id="view-start-url" 
                  value="${escapeHtml(startUrl)}" 
                  placeholder="e.g. quickpizza.grafana.com" 
-                 class="flex-1 bg-transparent px-3.5 py-2.5 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none font-mono">
-          <button id="btn-recorder-start-main" class="bg-orange-500 hover:bg-orange-600 text-white font-medium text-xs px-4 py-2.5 flex items-center gap-2 shrink-0 transition cursor-pointer shadow-sm">
+                 class="flex-1 bg-transparent px-3.5 py-2.5 text-xs text-[var(--field-fg)] placeholder:text-[var(--field-placeholder)] focus:outline-none font-mono">
+          <button id="btn-recorder-start-main" class="bg-orange-500 hover:bg-orange-600 active:bg-orange-700 text-white font-semibold text-xs px-4 py-2.5 flex items-center gap-2 shrink-0 transition cursor-pointer shadow-sm">
             <i data-lucide="circle-dot" class="w-3.5 h-3.5 fill-white text-orange-500"></i>
             <span>Start recording</span>
           </button>
         </div>
 
         <!-- RECENT URL CHIPS -->
-        <div id="view-recent-chips" class="flex flex-wrap items-center gap-1.5 pt-1">
+        <div id="view-recent-chips" class="flex flex-wrap items-center gap-1.5 pt-1 min-h-[28px]">
           ${renderRecentChips(recentUrls)}
         </div>
       </div>
 
       <!-- FORM SECTION: BROWSER EVENTS -->
       <div class="space-y-1 pt-1">
-        <div class="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
+        <div class="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-main)]">
           <span>Browser Events</span>
-          <i data-lucide="info" class="w-3.5 h-3.5 text-slate-400" title="Record user interactions in the browser alongside network requests."></i>
+          <i data-lucide="info" class="w-3.5 h-3.5 text-[var(--text-muted)]" title="Record user interactions in the browser alongside network requests."></i>
         </div>
-        <p class="text-[11px] text-slate-400">Record user interactions in the browser alongside network requests.</p>
+        <p class="text-[11px] text-[var(--text-muted)]">Record user interactions in the browser alongside network requests.</p>
         
-        <label class="inline-flex items-center gap-2 cursor-pointer text-xs text-slate-200 pt-1.5">
+        <label class="inline-flex items-center gap-2 cursor-pointer text-xs text-[var(--text-main)] pt-1.5">
           <input type="checkbox" 
                  id="view-capture-events" 
                  ${captureBrowserEvents ? 'checked' : ''} 
-                 class="w-4 h-4 rounded border-[#3f4252] bg-[#16171d] text-orange-500 accent-orange-500 cursor-pointer">
+                 class="w-4 h-4 rounded border-[var(--field-border)] bg-[var(--field-bg)] text-orange-500 accent-orange-500 cursor-pointer">
           <span>Capture browser events</span>
         </label>
       </div>
 
       <!-- BROWSER AUSWAHL (KOMPAKT) -->
-      <div class="pt-4 border-t border-[#262833] flex items-center justify-between text-xs text-slate-400">
+      <div class="pt-4 border-t border-[var(--border-color)] flex items-center justify-between text-xs text-[var(--text-muted)]">
         <span class="text-[11px] flex items-center gap-1.5">
-          <i data-lucide="layout" class="w-3.5 h-3.5 text-slate-500"></i>
+          <i data-lucide="layout" class="w-3.5 h-3.5 text-[var(--text-muted)]"></i>
           <span>Browser Engine:</span>
         </span>
-        <select id="view-browser-select" class="bg-[#1b1d24] border border-[#2b2d38] text-slate-300 text-xs rounded px-2.5 py-1 focus:outline-none focus:border-orange-500/60 cursor-pointer font-sans">
+        <select id="view-browser-select" class="bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] text-xs rounded px-2.5 py-1 focus:outline-none focus:border-orange-500 cursor-pointer font-sans">
           ${browsers.map(b => `
             <option value="${escapeHtml(b.id)}" ${b.id === selectedBrowserId ? 'selected' : ''}>
               ${escapeHtml(b.name)} ${b.installed ? '🟢' : '⚪'}
@@ -291,27 +297,27 @@ function renderHeroForm({
 export function renderLiveStreamContent(transactions, events, requestsCount, elapsedTime) {
   return `
     <div class="space-y-4 font-mono text-xs max-w-3xl w-full mx-auto">
-      <div class="p-3.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 flex items-center justify-between text-xs">
+      <div class="p-3.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-600 dark:text-emerald-300 flex items-center justify-between text-xs">
         <div class="flex items-center gap-2">
-          <i data-lucide="check-circle" class="w-4 h-4 text-emerald-400"></i>
-          <span>Chromium aktiv verbunden. Führe deine Testschritte im Browser aus.</span>
+          <i data-lucide="check-circle" class="w-4 h-4 text-emerald-500"></i>
+          <span class="font-medium">Chromium aktiv verbunden. Führe deine Testschritte im Browser aus.</span>
         </div>
-        <div class="flex items-center gap-3 text-[11px] text-emerald-400/90 font-normal">
-          <span>Requests: <strong class="text-white">${requestsCount}</strong></span>
-          <span>Transaktionen: <strong class="text-white">${transactions.length}</strong></span>
-          <span>LuP HUD aktiv</span>
+        <div class="flex items-center gap-3 text-[11px] font-normal">
+          <span>Requests: <strong class="text-[var(--text-main)]">${requestsCount}</strong></span>
+          <span>Transaktionen: <strong class="text-[var(--text-main)]">${transactions.length}</strong></span>
+          <span class="badge border border-emerald-500/40 text-emerald-600 dark:text-emerald-300">LuP HUD aktiv</span>
         </div>
       </div>
 
       <div class="space-y-3">
         ${transactions.map((tx, idx) => `
-          <div class="border border-[#262833] bg-[#16171d] p-3.5 rounded space-y-2">
-            <div class="flex items-center justify-between pb-2 border-b border-[#262833]">
-              <div class="flex items-center gap-2 font-bold text-orange-400 text-xs">
+          <div class="border border-[var(--border-color)] bg-[var(--bg-surface)] p-3.5 rounded-lg space-y-2 shadow-sm">
+            <div class="flex items-center justify-between pb-2 border-b border-[var(--border-color)]">
+              <div class="flex items-center gap-2 font-bold text-orange-500 text-xs">
                 <span>🚩</span>
                 <span>Transaktion ${idx + 1}: ${escapeHtml(tx)}</span>
               </div>
-              <span class="text-[10px] text-slate-500">k6 group('${escapeHtml(tx)}')</span>
+              <span class="text-[10px] text-[var(--text-muted)] font-mono">k6 group('${escapeHtml(tx)}')</span>
             </div>
 
             <!-- EVENTS IN DIESER TRANSAKTION -->
@@ -328,13 +334,13 @@ export function renderLiveStreamContent(transactions, events, requestsCount, ela
 function renderTransactionEvents(txName, events) {
   const matching = (events || []).filter(e => e.payload?.transaction === txName || e.payload?.transaction_name === txName);
   if (matching.length === 0) {
-    return `<div class="text-slate-500 italic text-[11px]">Warte auf Benutzeraktionen / Requests in dieser Phase...</div>`;
+    return `<div class="text-[var(--text-muted)] italic text-[11px]">Warte auf Benutzeraktionen / Requests in dieser Phase...</div>`;
   }
 
   return matching.map(e => {
     if (e.type === 'assertion_add') {
       return `
-        <div class="flex items-center gap-2 text-emerald-400 bg-emerald-500/5 p-1 rounded">
+        <div class="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 bg-emerald-500/5 p-1 rounded">
           <i data-lucide="check-circle-2" class="w-3.5 h-3.5 shrink-0"></i>
           <span>Check: "${escapeHtml(e.payload?.text || '')}" (${escapeHtml(e.payload?.selector || '')})</span>
         </div>
@@ -342,15 +348,15 @@ function renderTransactionEvents(txName, events) {
     }
     if (e.type === 'dom_click') {
       return `
-        <div class="flex items-center gap-2 text-slate-300">
-          <i data-lucide="mouse-pointer" class="w-3 h-3 text-orange-400 shrink-0"></i>
+        <div class="flex items-center gap-2 text-[var(--text-main)]">
+          <i data-lucide="mouse-pointer" class="w-3 h-3 text-orange-500 shrink-0"></i>
           <span>Klick auf &lt;${escapeHtml(e.payload?.tag)}&gt; "${escapeHtml(e.payload?.text || '')}"</span>
-          <span class="text-slate-500 text-[10px]">${escapeHtml(e.payload?.selector || '')}</span>
+          <span class="text-[var(--text-muted)] text-[10px]">${escapeHtml(e.payload?.selector || '')}</span>
         </div>
       `;
     }
     return `
-      <div class="text-slate-400 text-[10px]">
+      <div class="text-[var(--text-muted)] text-[10px]">
         Event: ${escapeHtml(e.type)}
       </div>
     `;

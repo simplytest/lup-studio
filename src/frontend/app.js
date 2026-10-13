@@ -8,6 +8,7 @@ import { AuthModal } from './components/auth/auth_modal.js';
 import { HarStudioView } from './components/har_studio/har_studio_view.js';
 import { RecorderView } from './components/recorder/recorder_view.js';
 import { AppHeader } from './components/header/app_header.js';
+import { BacklogView } from './components/backlog/backlog_view.js';
 import { themeService } from './services/theme_service.js';
 
 class App {
@@ -19,6 +20,7 @@ class App {
     this.editorContainer = document.getElementById('editor-mount');
     this.harStudioContainer = document.getElementById('har-studio-mount');
     this.recorderContainer = document.getElementById('recorder-mount');
+    this.backlogContainer = document.getElementById('backlog-mount');
     this.outputPanelContainer = document.getElementById('output-panel-mount');
     this.statusBarContainer = document.getElementById('status-bar-mount');
 
@@ -122,6 +124,13 @@ class App {
         }
       }
     };
+
+    // 8a. Backlog & SLA-Klassen View initialisieren
+    this.backlogView = new BacklogView((slas) => {
+      if (this.harStudioView) {
+        this.harStudioView.availableSlas = slas;
+      }
+    });
     window.openHarStudio = (project, script, existingRecipe = null, targetScript = null) => {
       this.openHarStudio(project, script, existingRecipe, targetScript);
     };
@@ -230,6 +239,7 @@ class App {
     if (this.appHeader) this.appHeader.setProject(project);
     if (this.statusBar) this.statusBar.setProject(project);
     if (this.outputPanel) this.outputPanel.setActiveProject(project);
+    if (this.backlogView) this.backlogView.setProject(project);
   }
 
   handleScriptSelect(script, project) {
@@ -247,6 +257,7 @@ class App {
   }
 
   handleTabChange(tab) {
+    if (this.backlogContainer) this.backlogContainer.classList.add('hidden');
     if (!tab) {
       this.activeScript = null;
       if (this.statusBar) this.statusBar.setActiveFile('');
@@ -468,6 +479,7 @@ class App {
               content: updatedScript.content,
               script_options_json: {
                 target_engine: updatedScript.target_engine || 'k6_http',
+                display_name: updatedScript.name,
                 har_recipe: updatedScript.har_recipe
               }
             })
@@ -481,10 +493,11 @@ class App {
             },
             body: JSON.stringify({
               name: updatedScript.name,
-              folder_id: updatedScript.folder_id,
+              folder_id: updatedScript.folder_id || null,
               content: updatedScript.content,
               script_options_json: {
                 target_engine: updatedScript.target_engine || 'k6_http',
+                display_name: updatedScript.name,
                 har_recipe: updatedScript.har_recipe
               }
             })
@@ -508,10 +521,11 @@ class App {
                 },
                 body: JSON.stringify({
                   name: updatedScript.name,
-                  folder_id: updatedScript.folder_id,
+                  folder_id: updatedScript.folder_id || null,
                   content: updatedScript.content,
                   script_options_json: {
                     target_engine: updatedScript.target_engine || 'k6_http',
+                    display_name: updatedScript.name,
                     har_recipe: updatedScript.har_recipe
                   }
                 })
@@ -660,10 +674,44 @@ class App {
       this.authModal.openUserSettings();
       return;
     }
+
+    if (viewId === 'backlog') {
+      this.openBacklogView();
+      return;
+    }
+
+    // Wenn zu Explorer zurückgekehrt wird, Backlog-View ausblenden
+    if (this.backlogContainer && !this.backlogContainer.classList.contains('hidden')) {
+      this.backlogContainer.classList.add('hidden');
+      const activeTab = this.tabBar.getActiveTab();
+      if (activeTab) {
+        this.handleTabChange(activeTab);
+      } else if (this.editorContainer) {
+        this.editorContainer.classList.remove('hidden');
+      }
+    }
+
     if (toggle) {
       this.sidebarContainer.classList.toggle('hidden');
     } else {
       this.sidebarContainer.classList.remove('hidden');
+    }
+  }
+
+  openBacklogView() {
+    if (!this.backlogContainer) return;
+
+    if (this.editorContainer) this.editorContainer.classList.add('hidden');
+    if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
+    if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
+
+    this.backlogContainer.classList.remove('hidden');
+    if (this.backlogView) {
+      this.backlogView.setProject(this.activeProject);
+      this.backlogView.render(this.backlogContainer);
+    }
+    if (this.statusBar) {
+      this.statusBar.setActiveFile('Backlog & SLA-Klassen');
     }
   }
 }

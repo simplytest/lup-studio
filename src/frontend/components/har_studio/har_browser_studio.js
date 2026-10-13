@@ -364,13 +364,19 @@ export default async function () {
   async saveScriptWithRecipe(andRun = false) {
     if (!this.studioView.script || !this.studioView.project) return;
 
-    const baseName = (this.studioView.script.name || 'test').replace(/\.(har|js|browser\.js)$/i, '');
-    const targetScriptName = `${baseName}_browser.js`;
+    let targetScriptName = this.studioView.activeEditingTargetScript?.name || this.studioView.targetScriptName;
+    if (!targetScriptName || (!this.studioView.activeEditingTargetScript && (targetScriptName.includes('-4') || targetScriptName.length > 30 || targetScriptName.endsWith('browser.js') && targetScriptName.startsWith('78ed')))) {
+      targetScriptName = this.studioView.promptForScriptName ? this.studioView.promptForScriptName('k6_browser') : null;
+      if (!targetScriptName) return;
+    }
+
+    const targetFolderId = this.studioView.activeEditingTargetScript ? this.studioView.activeEditingTargetScript.folder_id : null;
 
     if (this.studioView.onScriptGenerated) {
       this.studioView.onScriptGenerated({
+        id: this.studioView.activeEditingTargetScript?.id,
         name: targetScriptName,
-        folder_id: this.studioView.script.folder_id,
+        folder_id: targetFolderId,
         content: this.generatedScript,
         target_engine: 'k6_browser',
         har_recipe: {
@@ -384,7 +390,7 @@ export default async function () {
       });
 
       if (window.luprunnerNotify) {
-        window.luprunnerNotify(`✅ Browser-Skript '${targetScriptName}' erfolgreich mit Kochrezept gesichert!`, 'success', 3500);
+        window.luprunnerNotify(`✅ Browser-Skript '${targetScriptName}' erfolgreich im Ordner Skripte gesichert!`, 'success', 3500);
       }
     }
   }

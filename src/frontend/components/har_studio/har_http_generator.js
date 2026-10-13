@@ -6,6 +6,15 @@
 
 import { renderHttpGeneratorTemplate } from './har_http_generator.template.js';
 
+function escapeCodeString(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/\\/g, '\\\\')
+    .replace(/'/g, "\\'")
+    .replace(/\r/g, '\\r')
+    .replace(/\n/g, '\\n');
+}
+
 export class HarHttpGenerator {
   constructor(studioView) {
     this.studioView = studioView;
@@ -29,6 +38,13 @@ export class HarHttpGenerator {
     this.resContentMode = 'content';
     this.isRuleModalOpen = false;
     this.editingRule = null;
+    this.slaAssignments = {}; // { [entryId]: slaName }
+    this.transactions = []; // [{ id: 'tx_1', name: '01_Hauptablauf', parentId: null }]
+    this.entryTransactionMap = {}; // { [entryId]: txId }
+    this.collapsedTransactions = new Set();
+    this.markedStartEntryId = null;
+    this.markedEndEntryId = null;
+    this.markedEntryIds = new Set();
   }
 
   initHosts() {
@@ -51,7 +67,366 @@ export class HarHttpGenerator {
     });
   }
 
+  initTransactions() {
+    const allEntries = this.studioView.analysis?.entries || [];
+
+    if (!this.transactions || this.transactions.length === 0) {
+      this.transactions = [];
+      this.entryTransactionMap = {};
+
+      const groups = this.studioView.analysis?.groups || [];
+      if (groups.length > 0) {
+        groups.forEach((g, idx) => {
+          const txId = `tx_${idx + 1}`;
+          const txName = (g.name || `Schritt ${idx + 1}`).trim();
+          this.transactions.push({ id: txId, name: txName, parentId: null });
+          (g.entry_ids || []).forEach(eid => {
+            this.entryTransactionMap[eid] = txId;
+          });
+        });
+      } else {
+        const seenGroupNames = new Map();
+        let txCounter = 1;
+        allEntries.forEach(e => {
+          const gName = (e.group_name || e.transaction || '01_Hauptablauf').trim();
+          if (!seenGroupNames.has(gName)) {
+            const txId = `tx_${txCounter++}`;
+            seenGroupNames.set(gName, txId);
+            this.transactions.push({ id: txId, name: gName, parentId: null });
+          }
+          this.entryTransactionMap[e.id] = seenGroupNames.get(gName);
+        });
+      }
+
+      if (this.transactions.length === 0) {
+        this.transactions.push({ id: 'tx_1', name: '01_Hauptablauf', parentId: null });
+      }
+    }
+
+    if (!this.entryTransactionMap) {
+      this.entryTransactionMap = {};
+    }
+
+    // Sicherstellen, dass jeder Entry eine valide Transaktion hat
+    const defaultTxId = this.transactions[0]?.id || 'tx_1';
+    allEntries.forEach(e => {
+      if (!this.entryTransactionMap[e.id] || !this.transactions.some(t => t.id === this.entryTransactionMap[e.id])) {
+        this.entryTransactionMap[e.id] = defaultTxId;
+      }
+    });
+
+    this.sortTransactionsBySequence(allEntries);
+  }
+
+  sortTransactionsBySequence(allEntries = []) {
+    const firstEntryIndex = new Map();
+    allEntries.forEach((e, idx) => {
+      const txId = this.entryTransactionMap[e.id];
+      if (txId && !firstEntryIndex.has(txId)) {
+        firstEntryIndex.set(txId, idx);
+      }
+    });
+
+    this.transactions.sort((a, b) => {
+      const idxA = firstEntryIndex.has(a.id) ? firstEntryIndex.get(a.id) : 999999;
+      const idxB = firstEntryIndex.has(b.id) ? firstEntryIndex.get(b.id) : 999999;
+      return idxA - idxB;
+    });
+  }
+
+  addTransaction(name, parentId = null) {
+    const cleanName = (name || '').trim();
+    if (!cleanName) return;
+    const id = `tx_${Date.now()}`;
+    this.transactions.push({ id, name: cleanName, parentId });
+    const allEntries = this.studioView.analysis?.entries || [];
+    this.sortTransactionsBySequence(allEntries);
+    this.generateOnTheFlyScript();
+    this.render(this.container);
+    if (window.luprunnerNotify) {
+      window.luprunnerNotify(`Transaktion '${cleanName}' hinzugefügt`, 'success', 2000);
+    }
+  }
+
+  renameTransaction(txId, newName) {
+    const cleanName = (newName || '').trim();
+    if (!cleanName) return;
+    const tx = this.transactions.find(t => t.id === txId);
+    if (tx) {
+      tx.name = cleanName;
+      this.generateOnTheFlyScript();
+      this.render(this.container);
+      if (window.luprunnerNotify) {
+        window.luprunnerNotify(`Transaktion umbenannt in '${cleanName}'`, 'success', 2000);
+      }
+    }
+  }
+
+  deleteTransaction(txId) {
+    if (this.transactions.length <= 1) {
+      if (window.luprunnerNotify) {
+        window.luprunnerNotify('Die einzige verbleibende Transaktion kann nicht gelöscht werden.', 'warning', 3000);
+      }
+      return;
+    }
+
+    const txIdx = this.transactions.findIndex(t => t.id === txId);
+    if (txIdx === -1) return;
+    const tx = this.transactions[txIdx];
+
+    const confirmDel = window.confirm(
+      `Transaktion '${tx.name}' löschen?\n\n` +
+      `Die darin enthaltenen Requests werden der vorherigen bzw. ersten Transaktion zugewiesen.`
+    );
+    if (!confirmDel) return;
+
+    this.transactions.splice(txIdx, 1);
+    const fallbackTxId = this.transactions[Math.max(0, txIdx - 1)].id;
+
+    // Reassign entries
+    Object.keys(this.entryTransactionMap).forEach(eid => {
+      if (this.entryTransactionMap[eid] === txId) {
+        this.entryTransactionMap[eid] = fallbackTxId;
+      }
+    });
+
+    // Sub-Transaktionen auflösen oder an übergeordnete Transaktion übergeben
+    this.transactions.forEach(t => {
+      if (t.parentId === txId) {
+        t.parentId = tx.parentId || null;
+      }
+    });
+
+    this.collapsedTransactions.delete(txId);
+    const allEntries = this.studioView.analysis?.entries || [];
+    this.sortTransactionsBySequence(allEntries);
+    this.generateOnTheFlyScript();
+    this.render(this.container);
+    if (window.luprunnerNotify) {
+      window.luprunnerNotify(`Transaktion '${tx.name}' gelöscht`, 'info', 2000);
+    }
+  }
+
+  assignEntryToTransaction(entryId, txId) {
+    this.entryTransactionMap[entryId] = txId;
+    const allEntries = this.studioView.analysis?.entries || [];
+    this.sortTransactionsBySequence(allEntries);
+    this.generateOnTheFlyScript();
+    this.render(this.container);
+  }
+
+  toggleCollapseTransaction(txId) {
+    if (this.collapsedTransactions.has(txId)) {
+      this.collapsedTransactions.delete(txId);
+    } else {
+      this.collapsedTransactions.add(txId);
+    }
+    this.render(this.container);
+  }
+
+  collapseAllTransactions() {
+    this.transactions.forEach(t => this.collapsedTransactions.add(t.id));
+    this.render(this.container);
+  }
+
+  expandAllTransactions() {
+    this.collapsedTransactions.clear();
+    this.render(this.container);
+  }
+
+  markEntry(entryId, visibleEntries = []) {
+    const targetIdx = visibleEntries.findIndex(e => e.id === entryId);
+    if (targetIdx === -1) return;
+
+    if (this.markedStartEntryId === null) {
+      this.markedStartEntryId = entryId;
+      this.markedEndEntryId = entryId;
+      this.markedEntryIds = new Set([entryId]);
+    } else if (this.markedStartEntryId === entryId && this.markedEndEntryId === entryId) {
+      this.clearMarked();
+    } else {
+      const startIdx = visibleEntries.findIndex(e => e.id === this.markedStartEntryId);
+      if (startIdx === -1) {
+        this.markedStartEntryId = entryId;
+        this.markedEndEntryId = entryId;
+        this.markedEntryIds = new Set([entryId]);
+      } else {
+        const minIdx = Math.min(startIdx, targetIdx);
+        const maxIdx = Math.max(startIdx, targetIdx);
+        this.markedEntryIds.clear();
+        for (let i = minIdx; i <= maxIdx; i++) {
+          this.markedEntryIds.add(visibleEntries[i].id);
+        }
+        this.markedStartEntryId = visibleEntries[minIdx].id;
+        this.markedEndEntryId = visibleEntries[maxIdx].id;
+      }
+    }
+  }
+
+  clearMarked() {
+    this.markedStartEntryId = null;
+    this.markedEndEntryId = null;
+    this.markedEntryIds.clear();
+  }
+
+  createTxFromMarked(isSub = false) {
+    if (this.markedEntryIds.size === 0) return;
+    const allEntries = this.studioView.analysis?.entries || [];
+    const minId = this.markedStartEntryId;
+    const maxId = this.markedEndEntryId;
+
+    let parentId = null;
+    let parentName = '';
+    if (isSub) {
+      const currentTxIds = Array.from(this.markedEntryIds)
+        .map(eid => this.entryTransactionMap[eid])
+        .filter(Boolean);
+      const parentTx = this.transactions.find(t => t.id === currentTxIds[0]) || this.transactions[0];
+      parentId = parentTx ? parentTx.id : null;
+      parentName = parentTx ? parentTx.name : 'Hauptablauf';
+    }
+
+    const defaultName = isSub ? `${parentName || 'Tx'}_Sub` : `Transaktion ${this.transactions.length + 1}`;
+    const promptMsg = isSub
+      ? `Name der verschachtelten Sub-Transaktion (unter '${parentName}') für Requests #${minId} bis #${maxId}:`
+      : `Name der neuen Transaktion für Requests #${minId} bis #${maxId}:`;
+
+    const name = window.prompt(promptMsg, defaultName);
+    if (!name || !name.trim()) return;
+
+    const txId = `tx_${Date.now()}`;
+    this.transactions.push({
+      id: txId,
+      name: name.trim(),
+      parentId
+    });
+
+    this.markedEntryIds.forEach(eid => {
+      this.entryTransactionMap[eid] = txId;
+    });
+
+    this.sortTransactionsBySequence(allEntries);
+
+    const count = this.markedEntryIds.size;
+    this.clearMarked();
+    this.generateOnTheFlyScript();
+    this.render(this.container);
+
+    if (window.luprunnerNotify) {
+      window.luprunnerNotify(
+        isSub ? `Sub-Transaktion '${name.trim()}' (${count} Requests) angelegt` : `Transaktion '${name.trim()}' (${count} Requests) angelegt`,
+        'success',
+        2500
+      );
+    }
+  }
+
+  moveMarkedToTx(targetTxId) {
+    if (!targetTxId || this.markedEntryIds.size === 0) return;
+    const allEntries = this.studioView.analysis?.entries || [];
+    const targetTx = this.transactions.find(t => t.id === targetTxId);
+    if (!targetTx) return;
+
+    this.markedEntryIds.forEach(eid => {
+      this.entryTransactionMap[eid] = targetTxId;
+    });
+
+    this.sortTransactionsBySequence(allEntries);
+
+    const count = this.markedEntryIds.size;
+    this.clearMarked();
+    this.generateOnTheFlyScript();
+    this.render(this.container);
+
+    if (window.luprunnerNotify) {
+      window.luprunnerNotify(`${count} Requests zu '${targetTx.name}' verschoben`, 'success', 2500);
+    }
+  }
+
+  nestTransaction(txId) {
+    const tx = this.transactions.find(t => t.id === txId);
+    if (!tx) return;
+    const availableParents = this.transactions.filter(t => t.id !== txId && t.parentId !== txId);
+    if (availableParents.length === 0) {
+      if (window.luprunnerNotify) {
+        window.luprunnerNotify('Keine andere übergeordnete Transaktion vorhanden.', 'info', 2000);
+      }
+      return;
+    }
+
+    const options = [
+      '0: Keine (Top-Level)',
+      ...availableParents.map((p, idx) => `${idx + 1}: ${p.name}`)
+    ].join('\n');
+
+    const choice = window.prompt(
+      `Übergeordnete Transaktion für '${tx.name}' festlegen:\n\n${options}\n\nGib die Nummer ein:`,
+      tx.parentId ? '0' : '1'
+    );
+    if (choice === null) return;
+    const num = parseInt(choice.trim(), 10);
+    if (num === 0) {
+      tx.parentId = null;
+    } else if (num > 0 && num <= availableParents.length) {
+      tx.parentId = availableParents[num - 1].id;
+    } else {
+      return;
+    }
+    const allEntries = this.studioView.analysis?.entries || [];
+    this.sortTransactionsBySequence(allEntries);
+    this.generateOnTheFlyScript();
+    this.render(this.container);
+  }
+
+  assignRangeToTransaction(txId) {
+    const tx = this.transactions.find(t => t.id === txId);
+    if (!tx) return;
+    const input = window.prompt(
+      `Sequentiellen Bereich für Transaktion '${tx.name}' zuweisen:\n` +
+      `Gib eine zusammenhängende Spanne ein (z. B. "3-9" oder Einzelfall "5"):`
+    );
+    if (!input || !input.trim()) return;
+
+    const allEntries = this.studioView.analysis?.entries || [];
+    const entryIds = new Set();
+    const clean = input.trim();
+
+    if (clean.includes('-')) {
+      const [fromStr, toStr] = clean.split('-');
+      const from = parseInt(fromStr, 10);
+      const to = parseInt(toStr, 10);
+      if (!isNaN(from) && !isNaN(to)) {
+        for (let i = Math.min(from, to); i <= Math.max(from, to); i++) {
+          entryIds.add(i);
+        }
+      }
+    } else {
+      const num = parseInt(clean, 10);
+      if (!isNaN(num)) entryIds.add(num);
+    }
+
+    if (entryIds.size > 0) {
+      entryIds.forEach(eid => {
+        if (allEntries.some(e => e.id === eid)) {
+          this.entryTransactionMap[eid] = txId;
+        }
+      });
+      this.sortTransactionsBySequence(allEntries);
+      this.generateOnTheFlyScript();
+      this.render(this.container);
+      if (window.luprunnerNotify) {
+        window.luprunnerNotify(`${entryIds.size} Requests sequenziell zu '${tx.name}' zugewiesen`, 'success', 2500);
+      }
+    } else {
+      if (window.luprunnerNotify) {
+        window.luprunnerNotify("Ungültiges Format. Bitte eine zusammenhängende Spanne wie '3-9' angeben.", 'warning', 3000);
+      }
+    }
+  }
+
   generateOnTheFlyScript() {
+    this.initTransactions();
+
     const allEntries = this.studioView.analysis?.entries || [];
     const notesList = this.studioView.analysis?.notes || [];
     const browserEvents = this.studioView.analysis?.browser_events || this.studioView.events || [];
@@ -87,16 +462,90 @@ export class HarHttpGenerator {
       return `const ${varName} = __ENV.${varName} || '${origin}';`;
     }).join('\n');
 
-    // 3. Transaktions-Gruppen bilden
-    const groupsMap = new Map();
-    filtered.forEach(e => {
-      const g = e.group_name || e.transaction || '01_Transaction';
-      if (!groupsMap.has(g)) groupsMap.set(g, []);
-      groupsMap.get(g).push(e);
+    // 3. Test Rules analysieren & vorbereiten
+    const activeRules = this.testRules.filter(r => r.active !== false);
+    const verificationActive = activeRules.some(r => r.type === 'VERIFICATION' && (!r.scope || r.scope === 'All requests'));
+    const specificVerifications = activeRules.filter(r => r.type === 'VERIFICATION' && r.scope && r.scope !== 'All requests');
+    const extractionRules = activeRules.filter(r => r.type === 'EXTRACTION' || r.type === 'CORRELATION');
+    const checkRules = activeRules.filter(r => r.type === 'CHECK');
+
+    // Tokens vorbereiten: Map von Token-Namen zu Regel und Quell-Request
+    const tokenDefinitions = [];
+    const tokenReplacements = []; // [{ tokenValue, tokenName, sourceEntryId }]
+
+    extractionRules.forEach(r => {
+      let varName = r.tokenName;
+      if (!varName) {
+        varName = (r.description || 'token').replace(/[^a-zA-Z0-9_]/g, '_').toLowerCase();
+      }
+      if (!varName.match(/^[a-zA-Z_]/)) varName = `token_${varName}`;
+
+      let sourceId = r.sourceEntryId;
+      if (sourceId === undefined || sourceId === null) {
+        const matchScope = (r.scope || '').match(/#(\d+)/);
+        if (matchScope) {
+          sourceId = parseInt(matchScope[1], 10);
+        } else if (r.tokenValue) {
+          const found = allEntries.find(e => {
+            const body = e.response_body || e.content_text || '';
+            const headers = JSON.stringify(e.response_headers || []);
+            return body.includes(r.tokenValue) || headers.includes(r.tokenValue);
+          });
+          sourceId = found ? found.id : (filtered[0]?.id || 0);
+        } else {
+          sourceId = filtered[0]?.id || 0;
+        }
+      }
+
+      tokenDefinitions.push({
+        varName,
+        rule: r,
+        sourceEntryId: sourceId,
+        tokenValue: r.tokenValue || ''
+      });
+
+      if (r.tokenValue && r.tokenValue.length >= 3) {
+        tokenReplacements.push({
+          tokenValue: r.tokenValue,
+          tokenName: varName,
+          sourceEntryId: sourceId
+        });
+      }
     });
 
-    // 4. Code zusammenbauen
-    const verificationActive = this.testRules.some(r => r.type === 'VERIFICATION' && r.active);
+    // 4. Dynamische Thresholds aus zugewiesenen SLA-Klassen aufbauen
+    const usedSlaNames = new Set(Object.values(this.slaAssignments).filter(Boolean));
+    const thresholdsCodeBlocks = [
+      "    http_req_failed: ['rate<0.01'], // maximal 1% Fehlerrate"
+    ];
+
+    if (usedSlaNames.size === 0) {
+      thresholdsCodeBlocks.push("    http_req_duration: ['p(95)<1500'], // Standard 95% unter 1.5s");
+    } else {
+      usedSlaNames.forEach(slaName => {
+        const slaDef = (this.studioView.availableSlas || []).find(s => s.name === slaName);
+        if (slaDef) {
+          const m = slaDef.metrics || {};
+          const t = slaDef.tolerance || {};
+          const grace = t.warmup_grace_seconds ? `, delayAbortEval: '${t.warmup_grace_seconds}s'` : '';
+          const abort = !!t.abort_on_breach;
+
+          const rules = [];
+          if (m.p90_ms) rules.push(`{ threshold: 'p(90)<${m.p90_ms}', abortOnFail: ${abort}${grace} }`);
+          if (m.p95_ms) rules.push(`{ threshold: 'p(95)<${m.p95_ms}', abortOnFail: ${abort}${grace} }`);
+          if (m.p99_ms) rules.push(`{ threshold: 'p(99)<${m.p99_ms}', abortOnFail: ${abort}${grace} }`);
+          if (m.max_ms) rules.push(`{ threshold: 'max<${m.max_ms}', abortOnFail: ${abort}${grace} }`);
+
+          if (rules.length > 0) {
+            thresholdsCodeBlocks.push(`    'http_req_duration{sla_class:${slaName}}': [\n      ${rules.join(',\n      ')}\n    ]`);
+          }
+        } else {
+          thresholdsCodeBlocks.push(`    'http_req_duration{sla_class:${slaName}}': ['p(95)<1500']`);
+        }
+      });
+    }
+
+    const thresholdsCode = thresholdsCodeBlocks.join(',\n');
 
     const scriptName = this.studioView.script?.name || 'http_test.js';
     let code = `// =====================================================================
@@ -126,8 +575,7 @@ export const options = {
     },
   },
   thresholds: {
-    http_req_failed: ['rate<0.01'], // weniger als 1% Fehlerrate
-    http_req_duration: ['p(95)<1500'], // 95% unter 1.5s
+${thresholdsCode}
   },
 };
 
@@ -160,105 +608,230 @@ export function getSleepTime(recordedSeconds = 1.0) {
 
 export default function () {
   let response;
-
+${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktionsregeln:\n' + tokenDefinitions.map(t => `  let ${t.varName};`).join('\n') + '\n' : ''}
 `;
 
-    const groupEntriesList = Array.from(groupsMap.entries());
-    for (let gIdx = 0; gIdx < groupEntriesList.length; gIdx++) {
-      const [groupName, groupEntries] = groupEntriesList[gIdx];
-      code += `  group('${groupName}', function () {\n`;
+    // 5. Nach Transaktionen iterieren (mit hierarchischer / verschachtelter Gruppenunterstützung)
+    const txMap = new Map(this.transactions.map(t => [t.id, t]));
+    function getTxStack(txId) {
+      const stack = [];
+      let curr = txMap.get(txId);
+      const visited = new Set();
+      while (curr && !visited.has(curr.id)) {
+        visited.add(curr.id);
+        stack.unshift(curr);
+        curr = curr.parentId ? txMap.get(curr.parentId) : null;
+      }
+      return stack;
+    }
 
-      // 1. Group-Level Notizen erfassen
-      const groupNotes = [];
-      notesList.forEach(n => {
-        if (n.transaction === groupName && n.note) groupNotes.push(n.note);
-      });
-      browserEvents.forEach(ev => {
-        if (ev.type === 'note_add' && ev.payload?.note) {
-          if (ev.payload.transaction === groupName || (!ev.payload.transaction && gIdx === 0)) {
-            if (!groupNotes.includes(ev.payload.note)) groupNotes.push(ev.payload.note);
-          }
-        }
-      });
+    const currentStack = [];
+    const printedNotes = new Set();
 
-      const printedNotes = new Set();
-      const entryNotes = new Set(groupEntries.map(e => (e.note || e.comment || '').trim()).filter(Boolean));
-      groupNotes.forEach(gn => {
-        const cleanGN = gn.trim();
-        if (!entryNotes.has(cleanGN)) {
-          code += `    // 💬 Notiz: ${cleanGN.replace(/\r?\n/g, ' ')}\n`;
-          printedNotes.add(cleanGN);
-        }
-      });
+    for (let eIdx = 0; eIdx < filtered.length; eIdx++) {
+      const e = filtered[eIdx];
+      const prevE = eIdx > 0 ? filtered[eIdx - 1] : null;
+      let targetStack = getTxStack(this.entryTransactionMap[e.id]);
+      if (targetStack.length === 0 && this.transactions[0]) {
+        targetStack = [this.transactions[0]];
+      }
 
-      for (let eIdx = 0; eIdx < groupEntries.length; eIdx++) {
-        const e = groupEntries[eIdx];
-        const prevE = eIdx > 0 ? groupEntries[eIdx - 1] : null;
+      // Gemeinsames Präfix ermitteln
+      let commonLen = 0;
+      while (
+        commonLen < currentStack.length &&
+        commonLen < targetStack.length &&
+        currentStack[commonLen].id === targetStack[commonLen].id
+      ) {
+        commonLen++;
+      }
 
-        // Denkzeit zwischen aufeinanderfolgenden Requests wenn messbare Pause (> 1.2s):
-        if (prevE && prevE.started_date_time && e.started_date_time) {
-          try {
-            const tPrev = new Date(prevE.started_date_time).getTime() + (prevE.time_ms || 0);
-            const tCurr = new Date(e.started_date_time).getTime();
-            if (tCurr - tPrev >= 1200) {
-              const diffSec = Number(Math.min((tCurr - tPrev) / 1000, 30).toFixed(2));
-              code += `    // Denkzeit des Nutzers vor nächster Aktion\n`;
-              code += `    sleep(getSleepTime(${diffSec}));\n\n`;
+      // Nicht mehr aktive Gruppen von innen nach außen schließen
+      while (currentStack.length > commonLen) {
+        const closedTx = currentStack.pop();
+        const closeIndent = '  '.repeat(currentStack.length + 1);
+        code += `${closeIndent}  // Denkzeit am Ende der Gruppe '${escapeCodeString(closedTx.name)}'\n`;
+        code += `${closeIndent}  sleep(getSleepTime(1.0));\n`;
+        code += `${closeIndent}});\n\n`;
+      }
+
+      // Neu hinzugekommene Gruppen von außen nach innen öffnen
+      while (commonLen < targetStack.length) {
+        const openTx = targetStack[commonLen];
+        const openIndent = '  '.repeat(currentStack.length + 1);
+        code += `${openIndent}group('${escapeCodeString(openTx.name)}', function () {\n`;
+        currentStack.push(openTx);
+        commonLen++;
+
+        // Notizen für diesen Schritt
+        const groupNotes = [];
+        notesList.forEach(n => {
+          if (n.transaction === openTx.name && n.note) groupNotes.push(n.note);
+        });
+        browserEvents.forEach(ev => {
+          if (ev.type === 'note_add' && ev.payload?.note) {
+            if (ev.payload.transaction === openTx.name) {
+              if (!groupNotes.includes(ev.payload.note)) groupNotes.push(ev.payload.note);
             }
-          } catch (_) {}
-        }
-
-        // Notiz vor dem Request
-        const rawNote = (e.note || e.comment || '').trim();
-        if (rawNote && !printedNotes.has(rawNote)) {
-          code += `    // 💬 Notiz: ${rawNote.replace(/\r?\n/g, ' ')}\n`;
-          printedNotes.add(rawNote);
-        }
-
-        let reqUrlCode = `'${e.url}'`;
-        for (const [origin, varName] of domainMap.entries()) {
-          if (e.url.startsWith(origin)) {
-            const relPath = e.url.slice(origin.length);
-            reqUrlCode = `\`\${${varName}}${relPath}\``;
-            break;
           }
-        }
+        });
+        groupNotes.forEach(gn => {
+          const cleanGN = gn.trim();
+          if (!printedNotes.has(cleanGN)) {
+            code += `${openIndent}  // 💬 Notiz: ${cleanGN.replace(/\r?\n/g, ' ')}\n`;
+            printedNotes.add(cleanGN);
+          }
+        });
+      }
 
-        const method = (e.method || 'GET').toLowerCase();
-        if (method === 'get') {
-          code += `    response = http.get(${reqUrlCode});\n`;
-        } else if (method === 'post') {
-          let postPayload = e.post_data ? JSON.stringify(e.post_data) : 'null';
-          code += `    response = http.post(${reqUrlCode}, ${postPayload}, { headers: { 'Content-Type': 'application/json' } });\n`;
+      const reqIndent = '  '.repeat(currentStack.length + 1);
+
+      // Denkzeit zwischen aufeinanderfolgenden Requests wenn messbare Pause (> 1.2s):
+      if (prevE && prevE.started_date_time && e.started_date_time) {
+        try {
+          const tPrev = new Date(prevE.started_date_time).getTime() + (prevE.time_ms || 0);
+          const tCurr = new Date(e.started_date_time).getTime();
+          if (tCurr - tPrev >= 1200) {
+            const diffSec = Number(Math.min((tCurr - tPrev) / 1000, 30).toFixed(2));
+            code += `${reqIndent}// Denkzeit des Nutzers vor nächster Aktion\n`;
+            code += `${reqIndent}sleep(getSleepTime(${diffSec}));\n\n`;
+          }
+        } catch (_) {}
+      }
+
+      // Notiz vor dem Request
+      const rawNote = (e.note || e.comment || '').trim();
+      if (rawNote && !printedNotes.has(rawNote)) {
+        code += `${reqIndent}// 💬 Notiz: ${rawNote.replace(/\r?\n/g, ' ')}\n`;
+        printedNotes.add(rawNote);
+      }
+
+      // URL formatieren und dynamische Tokens einsetzen
+      let matchedOrigin = null;
+      let matchedVar = null;
+      for (const [origin, varName] of domainMap.entries()) {
+        if (e.url.startsWith(origin)) {
+          matchedOrigin = origin;
+          matchedVar = varName;
+          break;
+        }
+      }
+
+      let urlPath = matchedOrigin ? e.url.slice(matchedOrigin.length) : e.url;
+      let hasDynamicTokensInUrl = false;
+      tokenReplacements.forEach(tr => {
+        if (e.id > tr.sourceEntryId && urlPath.includes(tr.tokenValue)) {
+          urlPath = urlPath.split(tr.tokenValue).join(`\${${tr.tokenName}}`);
+          hasDynamicTokensInUrl = true;
+        }
+      });
+
+      let reqUrlCode;
+      if (matchedVar) {
+        reqUrlCode = `\`\${${matchedVar}}${urlPath}\``;
+      } else if (hasDynamicTokensInUrl) {
+        reqUrlCode = `\`${urlPath}\``;
+      } else {
+        reqUrlCode = `'${e.url}'`;
+      }
+
+      const assignedSla = this.slaAssignments[e.id];
+      const method = (e.method || 'GET').toLowerCase();
+
+      if (method === 'get') {
+        if (assignedSla) {
+          code += `${reqIndent}response = http.get(${reqUrlCode}, { tags: { sla_class: '${assignedSla}' } });\n`;
         } else {
-          code += `    response = http.request('${e.method}', ${reqUrlCode});\n`;
+          code += `${reqIndent}response = http.get(${reqUrlCode});\n`;
         }
+      } else if (method === 'post') {
+        let postPayload = e.post_data ? JSON.stringify(e.post_data) : 'null';
+        let hasDynamicTokensInBody = false;
+        tokenReplacements.forEach(tr => {
+          if (e.id > tr.sourceEntryId && postPayload.includes(tr.tokenValue)) {
+            postPayload = postPayload.split(tr.tokenValue).join(`\${${tr.tokenName}}`);
+            hasDynamicTokensInBody = true;
+          }
+        });
 
-        if (verificationActive && e.status) {
-          code += `    check(response, { 'status is ${e.status}': (r) => r.status === ${e.status} });\n`;
+        const postBodyCode = hasDynamicTokensInBody ? `\`${postPayload}\`` : postPayload;
+        if (assignedSla) {
+          code += `${reqIndent}response = http.post(${reqUrlCode}, ${postBodyCode}, { headers: { 'Content-Type': 'application/json' }, tags: { sla_class: '${assignedSla}' } });\n`;
+        } else {
+          code += `${reqIndent}response = http.post(${reqUrlCode}, ${postBodyCode}, { headers: { 'Content-Type': 'application/json' } });\n`;
+        }
+      } else {
+        if (assignedSla) {
+          code += `${reqIndent}response = http.request('${e.method}', ${reqUrlCode}, null, { tags: { sla_class: '${assignedSla}' } });\n`;
+        } else {
+          code += `${reqIndent}response = http.request('${e.method}', ${reqUrlCode});\n`;
         }
       }
 
-      // Berechne gemessene Pause am Ende der Gruppe
-      let recordedSec = 1.0;
-      const nextGroup = groupEntriesList[gIdx + 1];
-      if (nextGroup && groupEntries.length > 0 && nextGroup[1].length > 0) {
-        const lastEntry = groupEntries[groupEntries.length - 1];
-        const nextFirstEntry = nextGroup[1][0];
-        if (lastEntry.started_date_time && nextFirstEntry.started_date_time) {
-          try {
-            const t1 = new Date(lastEntry.started_date_time).getTime() + (lastEntry.time_ms || 0);
-            const t2 = new Date(nextFirstEntry.started_date_time).getTime();
-            if (t2 > t1) {
-              recordedSec = Number(Math.min(Math.max((t2 - t1) / 1000, 0.1), 60).toFixed(2));
-            }
-          } catch (_) {}
+      // Extraktionsregeln an diesem Quell-Request ausführen
+      const extractionsForEntry = tokenDefinitions.filter(t => t.sourceEntryId === e.id);
+      extractionsForEntry.forEach(t => {
+        const r = t.rule;
+        const vName = t.varName;
+        const scope = (r.scope || '').toLowerCase();
+        if (scope.includes('header') || r.extractorType === 'header') {
+          const hName = (r.scope || '').replace(/^Header:\s*/i, '').trim() || 'Authorization';
+          code += `${reqIndent}// 🔑 Extrahiere Token aus Header: ${hName}\n`;
+          code += `${reqIndent}${vName} = response.headers['${hName}'] || response.headers['${hName.toLowerCase()}'] || '';\n`;
+        } else if (scope.includes('cookie') || r.extractorType === 'cookie') {
+          const cName = (r.scope || '').replace(/^Cookie:\s*/i, '').trim() || 'session';
+          code += `${reqIndent}// 🔑 Extrahiere Token aus Cookie: ${cName}\n`;
+          code += `${reqIndent}${vName} = (response.cookies['${cName}'] && response.cookies['${cName}'][0]) ? response.cookies['${cName}'][0].value : '';\n`;
+        } else if (r.extractorType === 'json_body' || r.extractPath) {
+          const path = r.extractPath || vName;
+          code += `${reqIndent}// 🔑 Extrahiere JSON-Token: ${path}\n`;
+          code += `${reqIndent}try { ${vName} = response.json('${path}') || response.json().${path}; } catch (_) { ${vName} = ''; }\n`;
+        } else {
+          code += `${reqIndent}// 🔑 Extrahiere dynamischen Wert: ${vName}\n`;
+          if (t.tokenValue) {
+            const safeVal = escapeCodeString(t.tokenValue);
+            const escapedRegexVal = t.tokenValue.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            code += `${reqIndent}try {\n`;
+            code += `${reqIndent}  const jsonBody = response.json();\n`;
+            code += `${reqIndent}  ${vName} = jsonBody ? (jsonBody.${vName} || jsonBody.token || jsonBody.id || '${safeVal}') : '${safeVal}';\n`;
+            code += `${reqIndent}} catch (_) {\n`;
+            code += `${reqIndent}  const match = (response.body || '').match(/["']?(${escapedRegexVal})["']?/);\n`;
+            code += `${reqIndent}  ${vName} = match ? match[1] : '${safeVal}';\n`;
+            code += `${reqIndent}}\n`;
+          } else {
+            code += `${reqIndent}try { ${vName} = response.json().${vName}; } catch (_) { ${vName} = ''; }\n`;
+          }
         }
+      });
+
+      // Verifikationen (Status-Checks)
+      if (verificationActive && e.status) {
+        code += `${reqIndent}check(response, { 'status is ${e.status}': (r) => r.status === ${e.status} });\n`;
+      } else if (specificVerifications.some(sv => sv.scope === `Request #${e.id}`)) {
+        code += `${reqIndent}check(response, { 'status is ${e.status}': (r) => r.status === ${e.status} });\n`;
       }
 
-      code += `    // Denkzeit des Nutzers (Modus konfigurierbar in SLEEP_CONFIG)\n`;
-      code += `    sleep(getSleepTime(${recordedSec}));\n`;
-      code += `  });\n\n`;
+      // Benutzerdefinierte Checks
+      checkRules.forEach(cr => {
+        if (!cr.scope || cr.scope === 'All requests' || cr.scope === `Request #${e.id}`) {
+          const checkDesc = escapeCodeString(cr.description || 'check assertion');
+          const checkVal = escapeCodeString(cr.tokenValue || '');
+          if (checkVal) {
+            code += `${reqIndent}check(response, { '${checkDesc}': (r) => (r.body || '').includes('${checkVal}') });\n`;
+          } else {
+            code += `${reqIndent}check(response, { '${checkDesc}': (r) => r.status >= 200 && r.status < 400 });\n`;
+          }
+        }
+      });
+    }
+
+    // Am Ende alle verbleibenden Gruppen schließen
+    while (currentStack.length > 0) {
+      const closedTx = currentStack.pop();
+      const closeIndent = '  '.repeat(currentStack.length + 1);
+      code += `${closeIndent}  // Denkzeit am Ende der Gruppe '${escapeCodeString(closedTx.name)}'\n`;
+      code += `${closeIndent}  sleep(getSleepTime(1.0));\n`;
+      code += `${closeIndent}});\n\n`;
     }
 
     code += `}\n`;
@@ -267,11 +840,22 @@ export default function () {
 
   render(container) {
     if (!container) return;
+    this.container = container;
+
+    // 1. Scroll-Positionen aller scrollbaren Bereiche sichern (behebt das Hochspringen nach jedem Klick)
+    const scrollMap = new Map();
+    container.querySelectorAll('[data-scroll-key]').forEach(el => {
+      const key = el.getAttribute('data-scroll-key');
+      if (key) {
+        scrollMap.set(key, { top: el.scrollTop, left: el.scrollLeft });
+      }
+    });
 
     if (this.allowedHosts.size === 0) {
       this.initHosts();
     }
 
+    this.initTransactions();
     this.generateOnTheFlyScript();
 
     const allEntries = this.studioView.analysis?.entries || [];
@@ -334,7 +918,24 @@ export default function () {
       excludedEntryIds: this.excludedEntryIds,
       deletedEntryIds: this.deletedEntryIds,
       hasManualEdits: !!this.studioView.hasManualEdits,
-      targetScriptName: this.studioView.activeEditingTargetScript?.name || this.studioView.targetScriptName || ''
+      targetScriptName: this.studioView.activeEditingTargetScript?.name || this.studioView.targetScriptName || '',
+      slaClasses: this.studioView.availableSlas || [],
+      slaAssignments: this.slaAssignments,
+      transactions: this.transactions,
+      entryTransactionMap: this.entryTransactionMap,
+      collapsedTransactions: this.collapsedTransactions,
+      markedEntryIds: this.markedEntryIds,
+      markedStartEntryId: this.markedStartEntryId,
+      markedEndEntryId: this.markedEndEntryId
+    });
+
+    // 2. Scroll-Positionen pixelgenau wiederherstellen
+    scrollMap.forEach((pos, key) => {
+      const el = container.querySelector(`[data-scroll-key="${key}"]`);
+      if (el) {
+        el.scrollTop = pos.top;
+        el.scrollLeft = pos.left;
+      }
     });
 
     if (window.lucide) window.lucide.createIcons();
@@ -380,14 +981,141 @@ export default function () {
       };
     });
 
-    // 3. Zeilenauswahl in Requests
+    // 3. Zeilenauswahl in Requests (inkl. Shift-Click für sequenzielle Bereichsauswahl)
     container.querySelectorAll('.gen-req-row').forEach(row => {
-      row.onclick = () => {
+      row.onclick = (e) => {
+        if (e.target.closest('input') || e.target.closest('button') || e.target.closest('select')) return;
         const id = row.getAttribute('data-entry-id');
-        if (id) {
-          this.selectedEntryId = isNaN(id) ? id : parseInt(id, 10);
+        if (!id) return;
+        const eid = isNaN(id) ? id : parseInt(id, 10);
+        if (e.shiftKey) {
+          this.markEntry(eid, filteredEntries);
           this.render(container);
+          return;
         }
+        this.selectedEntryId = eid;
+        this.render(container);
+      };
+    });
+
+    // 3a. Sequenzieller Marker Button (#SEQ)
+    container.querySelectorAll('.btn-mark-req').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const eid = parseInt(btn.getAttribute('data-entry-id'), 10);
+        this.markEntry(eid, filteredEntries);
+        this.render(container);
+      };
+    });
+
+    // 3b. Markierte Requests Aktionsleiste
+    const btnCreateTxFromMarked = container.querySelector('#btn-create-tx-from-marked');
+    if (btnCreateTxFromMarked) {
+      btnCreateTxFromMarked.onclick = () => this.createTxFromMarked(false);
+    }
+
+    const btnCreateSubTxFromMarked = container.querySelector('#btn-create-sub-tx-from-marked');
+    if (btnCreateSubTxFromMarked) {
+      btnCreateSubTxFromMarked.onclick = () => this.createTxFromMarked(true);
+    }
+
+    const selMoveMarked = container.querySelector('#select-move-marked-to-tx');
+    if (selMoveMarked) {
+      selMoveMarked.onchange = () => {
+        if (selMoveMarked.value) {
+          this.moveMarkedToTx(selMoveMarked.value);
+        }
+      };
+    }
+
+    const btnClearMarked = container.querySelector('#btn-clear-marked');
+    if (btnClearMarked) {
+      btnClearMarked.onclick = () => {
+        this.clearMarked();
+        this.render(container);
+      };
+    }
+
+    // 3c. Einklappen / Ausklappen
+    container.querySelectorAll('.btn-toggle-collapse-tx').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const txId = btn.getAttribute('data-tx-id');
+        this.toggleCollapseTransaction(txId);
+      };
+    });
+
+    container.querySelectorAll('.tx-header-bar').forEach(header => {
+      header.onclick = (e) => {
+        if (e.target.closest('button') || e.target.closest('input') || e.target.closest('select')) return;
+        const txId = header.getAttribute('data-tx-id');
+        this.toggleCollapseTransaction(txId);
+      };
+    });
+
+    const btnCollapseAll = container.querySelector('#btn-collapse-all-tx');
+    if (btnCollapseAll) {
+      btnCollapseAll.onclick = () => this.collapseAllTransactions();
+    }
+
+    const btnExpandAll = container.querySelector('#btn-expand-all-tx');
+    if (btnExpandAll) {
+      btnExpandAll.onclick = () => this.expandAllTransactions();
+    }
+
+    // 3d. Transaktions-Aktionen
+    const btnAddTx = container.querySelector('#btn-add-transaction');
+    if (btnAddTx) {
+      btnAddTx.onclick = () => {
+        const name = window.prompt('Name der neuen Transaktion:', `Transaktion ${this.transactions.length + 1}`);
+        if (name && name.trim()) {
+          this.addTransaction(name.trim());
+        }
+      };
+    }
+
+    container.querySelectorAll('.btn-rename-tx').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const txId = btn.getAttribute('data-tx-id');
+        const curName = btn.getAttribute('data-tx-name') || '';
+        const newName = window.prompt('Transaktionsnamen bearbeiten:', curName);
+        if (newName && newName.trim()) {
+          this.renameTransaction(txId, newName.trim());
+        }
+      };
+    });
+
+    container.querySelectorAll('.btn-delete-tx').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const txId = btn.getAttribute('data-tx-id');
+        this.deleteTransaction(txId);
+      };
+    });
+
+    container.querySelectorAll('.btn-assign-range-tx').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const txId = btn.getAttribute('data-tx-id');
+        this.assignRangeToTransaction(txId);
+      };
+    });
+
+    container.querySelectorAll('.btn-nest-tx').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const txId = btn.getAttribute('data-tx-id');
+        this.nestTransaction(txId);
+      };
+    });
+
+    container.querySelectorAll('.gen-entry-tx-select').forEach(sel => {
+      sel.onchange = (e) => {
+        const entryIdStr = sel.getAttribute('data-entry-id');
+        const entryId = isNaN(entryIdStr) ? entryIdStr : parseInt(entryIdStr, 10);
+        const txId = sel.value;
+        this.assignEntryToTransaction(entryId, txId);
       };
     });
 
@@ -401,6 +1129,7 @@ export default function () {
         } else {
           this.excludedEntryIds.add(id);
         }
+        this.generateOnTheFlyScript();
         this.render(container);
       };
     });
@@ -414,6 +1143,7 @@ export default function () {
         } else {
           filteredEntries.forEach(ent => this.excludedEntryIds.add(ent.id));
         }
+        this.generateOnTheFlyScript();
         this.render(container);
       };
     }
@@ -431,6 +1161,7 @@ export default function () {
         if (window.luprunnerNotify) {
           window.luprunnerNotify('Request aus Generator entfernt', 'info', 2000);
         }
+        this.generateOnTheFlyScript();
         this.render(container);
       };
     });
@@ -443,6 +1174,7 @@ export default function () {
         if (window.luprunnerNotify) {
           window.luprunnerNotify('Gelöschte Requests wiederhergestellt', 'success', 2000);
         }
+        this.generateOnTheFlyScript();
         this.render(container);
         this.emitChange(true);
       };
@@ -568,6 +1300,7 @@ export default function () {
         const idx = parseInt(chk.getAttribute('data-rule-index'), 10);
         if (this.testRules[idx]) {
           this.testRules[idx].active = e.target.checked;
+          this.generateOnTheFlyScript();
           this.render(container);
         }
       };
@@ -576,6 +1309,7 @@ export default function () {
       btn.onclick = () => {
         const idx = parseInt(btn.getAttribute('data-rule-index'), 10);
         this.testRules.splice(idx, 1);
+        this.generateOnTheFlyScript();
         this.render(container);
       };
     });
@@ -614,17 +1348,34 @@ export default function () {
         this.testRules.push({
           id: `rule_${Date.now()}`,
           type: typeEl?.value || 'EXTRACTION',
-          scope: scopeEl?.value || 'All requests',
+          scope: scopeEl?.value || (this.selectedEntryId ? `Request #${this.selectedEntryId}` : 'All requests'),
           tokenName: tokenNameEl?.value || '',
           tokenValue: tokenValEl?.value || '',
+          sourceEntryId: this.selectedEntryId || 0,
           description: descEl?.value || 'Custom rule',
           active: true
         });
         this.isRuleModalOpen = false;
         this.editingRule = null;
+        this.generateOnTheFlyScript();
         this.render(container);
       };
     }
+
+    // 7b. SLA-Klassen Auswahl pro Request
+    container.querySelectorAll('.gen-entry-sla-select').forEach(sel => {
+      sel.onchange = (e) => {
+        const entryId = sel.getAttribute('data-entry-id');
+        const val = sel.value;
+        if (val) {
+          this.slaAssignments[entryId] = val;
+        } else {
+          delete this.slaAssignments[entryId];
+        }
+        this.generateOnTheFlyScript();
+        this.render(container);
+      };
+    });
 
     // 8. Copy Code Button
     const btnCopyCode = container.querySelector('#btn-copy-gen-code');
@@ -645,13 +1396,24 @@ export default function () {
       btnSaveScript.onclick = () => this.saveScriptWithRecipe();
     }
 
+    // 9a. Skriptname bearbeiten (Header Stift-Icon)
+    const btnRenameScript = container.querySelector('#btn-generator-rename-script');
+    if (btnRenameScript) {
+      btnRenameScript.onclick = () => {
+        const chosen = this.studioView.promptForScriptName ? this.studioView.promptForScriptName('k6_http') : null;
+        if (chosen) {
+          this.studioView.targetScriptName = chosen;
+          this.render(container);
+        }
+      };
+    }
+
     // 9b. Speichern unter... (Save As)
     const btnSaveAs = container.querySelector('#btn-save-as-http-script');
     if (btnSaveAs) {
       btnSaveAs.onclick = async () => {
         if (window.promptSaveAsScript && this.studioView.script && this.studioView.project) {
-          const baseName = (this.studioView.script.name || 'test').replace(/\.(har|js|browser\.js)$/i, '');
-          const targetScriptName = `${baseName}_k6.js`;
+          const targetScriptName = this.studioView.targetScriptName || (this.studioView.getDefaultTargetName ? this.studioView.getDefaultTargetName('k6_http') : 'test.js');
           let contentHash = '';
           if (window.crypto && window.crypto.subtle) {
             try {
@@ -665,7 +1427,7 @@ export default function () {
             this.studioView.project,
             {
               name: targetScriptName,
-              folder_id: this.studioView.script.folder_id,
+              folder_id: null, // Immer Standardordner "Skripte"
               target_engine: 'k6_http',
               content: this.generatedScript,
               har_recipe: {
@@ -677,7 +1439,10 @@ export default function () {
                 allowed_hosts: Array.from(this.allowedHosts),
                 excluded_entry_ids: Array.from(this.excludedEntryIds),
                 deleted_entry_ids: Array.from(this.deletedEntryIds),
+                transactions: this.transactions,
+                entry_transaction_map: this.entryTransactionMap,
                 test_rules: this.testRules,
+                sla_assignments: this.slaAssignments,
                 generated_at: new Date().toISOString()
               }
             },
@@ -728,18 +1493,26 @@ export default function () {
 
     let addedCount = 0;
     corrs.forEach(c => {
-      const exists = this.testRules.some(r => r.type === 'CORRELATION' && r.description.includes(c.token_name || ''));
+      const exists = this.testRules.some(r => r.type === 'CORRELATION' && (r.tokenName === (c.var_name || c.token_name) || r.description.includes(c.token_name || '')));
       if (!exists) {
         this.testRules.push({
           id: `rule_corr_${Date.now()}_${addedCount}`,
           type: 'CORRELATION',
-          scope: 'Body',
+          scope: c.source_url ? `Request #${c.source_entry_id}` : 'Body',
           description: `Auto-correlate: ${c.token_name || 'token'} (${c.extractor_type || 'JSON'})`,
+          tokenName: c.var_name || c.token_name || 'token',
+          tokenValue: c.value_sample || c.exact_value || '',
+          sourceEntryId: c.source_entry_id,
+          targetEntryIds: c.target_entry_ids,
+          extractorType: c.extractor_type,
+          extractPath: c.extract_path,
           active: true
         });
         addedCount++;
       }
     });
+
+    this.generateOnTheFlyScript();
 
     if (window.luprunnerNotify) {
       window.luprunnerNotify(`🪄 Autokorrelation erfolgreich: ${addedCount} Token-Regeln hinzugefügt.`, 'success', 3000);
@@ -749,8 +1522,12 @@ export default function () {
   async saveScriptWithRecipe(andRun = false) {
     if (!this.studioView.script || !this.studioView.project) return;
 
-    const baseName = (this.studioView.script.name || 'test').replace(/\.(har|js|browser\.js)$/i, '');
-    const targetScriptName = this.studioView.activeEditingTargetScript?.name || `${baseName}_k6.js`;
+    // 1. Skriptname prüfen bzw. abfragen
+    let targetScriptName = this.studioView.activeEditingTargetScript?.name || this.studioView.targetScriptName;
+    if (!targetScriptName || (!this.studioView.activeEditingTargetScript && (targetScriptName.includes('-4') || targetScriptName.length > 30 || targetScriptName === 'test.js'))) {
+      targetScriptName = this.studioView.promptForScriptName ? this.studioView.promptForScriptName('k6_http') : null;
+      if (!targetScriptName) return; // Benutzer hat abgebrochen
+    }
 
     if (this.studioView.hasManualEdits) {
       const confirmOverwrite = window.confirm(
@@ -771,11 +1548,14 @@ export default function () {
       } catch (_) {}
     }
 
+    // Skripte gehören immer in den Standardordner "Skripte" (folder_id: null bzw. bestehendes Skript)
+    const targetFolderId = this.studioView.activeEditingTargetScript ? this.studioView.activeEditingTargetScript.folder_id : null;
+
     if (this.studioView.onScriptGenerated) {
       const savedScript = {
         id: this.studioView.activeEditingTargetScript?.id,
         name: targetScriptName,
-        folder_id: this.studioView.activeEditingTargetScript?.folder_id || this.studioView.script.folder_id,
+        folder_id: targetFolderId,
         content: this.generatedScript,
         target_engine: 'k6_http',
         har_recipe: {
@@ -787,7 +1567,10 @@ export default function () {
           allowed_hosts: Array.from(this.allowedHosts),
           excluded_entry_ids: Array.from(this.excludedEntryIds),
           deleted_entry_ids: Array.from(this.deletedEntryIds),
+          transactions: this.transactions,
+          entry_transaction_map: this.entryTransactionMap,
           test_rules: this.testRules,
+          sla_assignments: this.slaAssignments,
           generated_at: new Date().toISOString()
         }
       };
@@ -798,7 +1581,7 @@ export default function () {
       this.render(this.container);
 
       if (window.luprunnerNotify) {
-        window.luprunnerNotify(`✅ Skript '${targetScriptName}' erfolgreich mit Kochrezept gesichert!`, 'success', 3500);
+        window.luprunnerNotify(`✅ Skript '${targetScriptName}' erfolgreich im Ordner Skripte gesichert!`, 'success', 3500);
       }
 
       if (andRun && this.studioView.onValidateScript) {
