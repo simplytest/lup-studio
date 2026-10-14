@@ -19,10 +19,12 @@ export function renderSlaModalTemplate({
   const p99 = m.p99_ms || '';
   const avg = m.avg_ms || '';
   const max = m.max_ms || '';
+  const ttfb = m.ttfb_p95_ms || '';
 
   const t = sla?.tolerance || {};
   const consecutive = t.consecutive_breaches !== undefined ? t.consecutive_breaches : 3;
   const warmup = t.warmup_grace_seconds !== undefined ? t.warmup_grace_seconds : 15;
+  const errorRate = t.error_rate_percent !== undefined ? t.error_rate_percent : 1.0;
   const abortOnBreach = !!t.abort_on_breach;
 
   return `
@@ -81,18 +83,25 @@ export function renderSlaModalTemplate({
                    class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] placeholder:text-[var(--field-placeholder)] rounded px-3 py-1.5 text-xs focus:outline-none focus:border-orange-500 transition font-sans">
           </div>
 
-          <!-- 3. PROJEKTÜBERGREIFEND CHECKBOX -->
-          <div class="p-3 rounded bg-[var(--bg-subtle)] border border-[var(--border-color)] space-y-1">
-            <label class="inline-flex items-center gap-2 cursor-pointer text-xs text-[var(--text-main)] font-semibold">
-              <input type="checkbox" 
-                     id="sla-is-global" 
-                     ${isGlobal ? 'checked' : ''} 
-                     class="w-4 h-4 rounded border-[var(--field-border)] bg-[var(--field-bg)] text-orange-500 accent-orange-500 cursor-pointer">
-              <span>Projektübergreifend verfügbar</span>
-            </label>
-            <p class="text-[10px] text-[var(--text-muted)] pl-6">
-              Wenn aktiv, steht diese SLA-Klasse in allen Projekten des Accounts zur Verfügung.
-            </p>
+          <!-- 3. SCOPE (GELTUNGSBEREICH) & PROJEKTÜBERGREIFEND -->
+          <div class="grid grid-cols-2 gap-3">
+            <div class="space-y-1">
+              <label class="block text-[11px] font-semibold text-[var(--text-main)]">Geltungsbereich (Scope)</label>
+              <select id="sla-scope" class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1.5 text-xs focus:outline-none focus:border-orange-500 font-sans">
+                <option value="both" ${(m.scope === 'both' || !m.scope) ? 'selected' : ''}>Universell (Transaktionen & Requests)</option>
+                <option value="transaction" ${m.scope === 'transaction' ? 'selected' : ''}>Transaktionen (group_duration)</option>
+                <option value="request" ${m.scope === 'request' ? 'selected' : ''}>HTTP-Requests (http_req_duration)</option>
+              </select>
+            </div>
+            <div class="flex items-center pt-5">
+              <label class="inline-flex items-center gap-2 cursor-pointer text-xs text-[var(--text-main)] font-semibold">
+                <input type="checkbox" 
+                       id="sla-is-global" 
+                       ${isGlobal ? 'checked' : ''} 
+                       class="w-4 h-4 rounded border-[var(--field-border)] bg-[var(--field-bg)] text-orange-500 accent-orange-500 cursor-pointer">
+                <span>Projektübergreifend</span>
+              </label>
+            </div>
           </div>
 
           <!-- 4. PERZENTILE & REAKTIONSZEITEN -->
@@ -129,9 +138,9 @@ export function renderSlaModalTemplate({
               </div>
             </div>
 
-            <div class="grid grid-cols-2 gap-2.5 pt-1">
+            <div class="grid grid-cols-3 gap-2.5 pt-1">
               <div class="space-y-1">
-                <label class="block text-[10px] font-mono text-[var(--text-muted)]">Maximalzeit (Max Limit)</label>
+                <label class="block text-[10px] font-mono text-[var(--text-muted)]">Maximalzeit (Max)</label>
                 <input type="number" 
                        id="sla-max" 
                        value="${max}" 
@@ -146,6 +155,14 @@ export function renderSlaModalTemplate({
                        placeholder="z.B. 250" 
                        class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1 text-xs font-mono focus:outline-none focus:border-orange-500">
               </div>
+              <div class="space-y-1">
+                <label class="block text-[10px] font-mono text-[var(--text-muted)]">TTFB Server (p95)</label>
+                <input type="number" 
+                       id="sla-ttfb" 
+                       value="${ttfb}" 
+                       placeholder="z.B. 200" 
+                       class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1 text-xs font-mono focus:outline-none focus:border-orange-500">
+              </div>
             </div>
           </div>
 
@@ -156,7 +173,19 @@ export function renderSlaModalTemplate({
               <span>Unschärfe & Spike-Toleranz (Flapping-Schutz)</span>
             </div>
 
-            <div class="grid grid-cols-2 gap-3">
+            <div class="grid grid-cols-3 gap-2.5">
+              <div class="space-y-1">
+                <label class="block text-[10px] font-medium text-[var(--text-main)]">Fehlerrate Max (%)</label>
+                <input type="number" 
+                       id="sla-error-rate" 
+                       value="${errorRate}" 
+                       step="0.1" 
+                       min="0" 
+                       max="100" 
+                       class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1 text-xs font-mono focus:outline-none focus:border-orange-500">
+                <p class="text-[9px] text-[var(--text-muted)]">z.B. 1.0 = max 1% Fehler</p>
+              </div>
+
               <div class="space-y-1">
                 <label class="block text-[10px] font-medium text-[var(--text-main)]">Consecutive Breaches</label>
                 <input type="number" 
@@ -165,17 +194,17 @@ export function renderSlaModalTemplate({
                        min="1" 
                        max="10" 
                        class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1 text-xs font-mono focus:outline-none focus:border-orange-500">
-                <p class="text-[9px] text-[var(--text-muted)]">Zyklen in Folge über SLA bis Fehler gemeldet wird</p>
+                <p class="text-[9px] text-[var(--text-muted)]">Zyklen in Folge über SLA</p>
               </div>
 
               <div class="space-y-1">
-                <label class="block text-[10px] font-medium text-[var(--text-main)]">Warmup Grace (Sekunden)</label>
+                <label class="block text-[10px] font-medium text-[var(--text-main)]">Warmup Grace (s)</label>
                 <input type="number" 
                        id="sla-warmup" 
                        value="${warmup}" 
                        min="0" 
                        class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1 text-xs font-mono focus:outline-none focus:border-orange-500">
-                <p class="text-[9px] text-[var(--text-muted)]">Schonfrist zu Beginn ohne Abbruch (k6 delayAbortEval)</p>
+                <p class="text-[9px] text-[var(--text-muted)]">Schonfrist ohne Abbruch</p>
               </div>
             </div>
 

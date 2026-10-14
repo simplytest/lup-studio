@@ -207,11 +207,13 @@ export function renderSlaInlineEditorTemplate({ sla = {}, isNew = false, errorMe
   const isGlobal = sla.is_global !== undefined ? !!sla.is_global : true;
 
   const m = sla.metrics || {};
+  const scope = m.scope || 'both';
   const p90 = m.p90_ms || '';
   const p95 = m.p95_ms || '';
   const p99 = m.p99_ms || '';
   const avg = m.avg_ms || '';
   const max = m.max_ms || '';
+  const ttfb = m.ttfb_p95_ms || '';
   const errorRate = m.error_rate_pct !== undefined ? m.error_rate_pct : '';
   const minRequests = m.min_request_count !== undefined ? m.min_request_count : '';
 
@@ -273,15 +275,26 @@ export function renderSlaInlineEditorTemplate({ sla = {}, isNew = false, errorMe
           <input type="text" id="sla-description" value="${description}" placeholder="z. B. Authentifizierung, Warenkorb, Checkout-APIs..." class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-3 py-1.5 text-xs focus:outline-none focus:border-orange-500 font-sans">
         </div>
 
-        <!-- 3. SCOPE (GLOBAL VS PROJEKT) -->
-        <div class="p-3 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-color)] space-y-1">
-          <label class="inline-flex items-center gap-2 cursor-pointer text-xs text-[var(--text-main)] font-semibold">
-            <input type="checkbox" id="sla-is-global" ${isGlobal ? 'checked' : ''} class="w-4 h-4 rounded border-[var(--field-border)] text-orange-500 accent-orange-500 cursor-pointer">
-            <span>Projektübergreifend verfügbar (Global)</span>
-          </label>
-          <p class="text-[10px] text-[var(--text-muted)] pl-6">
-            Wenn aktiv, steht diese SLA-Klasse in allen Projekten Ihres Accounts zur Verfügung.
-          </p>
+        <!-- 3. SCOPE (GELTUNGSBEREICH) & PROJEKTÜBERGREIFEND -->
+        <div class="grid grid-cols-2 gap-3 p-3 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-color)]">
+          <div class="space-y-1">
+            <label class="block text-[11px] font-semibold text-[var(--text-main)]">Geltungsbereich (Scope)</label>
+            <select id="sla-scope" class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1.5 text-xs focus:outline-none focus:border-orange-500 font-sans">
+              <option value="both" ${(scope === 'both' || !scope) ? 'selected' : ''}>Universell (Transaktionen & Requests)</option>
+              <option value="transaction" ${scope === 'transaction' ? 'selected' : ''}>Transaktionen (group_duration)</option>
+              <option value="request" ${scope === 'request' ? 'selected' : ''}>HTTP-Requests (http_req_duration)</option>
+            </select>
+            <p class="text-[10px] text-[var(--text-muted)]">Steuert, für welche k6 Metriken die Grenzwerte im Skript gelten</p>
+          </div>
+          <div class="space-y-1 flex flex-col justify-center">
+            <label class="inline-flex items-center gap-2 cursor-pointer text-xs text-[var(--text-main)] font-semibold">
+              <input type="checkbox" id="sla-is-global" ${isGlobal ? 'checked' : ''} class="w-4 h-4 rounded border-[var(--field-border)] text-orange-500 accent-orange-500 cursor-pointer">
+              <span>Projektübergreifend verfügbar (Global)</span>
+            </label>
+            <p class="text-[10px] text-[var(--text-muted)] pl-6">
+              Wenn aktiv, steht diese SLA-Klasse in allen Projekten Ihres Accounts zur Verfügung.
+            </p>
+          </div>
         </div>
 
         <!-- 4. PERZENTILE & REAKTIONSZEITEN -->
@@ -305,7 +318,7 @@ export function renderSlaInlineEditorTemplate({ sla = {}, isNew = false, errorMe
             </div>
           </div>
 
-          <div class="grid grid-cols-2 gap-3 mt-3">
+          <div class="grid grid-cols-3 gap-3 mt-3">
             <div class="space-y-1">
               <label class="block text-[10px] font-semibold text-[var(--text-muted)]">Max. Latenz Limit (ms)</label>
               <input type="number" id="sla-max" value="${max}" placeholder="z. B. 2500" min="1" class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1.5 text-xs font-mono">
@@ -313,6 +326,10 @@ export function renderSlaInlineEditorTemplate({ sla = {}, isNew = false, errorMe
             <div class="space-y-1">
               <label class="block text-[10px] font-semibold text-[var(--text-muted)]">Durchschnittliche Latenz (Avg ms)</label>
               <input type="number" id="sla-avg" value="${avg}" placeholder="z. B. 300" min="1" class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1.5 text-xs font-mono">
+            </div>
+            <div class="space-y-1">
+              <label class="block text-[10px] font-semibold text-[var(--text-muted)]">TTFB Server Limit (p95 ms)</label>
+              <input type="number" id="sla-ttfb" value="${ttfb}" placeholder="z. B. 200" min="1" class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1.5 text-xs font-mono">
             </div>
           </div>
         </div>
@@ -330,8 +347,8 @@ export function renderSlaInlineEditorTemplate({ sla = {}, isNew = false, errorMe
         </div>
 
         <!-- 6. TOLERANZEN & UNSCHÄRFE -->
-        <div class="pt-3 border-t border-[var(--border-color)]">
-          <div class="font-bold text-[11px] uppercase tracking-wider text-amber-400 mb-2 flex items-center gap-1.5">
+        <div class="pt-3 border-t border-[var(--border-color)] space-y-3">
+          <div class="font-bold text-[11px] uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
             <i data-lucide="zap" class="w-3.5 h-3.5"></i>
             <span>Toleranzen &amp; Unschärfe-Filter</span>
           </div>
@@ -344,8 +361,14 @@ export function renderSlaInlineEditorTemplate({ sla = {}, isNew = false, errorMe
             <div class="space-y-1">
               <label class="block text-[10px] font-semibold text-[var(--text-muted)]">Warmup-Grace (Sekunden)</label>
               <input type="number" id="sla-warmup-grace" value="${warmup}" min="0" max="300" class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1.5 text-xs font-mono">
-              <span class="text-[9px] text-[var(--text-muted)]">Verletzungen in dieser Anfangsphase werden ignoriert</span>
+              <span class="text-[9px] text-[var(--text-muted)]">Verletzungen in dieser Anfangsphase werden ignoriert (k6 delayAbortEval)</span>
             </div>
+          </div>
+          <div class="pt-1">
+            <label class="inline-flex items-center gap-2 cursor-pointer text-xs text-[var(--text-main)]">
+              <input type="checkbox" id="sla-abort-on-breach" ${abortOnBreach ? 'checked' : ''} class="w-4 h-4 rounded border-[var(--field-border)] bg-[var(--field-bg)] text-rose-500 accent-rose-500 cursor-pointer">
+              <span>Testlauf bei anhaltender Verletzung automatisch abbrechen (k6 abortOnFail)</span>
+            </label>
           </div>
         </div>
       </div>

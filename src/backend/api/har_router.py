@@ -226,6 +226,76 @@ def get_script_recipe_info(
     }
 
 
+@router.post("/preview-code")
+def preview_script_code(
+    project_id: uuid.UUID,
+    req: HarGenerateRequest,
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Erzeugt eine Live-Vorschau des generierten Codes (JMeter JMX oder k6 HTTP)
+    ohne die Datei auf der Festplatte oder in der Datenbank zu persistieren.
+    """
+    p_repo = ProjectRepository(db)
+    project = p_repo.get_by_id(project_id, current_user.id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
+
+    s_repo = ScriptRepository(db)
+    input_script = s_repo.get_script(req.script_id, project_id)
+    if not input_script:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Eingabe-Datei nicht gefunden.")
+
+    source_har_script = input_script
+    recipe = (input_script.script_options_json or {}).get("har_recipe")
+    if not input_script.name.endswith(".har") and recipe and recipe.get("source_har_id"):
+        try:
+            linked_har = s_repo.get_script(uuid.UUID(recipe["source_har_id"]), project_id)
+            if linked_har:
+                source_har_script = linked_har
+        except Exception:
+            pass
+
+    raw_har = _find_har_text_for_script(source_har_script, project, s_repo)
+    if not raw_har:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Kein HAR-Inhalt für die Vorschau gefunden.")
+
+    stem = Path(source_har_script.name).stem
+    ext = ".jmx" if req.target_engine == "jmeter" else ".js"
+    target_name = req.output_script_name or f"{stem}{ext}"
+
+    try:
+        if req.target_engine == "jmeter":
+            code = HarConverterService.convert_har_to_jmeter(
+                har_content=raw_har,
+                script_name=target_name,
+                filter_assets=req.filter_assets,
+                selected_entry_ids=req.selected_entry_ids,
+                excluded_domains=req.excluded_domains,
+                groups=req.groups,
+                correlations=req.correlations
+            )
+        else:
+            code = HarConverterService.convert_har_to_k6(
+                har_content=raw_har,
+                script_name=target_name,
+                filter_assets=req.filter_assets,
+                selected_entry_ids=req.selected_entry_ids,
+                excluded_domains=req.excluded_domains,
+                groups=req.groups,
+                correlations=req.correlations
+            )
+        return {
+            "success": True,
+            "target_engine": req.target_engine,
+            "target_script_name": target_name,
+            "code": code
+        }
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Fehler bei der Vorschau: {str(e)}")
+
+
 @router.post("/generate-from-studio")
 def generate_script_from_studio(
     project_id: uuid.UUID,
@@ -279,8 +349,13 @@ def generate_script_from_studio(
 
     if req.output_script_name:
         target_name = req.output_script_name.strip()
+        if req.target_engine == "jmeter" and not target_name.endswith(".jmx"):
+            target_name = f"{Path(target_name).stem}.jmx"
+        elif req.target_engine == "k6_http" and target_name.endswith(".jmx"):
+            target_name = f"{Path(target_name).stem}.js"
     elif not input_script.name.endswith(".har"):
-        target_name = input_script.name
+        target_stem = Path(input_script.name).stem
+        target_name = f"{target_stem}{default_ext}"
     else:
         target_name = f"{stem}{default_ext}"
 

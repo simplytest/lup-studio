@@ -709,12 +709,13 @@ html.light .activity-icon-btn.active::before {
 }
 
 /* Splitter / Resizers */
-#sidebar-splitter, #panel-splitter, #proto-col-splitter {
+#sidebar-splitter, #panel-splitter, #proto-col-splitter, #editor-helper-splitter {
   transition: background-color 0.15s ease;
 }
 #sidebar-splitter:hover, #sidebar-splitter.dragging,
 #panel-splitter:hover, #panel-splitter.dragging,
-#proto-col-splitter:hover, #proto-col-splitter.dragging {
+#proto-col-splitter:hover, #proto-col-splitter.dragging,
+#editor-helper-splitter:hover, #editor-helper-splitter.dragging {
   background-color: var(--color-primary) !important;
 }
 

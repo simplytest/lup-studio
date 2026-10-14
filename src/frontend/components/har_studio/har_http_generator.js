@@ -37,6 +37,9 @@ export class HarHttpGenerator {
       }
     ];
     this.generatedScript = '';
+    this.scriptPreviewEngine = 'k6_http'; // 'k6_http' | 'jmeter'
+    this.jmeterScript = '';
+    this.isFetchingJmeter = false;
     this.reqTab = 'headers';
     this.resTab = 'headers';
     this.resContentMode = 'content';
@@ -56,6 +59,8 @@ export class HarHttpGenerator {
     this.hostSortBy = 'count'; // 'count' | 'bytes' | 'domain'
     this.allHostsList = [];
     this.currentFilteredHosts = [];
+    this.headerExportMode = 'relevant'; // 'relevant' | 'all' | 'none'
+    this.exportCookies = false;
   }
 
   ensureState() {
@@ -92,6 +97,18 @@ export class HarHttpGenerator {
     if (!this.entryTransactionMap || typeof this.entryTransactionMap !== 'object') {
       this.entryTransactionMap = {};
     }
+    if (typeof this.scriptPreviewEngine !== 'string') {
+      this.scriptPreviewEngine = 'k6_http';
+    }
+    if (typeof this.jmeterScript !== 'string') {
+      this.jmeterScript = '';
+    }
+    if (!this.headerExportMode) {
+      this.headerExportMode = 'relevant';
+    }
+    if (this.exportCookies === undefined) {
+      this.exportCookies = false;
+    }
     if (!this.container && this.studioView?.container) {
       this.container = this.studioView.container;
     }
@@ -117,6 +134,9 @@ export class HarHttpGenerator {
     this.deletedEntryIds = new Set();
     this.slaAssignments = {};
     this.transactions = [];
+    this.scriptPreviewEngine = 'k6_http';
+    this.jmeterScript = '';
+    this.isFetchingJmeter = false;
     this.entryTransactionMap = {};
     this.collapsedTransactions = new Set();
     this.markedStartEntryId = null;
@@ -699,6 +719,52 @@ export class HarHttpGenerator {
     }
   }
 
+  getExportHeadersForEntry(e) {
+    if (this.headerExportMode === 'none') {
+      return {};
+    }
+
+    const rawHeaders = e.request_headers || [];
+    const headersObj = {};
+
+    const ignoreAlways = new Set([
+      ':authority', ':method', ':path', ':scheme', ':status',
+      'host', 'content-length', 'connection', 'keep-alive',
+      'accept-encoding', 'cookie'
+    ]);
+
+    const ignoreInRelevantMode = new Set([
+      'sec-ch-ua', 'sec-ch-ua-mobile', 'sec-ch-ua-platform',
+      'sec-fetch-dest', 'sec-fetch-mode', 'sec-fetch-site', 'sec-fetch-user',
+      'upgrade-insecure-requests', 'dnt', 'priority', 'user-agent'
+    ]);
+
+    rawHeaders.forEach(h => {
+      if (!h || !h.name) return;
+      const keyLower = h.name.trim().toLowerCase();
+      if (ignoreAlways.has(keyLower)) return;
+
+      if (this.headerExportMode === 'relevant') {
+        if (ignoreInRelevantMode.has(keyLower)) return;
+      }
+
+      headersObj[h.name.trim()] = h.value || '';
+    });
+
+    return headersObj;
+  }
+
+  getExportCookiesForEntry(e) {
+    if (!this.exportCookies) return null;
+    const rawCookies = e.request_cookies || [];
+    if (!rawCookies || rawCookies.length === 0) return null;
+    const cookiesObj = {};
+    rawCookies.forEach(c => {
+      if (c && c.name) cookiesObj[c.name] = c.value || '';
+    });
+    return Object.keys(cookiesObj).length > 0 ? cookiesObj : null;
+  }
+
   generateOnTheFlyScript() {
     this.initTransactions();
 
@@ -1015,9 +1081,77 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
       const assignedSla = this.slaAssignments[e.id];
       const method = (e.method || 'GET').toLowerCase();
 
+      // Header- und Cookie-Export für diesen Request ermitteln
+      const exportHeaders = this.getExportHeadersForEntry(e);
+      const exportCookies = this.getExportCookiesForEntry(e);
+
+      // Default Headers (z. B. Content-Type bei POST/PUT/PATCH)
+      const defaultHeaders = {};
+      if (method === 'post' || method === 'put' || method === 'patch') {
+        const hasContentType = Object.keys(exportHeaders).some(k => k.toLowerCase() === 'content-type');
+        if (!hasContentType) {
+          defaultHeaders['Content-Type'] = e.post_mime || 'application/json';
+        }
+      }
+
+      const mergedHeaders = Object.assign({}, defaultHeaders, exportHeaders);
+      const finalHeaders = {};
+      for (const [hKey, hVal] of Object.entries(mergedHeaders)) {
+        let valStr = String(hVal);
+        let hasDyn = false;
+        tokenReplacements.forEach(tr => {
+          if (e.id > tr.sourceEntryId && valStr.includes(tr.tokenValue)) {
+            valStr = valStr.split(tr.tokenValue).join(`\${${tr.tokenName}}`);
+            hasDyn = true;
+          }
+        });
+        finalHeaders[hKey] = { val: valStr, isDynamic: hasDyn };
+      }
+
+      const headerKeys = Object.keys(finalHeaders);
+      const hasHeaders = headerKeys.length > 0;
+      const cookieKeys = exportCookies ? Object.keys(exportCookies) : [];
+      const hasCookies = cookieKeys.length > 0;
+      const hasTags = !!assignedSla;
+
+      const formatParamsCode = () => {
+        if (!hasHeaders && !hasCookies && !hasTags) return null;
+        if (!hasHeaders && !hasCookies && hasTags) {
+          return `{ tags: { sla_class: '${assignedSla}' } }`;
+        }
+        if (!hasCookies && !hasTags && headerKeys.length === 1 && headerKeys[0] === 'Content-Type' && finalHeaders['Content-Type'].val === 'application/json') {
+          return `{ headers: { 'Content-Type': 'application/json' } }`;
+        }
+
+        const pLines = ['{'];
+        if (hasHeaders) {
+          pLines.push('  headers: {');
+          headerKeys.forEach(k => {
+            const hInfo = finalHeaders[k];
+            const valExpr = hInfo.isDynamic ? `\`${hInfo.val}\`` : `'${escapeCodeString(hInfo.val)}'`;
+            pLines.push(`    '${escapeCodeString(k)}': ${valExpr},`);
+          });
+          pLines.push('  },');
+        }
+        if (hasCookies) {
+          pLines.push('  cookies: {');
+          cookieKeys.forEach(k => {
+            pLines.push(`    '${escapeCodeString(k)}': '${escapeCodeString(exportCookies[k])}',`);
+          });
+          pLines.push('  },');
+        }
+        if (hasTags) {
+          pLines.push(`  tags: { sla_class: '${assignedSla}' },`);
+        }
+        pLines.push('}');
+        return pLines.join(`\n${reqIndent}`);
+      };
+
+      const paramsCode = formatParamsCode();
+
       if (method === 'get') {
-        if (assignedSla) {
-          code += `${reqIndent}response = http.get(${reqUrlCode}, { tags: { sla_class: '${assignedSla}' } });\n`;
+        if (paramsCode) {
+          code += `${reqIndent}response = http.get(${reqUrlCode}, ${paramsCode});\n`;
         } else {
           code += `${reqIndent}response = http.get(${reqUrlCode});\n`;
         }
@@ -1032,14 +1166,15 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
         });
 
         const postBodyCode = hasDynamicTokensInBody ? `\`${postPayload}\`` : postPayload;
-        if (assignedSla) {
-          code += `${reqIndent}response = http.post(${reqUrlCode}, ${postBodyCode}, { headers: { 'Content-Type': 'application/json' }, tags: { sla_class: '${assignedSla}' } });\n`;
+        if (paramsCode) {
+          code += `${reqIndent}response = http.post(${reqUrlCode}, ${postBodyCode}, ${paramsCode});\n`;
         } else {
-          code += `${reqIndent}response = http.post(${reqUrlCode}, ${postBodyCode}, { headers: { 'Content-Type': 'application/json' } });\n`;
+          code += `${reqIndent}response = http.post(${reqUrlCode}, ${postBodyCode});\n`;
         }
       } else {
-        if (assignedSla) {
-          code += `${reqIndent}response = http.request('${e.method}', ${reqUrlCode}, null, { tags: { sla_class: '${assignedSla}' } });\n`;
+        const bodyArg = (method === 'put' || method === 'patch') ? (e.post_data ? JSON.stringify(e.post_data) : 'null') : 'null';
+        if (paramsCode) {
+          code += `${reqIndent}response = http.request('${e.method}', ${reqUrlCode}, ${bodyArg}, ${paramsCode});\n`;
         } else {
           code += `${reqIndent}response = http.request('${e.method}', ${reqUrlCode});\n`;
         }
@@ -1113,6 +1248,7 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
 
     code += `}\n`;
     this.generatedScript = code;
+    this.jmeterScript = '';
   }
 
   render(container) {
@@ -1303,7 +1439,12 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
       collapsedTransactions: this.collapsedTransactions,
       markedEntryIds: this.markedEntryIds,
       markedStartEntryId: this.markedStartEntryId,
-      markedEndEntryId: this.markedEndEntryId
+      markedEndEntryId: this.markedEndEntryId,
+      scriptPreviewEngine: this.scriptPreviewEngine,
+      jmeterScript: this.jmeterScript,
+      isFetchingJmeter: this.isFetchingJmeter,
+      headerExportMode: this.headerExportMode,
+      exportCookies: this.exportCookies
     });
 
     // 2. Scroll-Positionen pixelgenau wiederherstellen
@@ -2188,11 +2329,51 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
     if (btnCopyCode) {
       btnCopyCode.onclick = () => {
         if (navigator.clipboard) {
-          navigator.clipboard.writeText(this.generatedScript);
+          const codeToCopy = (this.scriptPreviewEngine === 'jmeter' && this.jmeterScript) ? this.jmeterScript : this.generatedScript;
+          navigator.clipboard.writeText(codeToCopy);
           if (window.luprunnerNotify) {
-            window.luprunnerNotify('k6-Skript in die Zwischenablage kopiert', 'success', 2000);
+            window.luprunnerNotify(`${this.scriptPreviewEngine === 'jmeter' ? 'JMeter-Testplan' : 'k6-Skript'} in die Zwischenablage kopiert`, 'success', 2000);
           }
         }
+      };
+    }
+
+    // 8b. Engine-Switcher (k6 HTTP vs. Apache JMeter Vorschau)
+    container.querySelectorAll('[data-preview-engine]').forEach(btn => {
+      btn.onclick = () => {
+        const eng = btn.getAttribute('data-preview-engine');
+        if (eng === this.scriptPreviewEngine) return;
+        this.scriptPreviewEngine = eng;
+        if (eng === 'jmeter' && !this.jmeterScript) {
+          this.fetchJMeterPreview();
+        } else {
+          this.render(container);
+        }
+      };
+    });
+
+    // 8c. JMeter Vorschau direkt sichern
+    const btnSaveJmeterPreview = container.querySelector('#btn-save-jmeter-preview');
+    if (btnSaveJmeterPreview) {
+      btnSaveJmeterPreview.onclick = () => this.generateAndSaveJMeterScript();
+    }
+
+    // 8d. Header & Cookie Export Controls
+    const selHeaderMode = container.querySelector('#sel-header-export-mode');
+    if (selHeaderMode) {
+      selHeaderMode.onchange = (e) => {
+        this.headerExportMode = e.target.value;
+        this.generateOnTheFlyScript();
+        this.render(this.container);
+      };
+    }
+
+    const chkCookies = container.querySelector('#chk-export-cookies');
+    if (chkCookies) {
+      chkCookies.onchange = (e) => {
+        this.exportCookies = e.target.checked;
+        this.generateOnTheFlyScript();
+        this.render(this.container);
       };
     }
 
@@ -2200,6 +2381,12 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
     const btnSaveScript = container.querySelector('#btn-save-http-script');
     if (btnSaveScript) {
       btnSaveScript.onclick = () => this.saveScriptWithRecipe();
+    }
+
+    // 9-JM. Als JMeter (.jmx) sichern (Header Button)
+    const btnGenerateJMeter = container.querySelector('#btn-generate-jmeter-script');
+    if (btnGenerateJMeter) {
+      btnGenerateJMeter.onclick = () => this.generateAndSaveJMeterScript();
     }
 
     // 9a. Skriptname bearbeiten (Header Stift-Icon)
@@ -2251,6 +2438,8 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
                 entry_transaction_map: this.entryTransactionMap,
                 test_rules: this.testRules,
                 sla_assignments: this.slaAssignments,
+                header_export_mode: this.headerExportMode,
+                export_cookies: this.exportCookies,
                 generated_at: new Date().toISOString()
               }
             },
@@ -2380,6 +2569,8 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
           entry_transaction_map: this.entryTransactionMap,
           test_rules: this.testRules,
           sla_assignments: this.slaAssignments,
+          header_export_mode: this.headerExportMode,
+          export_cookies: this.exportCookies,
           generated_at: new Date().toISOString()
         }
       };
@@ -2395,6 +2586,153 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
 
       if (andRun && this.studioView.onValidateScript) {
         this.studioView.onValidateScript(this.generatedScript, savedScript);
+      }
+    }
+  }
+
+  _buildJMeterPayload(targetScriptName) {
+    const allEntries = this.studioView.analysis?.entries || this.studioView.entries || [];
+    const selectedEntryIds = allEntries
+      .filter(e => !this.deletedEntryIds.has(e.id))
+      .filter(e => {
+        let domain = e.domain;
+        if (!domain && e.url) {
+          try { domain = new URL(e.url).hostname; } catch (_) {}
+        }
+        if (domain && !this.allowedHosts.has(domain)) return false;
+        const cat = (e.category || 'other').toLowerCase();
+        if (!this.allowedDocumentTypes.has(cat)) return false;
+        return !this.excludedEntryIds.has(e.id);
+      })
+      .map(e => e.id);
+
+    const excludedDomains = (this.allHostsList || [])
+      .filter(h => !this.allowedHosts.has(h.domain))
+      .map(h => h.domain);
+
+    const groups = (this.transactions || []).map(t => ({
+      id: t.id,
+      name: t.name,
+      parent_id: t.parentId || null,
+      entry_ids: Object.entries(this.entryTransactionMap || {})
+        .filter(([_, txId]) => txId === t.id)
+        .map(([eid, _]) => parseInt(eid, 10))
+        .filter(eid => selectedEntryIds.includes(eid))
+    }));
+
+    const correlations = (this.testRules || [])
+      .filter(r => r.type === 'CORRELATION' && r.active)
+      .map(r => ({
+        id: r.id,
+        token_name: r.tokenName,
+        source_entry_id: r.sourceEntryId,
+        target_entry_ids: r.targetEntryIds || [],
+        extractor_type: r.extractorType || 'JSON',
+        extract_path: r.extractPath || '',
+        auto_apply: true
+      }));
+
+    return {
+      script_id: this.studioView.script.id,
+      target_engine: 'jmeter',
+      output_script_name: targetScriptName,
+      output_folder_id: null,
+      overwrite_confirmed: true,
+      selected_entry_ids: selectedEntryIds,
+      excluded_domains: excludedDomains,
+      filter_assets: false,
+      groups,
+      correlations
+    };
+  }
+
+  async fetchJMeterPreview() {
+    if (!this.studioView?.script || !this.studioView?.project) return;
+    this.isFetchingJmeter = true;
+    this.render(this.container);
+
+    try {
+      const token = localStorage.getItem('luprunner_token') || localStorage.getItem('access_token') || '';
+      const projectId = this.studioView.project.id;
+      const targetStem = (this.studioView.activeEditingTargetScript?.name || this.studioView.targetScriptName || this.studioView.script.name || 'test.har')
+        .replace(/\.har$/i, '').replace(/\.js$/i, '').replace(/\.jmx$/i, '');
+      const payload = this._buildJMeterPayload(`${targetStem}.jmx`);
+
+      const res = await fetch(`/api/v1/projects/${projectId}/har/preview-code`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: 'HTTP ' + res.status }));
+        throw new Error(err.detail || 'Fehler beim Abrufen der JMeter-Vorschau');
+      }
+
+      const data = await res.json();
+      this.jmeterScript = data.code || '';
+    } catch (err) {
+      if (window.luprunnerNotify) {
+        window.luprunnerNotify(`Fehler bei JMeter-Vorschau: ${err.message}`, 'error', 4000);
+      }
+    } finally {
+      this.isFetchingJmeter = false;
+      this.render(this.container);
+    }
+  }
+
+  async generateAndSaveJMeterScript() {
+    if (!this.studioView.script || !this.studioView.project) return;
+
+    let defaultStem = (this.studioView.activeEditingTargetScript?.name || this.studioView.targetScriptName || this.studioView.script.name || 'test.har')
+      .replace(/\.har$/i, '').replace(/\.js$/i, '').replace(/\.jmx$/i, '');
+    let targetScriptName = `${defaultStem}.jmx`;
+
+    const chosen = window.prompt('Apache JMeter Testplan Dateiname (.jmx):', targetScriptName);
+    if (!chosen) return;
+    targetScriptName = chosen.trim();
+    if (!targetScriptName.endsWith('.jmx')) {
+      targetScriptName += '.jmx';
+    }
+
+    try {
+      const token = localStorage.getItem('luprunner_token') || localStorage.getItem('access_token') || '';
+      const projectId = this.studioView.project.id;
+      const payload = this._buildJMeterPayload(targetScriptName);
+
+      if (window.outputTerminalAddLog) {
+        window.outputTerminalAddLog(`⚙️ Generiere Apache JMeter Testplan '${targetScriptName}'...`);
+      }
+
+      const res = await fetch(`/api/v1/projects/${projectId}/har/generate-from-studio`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: 'HTTP ' + res.status }));
+        throw new Error(err.detail || 'Fehler beim Generieren des JMeter Testplans');
+      }
+
+      const result = await res.json();
+      if (result.script) {
+        if (this.studioView.onScriptGenerated) {
+          await this.studioView.onScriptGenerated(result.script);
+        }
+        if (window.luprunnerNotify) {
+          window.luprunnerNotify(`✅ JMeter Testplan '${result.script.name}' erfolgreich im Ordner Skripte gesichert!`, 'success', 3500);
+        }
+      }
+    } catch (err) {
+      if (window.luprunnerNotify) {
+        window.luprunnerNotify(`Fehler: ${err.message}`, 'error', 4000);
       }
     }
   }

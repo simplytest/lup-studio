@@ -16,16 +16,17 @@ export function escapeHtml(str) {
 export function renderKanbanTabTemplate({
   tasks = [],
   editingTask = null,
-  isEditing = false
+  isEditing = false,
+  scripts = []
 }) {
   if (isEditing && editingTask) {
-    return renderTaskInlineEditorTemplate({ task: editingTask, isNew: !editingTask.id });
+    return renderTaskInlineEditorTemplate({ task: editingTask, isNew: !editingTask.id, scripts });
   }
 
-  return renderKanbanBoardTemplate({ tasks });
+  return renderKanbanBoardTemplate({ tasks, scripts });
 }
 
-export function renderKanbanBoardTemplate({ tasks = [] }) {
+export function renderKanbanBoardTemplate({ tasks = [], scripts = [] }) {
   const columns = [
     { id: 'backlog', title: 'Backlog', icon: 'inbox', badge: 'badge-slate' },
     { id: 'todo', title: 'To Do', icon: 'clipboard-list', badge: 'badge-indigo' },
@@ -75,7 +76,7 @@ export function renderKanbanBoardTemplate({ tasks = [] }) {
                   <div class="py-8 text-center text-[11px] text-[var(--text-muted)] italic border border-dashed border-[var(--border-color)]/60 rounded-lg">
                     Keine Einträge
                   </div>
-                ` : colTasks.map(task => renderTaskCard(task)).join('')}
+                ` : colTasks.map(task => renderTaskCard(task, scripts)).join('')}
               </div>
             </div>
           `;
@@ -85,11 +86,28 @@ export function renderKanbanBoardTemplate({ tasks = [] }) {
   `;
 }
 
-function renderTaskCard(task) {
+function renderTaskCard(task, scripts = []) {
   const prioBadge = getPriorityBadge(task.priority);
   const typeBadge = getTypeBadge(task.type);
   const commentsCount = Array.isArray(task.comments) ? task.comments.length : 0;
   const historyCount = Array.isArray(task.history) ? task.history.length : 0;
+  const taskScriptIds = new Set();
+  if (Array.isArray(task.script_ids)) {
+    task.script_ids.forEach(id => taskScriptIds.add(String(id)));
+  }
+  if (task.script_id) {
+    taskScriptIds.add(String(task.script_id));
+  }
+
+  const linkedScripts = [];
+  taskScriptIds.forEach(id => {
+    const s = scripts.find(sc => String(sc.id) === String(id));
+    if (s) {
+      linkedScripts.push(s);
+    } else {
+      linkedScripts.push({ id, name: `Skript #${id}` });
+    }
+  });
 
   return `
     <div class="kanban-card group p-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-color)] hover:border-indigo-500/50 shadow-xs cursor-pointer transition space-y-2" data-task-id="${task.id}">
@@ -108,6 +126,19 @@ function renderTaskCard(task) {
         <p class="text-[11px] text-[var(--text-muted)] line-clamp-2 leading-relaxed">
           ${escapeHtml(task.description)}
         </p>
+      ` : ''}
+
+      <!-- VERKNÜPFTE SKRIPTE CHIPS (N:M BACKLINKS) -->
+      ${linkedScripts.length > 0 ? `
+        <div class="pt-0.5 flex flex-wrap gap-1 items-center" onclick="event.stopPropagation()">
+          ${linkedScripts.map(s => `
+            <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 hover:bg-indigo-600 hover:text-white transition cursor-pointer" data-action="open-script" data-script-id="${s.id}" title="${escapeHtml(s.name)} im Code-Editor öffnen">
+              <i data-lucide="file-code" class="w-3 h-3"></i>
+              <span class="truncate max-w-[120px]">${escapeHtml(s.name)}</span>
+              <i data-lucide="arrow-up-right" class="w-2.5 h-2.5 opacity-80"></i>
+            </span>
+          `).join('')}
+        </div>
       ` : ''}
 
       <!-- KARTEN-FUSSZEILE MIT METADATEN & SPALTEN-NAVIGATION -->
@@ -141,7 +172,7 @@ function renderTaskCard(task) {
   `;
 }
 
-export function renderTaskInlineEditorTemplate({ task = {}, isNew = false }) {
+export function renderTaskInlineEditorTemplate({ task = {}, isNew = false, scripts = [] }) {
   const title = escapeHtml(task.title || '');
   const description = escapeHtml(task.description || '');
   const status = task.status || 'backlog';
@@ -217,6 +248,56 @@ export function renderTaskInlineEditorTemplate({ task = {}, isNew = false }) {
               <option value="bug" ${type === 'bug' ? 'selected' : ''}>Engpass / SLA-Breach</option>
             </select>
           </div>
+        </div>
+
+        <!-- 2b. VERKNÜPFTE LASTTEST-SKRIPTE (N:M BACKLINKS) -->
+        <div class="space-y-2 p-3 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-color)]">
+          <div class="flex items-center justify-between">
+            <label class="block text-[11px] font-semibold text-[var(--text-main)] flex items-center gap-1.5">
+              <i data-lucide="file-code" class="w-3.5 h-3.5 text-indigo-400"></i>
+              <span>Verknüpfte Lasttest-Skripte (${linkedScripts.length})</span>
+            </label>
+            <span class="text-[10px] text-[var(--text-muted)] font-mono">N:M Beziehung</span>
+          </div>
+
+          <!-- LISTE DER BEREITS VERKNÜPFTEN SKRIPTE -->
+          <div class="flex flex-wrap gap-1.5 min-h-[30px] items-center p-2 rounded bg-[var(--bg-app)] border border-[var(--border-color)]">
+            ${linkedScripts.length > 0 ? linkedScripts.map(s => `
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs font-mono shadow-xs">
+                <i data-lucide="file-code" class="w-3 h-3 text-indigo-400"></i>
+                <span class="truncate max-w-[150px] font-medium">${escapeHtml(s.name)}</span>
+                <button type="button" class="text-indigo-400 hover:text-white ml-1 p-0.5 cursor-pointer" data-action="open-script" data-script-id="${s.id}" title="${escapeHtml(s.name)} im Code-Editor öffnen">
+                  <i data-lucide="arrow-up-right" class="w-3 h-3"></i>
+                </button>
+                <button type="button" class="text-rose-400 hover:text-rose-200 ml-0.5 p-0.5 cursor-pointer" data-action="unlink-script" data-script-id="${s.id}" title="Verknüpfung mit '${escapeHtml(s.name)}' entfernen">
+                  <i data-lucide="x" class="w-3 h-3"></i>
+                </button>
+              </span>
+            `).join('') : `
+              <span class="text-[11px] text-[var(--text-muted)] italic px-1">Keine Lasttest-Skripte verknüpft</span>
+            `}
+          </div>
+
+          <!-- SKRIPT HINZUFÜGEN SELECT -->
+          ${availableScripts.length > 0 ? `
+            <div class="flex items-center gap-2 pt-1">
+              <select id="task-add-script-select" class="flex-1 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1 text-xs font-sans cursor-pointer focus:outline-none focus:border-indigo-500">
+                <option value="">-- Weiteres Lasttest-Skript verknüpfen... --</option>
+                ${availableScripts.map(s => `
+                  <option value="${s.id}">${escapeHtml(s.name)}</option>
+                `).join('')}
+              </select>
+              <button type="button" id="btn-add-script-link" class="btn btn-secondary btn-sm flex items-center gap-1 text-indigo-400 hover:text-white" title="Ausgewähltes Skript verknüpfen">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                <span class="text-xs font-medium">Verknüpfen</span>
+              </button>
+            </div>
+          ` : `
+            <p class="text-[10px] text-[var(--text-muted)] pt-0.5">Alle verfügbaren Skripte des Projekts sind verknüpft.</p>
+          `}
+          <p class="text-[10px] text-[var(--text-muted)]">
+            Ein Task kann mehrere Skripte besitzen und ein Skript kann mit mehreren Tasks verknüpft sein (N:M).
+          </p>
         </div>
 
         <!-- 3. BESCHREIBUNG -->

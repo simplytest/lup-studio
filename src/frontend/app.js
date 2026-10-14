@@ -189,20 +189,57 @@ class App {
       (slas) => {
         if (this.harStudioView) this.harStudioView.availableSlas = slas;
         if (this.backlogSidebar) this.backlogSidebar.setSlas(slas);
+        if (this.editor) this.editor.setProjectSlas(slas);
       },
       (criteria) => {
         if (this.backlogSidebar) this.backlogSidebar.setCriteria(criteria);
       },
       (tasks) => {
         if (this.backlogSidebar) this.backlogSidebar.setTasks(tasks);
+        if (this.editor) this.editor.setProjectTasks(tasks);
       }
     );
     window.openHarStudio = (project, script, existingRecipe = null, targetScript = null) => {
       this.openHarStudio(project, script, existingRecipe, targetScript);
     };
-    window.openScriptInCodeEditor = (project, script) => {
-      if (script?.id) {
-        this.selectScript(script.id);
+    window.openScriptInCodeEditor = (project, scriptOrId) => {
+      this.openExplorerView();
+      const proj = project || this.activeProject;
+      let targetScript = null;
+      if (typeof scriptOrId === 'string') {
+        targetScript = (proj?.scripts || []).find(s => String(s.id) === String(scriptOrId) || s.name === scriptOrId);
+      } else if (scriptOrId?.id) {
+        targetScript = scriptOrId;
+      }
+      if (targetScript && this.explorer) {
+        this.explorer.selectScript(targetScript.id);
+      } else if (targetScript) {
+        this.handleScriptSelect(targetScript, proj);
+      }
+    };
+    window.openTaskInBacklog = (project, taskId) => {
+      this.openBacklogView();
+      if (this.backlogView) {
+        this.backlogView.activeTab = 'kanban';
+        this.backlogView.isEditingTask = false;
+        const task = (this.backlogView.tasks || []).find(t => String(t.id) === String(taskId));
+        if (task) {
+          this.backlogView.openTaskEditor(task);
+        } else {
+          this.backlogView.render();
+        }
+      }
+    };
+    window.createTaskForScript = (project, script) => {
+      this.openBacklogView();
+      if (this.backlogView) {
+        this.backlogView.openTaskEditor(null, {
+          title: script?.name ? `Lasttest: ${script.name}` : '',
+          script_id: script?.id || null,
+          script_ids: script?.id ? [script.id] : [],
+          script_name: script?.name || null,
+          script_names: script?.name ? [script.name] : []
+        });
       }
     };
 
@@ -307,11 +344,21 @@ class App {
     if (this.outputPanel) this.outputPanel.setActiveProject(project);
     if (this.backlogView) this.backlogView.setProject(project);
     if (this.backlogSidebar) this.backlogSidebar.setProject(project);
+    if (this.editor) {
+      this.editor.loadProjectSlas(project);
+      if (this.backlogView?.tasks) {
+        this.editor.setProjectTasks(this.backlogView.tasks);
+      }
+    }
   }
 
   handleScriptSelect(script, project) {
     this.activeScript = script;
     this.activeProject = project;
+    if (this.editor) {
+      this.editor.setActiveScript(script, project || this.activeProject);
+      if (project) this.editor.loadProjectSlas(project);
+    }
     if (this.statusBar) {
       this.statusBar.setProject(project);
       this.statusBar.setActiveFile(script ? script.name : '');
@@ -373,6 +420,9 @@ class App {
     if (this.statusBar) this.statusBar.setActiveFile(tab.name);
     if (this.outputPanel) {
       this.outputPanel.setActiveScript(tab.script);
+    }
+    if (this.editor) {
+      this.editor.setActiveScript(tab.script, this.activeProject);
     }
     this.editor.setContent(tab.content, tab.name);
   }

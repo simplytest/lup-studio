@@ -69,7 +69,11 @@ export function renderHttpGeneratorTemplate({
   treeSelectedEntryIds = new Set(),
   treeSelectedTxIds = new Set(),
   newTxNameInput = '',
-  treeNewTxParentId = ''
+  scriptPreviewEngine = 'k6_http', // 'k6_http' | 'jmeter'
+  jmeterScript = '',
+  isFetchingJmeter = false,
+  headerExportMode = 'relevant',
+  exportCookies = false
 }) {
   const safeName = escapeHtml(generatorName);
   const activeRequestsCount = entries.filter(e => !excludedEntryIds.has(e.id)).length;
@@ -96,9 +100,15 @@ export function renderHttpGeneratorTemplate({
 
         <div class="flex items-center space-x-2 shrink-0">
           <!-- SPEICHERN MIT REZEPT (AGENTS.MD REGEL 2) -->
-          <button id="btn-save-http-script" class="btn btn-secondary btn-sm flex items-center gap-1.5" title="Skript & Kochrezept dauerhaft sichern">
+          <button id="btn-save-http-script" class="btn btn-secondary btn-sm flex items-center gap-1.5" title="k6 Skript & Kochrezept dauerhaft sichern">
             <i data-lucide="save" class="w-3.5 h-3.5 text-indigo-400"></i>
-            <span>Skript sichern</span>
+            <span>k6 sichern</span>
+          </button>
+
+          <!-- ALS JMETER (.JMX) GENERIEREN & SICHERN -->
+          <button id="btn-generate-jmeter-script" class="btn btn-secondary btn-sm flex items-center gap-1.5 text-amber-400 hover:text-amber-300 border-amber-500/30 hover:bg-amber-500/10" title="Als Apache JMeter Testplan (.jmx) mit Kochrezept generieren & sichern">
+            <i data-lucide="file-code" class="w-3.5 h-3.5 text-amber-400"></i>
+            <span>Als JMeter (.jmx)</span>
           </button>
 
           <!-- SPEICHERN UNTER MIT REZEPT (SAVE AS) -->
@@ -202,7 +212,12 @@ export function renderHttpGeneratorTemplate({
           newTxNameInput,
           treeNewTxParentId
         }) : activeTab === 'script' ? renderGeneratorScriptView({
-          generatedScript
+          generatedScript,
+          activeEngine: scriptPreviewEngine,
+          jmeterScript,
+          isFetchingJmeter,
+          headerExportMode,
+          exportCookies
         }) : renderAllowedHostsView({
           allHosts,
           filteredHosts,
@@ -948,25 +963,79 @@ function renderTransactionsTreeView({
   `;
 }
 
-function renderGeneratorScriptView({ generatedScript }) {
+function renderGeneratorScriptView({
+  generatedScript,
+  activeEngine = 'k6_http',
+  jmeterScript = '',
+  isFetchingJmeter = false,
+  headerExportMode = 'relevant',
+  exportCookies = false
+}) {
+  const isJmeter = activeEngine === 'jmeter';
+  const displayCode = isJmeter 
+    ? (isFetchingJmeter ? '<!-- ⏳ Generiere standardkonformen Apache JMeter 5.6 Testplan aus HAR-Rezept... -->' : (jmeterScript || '<!-- Klicke oben auf JMeter laden... -->'))
+    : generatedScript;
+
   return `
     <div class="flex-1 flex flex-col overflow-hidden bg-[var(--bg-app)] font-mono text-xs select-text">
-      <!-- READ-ONLY BANNER -->
-      <div class="px-5 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-color)] flex items-center justify-between shrink-0">
-        <div class="flex items-center space-x-2.5 text-xs text-[var(--text-muted)]">
-          <i data-lucide="lock" class="w-3.5 h-3.5 text-indigo-400"></i>
-          <span><strong>On-the-Fly generierter k6-Code (Read-Only).</strong> Domains wurden automatisch durch Variablen ersetzt. Klicke oben auf <strong>„Skript sichern“</strong>, um den Code mit Kochrezept zu persistieren.</span>
+      <!-- ENGINE TOGGLE & ACTION BANNER -->
+      <div class="px-5 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-color)] flex items-center justify-between shrink-0 flex-wrap gap-2">
+        <div class="flex items-center space-x-3 flex-wrap gap-2">
+          <!-- FORMAT TOGGLE BUTTONS -->
+          <div class="flex items-center space-x-1 p-0.5 bg-[var(--bg-elevated)] rounded border border-[var(--border-color)]">
+            <button class="px-2.5 py-1 rounded text-[11px] font-semibold flex items-center gap-1.5 transition ${!isJmeter ? 'bg-indigo-600 text-white shadow' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-preview-engine="k6_http">
+              <i data-lucide="zap" class="w-3 h-3"></i>
+              <span>k6 HTTP (.js)</span>
+            </button>
+            <button class="px-2.5 py-1 rounded text-[11px] font-semibold flex items-center gap-1.5 transition ${isJmeter ? 'bg-amber-600 text-white shadow' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-preview-engine="jmeter">
+              <i data-lucide="file-code" class="w-3 h-3"></i>
+              <span>Apache JMeter (.jmx)</span>
+            </button>
+          </div>
+
+          <!-- HEADER & COOKIES STEUERUNG (NUR BEI K6 HTTP) -->
+          ${!isJmeter ? `
+            <div class="flex items-center space-x-2 pl-3 border-l border-[var(--border-color)]">
+              <span class="text-[11px] text-[var(--text-muted)] font-medium flex items-center gap-1">
+                <i data-lucide="sliders" class="w-3.5 h-3.5 text-indigo-400"></i>
+                <span>Headers:</span>
+              </span>
+              <select id="sel-header-export-mode" class="bg-[var(--bg-elevated)] border border-[var(--border-color)] text-[var(--text-main)] rounded px-2 py-0.5 text-xs font-sans cursor-pointer focus:outline-none focus:border-indigo-500" title="Steuert, welche Request-Header aus dem HAR in das k6-Skript übernommen werden">
+                <option value="relevant" ${headerExportMode === 'relevant' ? 'selected' : ''}>Wichtige (Referer, AJAX, Auth)</option>
+                <option value="all" ${headerExportMode === 'all' ? 'selected' : ''}>Alle aus HAR</option>
+                <option value="none" ${headerExportMode === 'none' ? 'selected' : ''}>Aus (Schlank / Minimal)</option>
+              </select>
+
+              <label class="flex items-center gap-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer select-none pl-1" title="Cookies explizit als params.cookies exportieren (Hinweis: k6 CookieJar verwaltet Sessions bereits standardmäßig)">
+                <input type="checkbox" id="chk-export-cookies" class="rounded text-indigo-600 focus:ring-0 cursor-pointer" ${exportCookies ? 'checked' : ''}>
+                <span class="font-sans text-[11px]">Cookies</span>
+              </label>
+            </div>
+          ` : ''}
+
+          <span class="text-[11px] text-[var(--text-muted)] hidden xl:inline">
+            ${isJmeter ? 'Standardkonformer Apache JMeter 5.6 Testplan (XML).' : 'On-the-Fly generierter Grafana k6 JavaScript-Code.'}
+          </span>
         </div>
 
-        <button id="btn-copy-gen-code" class="btn btn-secondary btn-sm flex items-center gap-1.5" title="Code kopieren">
-          <i data-lucide="copy" class="w-3 h-3"></i>
-          <span>Kopieren</span>
-        </button>
+        <div class="flex items-center space-x-2">
+          ${isJmeter ? `
+          <button id="btn-save-jmeter-preview" class="btn btn-primary btn-xs bg-amber-600 hover:bg-amber-500 text-white flex items-center gap-1 shadow" title="Diesen JMeter Testplan sichern">
+            <i data-lucide="save" class="w-3 h-3"></i>
+            <span>Als .jmx sichern</span>
+          </button>
+          ` : ''}
+
+          <button id="btn-copy-gen-code" class="btn btn-secondary btn-xs flex items-center gap-1.5" title="Code kopieren">
+            <i data-lucide="copy" class="w-3 h-3"></i>
+            <span>Kopieren</span>
+          </button>
+        </div>
       </div>
 
       <!-- CODE DISPLAY -->
       <div class="flex-1 overflow-y-auto p-5" data-scroll-key="gen-script-scroll">
-        <pre class="text-[var(--text-main)] leading-relaxed whitespace-pre-wrap">${escapeHtml(generatedScript)}</pre>
+        <pre class="text-[var(--text-main)] leading-relaxed whitespace-pre-wrap">${escapeHtml(displayCode)}</pre>
       </div>
     </div>
   `;

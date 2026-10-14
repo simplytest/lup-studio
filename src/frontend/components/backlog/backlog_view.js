@@ -89,7 +89,8 @@ export class BacklogView {
       isEditingCriteria: this.isEditingCriteria,
       tasks: this.tasks,
       selectedTask: this.selectedTask,
-      isEditingTask: this.isEditingTask
+      isEditingTask: this.isEditingTask,
+      scripts: this.project?.scripts || []
     });
 
     if (window.lucide) window.lucide.createIcons();
@@ -150,17 +151,20 @@ export class BacklogView {
     const descInp = this.container.querySelector('#sla-description');
     const colorInp = this.container.querySelector('#sla-color');
     const globalInp = this.container.querySelector('#sla-is-global');
+    const scopeInp = this.container.querySelector('#sla-scope');
 
     const p90Inp = this.container.querySelector('#sla-p90');
     const p95Inp = this.container.querySelector('#sla-p95');
     const p99Inp = this.container.querySelector('#sla-p99');
     const maxInp = this.container.querySelector('#sla-max');
     const avgInp = this.container.querySelector('#sla-avg');
+    const ttfbInp = this.container.querySelector('#sla-ttfb');
     const errorInp = this.container.querySelector('#sla-error-rate');
     const minReqInp = this.container.querySelector('#sla-min-requests');
 
     const consecInp = this.container.querySelector('#sla-consecutive-breaches');
     const warmupInp = this.container.querySelector('#sla-warmup-grace');
+    const abortInp = this.container.querySelector('#sla-abort-on-breach');
 
     const name = nameInp ? nameInp.value.trim() : '';
     if (!name) {
@@ -175,18 +179,21 @@ export class BacklogView {
       is_global: globalInp ? globalInp.checked : true,
       project_id: (globalInp && globalInp.checked) ? null : (this.project?.id || null),
       metrics: {
+        scope: scopeInp ? scopeInp.value : 'both',
         p90_ms: p90Inp?.value ? parseInt(p90Inp.value, 10) : null,
         p95_ms: p95Inp?.value ? parseInt(p95Inp.value, 10) : 500,
         p99_ms: p99Inp?.value ? parseInt(p99Inp.value, 10) : null,
         max_ms: maxInp?.value ? parseInt(maxInp.value, 10) : null,
         avg_ms: avgInp?.value ? parseInt(avgInp.value, 10) : null,
+        ttfb_p95_ms: ttfbInp?.value ? parseInt(ttfbInp.value, 10) : null,
         error_rate_pct: errorInp?.value ? parseFloat(errorInp.value) : 1.0,
         min_request_count: minReqInp?.value ? parseInt(minReqInp.value, 10) : null
       },
       tolerance: {
         consecutive_breaches: consecInp?.value ? parseInt(consecInp.value, 10) : 3,
         warmup_grace_seconds: warmupInp?.value ? parseInt(warmupInp.value, 10) : 15,
-        abort_on_breach: false
+        error_rate_percent: errorInp?.value ? parseFloat(errorInp.value) : 1.0,
+        abort_on_breach: abortInp ? abortInp.checked : false
       }
     };
 
@@ -317,15 +324,60 @@ export class BacklogView {
   }
 
   // --- KANBAN BOARD & TASKS ACTIONS ---
-  openTaskEditor(task = null) {
+  syncTaskDraftFromInputs() {
+    if (!this.selectedTask) return;
+    const titleInp = this.container.querySelector('#task-title');
+    const statusInp = this.container.querySelector('#task-status');
+    const prioInp = this.container.querySelector('#task-priority');
+    const typeInp = this.container.querySelector('#task-type');
+    const descInp = this.container.querySelector('#task-description');
+
+    if (titleInp) this.selectedTask.title = titleInp.value;
+    if (statusInp) this.selectedTask.status = statusInp.value;
+    if (prioInp) this.selectedTask.priority = prioInp.value;
+    if (typeInp) this.selectedTask.type = typeInp.value;
+    if (descInp) this.selectedTask.description = descInp.value;
+  }
+
+  addScriptToCurrentTask(scriptId) {
+    if (!this.selectedTask || !scriptId) return;
+    this.syncTaskDraftFromInputs();
+    const ids = new Set(this.selectedTask.script_ids || []);
+    ids.add(String(scriptId));
+    this.selectedTask.script_ids = Array.from(ids);
+    this.render();
+  }
+
+  removeScriptFromCurrentTask(scriptId) {
+    if (!this.selectedTask || !scriptId) return;
+    this.syncTaskDraftFromInputs();
+    const ids = (this.selectedTask.script_ids || []).filter(id => String(id) !== String(scriptId));
+    this.selectedTask.script_ids = ids;
+    if (String(this.selectedTask.script_id) === String(scriptId)) {
+      this.selectedTask.script_id = ids[0] || null;
+    }
+    this.render();
+  }
+
+  openTaskEditor(task = null, initialValues = null) {
     this.activeTab = 'kanban';
-    this.selectedTask = task ? { ...task } : {
+    let scriptIds = [];
+    if (task) {
+      if (Array.isArray(task.script_ids)) scriptIds = [...task.script_ids];
+      else if (task.script_id) scriptIds = [task.script_id];
+    } else if (initialValues) {
+      if (Array.isArray(initialValues.script_ids)) scriptIds = [...initialValues.script_ids];
+      else if (initialValues.script_id) scriptIds = [initialValues.script_id];
+    }
+
+    this.selectedTask = task ? { ...task, script_ids: scriptIds } : {
       id: null,
-      title: '',
-      description: '',
-      status: 'backlog',
-      priority: 'medium',
-      type: 'story',
+      title: initialValues?.title || '',
+      description: initialValues?.description || '',
+      status: initialValues?.status || 'backlog',
+      priority: initialValues?.priority || 'medium',
+      type: initialValues?.type || 'story',
+      script_ids: scriptIds,
       comments: [],
       history: [{ action: 'Task erstellt', timestamp: new Date().toISOString() }]
     };
@@ -334,27 +386,31 @@ export class BacklogView {
   }
 
   async saveTask() {
-    const titleInp = this.container.querySelector('#task-title');
-    const statusInp = this.container.querySelector('#task-status');
-    const prioInp = this.container.querySelector('#task-priority');
-    const typeInp = this.container.querySelector('#task-type');
-    const descInp = this.container.querySelector('#task-description');
+    this.syncTaskDraftFromInputs();
 
-    const title = titleInp ? titleInp.value.trim() : '';
+    const title = this.selectedTask?.title ? this.selectedTask.title.trim() : '';
     if (!title) {
       alert('Bitte geben Sie einen Titel für die Anforderung ein.');
       return;
     }
+
+    const scriptIds = this.selectedTask?.script_ids || [];
+    const allScripts = this.project?.scripts || [];
+    const scriptNames = scriptIds.map(id => allScripts.find(s => String(s.id) === String(id))?.name).filter(Boolean);
 
     const isNew = !this.selectedTask?.id;
     const task = {
       ...(this.selectedTask || {}),
       id: this.selectedTask?.id || `task_${Date.now()}`,
       title,
-      status: statusInp ? statusInp.value : 'backlog',
-      priority: prioInp ? prioInp.value : 'medium',
-      type: typeInp ? typeInp.value : 'story',
-      description: descInp ? descInp.value.trim() : '',
+      status: this.selectedTask?.status || 'backlog',
+      priority: this.selectedTask?.priority || 'medium',
+      type: this.selectedTask?.type || 'story',
+      script_ids: scriptIds,
+      script_names: scriptNames,
+      script_id: scriptIds[0] || null,
+      script_name: scriptNames[0] || null,
+      description: this.selectedTask?.description ? this.selectedTask.description.trim() : '',
       comments: this.selectedTask?.comments || [],
       history: this.selectedTask?.history || []
     };
@@ -563,6 +619,41 @@ export class BacklogView {
 
     const btnDeleteActiveTask = this.container.querySelector('#btn-delete-active-task');
     if (btnDeleteActiveTask) btnDeleteActiveTask.onclick = () => this.deleteTask(this.selectedTask?.id);
+
+    // Skript hinzufügen & entfernen im Task Editor
+    const btnAddScript = this.container.querySelector('#btn-add-script-link');
+    const selectAddScript = this.container.querySelector('#task-add-script-select');
+    if (btnAddScript && selectAddScript) {
+      btnAddScript.onclick = () => {
+        const val = selectAddScript.value;
+        if (!val) {
+          alert('Bitte wählen Sie ein Lasttest-Skript aus der Liste aus.');
+          return;
+        }
+        this.addScriptToCurrentTask(val);
+      };
+    }
+
+    this.container.querySelectorAll('[data-action="unlink-script"]').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const scriptId = btn.getAttribute('data-script-id');
+        if (scriptId) {
+          this.removeScriptFromCurrentTask(scriptId);
+        }
+      };
+    });
+
+    // Backlinks zu Skripten (aus Task Editor & Kanban Karten)
+    this.container.querySelectorAll('[data-action="open-script"]').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const scriptId = btn.getAttribute('data-script-id');
+        if (scriptId && window.openScriptInCodeEditor) {
+          window.openScriptInCodeEditor(this.project, scriptId);
+        }
+      };
+    });
 
     this.container.querySelectorAll('.kanban-card').forEach(card => {
       card.onclick = () => {

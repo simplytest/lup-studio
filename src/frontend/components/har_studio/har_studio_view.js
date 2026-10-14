@@ -293,6 +293,12 @@ export class HarStudioView {
       if (recipe.entry_transaction_map && typeof recipe.entry_transaction_map === 'object') {
         this.httpGenerator.entryTransactionMap = { ...recipe.entry_transaction_map };
       }
+      if (recipe.header_export_mode) {
+        this.httpGenerator.headerExportMode = recipe.header_export_mode;
+      }
+      if (recipe.export_cookies !== undefined) {
+        this.httpGenerator.exportCookies = !!recipe.export_cookies;
+      }
     }
   }
 

@@ -5,11 +5,13 @@ from pydantic import BaseModel, Field
 
 
 class SlaMetrics(BaseModel):
+    scope: str = Field(default="both", description="Geltungsbereich: 'both', 'transaction' oder 'request'")
     p90_ms: Optional[int] = Field(default=None, description="90. Perzentil in Millisekunden")
     p95_ms: Optional[int] = Field(default=None, description="95. Perzentil in Millisekunden")
     p99_ms: Optional[int] = Field(default=None, description="99. Perzentil in Millisekunden")
     avg_ms: Optional[int] = Field(default=None, description="Durchschnittliche Antwortzeit in ms")
     max_ms: Optional[int] = Field(default=None, description="Maximale Antwortzeit in ms")
+    ttfb_p95_ms: Optional[int] = Field(default=None, description="Server-Verarbeitungszeit / TTFB in ms")
 
 
 class SlaTolerance(BaseModel):

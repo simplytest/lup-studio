@@ -30,7 +30,8 @@ export function renderBacklogViewTemplate({
   isEditingCriteria = false,
   tasks = [],
   selectedTask = null,
-  isEditingTask = false
+  isEditingTask = false,
+  scripts = []
 }) {
   const safeProjectName = escapeHtml(projectName || 'Projekt');
 
@@ -84,7 +85,8 @@ export function renderBacklogViewTemplate({
         }) : renderKanbanTabTemplate({
           tasks,
           editingTask: selectedTask,
-          isEditing: isEditingTask
+          isEditing: isEditingTask,
+          scripts
         })}
       </div>
 

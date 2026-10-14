@@ -23,9 +23,14 @@ export class SaveAsModal {
     this.currentContent = currentContent;
 
     const isHar = (script.name || '').toLowerCase().endsWith('.har');
+    this.selectedEngine = (script.target_engine === 'jmeter' || (script.name || '').toLowerCase().endsWith('.jmx')) ? 'jmeter' : 'k6_http';
+
     const dotIdx = script.name.lastIndexOf('.');
     const prefix = dotIdx !== -1 ? script.name.substring(0, dotIdx) : script.name;
-    const ext = dotIdx !== -1 ? script.name.substring(dotIdx) : '';
+    let ext = dotIdx !== -1 ? script.name.substring(dotIdx) : '';
+    if (!isHar) {
+      ext = this.selectedEngine === 'jmeter' ? '.jmx' : '.js';
+    }
     const suggestedName = `${prefix}_copy${ext}`;
 
     const folders = this.project.folders || [];
@@ -42,7 +47,8 @@ export class SaveAsModal {
       isHar,
       suggestedName,
       defaultFolderId,
-      folders
+      folders,
+      selectedEngine: this.selectedEngine
     });
 
     document.body.appendChild(modal);
@@ -58,6 +64,42 @@ export class SaveAsModal {
         nameInput.select();
       }
     }
+
+    // Engine Selector Event Handling
+    const engineRadios = modal.querySelectorAll('input[name="save_as_engine"]');
+    const hintTextEl = modal.querySelector('#save-as-hint-text');
+    engineRadios.forEach(radio => {
+      radio.addEventListener('change', () => {
+        this.selectedEngine = radio.value;
+        const currentVal = nameInput ? nameInput.value.trim() : '';
+
+        if (this.selectedEngine === 'jmeter') {
+          if (nameInput) {
+            nameInput.value = currentVal.replace(/\.js$/i, '') + (currentVal.endsWith('.jmx') ? '' : '.jmx');
+          }
+          if (hintTextEl) hintTextEl.textContent = 'Dateiendung .jmx für Apache JMeter.';
+        } else {
+          if (nameInput) {
+            nameInput.value = currentVal.replace(/\.jmx$/i, '') + (currentVal.endsWith('.js') ? '' : '.js');
+          }
+          if (hintTextEl) hintTextEl.textContent = 'Dateiendung .js für Grafana k6.';
+        }
+
+        // Card Styles aktualisieren
+        modal.querySelectorAll('#save-as-engine-selector label').forEach(lbl => {
+          const r = lbl.querySelector('input');
+          if (r && r.checked) {
+            if (r.value === 'jmeter') {
+              lbl.className = 'flex items-center gap-2 p-2 rounded border cursor-pointer transition select-none bg-amber-500/10 border-amber-500 text-amber-400 font-semibold';
+            } else {
+              lbl.className = 'flex items-center gap-2 p-2 rounded border cursor-pointer transition select-none bg-indigo-500/10 border-indigo-500 text-indigo-400 font-semibold';
+            }
+          } else {
+            lbl.className = 'flex items-center gap-2 p-2 rounded border cursor-pointer transition select-none bg-[var(--bg-subtle)] border-[var(--border-color)] text-[var(--text-muted)] hover:border-[var(--border-hover)]';
+          }
+        });
+      });
+    });
 
     modal.querySelector('#btn-close-save-as')?.addEventListener('click', () => this.close());
     modal.querySelector('#btn-cancel-save-as')?.addEventListener('click', () => this.close());
@@ -111,6 +153,12 @@ export class SaveAsModal {
     const isHar = (this.script?.name || '').toLowerCase().endsWith('.har');
     if (isHar && !newName.toLowerCase().endsWith('.har')) {
       newName = `${newName}.har`;
+    } else if (!isHar) {
+      if (this.selectedEngine === 'jmeter' && !newName.toLowerCase().endsWith('.jmx')) {
+        newName = `${newName.replace(/\.js$/i, '')}.jmx`;
+      } else if (this.selectedEngine === 'k6_http' && !newName.toLowerCase().endsWith('.js')) {
+        newName = `${newName.replace(/\.jmx$/i, '')}.js`;
+      }
     }
 
     const targetFolderId = folderSelect?.value ? folderSelect.value : null;
@@ -125,6 +173,7 @@ export class SaveAsModal {
       let res;
       const recipe = this.script?.har_recipe ? {
         ...this.script.har_recipe,
+        target_engine: this.selectedEngine || 'k6_http',
         target_script_name: newName
       } : undefined;
 
@@ -140,11 +189,11 @@ export class SaveAsModal {
             name: newName,
             folder_id: targetFolderId,
             content: this.currentContent !== null ? this.currentContent : (this.script.content || ''),
-            script_options_json: recipe ? {
-              target_engine: this.script.target_engine || 'k6_http',
+            script_options_json: {
+              target_engine: this.selectedEngine || this.script.target_engine || 'k6_http',
               display_name: newName,
               har_recipe: recipe
-            } : undefined
+            }
           })
         });
       } else {
@@ -161,7 +210,7 @@ export class SaveAsModal {
             folder_id: targetFolderId,
             content: this.currentContent !== null ? this.currentContent : (this.script?.content || ''),
             script_options_json: {
-              target_engine: this.script?.target_engine || 'k6_http',
+              target_engine: this.selectedEngine || this.script?.target_engine || 'k6_http',
               display_name: newName,
               har_recipe: recipe
             }

@@ -1,9 +1,12 @@
+import logging
 import uuid
 from datetime import datetime, timezone
 from typing import List, Optional
 from pydantic import BaseModel
 from fastapi import APIRouter, Depends, HTTPException, status, Body
 from sqlalchemy.orm import Session
+
+logger = logging.getLogger("lup.project_router")
 
 from src.backend.db.connection import get_db
 from src.backend.db.repositories.project_repo import ProjectRepository
@@ -435,10 +438,49 @@ def create_script(
         physical_script_name = clean_name
         opts.setdefault("display_name", clean_name)
 
+    target_content = req.content or ""
+    requested_engine = opts.get("target_engine")
+    if (clean_name.endswith(".jmx") or requested_engine == "jmeter") and not target_content.strip().startswith("<?xml"):
+        recipe = opts.get("har_recipe", {})
+        raw_har = req.raw_har_content
+        if not raw_har and recipe.get("source_har_id"):
+            try:
+                src_script = s_repo.get_script(uuid.UUID(recipe["source_har_id"]), project_id)
+                if src_script:
+                    raw_har = _find_har_text_for_script(src_script, project, s_repo)
+            except Exception:
+                pass
+        if raw_har:
+            from src.backend.services.har_service import HarConverterService
+            try:
+                target_content = HarConverterService.convert_har_to_jmeter(
+                    har_content=raw_har,
+                    script_name=clean_name,
+                    filter_assets=recipe.get("filter_assets", False),
+                    selected_entry_ids=recipe.get("selected_entry_ids"),
+                    excluded_domains=recipe.get("excluded_domains"),
+                    groups=recipe.get("groups"),
+                    correlations=recipe.get("correlations")
+                )
+                opts["target_engine"] = "jmeter"
+                if "har_recipe" in opts:
+                    opts["har_recipe"]["target_engine"] = "jmeter"
+            except Exception as e:
+                logger.warning(f"Fehler bei automatischer JMeter-Konvertierung in Create-Script: {e}")
+
+    if "har_recipe" in opts and isinstance(opts["har_recipe"], dict):
+        recipe = dict(opts["har_recipe"])
+        if clean_name.endswith(".har"):
+            recipe["source_har_file"] = clean_name
+        else:
+            recipe["target_script_name"] = clean_name
+            recipe["generated_content_hash"] = hashlib.sha256(target_content.encode("utf-8")).hexdigest()
+        opts["har_recipe"] = recipe
+
     script = s_repo.create_script(
         project_id=project_id,
         name=physical_script_name,
-        content=req.content or "",
+        content=target_content,
         folder_id=req.folder_id,
         script_options_json=opts,
         raw_har_content=req.raw_har_content,
@@ -632,6 +674,28 @@ def save_script_as(
     # Falls das Skript selbst ein HAR ist
     if clean_name.endswith(".har") or orig_script.name.endswith(".har"):
         raw_har = target_content
+
+    # Falls Zielformat JMeter (.jmx) gewählt wurde, aber der Quellinhalt noch k6 JS ist:
+    requested_engine = opts.get("target_engine")
+    if (clean_name.endswith(".jmx") or requested_engine == "jmeter") and not target_content.strip().startswith("<?xml"):
+        if raw_har:
+            from src.backend.services.har_service import HarConverterService
+            recipe = opts.get("har_recipe", {})
+            try:
+                target_content = HarConverterService.convert_har_to_jmeter(
+                    har_content=raw_har,
+                    script_name=clean_name,
+                    filter_assets=recipe.get("filter_assets", False),
+                    selected_entry_ids=recipe.get("selected_entry_ids"),
+                    excluded_domains=recipe.get("excluded_domains"),
+                    groups=recipe.get("groups"),
+                    correlations=recipe.get("correlations")
+                )
+                opts["target_engine"] = "jmeter"
+                if "har_recipe" in opts:
+                    opts["har_recipe"]["target_engine"] = "jmeter"
+            except Exception as e:
+                logger.warning(f"Fehler bei automatischer JMeter-Konvertierung in Save-As: {e}")
 
     # Falls ein Kochrezept vorhanden ist, Zieldateinamen anpassen und SHA-256 Hash neu berechnen
     if "har_recipe" in opts:

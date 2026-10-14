@@ -79,29 +79,33 @@ export class SlaModal {
     const description = (this.modalEl.querySelector('#sla-description')?.value || '').trim();
     const color = this.modalEl.querySelector('#sla-color')?.value || '#10b981';
     const isGlobal = !!this.modalEl.querySelector('#sla-is-global')?.checked;
+    const scope = this.modalEl.querySelector('#sla-scope')?.value || 'both';
 
     const p90 = parseInt(this.modalEl.querySelector('#sla-p90')?.value, 10);
     const p95 = parseInt(this.modalEl.querySelector('#sla-p95')?.value, 10);
     const p99 = parseInt(this.modalEl.querySelector('#sla-p99')?.value, 10);
     const max = parseInt(this.modalEl.querySelector('#sla-max')?.value, 10);
     const avg = parseInt(this.modalEl.querySelector('#sla-avg')?.value, 10);
+    const ttfb = parseInt(this.modalEl.querySelector('#sla-ttfb')?.value, 10);
 
-    const metrics = {};
+    const metrics = { scope };
     if (!isNaN(p90) && p90 > 0) metrics.p90_ms = p90;
     if (!isNaN(p95) && p95 > 0) metrics.p95_ms = p95;
     if (!isNaN(p99) && p99 > 0) metrics.p99_ms = p99;
     if (!isNaN(max) && max > 0) metrics.max_ms = max;
     if (!isNaN(avg) && avg > 0) metrics.avg_ms = avg;
+    if (!isNaN(ttfb) && ttfb > 0) metrics.ttfb_p95_ms = ttfb;
 
     const consecutive = parseInt(this.modalEl.querySelector('#sla-consecutive')?.value, 10);
     const warmup = parseInt(this.modalEl.querySelector('#sla-warmup')?.value, 10);
+    const errorRate = parseFloat(this.modalEl.querySelector('#sla-error-rate')?.value);
     const abortOnBreach = !!this.modalEl.querySelector('#sla-abort-on-breach')?.checked;
 
     const tolerance = {
       consecutive_breaches: !isNaN(consecutive) ? consecutive : 3,
       warmup_grace_seconds: !isNaN(warmup) ? warmup : 15,
       abort_on_breach: abortOnBreach,
-      error_rate_percent: 1.0
+      error_rate_percent: !isNaN(errorRate) && errorRate >= 0 ? errorRate : 1.0
     };
 
     const payload = {
