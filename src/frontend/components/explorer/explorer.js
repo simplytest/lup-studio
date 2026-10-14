@@ -40,6 +40,7 @@ export class Explorer {
     this.targetImportFolderId = null;
     this.collapsedFolders = new Set(); // Eingeklappte Ordner ('root' oder folder.id)
     this.isPropertiesCollapsed = localStorage.getItem('luprunner_explorer_props_collapsed') === 'true';
+    this.propertiesHeight = parseInt(localStorage.getItem('luprunner_explorer_props_height') || '220', 10);
     this.width = parseInt(localStorage.getItem('luprunner_sidebar_width') || '260', 10);
 
     this.projectModal = new ProjectModal(
@@ -166,9 +167,9 @@ export class Explorer {
         <input type="file" id="input-import-har-file" accept=".har" class="hidden">
 
         <!-- PROJEKT HEADER & TOOLBAR -->
-        <div id="explorer-header" class="p-2.5 border-b border-[#27272a] space-y-2 bg-[#141418]">
-          <div class="flex items-center justify-between text-slate-400">
-            <span class="font-bold uppercase tracking-wider text-[10px] text-slate-500">Projekt</span>
+        <div id="explorer-header" class="p-2.5 border-b border-[var(--border-color)] space-y-2 bg-[var(--explorer-header-bg)]">
+          <div class="flex items-center justify-between text-[var(--text-main)]">
+            <span class="font-bold uppercase tracking-wider text-[10px] text-[var(--text-muted)]">Projekt</span>
 
             <!-- TOOLBAR ICONS -->
             <div class="flex items-center space-x-1 relative">
@@ -261,8 +262,8 @@ export class Explorer {
         </div>
 
         ${this.selectedScriptIds.size > 0 ? `
-          <div class="px-2.5 py-1.5 bg-indigo-500/10 border-b border-indigo-500/20 flex items-center justify-between text-xs">
-            <span class="font-mono text-indigo-400 font-medium">${this.selectedScriptIds.size} gewählt</span>
+          <div class="px-2.5 py-1.5 bg-[var(--bg-subtle)] border-b border-[var(--border-color)] flex items-center justify-between text-xs">
+            <span class="font-mono text-[var(--text-main)] font-medium">${this.selectedScriptIds.size} gewählt</span>
             <div class="flex items-center space-x-1.5">
               <button id="btn-bulk-delete" class="btn btn-xs btn-danger flex items-center space-x-1 py-0.5 px-2 text-[11px]" title="Ausgewählte Skripte löschen">
                 <i data-lucide="trash-2" class="w-3 h-3"></i>
@@ -284,7 +285,8 @@ export class Explorer {
         ${renderPropertiesPanelTemplate({
           isCollapsed: this.isPropertiesCollapsed,
           script: (this.activeProject?.scripts || []).find(s => s.id === this.activeScriptId) || null,
-          project: this.activeProject
+          project: this.activeProject,
+          propertiesHeight: this.propertiesHeight
         })}
       </div>
     `;
@@ -485,7 +487,7 @@ export class Explorer {
 
     return `
       <div class="script-wrapper" data-script-id="${script.id}">
-        <div class="script-node script-item group p-1.5 rounded ${isScriptActive ? 'is-active' : ''} ${isMultiSelected ? 'ring-1 ring-indigo-500/60 bg-indigo-500/10' : ''} cursor-pointer flex items-center justify-between"
+        <div class="script-node script-item group p-1.5 rounded ${isScriptActive ? 'is-active' : ''} ${isMultiSelected ? 'ring-1 ring-[var(--border-color)] bg-[var(--bg-hover)] font-semibold' : ''} cursor-pointer flex items-center justify-between"
              data-script-id="${script.id}" data-is-har="${isHar ? 'true' : 'false'}" draggable="true" title="${isHar ? `HAR-Aufnahme '${this.escape(displayName)}' öffnen` : `Skript '${this.escape(displayName)}' öffnen`}">
           <div class="flex items-center space-x-1.5 truncate">
             <button class="btn-check-script p-0.5 rounded ${isMultiSelected ? 'text-indigo-400 opacity-100' : 'text-slate-500 opacity-0 group-hover:opacity-100 hover:text-indigo-300'} transition-opacity shrink-0 cursor-pointer" 
@@ -894,6 +896,45 @@ export class Explorer {
   }
 
   bindPropertiesPanelEvents() {
+    // 0. Vertikaler Splitter (Höhe anpassen)
+    const propSplitter = this.container.querySelector('#properties-panel-splitter');
+    if (propSplitter) {
+      let isDragging = false;
+      let startY = 0;
+      let startHeight = this.propertiesHeight;
+
+      propSplitter.onmousedown = (e) => {
+        isDragging = true;
+        startY = e.clientY;
+        startHeight = this.propertiesHeight;
+        document.body.style.cursor = 'ns-resize';
+        document.body.style.userSelect = 'none';
+
+        const onMouseMove = (moveEvt) => {
+          if (!isDragging) return;
+          const deltaY = startY - moveEvt.clientY; // nach oben ziehen vergrößert
+          const newHeight = Math.max(80, Math.min(550, startHeight + deltaY));
+          this.propertiesHeight = newHeight;
+          try {
+            localStorage.setItem('luprunner_explorer_props_height', String(newHeight));
+          } catch (_) {}
+          const body = this.container.querySelector('#explorer-properties-body');
+          if (body) body.style.height = `${newHeight}px`;
+        };
+
+        const onMouseUp = () => {
+          isDragging = false;
+          document.body.style.cursor = '';
+          document.body.style.userSelect = '';
+          window.removeEventListener('mousemove', onMouseMove);
+          window.removeEventListener('mouseup', onMouseUp);
+        };
+
+        window.addEventListener('mousemove', onMouseMove);
+        window.addEventListener('mouseup', onMouseUp);
+      };
+    }
+
     // 1. Accordion Toggle (Auf-/Zuklappen)
     const btnToggle = this.container.querySelector('#btn-toggle-properties');
     if (btnToggle) {
@@ -1022,16 +1063,16 @@ export class Explorer {
     this.container.querySelectorAll('.folder-header').forEach(header => {
       header.addEventListener('dragover', (e) => {
         e.preventDefault();
-        header.classList.add('bg-indigo-600/30', 'border-indigo-400');
+        header.classList.add('bg-[var(--bg-hover)]', 'border-[var(--border-color)]');
       });
 
       header.addEventListener('dragleave', () => {
-        header.classList.remove('bg-indigo-600/30', 'border-indigo-400');
+        header.classList.remove('bg-[var(--bg-hover)]', 'border-[var(--border-color)]');
       });
 
       header.addEventListener('drop', async (e) => {
         e.preventDefault();
-        header.classList.remove('bg-indigo-600/30', 'border-indigo-400');
+        header.classList.remove('bg-[var(--bg-hover)]', 'border-[var(--border-color)]');
         const sId = e.dataTransfer.getData('text/plain') || draggedScriptId;
         const targetFolderId = header.getAttribute('data-folder-id');
         const finalTarget = (targetFolderId === 'root') ? null : targetFolderId;
@@ -1987,6 +2028,7 @@ export class Explorer {
       });
       if (res.ok) {
         this.selectedScriptIds.delete(script.id);
+        window.dispatchEvent(new CustomEvent('luprunner:script_deleted', { detail: { scriptId: script.id } }));
         await this.loadProjects();
       }
     } catch (e) {
@@ -2019,6 +2061,7 @@ export class Explorer {
     if (!confirm(`${count} ausgewählte Skripte und alle zugehörigen Begleitdateien (.har etc.) wirklich löschen?`)) return;
 
     const token = localStorage.getItem('luprunner_token');
+    const toDeleteIds = Array.from(this.selectedScriptIds);
     try {
       const res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts/bulk-delete`, {
         method: 'POST',
@@ -2027,11 +2070,14 @@ export class Explorer {
           'Authorization': `Bearer ${token}`
         },
         body: JSON.stringify({
-          script_ids: Array.from(this.selectedScriptIds)
+          script_ids: toDeleteIds
         })
       });
       if (res.ok) {
         this.selectedScriptIds.clear();
+        toDeleteIds.forEach(id => {
+          window.dispatchEvent(new CustomEvent('luprunner:script_deleted', { detail: { scriptId: id } }));
+        });
         await this.loadProjects();
       } else {
         const err = await res.json().catch(() => ({}));

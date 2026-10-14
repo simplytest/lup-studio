@@ -250,8 +250,9 @@ function renderSequentialEntriesWithTransactions({
     // Öffne neue Transaktionen in targetStack
     while (commonLen < targetStack.length) {
       const tx = targetStack[commonLen];
-      const isSub = !!tx.parentId || commonLen > 0;
-      const parentTx = isSub ? (txMap.get(tx.parentId) || targetStack[commonLen - 1]) : null;
+      const depth = targetStack.indexOf(tx);
+      const isSub = depth > 0;
+      const parentTx = isSub ? (txMap.get(tx.parentId) || targetStack[depth - 1]) : null;
       const isCollapsed = collapsedTransactions.has(tx.id);
 
       // Prüfe, ob eine übergeordnete Gruppe eingeklappt ist
@@ -260,27 +261,40 @@ function renderSequentialEntriesWithTransactions({
       if (!isAncestorCollapsed) {
         const txCount = txEntryCounts.get(tx.id) || 0;
         const txActive = txActiveCounts.get(tx.id) || 0;
+        const indentClass = depth === 0 
+          ? 'border-[var(--border-color)] bg-[var(--bg-subtle)]' 
+          : depth === 1 
+            ? 'ml-6 border-l-4 border-l-purple-500 bg-purple-950/25 border-purple-500/40 shadow-sm' 
+            : 'ml-12 border-l-4 border-l-pink-500 bg-pink-950/25 border-pink-500/40 shadow-sm';
+
+        // Liste möglicher Parents für Dropdown (darf nicht sich selbst oder eigene Kinder sein)
+        const possibleParents = transactions.filter(p => p.id !== tx.id && p.parentId !== tx.id);
 
         output.push(`
-          <div class="tx-header-bar px-3 py-1.5 my-1.5 rounded bg-[var(--bg-surface)] border ${isSub ? 'border-purple-500/40 ml-5 border-l-4 border-l-purple-500 bg-purple-950/20' : 'border-[var(--border-color)] bg-[var(--bg-subtle)]'} flex items-center justify-between select-none cursor-pointer shadow-xs" data-tx-id="${tx.id}">
+          <div class="tx-header-bar px-3 py-1.5 my-1.5 rounded bg-[var(--bg-surface)] border ${indentClass} flex items-center justify-between select-none cursor-pointer transition shadow-xs" data-tx-id="${tx.id}">
             <div class="flex items-center space-x-2 min-w-0">
               <button class="btn btn-icon btn-xs btn-toggle-collapse-tx text-[var(--text-muted)] hover:text-[var(--text-main)] p-0.5 rounded shrink-0" data-tx-id="${tx.id}" title="${isCollapsed ? 'Aufklappen' : 'Einklappen'}">
                 <i data-lucide="${isCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-4 h-4 text-slate-400"></i>
               </button>
               <i data-lucide="${isSub ? 'git-commit' : 'layers'}" class="w-3.5 h-3.5 ${isSub ? 'text-purple-400' : 'text-indigo-400'} shrink-0"></i>
               <span class="text-xs font-bold text-[var(--text-main)] truncate font-sans" title="${escapeHtml(tx.name)}">${escapeHtml(tx.name)}</span>
-              ${isSub ? `<span class="badge badge-purple text-[9px] uppercase font-mono" title="Untergeordnet in: ${escapeHtml(parentTx?.name || 'Parent')}">↳ Sub</span>` : ''}
+              ${isSub ? `<span class="badge badge-purple text-[9px] uppercase font-mono" title="Untergeordnet in: ${escapeHtml(parentTx?.name || 'Parent')}">↳ Sub (${escapeHtml(parentTx?.name || 'Parent')})</span>` : ''}
               <span class="badge ${isCollapsed ? 'badge-slate' : 'badge-indigo'} text-[10px] shrink-0 font-mono">${txActive}/${txCount} Req.</span>
               ${isCollapsed ? `<span class="text-[10px] text-[var(--text-muted)] italic ml-1">(${txCount} Requests ausgeblendet)</span>` : ''}
             </div>
 
-            <div class="flex items-center space-x-1 shrink-0" onclick="event.stopPropagation()">
+            <div class="flex items-center space-x-1.5 shrink-0" onclick="event.stopPropagation()">
+              <!-- HIERARCHIE-DROPDOWN: TOP-LEVEL ODER SUB-TRANSAKTION -->
+              <select class="gen-tx-parent-select bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] text-[10px] rounded px-1.5 py-0.5 focus:outline-none focus:border-purple-500 font-sans cursor-pointer max-w-[135px] truncate" data-tx-id="${tx.id}" title="Hierarchie-Ebene ändern: Top-Level oder untergeordnet">
+                <option value="" ${!tx.parentId ? 'selected' : ''}>Hauptgruppe (Top)</option>
+                ${possibleParents.map(p => `
+                  <option value="${p.id}" ${tx.parentId === p.id ? 'selected' : ''}>↳ in '${escapeHtml(p.name)}'</option>
+                `).join('')}
+              </select>
+
               <button class="btn btn-secondary btn-xs btn-assign-range-tx flex items-center gap-1 font-sans text-[10px] px-1.5 py-0.5" data-tx-id="${tx.id}" title="Sequentiellen Bereich von Requests (z. B. '3-9') dieser Transaktion zuweisen">
                 <i data-lucide="list-plus" class="w-3 h-3 text-indigo-400"></i>
                 <span>Bereich</span>
-              </button>
-              <button class="btn btn-icon btn-xs btn-nest-tx text-[var(--text-muted)] hover:text-purple-400 p-1 rounded" data-tx-id="${tx.id}" title="${isSub ? 'Verschachtelung ändern / auflösen' : 'Als Sub-Transaktion unterordnen'}">
-                <i data-lucide="git-branch" class="w-3 h-3"></i>
               </button>
               <button class="btn btn-icon btn-xs btn-rename-tx text-[var(--text-muted)] hover:text-[var(--text-main)] p-1 rounded" data-tx-id="${tx.id}" data-tx-name="${escapeHtml(tx.name)}" title="Transaktion umbenennen">
                 <i data-lucide="edit-2" class="w-3 h-3"></i>
@@ -303,14 +317,20 @@ function renderSequentialEntriesWithTransactions({
       const isSelected = selectedEntry && selectedEntry.id === e.id;
       const isExcluded = excludedEntryIds.has(e.id);
       const isMarked = markedEntryIds.has(e.id);
-      const isSub = targetStack.length > 1;
+      const reqDepth = targetStack.length - 1;
+      const reqIndentClass = reqDepth === 0 
+        ? '' 
+        : reqDepth === 1 
+          ? 'ml-6 border-l-2 border-purple-500/40' 
+          : 'ml-12 border-l-2 border-pink-500/40';
+
       const methodBadge = e.method === 'GET' ? 'badge-emerald' : 'badge-amber';
       const statusBadge = (e.status >= 200 && e.status < 300) ? 'badge-emerald' : 'badge-slate';
       const noteText = (e.note || e.comment || '').trim();
       const curTx = targetStack[targetStack.length - 1];
 
       output.push(`
-        <div class="gen-req-row px-2.5 py-1.5 flex items-center gap-2 hover:bg-[var(--bg-hover)] cursor-pointer transition select-text rounded border border-transparent ${isSub ? 'ml-5 border-l-2 border-purple-500/30' : ''} ${isSelected ? 'bg-[var(--bg-hover)]' : ''} ${isMarked ? 'bg-indigo-500/15 border-l-2 border-indigo-500 font-semibold' : ''} ${isExcluded ? 'opacity-40 line-through bg-[var(--bg-subtle)]/40' : ''}" data-entry-id="${e.id}">
+        <div class="gen-req-row px-2.5 py-1.5 flex items-center gap-2 hover:bg-[var(--bg-hover)] cursor-pointer transition select-text rounded border border-transparent ${reqIndentClass} ${isSelected ? 'bg-[var(--bg-hover)]' : ''} ${isMarked ? 'bg-indigo-500/15 border-l-2 border-indigo-500 font-semibold' : ''} ${isExcluded ? 'opacity-40 line-through bg-[var(--bg-subtle)]/40' : ''}" data-entry-id="${e.id}">
           <div class="w-7 shrink-0 flex items-center justify-center" onclick="event.stopPropagation()">
             <input type="checkbox" class="gen-entry-chk rounded text-[var(--color-primary)] focus:ring-0 cursor-pointer" data-entry-id="${e.id}" ${isExcluded ? '' : 'checked'} title="${isExcluded ? 'Request einschließen' : 'Request abwählen'}">
           </div>
@@ -432,13 +452,13 @@ function renderGeneratorRequestsSplitView({
                 <span class="text-[11px] text-indigo-300 italic hidden sm:inline">(Sequenzieller Bereich)</span>
               </div>
               <div class="flex items-center space-x-2">
-                <button id="btn-create-tx-from-marked" class="btn btn-primary btn-xs flex items-center gap-1 shadow font-sans" title="Neue eigenständige Transaktion aus markierten Requests erstellen">
-                  <i data-lucide="folder-plus" class="w-3.5 h-3.5"></i>
-                  <span>+ Neue Transaktion</span>
-                </button>
-                <button id="btn-create-sub-tx-from-marked" class="btn btn-secondary btn-xs flex items-center gap-1 text-indigo-300 hover:text-white font-sans" title="Verschachtelte Sub-Transaktion (Nested group) erstellen">
+                <button id="btn-create-sub-tx-from-marked" class="btn btn-primary btn-xs flex items-center gap-1 shadow font-sans" title="Verschachtelte Sub-Transaktion (untergeordnete Gruppe) erstellen">
                   <i data-lucide="git-branch" class="w-3.5 h-3.5"></i>
-                  <span>+ Sub-Transaktion (Nested)</span>
+                  <span>+ Sub-Transaktion</span>
+                </button>
+                <button id="btn-create-tx-from-marked" class="btn btn-secondary btn-xs flex items-center gap-1 text-slate-200 hover:text-white font-sans" title="Neue Haupt-Transaktion auf oberster Ebene erstellen">
+                  <i data-lucide="folder-plus" class="w-3.5 h-3.5 text-indigo-400"></i>
+                  <span>+ Haupt-Gruppe</span>
                 </button>
                 <select id="select-move-marked-to-tx" class="bg-[var(--field-bg)] border border-indigo-500/50 text-[var(--field-fg)] text-[10px] rounded px-2 py-1 focus:outline-none focus:border-indigo-400 font-sans cursor-pointer max-w-[150px] truncate" title="Markierte Requests in bestehende Transaktion verschieben">
                   <option value="">– In Transaktion... –</option>

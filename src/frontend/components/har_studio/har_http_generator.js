@@ -275,21 +275,33 @@ export class HarHttpGenerator {
     const minId = this.markedStartEntryId;
     const maxId = this.markedEndEntryId;
 
+    const currentTxIds = Array.from(this.markedEntryIds)
+      .map(eid => this.entryTransactionMap[eid])
+      .filter(Boolean);
+    const parentTx = this.transactions.find(t => t.id === currentTxIds[0]) || this.transactions[0];
+
     let parentId = null;
-    let parentName = '';
+    let parentName = parentTx ? parentTx.name : 'Hauptablauf';
+
     if (isSub) {
-      const currentTxIds = Array.from(this.markedEntryIds)
-        .map(eid => this.entryTransactionMap[eid])
-        .filter(Boolean);
-      const parentTx = this.transactions.find(t => t.id === currentTxIds[0]) || this.transactions[0];
       parentId = parentTx ? parentTx.id : null;
-      parentName = parentTx ? parentTx.name : 'Hauptablauf';
+    } else if (parentTx && this.transactions.length > 0) {
+      const asSub = window.confirm(
+        `Die markierten Requests (#${minId} bis #${maxId}) befinden sich in '${parentName}'.\n\n` +
+        `Soll die neue Gruppe als Sub-Transaktion unter '${parentName}' angelegt werden?\n\n` +
+        `[OK] = Ja, als Sub-Transaktion unterordnen (Empfohlen)\n` +
+        `[Abbrechen] = Nein, als separate Hauptgruppe auf oberster Ebene`
+      );
+      if (asSub) {
+        parentId = parentTx.id;
+        isSub = true;
+      }
     }
 
     const defaultName = isSub ? `${parentName || 'Tx'}_Sub` : `Transaktion ${this.transactions.length + 1}`;
     const promptMsg = isSub
       ? `Name der verschachtelten Sub-Transaktion (unter '${parentName}') für Requests #${minId} bis #${maxId}:`
-      : `Name der neuen Transaktion für Requests #${minId} bis #${maxId}:`;
+      : `Name der neuen Hauptgruppe für Requests #${minId} bis #${maxId}:`;
 
     const name = window.prompt(promptMsg, defaultName);
     if (!name || !name.trim()) return;
@@ -318,6 +330,23 @@ export class HarHttpGenerator {
         'success',
         2500
       );
+    }
+  }
+
+  setTransactionParent(txId, parentId) {
+    const tx = this.transactions.find(t => t.id === txId);
+    if (!tx) return;
+    tx.parentId = parentId || null;
+    const allEntries = this.studioView.analysis?.entries || [];
+    this.sortTransactionsBySequence(allEntries);
+    this.generateOnTheFlyScript();
+    this.render(this.container);
+    if (window.luprunnerNotify) {
+      const parentTx = parentId ? this.transactions.find(t => t.id === parentId) : null;
+      const msg = parentTx
+        ? `'${tx.name}' ist jetzt Sub-Transaktion von '${parentTx.name}'`
+        : `'${tx.name}' ist jetzt Hauptgruppe (Top-Level)`;
+      window.luprunnerNotify(msg, 'info', 2000);
     }
   }
 
@@ -1107,6 +1136,14 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
         e.stopPropagation();
         const txId = btn.getAttribute('data-tx-id');
         this.nestTransaction(txId);
+      };
+    });
+
+    container.querySelectorAll('.gen-tx-parent-select').forEach(sel => {
+      sel.onchange = (e) => {
+        const txId = sel.getAttribute('data-tx-id');
+        const parentId = sel.value || null;
+        this.setTransactionParent(txId, parentId);
       };
     });
 

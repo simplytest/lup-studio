@@ -9,6 +9,7 @@ import { HarStudioView } from './components/har_studio/har_studio_view.js';
 import { RecorderView } from './components/recorder/recorder_view.js';
 import { AppHeader } from './components/header/app_header.js';
 import { BacklogView } from './components/backlog/backlog_view.js';
+import { BacklogSidebar } from './components/backlog/backlog_sidebar.js';
 import { themeService } from './services/theme_service.js';
 
 class App {
@@ -61,14 +62,65 @@ class App {
     );
     this.activityBar.render(this.activityBarContainer);
 
-    // 4. Explorer initialisieren
+    // 4. Sidebar Wrapper initialisieren (für Explorer und Backlog-Sidebar)
+    this.sidebarContainer.innerHTML = `
+      <div id="explorer-sidebar-view" class="h-full"></div>
+      <div id="backlog-sidebar-view" class="h-full hidden"></div>
+    `;
+    this.explorerSidebarContainer = document.getElementById('explorer-sidebar-view');
+    this.backlogSidebarContainer = document.getElementById('backlog-sidebar-view');
+
+    // 4a. Projekt-Explorer initialisieren
     this.explorer = new Explorer(
       (script, project) => this.handleScriptSelect(script, project),
       () => this.handleSave(),
       (project) => this.handleProjectChange(project),
       (script) => this.handleSaveAs(null, script)
     );
-    this.explorer.render(this.sidebarContainer);
+    this.explorer.render(this.explorerSidebarContainer);
+
+    // 4b. Backlog & SLA Sidebar initialisieren
+    this.backlogSidebar = new BacklogSidebar({
+      project: this.activeProject,
+      onSelectSla: (sla) => {
+        if (this.backlogView) {
+          this.backlogView.openSlaEditor(sla);
+        }
+      },
+      onSelectCriteria: (crit) => {
+        if (this.backlogView) {
+          this.backlogView.openCriteriaEditor(crit);
+        }
+      },
+      onSelectTask: (task) => {
+        if (this.backlogView) {
+          this.backlogView.openTaskEditor(task);
+        }
+      },
+      onOpenKanban: () => {
+        if (this.backlogView) {
+          this.backlogView.activeTab = 'kanban';
+          this.backlogView.isEditingTask = false;
+          this.backlogView.render();
+        }
+      },
+      onCreateSla: () => {
+        if (this.backlogView) {
+          this.backlogView.openSlaEditor(null);
+        }
+      },
+      onCreateCriteria: () => {
+        if (this.backlogView) {
+          this.backlogView.openCriteriaEditor(null);
+        }
+      },
+      onCreateTask: () => {
+        if (this.backlogView) {
+          this.backlogView.openTaskEditor(null);
+        }
+      }
+    });
+    this.backlogSidebar.render(this.backlogSidebarContainer);
 
     // 5. Tab Bar initialisieren
     this.tabBar = new TabBar(
@@ -79,6 +131,13 @@ class App {
       () => this.recorderView?.stopRecording()
     );
     this.tabBar.render(this.tabBarContainer);
+
+    // Wenn ein Skript im Explorer gelöscht wird, zugehörige offene Tabs schließen
+    window.addEventListener('luprunner:script_deleted', (e) => {
+      if (e.detail?.scriptId) {
+        this.tabBar.closeTabsForScript(e.detail.scriptId);
+      }
+    });
 
     // 6. Monaco Editor initialisieren
     this.editor = new Editor(
@@ -126,11 +185,18 @@ class App {
     };
 
     // 8a. Backlog & SLA-Klassen View initialisieren
-    this.backlogView = new BacklogView((slas) => {
-      if (this.harStudioView) {
-        this.harStudioView.availableSlas = slas;
+    this.backlogView = new BacklogView(
+      (slas) => {
+        if (this.harStudioView) this.harStudioView.availableSlas = slas;
+        if (this.backlogSidebar) this.backlogSidebar.setSlas(slas);
+      },
+      (criteria) => {
+        if (this.backlogSidebar) this.backlogSidebar.setCriteria(criteria);
+      },
+      (tasks) => {
+        if (this.backlogSidebar) this.backlogSidebar.setTasks(tasks);
       }
-    });
+    );
     window.openHarStudio = (project, script, existingRecipe = null, targetScript = null) => {
       this.openHarStudio(project, script, existingRecipe, targetScript);
     };
@@ -240,6 +306,7 @@ class App {
     if (this.statusBar) this.statusBar.setProject(project);
     if (this.outputPanel) this.outputPanel.setActiveProject(project);
     if (this.backlogView) this.backlogView.setProject(project);
+    if (this.backlogSidebar) this.backlogSidebar.setProject(project);
   }
 
   handleScriptSelect(script, project) {
@@ -680,16 +747,13 @@ class App {
       return;
     }
 
-    // Wenn zu Explorer zurückgekehrt wird, Backlog-View ausblenden
-    if (this.backlogContainer && !this.backlogContainer.classList.contains('hidden')) {
-      this.backlogContainer.classList.add('hidden');
-      const activeTab = this.tabBar.getActiveTab();
-      if (activeTab) {
-        this.handleTabChange(activeTab);
-      } else if (this.editorContainer) {
-        this.editorContainer.classList.remove('hidden');
-      }
+    if (viewId === 'explorer') {
+      this.openExplorerView();
+      return;
     }
+
+    // Default: Zurück zu Explorer, falls nicht anders belegt
+    this.openExplorerView();
 
     if (toggle) {
       this.sidebarContainer.classList.toggle('hidden');
@@ -698,20 +762,49 @@ class App {
     }
   }
 
+  openExplorerView() {
+    this.sidebarContainer.classList.remove('hidden');
+    if (this.explorerSidebarContainer) this.explorerSidebarContainer.classList.remove('hidden');
+    if (this.backlogSidebarContainer) this.backlogSidebarContainer.classList.add('hidden');
+
+    if (this.backlogContainer) this.backlogContainer.classList.add('hidden');
+
+    const activeTab = this.tabBar.getActiveTab();
+    if (activeTab) {
+      this.handleTabChange(activeTab);
+    } else if (this.editorContainer) {
+      this.editorContainer.classList.remove('hidden');
+    }
+    if (this.statusBar) {
+      this.statusBar.setActiveFile(this.activeScript?.name || '');
+    }
+  }
+
   openBacklogView() {
-    if (!this.backlogContainer) return;
+    this.sidebarContainer.classList.remove('hidden');
+    if (this.explorerSidebarContainer) this.explorerSidebarContainer.classList.add('hidden');
+    if (this.backlogSidebarContainer) {
+      this.backlogSidebarContainer.classList.remove('hidden');
+      if (this.backlogSidebar) {
+        this.backlogSidebar.setProject(this.activeProject);
+        this.backlogSidebar.render();
+      }
+    }
 
     if (this.editorContainer) this.editorContainer.classList.add('hidden');
     if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
     if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
 
-    this.backlogContainer.classList.remove('hidden');
-    if (this.backlogView) {
-      this.backlogView.setProject(this.activeProject);
-      this.backlogView.render(this.backlogContainer);
+    if (this.backlogContainer) {
+      this.backlogContainer.classList.remove('hidden');
+      if (this.backlogView) {
+        this.backlogView.container = this.backlogContainer;
+        this.backlogView.setProject(this.activeProject);
+        this.backlogView.render(this.backlogContainer);
+      }
     }
     if (this.statusBar) {
-      this.statusBar.setActiveFile('Backlog & SLA-Klassen');
+      this.statusBar.setActiveFile('Backlog & SLA');
     }
   }
 }

@@ -92,6 +92,7 @@
   --vscode-tab-border: var(--border-color);
   --vscode-panel-bg: #111115;
   --vscode-border: var(--border-color);
+  --explorer-header-bg: rgba(99, 102, 241, 0.22);
 }
 
 html.light {
@@ -178,6 +179,7 @@ html.light {
   --vscode-tab-border: var(--border-color);
   --vscode-panel-bg: #ffffff;
   --vscode-border: var(--border-color);
+  --explorer-header-bg: #e0e7ff;
 }
 
 /* --------------------------------------------------------------------------
@@ -574,35 +576,136 @@ html.light .git-path-display {
 /* --------------------------------------------------------------------------
    9. WORKSPACE & APP CHROME (Activity Bar, Explorer, Editor, Splitter)
    -------------------------------------------------------------------------- */
-/* Activity Bar */
+/* Activity Bar: Pastellfarben für ALLE Buttons (selektiert oder nicht) */
 .activity-icon-btn {
-  width: 44px;
-  height: 44px;
+  width: 38px;
+  height: 38px;
+  margin: 3px auto;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-muted);
   position: relative;
   transition: all 0.15s ease-in-out;
   cursor: pointer;
+  border-radius: 8px;
+  border: 2px solid transparent;
 }
 .activity-icon-btn:hover {
-  color: var(--text-main);
+  filter: brightness(1.12);
+  transform: scale(1.05);
 }
+
+/* Pastellfarben für JEDEN Button im Dark Mode (9 komplett verschiedene Farbnuancen) */
+.activity-icon-btn[data-view="explorer"] {
+  background-color: rgba(99, 102, 241, 0.22) !important;
+  color: #c7d2fe !important; /* Indigo */
+}
+.activity-icon-btn[data-view="search"] {
+  background-color: rgba(245, 158, 11, 0.22) !important;
+  color: #fde68a !important; /* Bernstein / Gelb */
+}
+.activity-icon-btn[data-view="git"] {
+  background-color: rgba(249, 115, 22, 0.2) !important;
+  color: #fed7aa !important; /* Orange */
+}
+.activity-icon-btn[data-view="controller"] {
+  background-color: rgba(239, 68, 68, 0.2) !important;
+  color: #fca5a5 !important; /* Rot */
+}
+.activity-icon-btn[data-view="datapools"] {
+  background-color: rgba(34, 197, 94, 0.2) !important;
+  color: #86efac !important; /* Grün */
+}
+.activity-icon-btn[data-view="backlog"] {
+  background-color: rgba(168, 85, 247, 0.24) !important;
+  color: #d8b4fe !important; /* Lila / Violett */
+}
+.activity-icon-btn[data-view="runs"] {
+  background-color: rgba(236, 72, 153, 0.22) !important;
+  color: #f472b6 !important; /* Pink / Rose */
+}
+.activity-icon-btn[data-view="agents"] {
+  background-color: rgba(6, 182, 212, 0.22) !important;
+  color: #67e8f9 !important; /* Türkis / Cyan */
+}
+.activity-icon-btn[data-view="settings"] {
+  background-color: rgba(148, 163, 184, 0.2) !important;
+  color: #cbd5e1 !important; /* Neutralgrau */
+}
+#btn-profile {
+  background-color: rgba(99, 102, 241, 0.22) !important;
+  color: #c7d2fe !important;
+}
+
+/* SELEKTIERTER BUTTON: Keine Umrandung, blauer Indikator links reicht (Dark Mode) */
 .activity-icon-btn.is-active,
 .activity-icon-btn.active {
-  color: var(--text-main);
+  border: 2px solid transparent !important;
+  box-shadow: none !important;
 }
 .activity-icon-btn.is-active::before,
 .activity-icon-btn.active::before {
   content: '';
   position: absolute;
-  left: 0;
-  top: 8px;
-  bottom: 8px;
-  width: 2.5px;
-  background-color: var(--vscode-activitybar-active);
-  border-radius: 0 2px 2px 0;
+  left: -5px;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  background-color: var(--vscode-activitybar-active, #3b82f6);
+  border-radius: 0 3px 3px 0;
+}
+
+/* Pastellfarben für JEDEN Button im Light Mode (9 komplett verschiedene Farbnuancen) */
+html.light .activity-icon-btn[data-view="explorer"] {
+  background-color: #e0e7ff !important;
+  color: #3730a3 !important; /* Indigo */
+}
+html.light .activity-icon-btn[data-view="search"] {
+  background-color: #fef3c7 !important;
+  color: #b45309 !important; /* Bernstein / Gelb */
+}
+html.light .activity-icon-btn[data-view="git"] {
+  background-color: #ffedd5 !important;
+  color: #c2410c !important; /* Orange */
+}
+html.light .activity-icon-btn[data-view="controller"] {
+  background-color: #fee2e2 !important;
+  color: #b91c1c !important; /* Rot */
+}
+html.light .activity-icon-btn[data-view="datapools"] {
+  background-color: #dcfce7 !important;
+  color: #15803d !important; /* Frisches Grün */
+}
+html.light .activity-icon-btn[data-view="backlog"] {
+  background-color: #f3e8ff !important;
+  color: #7e22ce !important; /* Lila / Violett */
+}
+html.light .activity-icon-btn[data-view="runs"] {
+  background-color: #fce7f3 !important;
+  color: #be185d !important; /* Pink / Rose */
+}
+html.light .activity-icon-btn[data-view="agents"] {
+  background-color: #cffafe !important;
+  color: #0891b2 !important; /* Türkis / Cyan */
+}
+html.light .activity-icon-btn[data-view="settings"] {
+  background-color: #f1f5f9 !important;
+  color: #334155 !important; /* Neutralgrau */
+}
+html.light #btn-profile {
+  background-color: #e0e7ff !important;
+  color: #3730a3 !important;
+}
+
+/* SELEKTIERTER BUTTON: Keine Umrandung, blauer Indikator links reicht (Light Mode) */
+html.light .activity-icon-btn.is-active,
+html.light .activity-icon-btn.active {
+  border: 2px solid transparent !important;
+  box-shadow: none !important;
+}
+html.light .activity-icon-btn.is-active::before,
+html.light .activity-icon-btn.active::before {
+  background-color: var(--vscode-activitybar-active, #3b82f6);
 }
 
 /* Splitter / Resizers */
@@ -625,13 +728,61 @@ html.light .git-path-display {
 .script-node:hover {
   background-color: var(--bg-hover) !important;
 }
+/* Pastellfarbige Hintergründe für ausgewählte Einträge im Explorer & Backlog */
 .folder-header.is-active,
 .folder-header.folder-active,
 .script-node.is-active,
-.script-node.script-active {
-  background-color: rgba(99, 102, 241, 0.15) !important;
-  color: var(--color-primary) !important;
+.script-node.script-active,
+.sidebar-sla-item.is-active,
+.sidebar-criteria-item.is-active,
+.sidebar-task-item.is-active {
+  background-color: rgba(99, 102, 241, 0.22) !important;
+  color: #c7d2fe !important;
+  border: 1px solid rgba(99, 102, 241, 0.45) !important;
   font-weight: 600;
+  border-radius: 6px;
+}
+
+html.light .folder-header.is-active,
+html.light .folder-header.folder-active,
+html.light .script-node.is-active,
+html.light .script-node.script-active,
+html.light .sidebar-sla-item.is-active,
+html.light .sidebar-criteria-item.is-active,
+html.light .sidebar-task-item.is-active {
+  background-color: #e0e7ff !important;
+  color: #3730a3 !important;
+  border: 1px solid #c7d2fe !important;
+  font-weight: 600;
+  border-radius: 6px;
+}
+
+/* Backlog & SLA Sidebar Tree Items */
+.sidebar-sla-item,
+.sidebar-criteria-item,
+.sidebar-task-item {
+  color: var(--text-main);
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.sidebar-sla-item:hover,
+.sidebar-criteria-item:hover,
+.sidebar-task-item:hover {
+  background-color: var(--bg-hover) !important;
+}
+
+/* Backlog Accordion Splitters */
+.sec-splitter {
+  height: 4px;
+  cursor: ns-resize;
+  background-color: transparent;
+  border-bottom: 1px solid var(--border-color);
+  transition: background-color 0.15s ease;
+  position: relative;
+  z-index: 10;
+}
+.sec-splitter:hover,
+.sec-splitter.is-dragging {
+  background-color: var(--color-primary) !important;
 }
 
 /* Kontext-Menü & Dropdowns */
@@ -668,13 +819,17 @@ html.light .git-path-display {
 /* --------------------------------------------------------------------------
    10. APP LAYOUT INTEGRATION (Header, Activity Bar, Sidebar, Editor, Panel, Status)
    -------------------------------------------------------------------------- */
-.app-header {
-  background-color: var(--vscode-activitybar) !important;
+.app-header,
+#explorer-header,
+#backlog-sidebar-wrap > div:first-of-type {
+  background-color: var(--explorer-header-bg) !important;
   border-bottom: 1px solid var(--border-color) !important;
 }
-html.light .app-header {
-  background-color: var(--vscode-activitybar) !important;
-  border-bottom-color: var(--border-color) !important;
+html.light .app-header,
+html.light #explorer-header,
+html.light #backlog-sidebar-wrap > div:first-of-type {
+  background-color: #e0e7ff !important;
+  border-bottom: 1px solid #c7d2fe !important;
 }
 
 #activity-bar-mount > div {
@@ -685,11 +840,6 @@ html.light .app-header {
 #sidebar-mount > div,
 #explorer-panel-wrap {
   background-color: var(--vscode-sidebar) !important;
-  border-color: var(--border-color) !important;
-}
-
-#explorer-header {
-  background-color: var(--bg-subtle) !important;
   border-color: var(--border-color) !important;
 }
 
@@ -872,24 +1022,29 @@ html.light .divide-slate-800 > * + * {
   border-color: var(--border-color) !important;
 }
 
-/* Badges im Light Mode */
+/* Pastellfarbige Badges im Light Mode */
 html.light .badge-indigo {
-  background-color: rgba(79, 70, 229, 0.1) !important;
-  color: #4338ca !important;
-  border-color: rgba(79, 70, 229, 0.25) !important;
+  background-color: #e0e7ff !important;
+  color: #3730a3 !important;
+  border-color: #c7d2fe !important;
 }
 html.light .badge-emerald {
-  background-color: rgba(5, 150, 105, 0.1) !important;
-  color: #047857 !important;
-  border-color: rgba(5, 150, 105, 0.25) !important;
+  background-color: #d1fae5 !important;
+  color: #065f46 !important;
+  border-color: #a7f3d0 !important;
 }
 html.light .badge-amber {
-  background-color: rgba(217, 119, 6, 0.1) !important;
-  color: #b45309 !important;
-  border-color: rgba(217, 119, 6, 0.25) !important;
+  background-color: #fef3c7 !important;
+  color: #92400e !important;
+  border-color: #fde68a !important;
 }
 html.light .badge-rose {
-  background-color: rgba(225, 29, 72, 0.1) !important;
-  color: #be123c !important;
-  border-color: rgba(225, 29, 72, 0.25) !important;
+  background-color: #ffe4e6 !important;
+  color: #9f1239 !important;
+  border-color: #fecdd3 !important;
+}
+html.light .badge-slate {
+  background-color: #f1f5f9 !important;
+  color: #334155 !important;
+  border-color: #cbd5e1 !important;
 }

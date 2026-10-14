@@ -17,7 +17,8 @@ export function escapeHtml(str) {
 export function renderPropertiesPanelTemplate({
   isCollapsed = false,
   script = null,
-  project = null
+  project = null,
+  propertiesHeight = 220
 }) {
   const isHar = (script?.name || '').toLowerCase().endsWith('.har');
   const opts = script?.script_options_json || {};
@@ -38,7 +39,10 @@ export function renderPropertiesPanelTemplate({
   const safeTicket = escapeHtml(ticketUrl);
 
   return `
-    <div id="explorer-properties-section" class="border-t border-[var(--border-color)] bg-[var(--bg-subtle)]/60 flex flex-col shrink-0 select-none transition-all">
+    <div id="explorer-properties-section" class="border-t border-[var(--border-color)] bg-[var(--bg-subtle)]/60 flex flex-col shrink-0 select-none relative transition-all">
+      <!-- VERTICAL RESIZE SPLITTER (ZUM VERGRÖSSERN / VERKLEINERN) -->
+      <div id="properties-panel-splitter" class="absolute -top-1 left-0 w-full h-2 cursor-ns-resize z-20 hover:bg-indigo-500/60 transition-colors" title="Klicken und ziehen, um die Eigenschaften-Höhe anzupassen"></div>
+
       <!-- HEADER / ACCORDION TRIGGER -->
       <button id="btn-toggle-properties" 
               class="w-full px-2.5 py-1.5 flex items-center justify-between text-left hover:bg-[var(--bg-hover)] transition cursor-pointer group"
@@ -63,7 +67,7 @@ export function renderPropertiesPanelTemplate({
 
       <!-- COLLAPSIBLE CONTENT -->
       ${!isCollapsed ? `
-        <div id="explorer-properties-body" class="p-2.5 space-y-2 border-t border-[var(--border-color)]/60 overflow-y-auto max-h-[300px] text-xs">
+        <div id="explorer-properties-body" class="p-2.5 space-y-2 border-t border-[var(--border-color)]/60 overflow-y-auto text-xs" style="height: ${propertiesHeight}px; min-height: 80px; max-height: 550px;">
           ${script ? `
             <!-- 1. ANZEIGENAME -->
             <div class="space-y-0.5">

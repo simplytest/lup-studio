@@ -206,6 +206,16 @@ export class TabBar {
     }
   }
 
+  closeTabsForScript(scriptId) {
+    if (!scriptId) return;
+    const matchingTabs = this.tabs.filter(t => 
+      String(t.script?.id) === String(scriptId) ||
+      String(t.id) === String(scriptId) ||
+      String(t.id) === `har_${scriptId}`
+    );
+    matchingTabs.forEach(t => this.closeTab(t.id, true));
+  }
+
   setActive(tabId) {
     this.tabs.forEach(t => t.active = (String(t.id) === String(tabId)));
     this.render();
