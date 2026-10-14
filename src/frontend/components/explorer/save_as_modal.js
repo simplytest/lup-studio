@@ -82,7 +82,17 @@ export class SaveAsModal {
     const errorBox = document.getElementById('save-as-error-box');
     const errorText = document.getElementById('save-as-error-text');
     if (errorBox && errorText) {
-      errorText.textContent = msg;
+      let cleanMsg = msg;
+      if (typeof msg === 'object' && msg !== null) {
+        if (Array.isArray(msg.detail)) {
+          cleanMsg = msg.detail.map(d => d.msg || (typeof d === 'string' ? d : JSON.stringify(d))).join(', ');
+        } else if (msg.detail) {
+          cleanMsg = typeof msg.detail === 'string' ? msg.detail : JSON.stringify(msg.detail);
+        } else if (msg.message) {
+          cleanMsg = msg.message;
+        }
+      }
+      errorText.textContent = cleanMsg || 'Unbekannter Fehler beim Speichern.';
       errorBox.classList.remove('hidden');
     }
   }
@@ -98,7 +108,7 @@ export class SaveAsModal {
       return;
     }
 
-    const isHar = (this.script.name || '').toLowerCase().endsWith('.har');
+    const isHar = (this.script?.name || '').toLowerCase().endsWith('.har');
     if (isHar && !newName.toLowerCase().endsWith('.har')) {
       newName = `${newName}.har`;
     }
@@ -112,22 +122,64 @@ export class SaveAsModal {
     if (submitBtn) submitBtn.disabled = true;
 
     try {
-      const res = await fetch(`/api/v1/projects/${this.project.id}/scripts/${this.script.id}/save-as`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          name: newName,
-          folder_id: targetFolderId,
-          content: this.currentContent
-        })
-      });
+      let res;
+      const recipe = this.script?.har_recipe ? {
+        ...this.script.har_recipe,
+        target_script_name: newName
+      } : undefined;
+
+      // Wenn das Skript bereits eine Backend-ID hat: normales Save-As
+      if (this.script?.id) {
+        res = await fetch(`/api/v1/projects/${this.project.id}/scripts/${this.script.id}/save-as`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            name: newName,
+            folder_id: targetFolderId,
+            content: this.currentContent !== null ? this.currentContent : (this.script.content || ''),
+            script_options_json: recipe ? {
+              target_engine: this.script.target_engine || 'k6_http',
+              display_name: newName,
+              har_recipe: recipe
+            } : undefined
+          })
+        });
+      } else {
+        // Falls das Skript noch ungesichert ist (z. B. frisch generiertes Skript aus HAR Studio):
+        // Direkt als neues Skript anlegen
+        res = await fetch(`/api/v1/projects/${this.project.id}/scripts`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            name: newName,
+            folder_id: targetFolderId,
+            content: this.currentContent !== null ? this.currentContent : (this.script?.content || ''),
+            script_options_json: {
+              target_engine: this.script?.target_engine || 'k6_http',
+              display_name: newName,
+              har_recipe: recipe
+            }
+          })
+        });
+      }
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail || 'Fehler beim Speichern unter neuem Namen.');
+        let errMsg = 'Fehler beim Speichern unter neuem Namen.';
+        if (typeof err.detail === 'string') {
+          errMsg = err.detail;
+        } else if (Array.isArray(err.detail) && err.detail.length > 0) {
+          errMsg = err.detail.map(d => d.msg || (typeof d === 'string' ? d : JSON.stringify(d))).join(', ');
+        } else if (err.message) {
+          errMsg = err.message;
+        }
+        throw new Error(errMsg);
       }
 
       const createdScript = await res.json();

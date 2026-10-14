@@ -7,6 +7,7 @@
 export function renderRecorderViewTemplate({
   startUrl = '',
   captureBrowserEvents = true,
+  recordingEngine = 'cdp',
   browsers = [],
   selectedBrowserId = 'chrome',
   isRecording = false,
@@ -109,6 +110,7 @@ export function renderRecorderViewTemplate({
             startUrl,
             recentUrls,
             captureBrowserEvents,
+            recordingEngine,
             browsers,
             selectedBrowserId
           })}
@@ -208,11 +210,12 @@ function renderHeroForm({
   startUrl,
   recentUrls,
   captureBrowserEvents,
+  recordingEngine = 'cdp',
   browsers,
   selectedBrowserId
 }) {
   return `
-    <div class="max-w-[580px] w-full space-y-6">
+    <div class="max-w-[580px] w-full space-y-5">
       
       <!-- HERO TITLE & SUBTITLE -->
       <div class="text-center space-y-1.5">
@@ -270,6 +273,45 @@ function renderHeroForm({
                  class="w-4 h-4 rounded border-[var(--field-border)] bg-[var(--field-bg)] text-orange-500 accent-orange-500 cursor-pointer">
           <span>Capture browser events</span>
         </label>
+      </div>
+
+      <!-- FORM SECTION: RECORDING ENGINE (CDP VS. PROXY) -->
+      <div class="space-y-1.5 pt-1">
+        <div class="flex items-center gap-1.5 text-xs font-semibold text-[var(--text-main)]">
+          <i data-lucide="cpu" class="w-3.5 h-3.5 text-orange-500"></i>
+          <span>Recording Engine</span>
+        </div>
+        <p class="text-[11px] text-[var(--text-muted)]">Wähle die Engine für Netzwerk-Traffic und Timings:</p>
+
+        <div class="grid grid-cols-2 gap-2 pt-0.5">
+          <!-- CDP Card -->
+          <label class="view-engine-card relative flex items-start gap-2.5 p-3 rounded-md border cursor-pointer transition ${recordingEngine === 'cdp' ? 'border-orange-500 bg-orange-500/10 shadow-sm' : 'border-[var(--border-color)] bg-[var(--bg-surface)] hover:border-[var(--text-muted)]'}">
+            <input type="radio" name="view-recording-engine" value="cdp" class="mt-0.5 accent-orange-500 cursor-pointer" ${recordingEngine === 'cdp' ? 'checked' : ''}>
+            <div class="flex-1 min-w-0">
+              <div class="font-semibold text-xs text-[var(--text-main)] flex items-center gap-1.5">
+                <span>CDP (Chrome Protocol)</span>
+                <span class="text-[9px] px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-500 border border-emerald-500/30 font-medium">Standard</span>
+              </div>
+              <p class="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
+                Nativer Browser-Traffic, exakte Timings, HTTP/2/3, kein Proxy-Zertifikat nötig. Identisch zu k6 Studio.
+              </p>
+            </div>
+          </label>
+
+          <!-- Proxy Card -->
+          <label class="view-engine-card relative flex items-start gap-2.5 p-3 rounded-md border cursor-pointer transition ${recordingEngine === 'proxy' ? 'border-orange-500 bg-orange-500/10 shadow-sm' : 'border-[var(--border-color)] bg-[var(--bg-surface)] hover:border-[var(--text-muted)]'}">
+            <input type="radio" name="view-recording-engine" value="proxy" class="mt-0.5 accent-orange-500 cursor-pointer" ${recordingEngine === 'proxy' ? 'checked' : ''}>
+            <div class="flex-1 min-w-0">
+              <div class="font-semibold text-xs text-[var(--text-main)] flex items-center gap-1.5">
+                <span>LuP Proxy (mitmproxy)</span>
+                <span class="text-[9px] px-1.5 py-0.2 rounded bg-[var(--bg-hover)] text-[var(--text-muted)] border border-[var(--border-color)] font-medium">Proxy</span>
+              </div>
+              <p class="text-[11px] text-[var(--text-muted)] mt-1 leading-snug">
+                Klassischer Netzwerk-Proxy für Nicht-Chrome Clients oder externen Traffic.
+              </p>
+            </div>
+          </label>
+        </div>
       </div>
 
       <!-- BROWSER AUSWAHL (KOMPAKT) -->

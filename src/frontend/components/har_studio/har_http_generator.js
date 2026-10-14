@@ -18,9 +18,13 @@ function escapeCodeString(str) {
 export class HarHttpGenerator {
   constructor(studioView) {
     this.studioView = studioView;
-    this.activeTab = 'requests'; // 'requests' | 'script' | 'allowed_hosts'
+    this.activeTab = 'requests'; // 'requests' | 'script' | 'allowed_hosts' | 'transactions'
     this.selectedEntryId = null;
     this.allowedHosts = new Set();
+    this.allowedDocumentTypes = new Set(['document', 'api', 'script', 'stylesheet', 'image', 'font', 'other']);
+    this.treeSelectedEntryIds = new Set();
+    this.treeSelectedTxIds = new Set();
+    this.newTxNameInput = '';
     this.excludedEntryIds = new Set();
     this.deletedEntryIds = new Set();
     this.testRules = [
@@ -45,9 +49,83 @@ export class HarHttpGenerator {
     this.markedStartEntryId = null;
     this.markedEndEntryId = null;
     this.markedEntryIds = new Set();
+    this.hostsInitialized = false;
+    this.transactionsInitialized = false;
+    this.hostSearchQuery = '';
+    this.hostFilterType = 'all'; // 'all' | 'active' | 'inactive' | 'app' | 'tracker'
+    this.hostSortBy = 'count'; // 'count' | 'bytes' | 'domain'
+    this.allHostsList = [];
+    this.currentFilteredHosts = [];
+  }
+
+  ensureState() {
+    if (!this.allowedDocumentTypes || !(this.allowedDocumentTypes instanceof Set)) {
+      this.allowedDocumentTypes = new Set(['document', 'api', 'script', 'stylesheet', 'image', 'font', 'other']);
+    }
+    if (!this.treeSelectedEntryIds || !(this.treeSelectedEntryIds instanceof Set)) {
+      this.treeSelectedEntryIds = new Set();
+    }
+    if (!this.treeSelectedTxIds || !(this.treeSelectedTxIds instanceof Set)) {
+      this.treeSelectedTxIds = new Set();
+    }
+    if (typeof this.newTxNameInput !== 'string') {
+      this.newTxNameInput = '';
+    }
+    if (typeof this.treeNewTxParentId !== 'string') {
+      this.treeNewTxParentId = '';
+    }
+    if (!this.allowedHosts || !(this.allowedHosts instanceof Set)) {
+      this.allowedHosts = new Set();
+    }
+    if (!this.excludedEntryIds || !(this.excludedEntryIds instanceof Set)) {
+      this.excludedEntryIds = new Set();
+    }
+    if (!this.deletedEntryIds || !(this.deletedEntryIds instanceof Set)) {
+      this.deletedEntryIds = new Set();
+    }
+    if (!this.collapsedTransactions || !(this.collapsedTransactions instanceof Set)) {
+      this.collapsedTransactions = new Set();
+    }
+    if (!this.transactions || !Array.isArray(this.transactions)) {
+      this.transactions = [];
+    }
+    if (!this.entryTransactionMap || typeof this.entryTransactionMap !== 'object') {
+      this.entryTransactionMap = {};
+    }
+    if (!this.container && this.studioView?.container) {
+      this.container = this.studioView.container;
+    }
+  }
+
+  reset() {
+    this.activeTab = 'requests';
+    this.selectedEntryId = null;
+    this.allowedHosts = new Set();
+    this.allowedDocumentTypes = new Set(['document', 'api', 'script', 'stylesheet', 'image', 'font', 'other']);
+    this.treeSelectedEntryIds = new Set();
+    this.treeSelectedTxIds = new Set();
+    this.newTxNameInput = '';
+    this.treeNewTxParentId = '';
+    this.hostsInitialized = false;
+    this.transactionsInitialized = false;
+    this.hostSearchQuery = '';
+    this.hostFilterType = 'all';
+    this.hostSortBy = 'count';
+    this.allHostsList = [];
+    this.currentFilteredHosts = [];
+    this.excludedEntryIds = new Set();
+    this.deletedEntryIds = new Set();
+    this.slaAssignments = {};
+    this.transactions = [];
+    this.entryTransactionMap = {};
+    this.collapsedTransactions = new Set();
+    this.markedStartEntryId = null;
+    this.markedEndEntryId = null;
+    this.markedEntryIds = new Set();
   }
 
   initHosts() {
+    this.ensureState();
     const allEntries = this.studioView.analysis?.entries || [];
     this.allowedHosts.clear();
 
@@ -65,12 +143,18 @@ export class HarHttpGenerator {
         }
       }
     });
+    this.hostsInitialized = true;
   }
 
   initTransactions() {
+    this.ensureState();
+    if (this.transactionsInitialized && this.transactions.length > 0) {
+      return;
+    }
+
     const allEntries = this.studioView.analysis?.entries || [];
 
-    if (!this.transactions || this.transactions.length === 0) {
+    if (this.transactions.length === 0) {
       this.transactions = [];
       this.entryTransactionMap = {};
 
@@ -101,21 +185,19 @@ export class HarHttpGenerator {
       if (this.transactions.length === 0) {
         this.transactions.push({ id: 'tx_1', name: '01_Hauptablauf', parentId: null });
       }
+
+      // Initiales Zuweisen nicht zugewiesener Einträge zur ersten Transaktion
+      const defaultTxId = this.transactions[0].id;
+      allEntries.forEach(e => {
+        if (!this.entryTransactionMap[e.id]) {
+          this.entryTransactionMap[e.id] = defaultTxId;
+        }
+      });
+
+      this.sortTransactionsBySequence(allEntries);
     }
 
-    if (!this.entryTransactionMap) {
-      this.entryTransactionMap = {};
-    }
-
-    // Sicherstellen, dass jeder Entry eine valide Transaktion hat
-    const defaultTxId = this.transactions[0]?.id || 'tx_1';
-    allEntries.forEach(e => {
-      if (!this.entryTransactionMap[e.id] || !this.transactions.some(t => t.id === this.entryTransactionMap[e.id])) {
-        this.entryTransactionMap[e.id] = defaultTxId;
-      }
-    });
-
-    this.sortTransactionsBySequence(allEntries);
+    this.transactionsInitialized = true;
   }
 
   sortTransactionsBySequence(allEntries = []) {
@@ -198,6 +280,7 @@ export class HarHttpGenerator {
     });
 
     this.collapsedTransactions.delete(txId);
+    this.treeSelectedTxIds.delete(txId);
     const allEntries = this.studioView.analysis?.entries || [];
     this.sortTransactionsBySequence(allEntries);
     this.generateOnTheFlyScript();
@@ -231,6 +314,169 @@ export class HarHttpGenerator {
 
   expandAllTransactions() {
     this.collapsedTransactions.clear();
+    this.render(this.container);
+  }
+
+  setTransactionParent(txId, newParentId) {
+    this.ensureState();
+    if (!txId) return;
+    if (txId === newParentId) return;
+
+    const tx = this.transactions.find(t => t.id === txId);
+    if (!tx) return;
+
+    // Cycle check: verify newParentId is not a descendant of txId
+    if (newParentId) {
+      let curr = this.transactions.find(t => t.id === newParentId);
+      const visited = new Set();
+      while (curr && !visited.has(curr.id)) {
+        if (curr.id === txId) {
+          if (window.luprunnerNotify) {
+            window.luprunnerNotify('Zirkuläre Hierarchie nicht erlaubt.', 'warning', 2500);
+          }
+          return;
+        }
+        visited.add(curr.id);
+        curr = curr.parentId ? this.transactions.find(t => t.id === curr.parentId) : null;
+      }
+    }
+
+    tx.parentId = newParentId || null;
+    this.generateOnTheFlyScript();
+    this.render(this.container);
+
+    if (window.luprunnerNotify) {
+      const parentTx = newParentId ? this.transactions.find(t => t.id === newParentId) : null;
+      window.luprunnerNotify(
+        parentTx 
+          ? `'${tx.name}' ist jetzt Sub-Gruppe unter '${parentTx.name}'` 
+          : `'${tx.name}' ist jetzt auf der Root-Ebene`,
+        'success',
+        2000
+      );
+    }
+  }
+
+  indentTransaction(txId) {
+    this.ensureState();
+    const tx = this.transactions.find(t => t.id === txId);
+    if (!tx) return;
+
+    // Geschwister auf gleicher Ebene finden
+    const siblings = this.transactions.filter(t => (t.parentId || null) === (tx.parentId || null));
+    const myIdx = siblings.findIndex(t => t.id === txId);
+    if (myIdx > 0) {
+      const prevSibling = siblings[myIdx - 1];
+      this.setTransactionParent(txId, prevSibling.id);
+    } else {
+      if (window.luprunnerNotify) {
+        window.luprunnerNotify('Keine vorherige Gruppe auf dieser Ebene vorhanden.', 'info', 2000);
+      }
+    }
+  }
+
+  outdentTransaction(txId) {
+    this.ensureState();
+    const tx = this.transactions.find(t => t.id === txId);
+    if (!tx || !tx.parentId) {
+      if (window.luprunnerNotify) {
+        window.luprunnerNotify('Gruppe befindet sich bereits auf der obersten Ebene.', 'info', 2000);
+      }
+      return;
+    }
+    const parentTx = this.transactions.find(t => t.id === tx.parentId);
+    this.setTransactionParent(txId, parentTx ? parentTx.parentId : null);
+  }
+
+  createTransactionFromTree() {
+    this.ensureState();
+    let name = (this.newTxNameInput || '').trim();
+    if (!name) {
+      name = window.prompt('Name der neuen Transaktion:', `Transaktion ${this.transactions.length + 1}`);
+      if (!name || !name.trim()) return;
+      name = name.trim();
+    }
+
+    const txId = `tx_${Date.now()}`;
+    
+    // Parent bestimmen: Ausgewähltes Ziel aus dem Dropdown oder bei genau einer selektierten Transaktion
+    let parentId = this.treeNewTxParentId || null;
+    if (!parentId && this.treeSelectedTxIds.size === 1) {
+      parentId = Array.from(this.treeSelectedTxIds)[0];
+    }
+
+    // Neue Transaktion anlegen
+    this.transactions.push({
+      id: txId,
+      name,
+      parentId
+    });
+
+    // Falls mehrere Transaktionen selektiert wurden und kein Parent gewählt war:
+    // diese als Kinder unter die neue Transaktion schachteln
+    if (!parentId && this.treeSelectedTxIds.size > 1) {
+      this.treeSelectedTxIds.forEach(id => {
+        const t = this.transactions.find(x => x.id === id);
+        if (t && t.id !== txId) t.parentId = txId;
+      });
+    }
+
+    // Ausgewählte Requests dieser Transaktion zuordnen
+    this.treeSelectedEntryIds.forEach(eid => {
+      this.entryTransactionMap[eid] = txId;
+    });
+
+    const reqCount = this.treeSelectedEntryIds.size;
+    this.treeSelectedEntryIds.clear();
+    this.treeSelectedTxIds.clear();
+    this.newTxNameInput = '';
+    this.treeNewTxParentId = '';
+
+    this.generateOnTheFlyScript();
+    this.render(this.container);
+
+    if (window.luprunnerNotify) {
+      const parentTx = parentId ? this.transactions.find(t => t.id === parentId) : null;
+      window.luprunnerNotify(
+        parentTx 
+          ? `Sub-Transaktion '${name}' unter '${parentTx.name}' angelegt (${reqCount} Requests)` 
+          : `Transaktion '${name}' angelegt (${reqCount} Requests)`, 
+        'success', 
+        2500
+      );
+    }
+  }
+
+  moveTransaction(txId, dir) {
+    this.ensureState();
+    const idx = this.transactions.findIndex(t => t.id === txId);
+    if (idx === -1) return;
+    const newIdx = idx + dir;
+    if (newIdx < 0 || newIdx >= this.transactions.length) return;
+    const item = this.transactions.splice(idx, 1)[0];
+    this.transactions.splice(newIdx, 0, item);
+    this.generateOnTheFlyScript();
+    this.render(this.container);
+  }
+
+  removeEntryFromTransaction(entryId) {
+    this.ensureState();
+    this.entryTransactionMap[entryId] = null;
+    this.generateOnTheFlyScript();
+    this.render(this.container);
+    if (window.luprunnerNotify) {
+      window.luprunnerNotify(`Request #${entryId} aus Transaktion entfernt (nicht zugewiesen)`, 'info', 2000);
+    }
+  }
+
+  toggleDocType(docType) {
+    this.ensureState();
+    if (this.allowedDocumentTypes.has(docType)) {
+      this.allowedDocumentTypes.delete(docType);
+    } else {
+      this.allowedDocumentTypes.add(docType);
+    }
+    this.generateOnTheFlyScript();
     this.render(this.container);
   }
 
@@ -469,6 +715,8 @@ export class HarHttpGenerator {
         try { domain = new URL(e.url).hostname; } catch (_) {}
       }
       if (domain && !this.allowedHosts.has(domain)) return false;
+      const cat = (e.category || 'other').toLowerCase();
+      if (!this.allowedDocumentTypes.has(cat)) return false;
       return true;
     });
 
@@ -880,7 +1128,7 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
       }
     });
 
-    if (this.allowedHosts.size === 0) {
+    if (!this.hostsInitialized) {
       this.initHosts();
     }
 
@@ -889,12 +1137,39 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
 
     const allEntries = this.studioView.analysis?.entries || [];
     const visibleEntries = allEntries.filter(e => !this.deletedEntryIds.has(e.id));
+
+    // Zähle Requests pro Dokumenttyp (über alle für erlaubte Hosts sichtbaren Requests)
+    const docTypeCounts = {
+      document: 0,
+      api: 0,
+      script: 0,
+      stylesheet: 0,
+      image: 0,
+      font: 0,
+      other: 0
+    };
+    visibleEntries.forEach(e => {
+      let domain = e.domain;
+      if (!domain && e.url) {
+        try { domain = new URL(e.url).hostname; } catch (_) {}
+      }
+      if (domain && !this.allowedHosts.has(domain)) return;
+      const cat = (e.category || 'other').toLowerCase();
+      if (docTypeCounts[cat] !== undefined) {
+        docTypeCounts[cat]++;
+      } else {
+        docTypeCounts.other++;
+      }
+    });
+
     const filteredEntries = visibleEntries.filter(e => {
       let domain = e.domain;
       if (!domain && e.url) {
         try { domain = new URL(e.url).hostname; } catch (_) {}
       }
       if (domain && !this.allowedHosts.has(domain)) return false;
+      const cat = (e.category || 'other').toLowerCase();
+      if (!this.allowedDocumentTypes.has(cat)) return false;
       return true;
     });
 
@@ -907,24 +1182,86 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
       this.selectedEntryId = selectedEntry.id;
     }
 
-    // Hosts Liste zusammenstellen
+    // 1. Hosts Liste & Statistiken zusammenstellen
     const hostsMap = new Map();
+    let totalRequestsCount = 0;
     allEntries.forEach(e => {
       let domain = e.domain;
       if (!domain && e.url) {
         try { domain = new URL(e.url).hostname; } catch (_) {}
       }
       if (domain) {
+        totalRequestsCount++;
         if (!hostsMap.has(domain)) {
           hostsMap.set(domain, { domain, count: 0, bytes: 0, isTracker: !!e.is_tracker });
         }
         const h = hostsMap.get(domain);
         h.count++;
         h.bytes += (e.size_bytes || 0);
+        if (e.is_tracker) h.isTracker = true;
       }
     });
 
     const allHosts = Array.from(hostsMap.values());
+    this.allHostsList = allHosts;
+
+    // Sortierung anwenden
+    const sortBy = this.hostSortBy || 'count';
+    allHosts.sort((a, b) => {
+      if (sortBy === 'bytes') return (b.bytes || 0) - (a.bytes || 0);
+      if (sortBy === 'domain') return a.domain.localeCompare(b.domain);
+      return (b.count || 0) - (a.count || 0);
+    });
+
+    // Statistiken ermitteln
+    let activeHostsCount = 0;
+    let inactiveHostsCount = 0;
+    let appHostsCount = 0;
+    let trackerHostsCount = 0;
+    let activeRequestsCount = 0;
+    let activeBytesCount = 0;
+
+    allHosts.forEach(h => {
+      const isAllowed = this.allowedHosts.has(h.domain);
+      if (isAllowed) {
+        activeHostsCount++;
+        activeRequestsCount += h.count;
+        activeBytesCount += (h.bytes || 0);
+      } else {
+        inactiveHostsCount++;
+      }
+      if (h.isTracker) {
+        trackerHostsCount++;
+      } else {
+        appHostsCount++;
+      }
+    });
+
+    const hostStats = {
+      totalHosts: allHosts.length,
+      activeHosts: activeHostsCount,
+      inactiveHosts: inactiveHostsCount,
+      appHosts: appHostsCount,
+      trackerHosts: trackerHostsCount,
+      totalRequests: totalRequestsCount,
+      activeRequests: activeRequestsCount,
+      activeBytes: activeBytesCount
+    };
+
+    // Filterung anwenden
+    const q = (this.hostSearchQuery || '').trim().toLowerCase();
+    const filterType = this.hostFilterType || 'all';
+
+    const filteredHosts = allHosts.filter(h => {
+      if (q && !h.domain.toLowerCase().includes(q)) return false;
+      if (filterType === 'active') return this.allowedHosts.has(h.domain);
+      if (filterType === 'inactive') return !this.allowedHosts.has(h.domain);
+      if (filterType === 'app') return !h.isTracker;
+      if (filterType === 'tracker') return h.isTracker;
+      return true;
+    });
+    this.currentFilteredHosts = filteredHosts;
+
     const generatorName = `Generator - ${(this.studioView.script?.name || 'test.har').replace(/\.har$/i, '')}`;
 
     container.innerHTML = renderHttpGeneratorTemplate({
@@ -936,7 +1273,18 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
       activeHostsCount: this.allowedHosts.size,
       totalHostsCount: allHosts.length,
       allHosts,
+      filteredHosts,
       allowedHosts: this.allowedHosts,
+      hostSearchQuery: this.hostSearchQuery,
+      hostFilterType: this.hostFilterType,
+      hostSortBy: this.hostSortBy,
+      hostStats,
+      allowedDocumentTypes: this.allowedDocumentTypes,
+      docTypeCounts,
+      treeSelectedEntryIds: this.treeSelectedEntryIds,
+      treeSelectedTxIds: this.treeSelectedTxIds,
+      newTxNameInput: this.newTxNameInput,
+      treeNewTxParentId: this.treeNewTxParentId,
       testRules: this.testRules,
       generatedScript: this.generatedScript,
       reqTab: this.reqTab,
@@ -1092,7 +1440,306 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
       btnExpandAll.onclick = () => this.expandAllTransactions();
     }
 
-    // 3d. Transaktions-Aktionen
+    // 3d. Tree-Editor Events (Dedizierter Transaktionen Tab)
+    container.querySelectorAll('.tree-req-chk').forEach(chk => {
+      chk.onchange = (e) => {
+        const eid = parseInt(chk.getAttribute('data-entry-id'), 10);
+        if (e.target.checked) {
+          this.treeSelectedEntryIds.add(eid);
+        } else {
+          this.treeSelectedEntryIds.delete(eid);
+        }
+        this.render(this.container);
+      };
+    });
+
+    // Klick auf Request-Zeile im Tree toggelt Auswahl
+    container.querySelectorAll('.tree-req-row').forEach(row => {
+      row.onclick = (e) => {
+        if (e.target.closest('input') || e.target.closest('button')) return;
+        const eid = parseInt(row.getAttribute('data-entry-id'), 10);
+        if (this.treeSelectedEntryIds.has(eid)) {
+          this.treeSelectedEntryIds.delete(eid);
+        } else {
+          this.treeSelectedEntryIds.add(eid);
+        }
+        this.render(this.container);
+      };
+    });
+
+    container.querySelectorAll('.tree-tx-chk').forEach(chk => {
+      chk.onchange = (e) => {
+        const txId = chk.getAttribute('data-tx-id');
+        if (e.target.checked) {
+          this.treeSelectedTxIds.add(txId);
+          if (this.treeSelectedTxIds.size === 1) {
+            this.treeNewTxParentId = txId;
+          }
+        } else {
+          this.treeSelectedTxIds.delete(txId);
+          if (this.treeSelectedTxIds.size === 0) {
+            this.treeNewTxParentId = '';
+          }
+        }
+        this.render(this.container);
+      };
+    });
+
+    // Klick auf Transaktions-Header im Tree toggelt Auswahl
+    container.querySelectorAll('.tree-tx-header').forEach(header => {
+      header.onclick = (e) => {
+        if (e.target.closest('input') || e.target.closest('button') || e.target.closest('select')) return;
+        const txId = header.getAttribute('data-tx-id');
+        if (this.treeSelectedTxIds.has(txId)) {
+          this.treeSelectedTxIds.delete(txId);
+          if (this.treeSelectedTxIds.size === 0) {
+            this.treeNewTxParentId = '';
+          }
+        } else {
+          this.treeSelectedTxIds.add(txId);
+          if (this.treeSelectedTxIds.size === 1) {
+            this.treeNewTxParentId = txId;
+          }
+        }
+        this.render(this.container);
+      };
+    });
+
+    const inputNewTreeTxName = container.querySelector('#input-new-tree-tx-name');
+    if (inputNewTreeTxName) {
+      inputNewTreeTxName.oninput = (e) => {
+        this.newTxNameInput = e.target.value;
+      };
+      inputNewTreeTxName.onkeydown = (e) => {
+        if (e.key === 'Enter') {
+          this.createTransactionFromTree();
+        }
+      };
+    }
+
+    const selNewTxParent = container.querySelector('#select-tree-new-tx-parent');
+    if (selNewTxParent) {
+      selNewTxParent.onchange = (e) => {
+        this.treeNewTxParentId = e.target.value;
+      };
+    }
+
+    const btnCreateTxFromTree = container.querySelector('#btn-create-tx-from-tree-selection');
+    if (btnCreateTxFromTree) {
+      btnCreateTxFromTree.onclick = () => {
+        this.createTransactionFromTree();
+      };
+    }
+
+    const btnTreeClearSel = container.querySelector('#btn-tree-clear-selection');
+    if (btnTreeClearSel) {
+      btnTreeClearSel.onclick = () => {
+        this.treeSelectedEntryIds.clear();
+        this.treeSelectedTxIds.clear();
+        this.treeNewTxParentId = '';
+        this.render(this.container);
+      };
+    }
+
+    const selTreeMoveToTx = container.querySelector('#select-tree-move-to-tx');
+    if (selTreeMoveToTx) {
+      selTreeMoveToTx.onchange = () => {
+        const targetTxId = selTreeMoveToTx.value;
+        if (!targetTxId) return;
+        this.treeSelectedEntryIds.forEach(eid => {
+          this.entryTransactionMap[eid] = targetTxId;
+        });
+        const count = this.treeSelectedEntryIds.size;
+        this.treeSelectedEntryIds.clear();
+        this.generateOnTheFlyScript();
+        this.render(this.container);
+        if (window.luprunnerNotify) {
+          window.luprunnerNotify(`${count} Requests verschoben`, 'success', 2000);
+        }
+      };
+    }
+
+    // Einrücken (unter vorherige Gruppe schachteln)
+    container.querySelectorAll('.btn-tree-indent').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const txId = btn.getAttribute('data-tx-id');
+        this.indentTransaction(txId);
+      };
+    });
+
+    // Ausrücken (eine Hierarchie-Ebene nach oben)
+    container.querySelectorAll('.btn-tree-outdent').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const txId = btn.getAttribute('data-tx-id');
+        this.outdentTransaction(txId);
+      };
+    });
+
+    // Parent direkt per Dropdown ändern
+    container.querySelectorAll('.select-tx-parent').forEach(sel => {
+      sel.onchange = (e) => {
+        e.stopPropagation();
+        const txId = sel.getAttribute('data-tx-id');
+        const newParentId = sel.value || null;
+        this.setTransactionParent(txId, newParentId);
+      };
+    });
+
+    container.querySelectorAll('.btn-tree-add-sub-tx').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const parentTxId = btn.getAttribute('data-tx-id');
+        const parentTx = this.transactions.find(t => t.id === parentTxId);
+        const name = window.prompt(`Name der Sub-Transaktion unter '${parentTx?.name || 'Gruppe'}':`, `${parentTx?.name || 'Tx'}_Sub`);
+        if (name && name.trim()) {
+          const cleanName = name.trim();
+          const newId = `tx_${Date.now()}`;
+          this.transactions.push({ id: newId, name: cleanName, parentId: parentTxId });
+          if (this.treeSelectedEntryIds.size > 0) {
+            this.treeSelectedEntryIds.forEach(eid => {
+              this.entryTransactionMap[eid] = newId;
+            });
+            this.treeSelectedEntryIds.clear();
+          }
+          this.generateOnTheFlyScript();
+          this.render(this.container);
+          if (window.luprunnerNotify) {
+            window.luprunnerNotify(`Sub-Transaktion '${cleanName}' unter '${parentTx?.name || 'Gruppe'}' angelegt`, 'success', 2500);
+          }
+        }
+      };
+    });
+
+    container.querySelectorAll('.btn-tree-rename-tx').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const txId = btn.getAttribute('data-tx-id');
+        const curName = btn.getAttribute('data-tx-name') || '';
+        const newName = window.prompt('Transaktionsnamen bearbeiten:', curName);
+        if (newName && newName.trim()) {
+          this.renameTransaction(txId, newName.trim());
+        }
+      };
+    });
+
+    container.querySelectorAll('.btn-tree-move-up').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const txId = btn.getAttribute('data-tx-id');
+        this.moveTransaction(txId, -1);
+      };
+    });
+
+    container.querySelectorAll('.btn-tree-move-down').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const txId = btn.getAttribute('data-tx-id');
+        this.moveTransaction(txId, 1);
+      };
+    });
+
+    container.querySelectorAll('.btn-tree-delete-tx').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const txId = btn.getAttribute('data-tx-id');
+        this.deleteTransaction(txId);
+      };
+    });
+
+    container.querySelectorAll('.btn-tree-remove-req').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const eid = parseInt(btn.getAttribute('data-entry-id'), 10);
+        this.removeEntryFromTransaction(eid);
+      };
+    });
+
+    container.querySelectorAll('.btn-toggle-tree-tx').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const txId = btn.getAttribute('data-tx-id');
+        this.toggleCollapseTransaction(txId);
+      };
+    });
+
+    const btnTreeCollapseAll = container.querySelector('#btn-tree-collapse-all');
+    if (btnTreeCollapseAll) {
+      btnTreeCollapseAll.onclick = () => this.collapseAllTransactions();
+    }
+
+    const btnTreeExpandAll = container.querySelector('#btn-tree-expand-all');
+    if (btnTreeExpandAll) {
+      btnTreeExpandAll.onclick = () => this.expandAllTransactions();
+    }
+
+    // 3e. Dokumenttypen Filter Toolbar & Presets (mit Delegierung)
+    container.querySelectorAll('.btn-toggle-doc-type').forEach(btn => {
+      btn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const docType = btn.getAttribute('data-doc-type');
+        this.toggleDocType(docType);
+      };
+    });
+
+    const btnDocTypeAll = container.querySelector('#btn-doc-type-all');
+    if (btnDocTypeAll) {
+      btnDocTypeAll.onclick = (e) => {
+        e.preventDefault();
+        this.ensureState();
+        ['document', 'api', 'script', 'stylesheet', 'image', 'font', 'other'].forEach(t => this.allowedDocumentTypes.add(t));
+        this.generateOnTheFlyScript();
+        this.render(this.container);
+      };
+    }
+
+    const btnDocTypeApiDoc = container.querySelector('#btn-doc-type-api-doc-only');
+    if (btnDocTypeApiDoc) {
+      btnDocTypeApiDoc.onclick = (e) => {
+        e.preventDefault();
+        this.ensureState();
+        this.allowedDocumentTypes.clear();
+        this.allowedDocumentTypes.add('document');
+        this.allowedDocumentTypes.add('api');
+        this.generateOnTheFlyScript();
+        this.render(this.container);
+      };
+    }
+
+    const btnDocTypeNone = container.querySelector('#btn-doc-type-none');
+    if (btnDocTypeNone) {
+      btnDocTypeNone.onclick = (e) => {
+        e.preventDefault();
+        this.ensureState();
+        this.allowedDocumentTypes.clear();
+        this.generateOnTheFlyScript();
+        this.render(this.container);
+      };
+    }
+
+    // Zusätzlicher Delegierter Handler auf Container für absolute Klicksicherheit
+    container.onclick = (e) => {
+      const toggleDocBtn = e.target.closest('.btn-toggle-doc-type');
+      if (toggleDocBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const docType = toggleDocBtn.getAttribute('data-doc-type');
+        this.toggleDocType(docType);
+        return;
+      }
+      const removeReqBtn = e.target.closest('.btn-tree-remove-req');
+      if (removeReqBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const eid = parseInt(removeReqBtn.getAttribute('data-entry-id'), 10);
+        this.removeEntryFromTransaction(eid);
+        return;
+      }
+    };
+
+    // 3g. Legacy / Fallback Transaktions-Aktionen
     const btnAddTx = container.querySelector('#btn-add-transaction');
     if (btnAddTx) {
       btnAddTx.onclick = () => {
@@ -1289,7 +1936,7 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
       };
     });
 
-    // 5. Allowed Hosts Checkboxen
+    // 5. Allowed Hosts Checkboxen & Filter-Aktionen
     container.querySelectorAll('.host-chk').forEach(chk => {
       chk.onchange = (e) => {
         const d = chk.getAttribute('data-domain');
@@ -1303,7 +1950,7 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
     });
     container.querySelectorAll('.host-row').forEach(row => {
       row.onclick = (e) => {
-        if (e.target.closest('.host-chk')) return;
+        if (e.target.closest('.host-chk') || e.target.closest('.btn-solo-host')) return;
         const d = row.getAttribute('data-domain');
         if (this.allowedHosts.has(d)) {
           this.allowedHosts.delete(d);
@@ -1314,11 +1961,22 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
       };
     });
 
+    // Solo-Host aktivieren
+    container.querySelectorAll('.btn-solo-host').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const d = btn.getAttribute('data-domain');
+        this.allowedHosts.clear();
+        this.allowedHosts.add(d);
+        this.render(container);
+      };
+    });
+
     const btnAllowAll = container.querySelector('#btn-allow-all-hosts');
     if (btnAllowAll) {
       btnAllowAll.onclick = () => {
-        container.querySelectorAll('.host-chk').forEach(c => {
-          this.allowedHosts.add(c.getAttribute('data-domain'));
+        (this.allHostsList || []).forEach(h => {
+          this.allowedHosts.add(h.domain);
         });
         this.render(container);
       };
@@ -1327,6 +1985,117 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
     if (btnDisallowAll) {
       btnDisallowAll.onclick = () => {
         this.allowedHosts.clear();
+        this.render(container);
+      };
+    }
+
+    const btnAllowAppOnly = container.querySelector('#btn-allow-app-only');
+    if (btnAllowAppOnly) {
+      btnAllowAppOnly.onclick = () => {
+        this.allowedHosts.clear();
+        (this.allHostsList || []).forEach(h => {
+          if (!h.isTracker) {
+            this.allowedHosts.add(h.domain);
+          }
+        });
+        this.render(container);
+      };
+    }
+
+    const btnDisallowTrackersOnly = container.querySelector('#btn-disallow-trackers-only');
+    if (btnDisallowTrackersOnly) {
+      btnDisallowTrackersOnly.onclick = () => {
+        (this.allHostsList || []).forEach(h => {
+          if (h.isTracker) {
+            this.allowedHosts.delete(h.domain);
+          }
+        });
+        this.render(container);
+      };
+    }
+
+    const btnInvertHosts = container.querySelector('#btn-invert-hosts');
+    if (btnInvertHosts) {
+      btnInvertHosts.onclick = () => {
+        (this.allHostsList || []).forEach(h => {
+          if (this.allowedHosts.has(h.domain)) {
+            this.allowedHosts.delete(h.domain);
+          } else {
+            this.allowedHosts.add(h.domain);
+          }
+        });
+        this.render(container);
+      };
+    }
+
+    const btnAllowFiltered = container.querySelector('#btn-allow-filtered-hosts');
+    if (btnAllowFiltered) {
+      btnAllowFiltered.onclick = () => {
+        (this.currentFilteredHosts || []).forEach(h => {
+          this.allowedHosts.add(h.domain);
+        });
+        this.render(container);
+      };
+    }
+
+    const btnDisallowFiltered = container.querySelector('#btn-disallow-filtered-hosts');
+    if (btnDisallowFiltered) {
+      btnDisallowFiltered.onclick = () => {
+        (this.currentFilteredHosts || []).forEach(h => {
+          this.allowedHosts.delete(h.domain);
+        });
+        this.render(container);
+      };
+    }
+
+    // Suchfeld für Hosts
+    const inputHostSearch = container.querySelector('#input-host-search');
+    if (inputHostSearch) {
+      inputHostSearch.oninput = (e) => {
+        this.hostSearchQuery = e.target.value;
+        const cursorStart = e.target.selectionStart;
+        const cursorEnd = e.target.selectionEnd;
+        this.render(container);
+        const updatedInput = container.querySelector('#input-host-search');
+        if (updatedInput) {
+          updatedInput.focus();
+          try {
+            updatedInput.setSelectionRange(cursorStart, cursorEnd);
+          } catch (_) {}
+        }
+      };
+    }
+
+    const btnClearHostSearch = container.querySelector('#btn-clear-host-search');
+    if (btnClearHostSearch) {
+      btnClearHostSearch.onclick = () => {
+        this.hostSearchQuery = '';
+        this.render(container);
+      };
+    }
+
+    // Filter-Pills Tabs (Alle, Aktiv, Inaktiv, App-Domains, Tracker)
+    container.querySelectorAll('.btn-host-filter-tab').forEach(btn => {
+      btn.onclick = () => {
+        this.hostFilterType = btn.getAttribute('data-filter') || 'all';
+        this.render(container);
+      };
+    });
+
+    // Sortierung
+    const selectHostSort = container.querySelector('#select-host-sort');
+    if (selectHostSort) {
+      selectHostSort.onchange = (e) => {
+        this.hostSortBy = e.target.value;
+        this.render(container);
+      };
+    }
+
+    const btnResetHostFilter = container.querySelector('#btn-reset-host-filter');
+    if (btnResetHostFilter) {
+      btnResetHostFilter.onclick = () => {
+        this.hostSearchQuery = '';
+        this.hostFilterType = 'all';
         this.render(container);
       };
     }
@@ -1463,8 +2232,9 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
           window.promptSaveAsScript(
             this.studioView.project,
             {
+              id: this.studioView.activeEditingTargetScript?.id || null,
               name: targetScriptName,
-              folder_id: null, // Immer Standardordner "Skripte"
+              folder_id: this.studioView.activeEditingTargetScript?.folder_id || null,
               target_engine: 'k6_http',
               content: this.generatedScript,
               har_recipe: {
@@ -1474,6 +2244,7 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
                 target_script_name: targetScriptName,
                 generated_content_hash: contentHash,
                 allowed_hosts: Array.from(this.allowedHosts),
+                allowed_document_types: Array.from(this.allowedDocumentTypes),
                 excluded_entry_ids: Array.from(this.excludedEntryIds),
                 deleted_entry_ids: Array.from(this.deletedEntryIds),
                 transactions: this.transactions,
@@ -1602,6 +2373,7 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
           target_script_name: targetScriptName,
           generated_content_hash: contentHash,
           allowed_hosts: Array.from(this.allowedHosts),
+          allowed_document_types: Array.from(this.allowedDocumentTypes),
           excluded_entry_ids: Array.from(this.excludedEntryIds),
           deleted_entry_ids: Array.from(this.deletedEntryIds),
           transactions: this.transactions,

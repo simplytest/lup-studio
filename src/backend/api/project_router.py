@@ -488,6 +488,16 @@ def create_script(
                 commit_msg=f"Save recording events: {stem}.events.json"
             )
 
+        # 3b. Wenn Kochrezept vorhanden: har.recipe.json sichern
+        if "har_recipe" in opts and isinstance(opts["har_recipe"], dict):
+            GitWorkspaceService.save_script_file(
+                local_disk_path=local_path,
+                script_name=f"{stem}.har.recipe.json",
+                content=json.dumps(opts["har_recipe"], indent=2),
+                subfolder=subfolder,
+                commit_msg=f"Save recipe: {stem}.har.recipe.json"
+            )
+
         # 4. Metadaten in DB aktualisieren
         meta_data = dict(script.script_options_json or {})
         meta_data.setdefault("$schema_version", "1.0")
@@ -563,6 +573,8 @@ def save_script_as(
     target_content = req.content if req.content is not None else (orig_script.content or "")
 
     opts = dict(orig_script.script_options_json or {})
+    if req.script_options_json:
+        opts.update(req.script_options_json)
     raw_har = orig_script.raw_har_content
     raw_events = opts.get("raw_events_json")
 
@@ -829,6 +841,19 @@ def update_script(
             subfolder=new_subfolder,
             commit_msg=f"Update script content: {new_name}"
         )
+
+    # 3b. Wenn Kochrezept vorhanden/aktualisiert wurde: Auf Festplatte sichern
+    if req.script_options_json and "har_recipe" in req.script_options_json and local_path:
+        recipe_data = req.script_options_json["har_recipe"]
+        if isinstance(recipe_data, dict):
+            new_stem_rec = Path(new_name).stem
+            GitWorkspaceService.save_script_file(
+                local_disk_path=local_path,
+                script_name=f"{new_stem_rec}.har.recipe.json",
+                content=json.dumps(recipe_data, indent=2),
+                subfolder=new_subfolder,
+                commit_msg=f"Update recipe: {new_stem_rec}.har.recipe.json"
+            )
 
     # 4. Metadaten in DB aktualisieren
     new_stem = Path(new_name).stem

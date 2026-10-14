@@ -23,6 +23,7 @@ export class RecorderView {
     this.scriptName = '';
     this.browsers = [];
     this.selectedBrowserId = 'chrome';
+    this.recordingEngine = 'cdp';
 
     this.isRecording = false;
     this.startTime = null;
@@ -175,6 +176,7 @@ export class RecorderView {
     this.container.innerHTML = renderRecorderViewTemplate({
       startUrl: this.startUrl,
       captureBrowserEvents: this.captureBrowserEvents,
+      recordingEngine: this.recordingEngine,
       browsers: this.browsers,
       selectedBrowserId: this.selectedBrowserId,
       isRecording: this.isRecording,
@@ -242,6 +244,24 @@ export class RecorderView {
         this.captureBrowserEvents = e.target.checked;
       });
     }
+
+    // 2b. Radio: Recording Engine (CDP vs. Proxy)
+    const engineRadios = this.container.querySelectorAll('input[name="view-recording-engine"]');
+    engineRadios.forEach(radio => {
+      radio.addEventListener('change', (e) => {
+        if (e.target.checked) {
+          this.recordingEngine = e.target.value;
+          this.container.querySelectorAll('.view-engine-card').forEach(card => {
+            const isSelected = card.contains(e.target);
+            card.classList.toggle('border-orange-500', isSelected);
+            card.classList.toggle('bg-orange-500/10', isSelected);
+            card.classList.toggle('shadow-sm', isSelected);
+            card.classList.toggle('border-[var(--border-color)]', !isSelected);
+            card.classList.toggle('bg-[var(--bg-surface)]', !isSelected);
+          });
+        }
+      });
+    });
 
     // 3. Browser Select
     const selBrowser = this.container.querySelector('#view-browser-select');
@@ -469,12 +489,14 @@ export class RecorderView {
     // Automatische Namensgenerierung: <domain> - <YYYY-MM-DD_HH-mm>.har
     this.scriptName = this.generateRecordingScriptName(url);
 
-    // Filter auf Ursprungs-Domain
+    // Filter auf Ursprungs-Domain (nur bei Proxy-Recorder notwendig, da dieser systemweit lauscht; CDP ist bereits tab-isoliert)
     let domainFilters = [];
-    try {
-      const parsed = new URL(url);
-      domainFilters.push(`${parsed.protocol}//${parsed.hostname}`);
-    } catch (_) {}
+    if (this.recordingEngine === 'proxy') {
+      try {
+        const parsed = new URL(url);
+        domainFilters.push(`${parsed.protocol}//${parsed.hostname}`);
+      } catch (_) {}
+    }
 
     const token = localStorage.getItem('luprunner_token');
     const headers = { 'Content-Type': 'application/json' };
@@ -485,6 +507,7 @@ export class RecorderView {
 
       const payload = {
         browser_id: this.selectedBrowserId,
+        recording_engine: this.recordingEngine,
         url: url,
         domain_filters: domainFilters,
         capture_browser_events: this.captureBrowserEvents,

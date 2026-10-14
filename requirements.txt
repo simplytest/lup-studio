@@ -21,6 +21,7 @@ PyJWT==2.15.1
 httpx==0.28.1
 urllib3==2.8.0
 mitmproxy==12.2.3
+websockets>=13.0
 
 # Telemetry & Metrics
 influxdb-client==1.50.0

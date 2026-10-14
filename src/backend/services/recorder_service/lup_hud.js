@@ -787,16 +787,16 @@
       final_transaction: STATE.activeTransaction
     });
 
-    // 2. Direkter Stopp-Aufruf an das LuP Backend
-    try {
-      fetch('http://127.0.0.1:9100/api/v1/recording/session/stop', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ stopped_by: 'hud' }),
-        mode: 'no-cors',
-        keepalive: true
-      }).catch(() => {});
-    } catch (_) {}
+    if (typeof window.__lup_event_sink !== 'function') {
+      try {
+        fetch('/__lup_recorder_stop', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ stopped_by: 'hud' }),
+          keepalive: true
+        }).catch(() => {});
+      } catch (_) {}
+    }
 
     setTimeout(() => {
       try {
@@ -837,11 +837,26 @@
     }
   }
 
-  // Live HAR-Status periodisch beim Proxy anfragen
+  // Global für CDP-Push bereitstellen
+  window.__lup_set_har_count = updateHarCount;
+
+  // Live HAR-Status periodisch beim Proxy oder Performance-API (CDP-Modus) anfragen
   async function pollRecorderStatus() {
+    // Im CDP-Modus: Keine HTTP-Aufrufe an localhost durchführen (verhindert Chrome PNA Permission-Dialog)
+    if (typeof window.__lup_event_sink === 'function') {
+      try {
+        const perfEntries = performance.getEntriesByType('resource');
+        if (perfEntries && perfEntries.length) {
+          updateHarCount(perfEntries.length + 1);
+        }
+      } catch (_) {}
+      return;
+    }
+
+    // Im Proxy-Modus: Interzeptierten Same-Origin Endpoint aufrufen
     try {
-      const res = await fetch('/__lup_recorder_status', { cache: 'no-store' });
-      if (res.ok) {
+      const res = await fetch('/__lup_recorder_status', { cache: 'no-store' }).catch(() => null);
+      if (res && res.ok) {
         const data = await res.json();
         if (typeof data.flows_count === 'number') {
           updateHarCount(data.flows_count);
@@ -855,7 +870,8 @@
   // 9. DOM Event Capture (Klicks, Navigationen) - unblockierend & passiv
   document.addEventListener('click', (e) => {
     if (!e.target || host.contains(e.target) || STATE.inspecting || STATE.isPaused) return;
-    const target = e.target;
+    const target = (e.target.closest && e.target.closest('button, a, input, select, textarea, [role="button"], label')) || e.target;
+    if (host.contains(target)) return;
     const text = (target.textContent || target.value || '').trim().slice(0, 50);
 
     sendRecorderEvent('dom_click', {
@@ -941,10 +957,17 @@
     return path;
   }
 
-  // Helper: Recorder Event an Backend / Proxy senden
+  // Helper: Recorder Event an Backend / Proxy / CDP senden
   function sendRecorderEvent(type, payload) {
     if (['dom_click', 'dom_input', 'navigation', 'assertion_add'].includes(type)) {
       registerStepAction();
+    }
+    // 0. Direkt an CDP-Binding senden falls aktiv (keine HTTP-Requests nötig!)
+    if (typeof window.__lup_event_sink === 'function') {
+      try {
+        window.__lup_event_sink(JSON.stringify({ type, payload }));
+        return;
+      } catch (_) {}
     }
     try {
       // 1. Primär: Proxy-Endpunkt auf gleicher Origin (wird von mitmdump direkt abgefangen, 100% CORS- und HTTPS-sicher)
@@ -953,16 +976,7 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ type, payload }),
         keepalive: true
-      }).catch(() => {
-        // 2. Fallback: Direkt an Backend auf Port 9100 senden
-        fetch('http://127.0.0.1:9100/api/v1/recording/events', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ type, payload }),
-          mode: 'cors',
-          keepalive: true
-        }).catch(() => {});
-      });
+      }).catch(() => {});
     } catch (_) {}
   }
 })();

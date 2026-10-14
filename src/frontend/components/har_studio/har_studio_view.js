@@ -120,8 +120,10 @@ export class HarStudioView {
     this.isLoading = true;
     this.statusMessage = '';
     this.searchQuery = '';
-    this.conflictDialogData = null;
     this.showGenerateModal = false;
+    if (this.httpGenerator && typeof this.httpGenerator.reset === 'function') {
+      this.httpGenerator.reset();
+    }
 
     // Prüfen ob Interaktions-Events vorhanden sind
     const rawEvents = (script.script_options_json?.raw_events_json) || script.raw_events_json;
@@ -267,6 +269,10 @@ export class HarStudioView {
     if (this.httpGenerator) {
       if (recipe.allowed_hosts && Array.isArray(recipe.allowed_hosts)) {
         this.httpGenerator.allowedHosts = new Set(recipe.allowed_hosts);
+        this.httpGenerator.hostsInitialized = true;
+      }
+      if (recipe.allowed_document_types && Array.isArray(recipe.allowed_document_types)) {
+        this.httpGenerator.allowedDocumentTypes = new Set(recipe.allowed_document_types);
       }
       if (recipe.excluded_entry_ids && Array.isArray(recipe.excluded_entry_ids)) {
         this.httpGenerator.excludedEntryIds = new Set(recipe.excluded_entry_ids);
@@ -282,6 +288,7 @@ export class HarStudioView {
       }
       if (recipe.transactions && Array.isArray(recipe.transactions)) {
         this.httpGenerator.transactions = recipe.transactions;
+        this.httpGenerator.transactionsInitialized = true;
       }
       if (recipe.entry_transaction_map && typeof recipe.entry_transaction_map === 'object') {
         this.httpGenerator.entryTransactionMap = { ...recipe.entry_transaction_map };

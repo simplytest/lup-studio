@@ -58,7 +58,18 @@ export function renderHttpGeneratorTemplate({
   collapsedTransactions = new Set(),
   markedEntryIds = new Set(),
   markedStartEntryId = null,
-  markedEndEntryId = null
+  markedEndEntryId = null,
+  filteredHosts = [],
+  hostSearchQuery = '',
+  hostFilterType = 'all',
+  hostSortBy = 'count',
+  hostStats = {},
+  allowedDocumentTypes = new Set(),
+  docTypeCounts = {},
+  treeSelectedEntryIds = new Set(),
+  treeSelectedTxIds = new Set(),
+  newTxNameInput = '',
+  treeNewTxParentId = ''
 }) {
   const safeName = escapeHtml(generatorName);
   const activeRequestsCount = entries.filter(e => !excludedEntryIds.has(e.id)).length;
@@ -139,6 +150,12 @@ export function renderHttpGeneratorTemplate({
             <span class="badge ${activeTab === 'requests' ? 'badge-indigo' : 'badge-slate'} ml-1.5">${activeRequestsCount}/${totalRequestsCount}</span>
           </button>
 
+          <button class="tab ${activeTab === 'transactions' ? 'is-active' : ''}" data-gen-tab="transactions">
+            <i data-lucide="layers" class="w-3.5 h-3.5 text-purple-400"></i>
+            <span>Transaktionen</span>
+            <span class="badge ${activeTab === 'transactions' ? 'badge-indigo' : 'badge-slate'} ml-1.5">${transactions.length}</span>
+          </button>
+
           <button class="tab ${activeTab === 'script' ? 'is-active' : ''}" data-gen-tab="script">
             <i data-lucide="code" class="w-3.5 h-3.5 text-indigo-400"></i>
             <span>Script</span>
@@ -171,12 +188,29 @@ export function renderHttpGeneratorTemplate({
           collapsedTransactions,
           markedEntryIds,
           markedStartEntryId,
-          markedEndEntryId
+          markedEndEntryId,
+          allowedDocumentTypes,
+          docTypeCounts
+        }) : activeTab === 'transactions' ? renderTransactionsTreeView({
+          allEntries,
+          entries,
+          transactions,
+          entryTransactionMap,
+          collapsedTransactions,
+          treeSelectedEntryIds,
+          treeSelectedTxIds,
+          newTxNameInput,
+          treeNewTxParentId
         }) : activeTab === 'script' ? renderGeneratorScriptView({
           generatedScript
         }) : renderAllowedHostsView({
           allHosts,
-          allowedHosts
+          filteredHosts,
+          allowedHosts,
+          hostSearchQuery,
+          hostFilterType,
+          hostSortBy,
+          stats: hostStats
         })}
       </div>
 
@@ -271,7 +305,7 @@ function renderSequentialEntriesWithTransactions({
         const possibleParents = transactions.filter(p => p.id !== tx.id && p.parentId !== tx.id);
 
         output.push(`
-          <div class="tx-header-bar px-3 py-1.5 my-1.5 rounded bg-[var(--bg-surface)] border ${indentClass} flex items-center justify-between select-none cursor-pointer transition shadow-xs" data-tx-id="${tx.id}">
+          <div class="tx-header-bar px-3 py-1.5 my-1.5 rounded bg-[var(--bg-surface)] border ${indentClass} flex items-center justify-between select-none cursor-pointer transition shadow-xs hover:border-purple-500/50" data-tx-id="${tx.id}">
             <div class="flex items-center space-x-2 min-w-0">
               <button class="btn btn-icon btn-xs btn-toggle-collapse-tx text-[var(--text-muted)] hover:text-[var(--text-main)] p-0.5 rounded shrink-0" data-tx-id="${tx.id}" title="${isCollapsed ? 'Aufklappen' : 'Einklappen'}">
                 <i data-lucide="${isCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-4 h-4 text-slate-400"></i>
@@ -281,27 +315,6 @@ function renderSequentialEntriesWithTransactions({
               ${isSub ? `<span class="badge badge-purple text-[9px] uppercase font-mono" title="Untergeordnet in: ${escapeHtml(parentTx?.name || 'Parent')}">↳ Sub (${escapeHtml(parentTx?.name || 'Parent')})</span>` : ''}
               <span class="badge ${isCollapsed ? 'badge-slate' : 'badge-indigo'} text-[10px] shrink-0 font-mono">${txActive}/${txCount} Req.</span>
               ${isCollapsed ? `<span class="text-[10px] text-[var(--text-muted)] italic ml-1">(${txCount} Requests ausgeblendet)</span>` : ''}
-            </div>
-
-            <div class="flex items-center space-x-1.5 shrink-0" onclick="event.stopPropagation()">
-              <!-- HIERARCHIE-DROPDOWN: TOP-LEVEL ODER SUB-TRANSAKTION -->
-              <select class="gen-tx-parent-select bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] text-[10px] rounded px-1.5 py-0.5 focus:outline-none focus:border-purple-500 font-sans cursor-pointer max-w-[135px] truncate" data-tx-id="${tx.id}" title="Hierarchie-Ebene ändern: Top-Level oder untergeordnet">
-                <option value="" ${!tx.parentId ? 'selected' : ''}>Hauptgruppe (Top)</option>
-                ${possibleParents.map(p => `
-                  <option value="${p.id}" ${tx.parentId === p.id ? 'selected' : ''}>↳ in '${escapeHtml(p.name)}'</option>
-                `).join('')}
-              </select>
-
-              <button class="btn btn-secondary btn-xs btn-assign-range-tx flex items-center gap-1 font-sans text-[10px] px-1.5 py-0.5" data-tx-id="${tx.id}" title="Sequentiellen Bereich von Requests (z. B. '3-9') dieser Transaktion zuweisen">
-                <i data-lucide="list-plus" class="w-3 h-3 text-indigo-400"></i>
-                <span>Bereich</span>
-              </button>
-              <button class="btn btn-icon btn-xs btn-rename-tx text-[var(--text-muted)] hover:text-[var(--text-main)] p-1 rounded" data-tx-id="${tx.id}" data-tx-name="${escapeHtml(tx.name)}" title="Transaktion umbenennen">
-                <i data-lucide="edit-2" class="w-3 h-3"></i>
-              </button>
-              <button class="btn btn-icon btn-xs btn-delete-tx text-[var(--text-muted)] hover:text-rose-500 p-1 rounded" data-tx-id="${tx.id}" title="Transaktion löschen">
-                <i data-lucide="trash-2" class="w-3 h-3"></i>
-              </button>
             </div>
           </div>
         `);
@@ -346,13 +359,9 @@ function renderSequentialEntriesWithTransactions({
             <span class="truncate">${escapeHtml(e.path || '/')}</span>
             ${noteText ? `<span class="badge badge-amber text-[9px] shrink-0 px-1 py-0.5" title="${escapeHtml(noteText)}">💬</span>` : ''}
           </div>
-          <!-- TRANSAKTION-DROPDOWN -->
-          <div class="w-28 shrink-0 flex items-center justify-center" onclick="event.stopPropagation()">
-            <select class="gen-entry-tx-select bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] text-[10px] rounded px-1.5 py-0.5 focus:outline-none focus:border-indigo-500 font-sans cursor-pointer max-w-[110px] truncate" data-entry-id="${e.id}" title="In andere Transaktion verschieben">
-              ${transactions.map(t => `
-                <option value="${t.id}" ${t.id === curTx.id ? 'selected' : ''}>${t.parentId ? '↳ ' : ''}${escapeHtml(t.name)}</option>
-              `).join('')}
-            </select>
+          <!-- TRANSAKTION-BADGE (READ-ONLY IN DIESER SICHT) -->
+          <div class="w-28 shrink-0 flex items-center justify-center">
+            <span class="badge ${curTx.parentId ? 'badge-purple' : 'badge-slate'} text-[10px] truncate max-w-[110px]" title="Transaktion: ${escapeHtml(curTx.name)}">${curTx.parentId ? '↳ ' : ''}${escapeHtml(curTx.name)}</span>
           </div>
           <!-- SLA-DROPDOWN -->
           <div class="w-24 shrink-0 flex items-center justify-center" onclick="event.stopPropagation()">
@@ -387,15 +396,6 @@ function renderSequentialEntriesWithTransactions({
             <i data-lucide="layers" class="w-3.5 h-3.5 text-slate-400"></i>
             <span class="text-xs font-bold text-[var(--text-main)] font-sans">${escapeHtml(etx.name)}</span>
             <span class="badge badge-slate text-[10px] font-mono">0 Requests (leer)</span>
-            <span class="text-[11px] text-[var(--text-muted)] italic hidden sm:inline">– Markiere Requests oben per #SEQ, um sie hierher zu verschieben</span>
-          </div>
-          <div class="flex items-center space-x-1" onclick="event.stopPropagation()">
-            <button class="btn btn-icon btn-xs btn-rename-tx text-[var(--text-muted)] hover:text-[var(--text-main)] p-1 rounded" data-tx-id="${etx.id}" data-tx-name="${escapeHtml(etx.name)}" title="Umbenennen">
-              <i data-lucide="edit-2" class="w-3 h-3"></i>
-            </button>
-            <button class="btn btn-icon btn-xs btn-delete-tx text-[var(--text-muted)] hover:text-rose-500 p-1 rounded" data-tx-id="${etx.id}" title="Löschen">
-              <i data-lucide="trash-2" class="w-3 h-3"></i>
-            </button>
           </div>
         </div>
       `);
@@ -421,7 +421,9 @@ function renderGeneratorRequestsSplitView({
   collapsedTransactions = new Set(),
   markedEntryIds = new Set(),
   markedStartEntryId = null,
-  markedEndEntryId = null
+  markedEndEntryId = null,
+  allowedDocumentTypes = new Set(),
+  docTypeCounts = {}
 }) {
   const allSelected = entries.length > 0 && entries.every(e => !excludedEntryIds.has(e.id));
 
@@ -442,37 +444,40 @@ function renderGeneratorRequestsSplitView({
             </div>
           ` : ''}
 
-          <!-- SEQUENZIELLE AUSWAHL AKTIONSLEISTE (WENN REQUESTS MARKIERT SIND) -->
-          ${markedEntryIds.size > 0 ? `
-            <div class="px-3.5 py-2 bg-indigo-950/90 border-b border-indigo-500/50 flex items-center justify-between text-xs shrink-0 select-none shadow-md">
-              <div class="flex items-center space-x-2">
-                <i data-lucide="check-square" class="w-4 h-4 text-indigo-400 shrink-0"></i>
-                <span class="font-bold text-white">${markedEntryIds.size} Request${markedEntryIds.size > 1 ? 's' : ''} markiert</span>
-                <span class="badge badge-indigo font-mono text-[11px]">#${markedStartEntryId}${markedEndEntryId !== markedStartEntryId ? ` bis #${markedEndEntryId}` : ''}</span>
-                <span class="text-[11px] text-indigo-300 italic hidden sm:inline">(Sequenzieller Bereich)</span>
-              </div>
-              <div class="flex items-center space-x-2">
-                <button id="btn-create-sub-tx-from-marked" class="btn btn-primary btn-xs flex items-center gap-1 shadow font-sans" title="Verschachtelte Sub-Transaktion (untergeordnete Gruppe) erstellen">
-                  <i data-lucide="git-branch" class="w-3.5 h-3.5"></i>
-                  <span>+ Sub-Transaktion</span>
-                </button>
-                <button id="btn-create-tx-from-marked" class="btn btn-secondary btn-xs flex items-center gap-1 text-slate-200 hover:text-white font-sans" title="Neue Haupt-Transaktion auf oberster Ebene erstellen">
-                  <i data-lucide="folder-plus" class="w-3.5 h-3.5 text-indigo-400"></i>
-                  <span>+ Haupt-Gruppe</span>
-                </button>
-                <select id="select-move-marked-to-tx" class="bg-[var(--field-bg)] border border-indigo-500/50 text-[var(--field-fg)] text-[10px] rounded px-2 py-1 focus:outline-none focus:border-indigo-400 font-sans cursor-pointer max-w-[150px] truncate" title="Markierte Requests in bestehende Transaktion verschieben">
-                  <option value="">– In Transaktion... –</option>
-                  ${transactions.map(t => `<option value="${t.id}">${escapeHtml(t.name)}${t.parentId ? ' (Sub)' : ''}</option>`).join('')}
-                </select>
-                <button id="btn-clear-marked" class="btn btn-icon btn-xs text-slate-400 hover:text-white p-1 rounded" title="Markierung aufheben">
-                  <i data-lucide="x" class="w-3.5 h-3.5"></i>
-                </button>
-              </div>
+          <!-- TOOLBAR FÜR DOKUMENTTYPEN (STYLESHEET / IMAGE / FONT / API / DOCUMENT ...) -->
+          <div class="px-3 py-2 border-b border-[var(--border-color)] bg-[var(--bg-surface)] flex items-center justify-between shrink-0 select-none gap-2 flex-wrap">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <span class="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mr-0.5">Typen:</span>
+              ${[
+                { id: 'document', label: 'HTML', icon: 'file-text' },
+                { id: 'api', label: 'API / XHR', icon: 'zap' },
+                { id: 'script', label: 'JS', icon: 'code' },
+                { id: 'stylesheet', label: 'CSS', icon: 'palette' },
+                { id: 'image', label: 'Bilder', icon: 'image' },
+                { id: 'font', label: 'Fonts', icon: 'type' },
+                { id: 'other', label: 'Sonstige', icon: 'box' }
+              ].map(t => {
+                const isAllowed = allowedDocumentTypes.has(t.id);
+                const count = docTypeCounts[t.id] || 0;
+                return `
+                  <button class="btn-toggle-doc-type badge ${isAllowed ? 'badge-indigo font-bold' : 'badge-slate opacity-60 line-through'} text-[10px] cursor-pointer px-2 py-0.5 transition" data-doc-type="${t.id}" title="${isAllowed ? `${t.label} abwählen` : `${t.label} aktivieren`}">
+                    ${isAllowed ? '✓ ' : ''}${t.label} (${count})
+                  </button>
+                `;
+              }).join('')}
             </div>
-          ` : ''}
 
-          <!-- TOOLBAR FÜR TRANSAKTIONEN -->
-          <div class="h-9 px-3 border-b border-[var(--border-color)] bg-[var(--bg-surface)] flex items-center justify-between shrink-0 select-none">
+            <div class="flex items-center gap-2 text-[10px] text-[var(--text-muted)] shrink-0">
+              <button id="btn-doc-type-all" class="text-indigo-400 hover:underline cursor-pointer">Alle</button>
+              <span>•</span>
+              <button id="btn-doc-type-api-doc-only" class="text-emerald-400 hover:underline cursor-pointer font-medium" title="Nur Dokumente & APIs aktivieren (Standard-Lasttest)">Nur HTML & API</button>
+              <span>•</span>
+              <button id="btn-doc-type-none" class="text-rose-400 hover:underline cursor-pointer">Keine</button>
+            </div>
+          </div>
+
+          <!-- TOOLBAR FÜR TRANSAKTIONEN (SEQUENZIELL, COLLAPSIBLE, NICHT MEHR HIER EDITIERBAR) -->
+          <div class="h-9 px-3 border-b border-[var(--border-color)] bg-[var(--bg-subtle)] flex items-center justify-between shrink-0 select-none">
             <div class="flex items-center space-x-2 text-xs">
               <span class="font-bold text-[var(--text-main)]">Transaktionen (${transactions.length})</span>
               <span class="text-[var(--text-muted)] text-[11px]">• ${entries.length} Requests</span>
@@ -486,11 +491,6 @@ function renderGeneratorRequestsSplitView({
                 <i data-lucide="maximize-2" class="w-3 h-3"></i>
                 <span>Alle ausklappen</span>
               </button>
-              <div class="h-3.5 w-px bg-[var(--border-color)] mx-0.5"></div>
-              <button id="btn-add-transaction" class="btn btn-secondary btn-xs flex items-center gap-1.5 text-indigo-400 font-semibold cursor-pointer hover:bg-indigo-500/10" title="Neue Transaktionsgruppe erstellen">
-                <i data-lucide="folder-plus" class="w-3.5 h-3.5"></i>
-                <span>+ Neue Transaktion</span>
-              </button>
             </div>
           </div>
 
@@ -499,7 +499,7 @@ function renderGeneratorRequestsSplitView({
             <div class="w-7 shrink-0 flex items-center justify-center">
               <input type="checkbox" id="chk-toggle-all-gen-entries" class="rounded text-[var(--color-primary)] focus:ring-0 cursor-pointer" ${allSelected ? 'checked' : ''} title="Alle Requests an-/abwählen">
             </div>
-            <div class="w-10 shrink-0 text-center" title="Sequenz-Nummer & Bereichsauswahl">#SEQ</div>
+            <div class="w-10 shrink-0 text-center" title="Sequenz-Nummer">#SEQ</div>
             <div class="w-12 shrink-0">METHOD</div>
             <div class="w-12 shrink-0">STATUS</div>
             <div class="w-14 shrink-0">TYPE</div>
@@ -604,6 +604,350 @@ function renderGeneratorRequestsSplitView({
   `;
 }
 
+function renderTransactionsTreeView({
+  allEntries = [],
+  entries = [],
+  transactions = [],
+  entryTransactionMap = {},
+  collapsedTransactions = new Set(),
+  treeSelectedEntryIds = new Set(),
+  treeSelectedTxIds = new Set(),
+  newTxNameInput = '',
+  treeNewTxParentId = ''
+}) {
+  const selectedCount = treeSelectedEntryIds.size + treeSelectedTxIds.size;
+
+  // 1. Map entries by transaction ID
+  const txEntryMap = new Map();
+  const unassignedEntries = [];
+  const validTxIds = new Set(transactions.map(t => t.id));
+
+  entries.forEach(e => {
+    const txId = entryTransactionMap[e.id];
+    if (txId && validTxIds.has(txId)) {
+      if (!txEntryMap.has(txId)) txEntryMap.set(txId, []);
+      txEntryMap.get(txId).push(e);
+    } else {
+      unassignedEntries.push(e);
+    }
+  });
+
+  // 2. Build Hierarchy of transactions (Roots & Children)
+  const rootTxs = transactions.filter(t => !t.parentId || !validTxIds.has(t.parentId));
+  const childTxMap = new Map();
+  transactions.forEach(t => {
+    if (t.parentId && validTxIds.has(t.parentId)) {
+      if (!childTxMap.has(t.parentId)) childTxMap.set(t.parentId, []);
+      childTxMap.get(t.parentId).push(t);
+    }
+  });
+
+  // 3. Helper: Descendants berechnen für zyklusfreie Parent-Optionen
+  function getDescendantIds(targetTxId) {
+    const desc = new Set([targetTxId]);
+    let added = true;
+    while (added) {
+      added = false;
+      transactions.forEach(t => {
+        if (t.parentId && desc.has(t.parentId) && !desc.has(t.id)) {
+          desc.add(t.id);
+          added = true;
+        }
+      });
+    }
+    return desc;
+  }
+
+  // Auto-Select Parent für die Erstellungsleiste oben:
+  // Wenn genau eine Transaktion selektiert ist, schlage sie als Parent vor
+  let effectiveNewTxParentId = treeNewTxParentId;
+  if (!effectiveNewTxParentId && treeSelectedTxIds.size === 1) {
+    effectiveNewTxParentId = Array.from(treeSelectedTxIds)[0];
+  }
+
+  function renderTxBranch(tx, depth = 0, parentTx = null) {
+    const isCollapsed = collapsedTransactions.has(tx.id);
+    const isSelected = treeSelectedTxIds.has(tx.id);
+    const childEntries = txEntryMap.get(tx.id) || [];
+    const subTxs = childTxMap.get(tx.id) || [];
+    const isSub = depth > 0;
+
+    // Geschwister ermitteln für Einrücken / Ausrücken
+    const siblings = transactions.filter(t => (t.parentId || null) === (tx.parentId || null));
+    const myIdx = siblings.findIndex(t => t.id === tx.id);
+    const canIndent = myIdx > 0;
+    const canOutdent = isSub;
+
+    // Gültige Parents für Dropdown (ohne sich selbst und ohne Nachkommen)
+    const descendants = getDescendantIds(tx.id);
+    const validParentOptions = transactions.filter(t => !descendants.has(t.id));
+
+    return `
+      <div class="tree-node relative ${depth > 0 ? 'mt-2.5' : 'mb-3'}" data-tx-id="${tx.id}">
+        ${depth > 0 ? `
+          <!-- Tree Branch Connector Linie -->
+          <div class="absolute -left-3.5 top-4 w-3.5 h-2.5 border-b-2 border-purple-500/50 rounded-bl-sm pointer-events-none"></div>
+        ` : ''}
+
+        <div class="tree-tx-block rounded-xl border ${depth === 0 ? 'border-[var(--border-color)] bg-[var(--bg-surface)]' : 'border-purple-500/30 bg-purple-950/15'} overflow-hidden shadow-xs transition" data-tx-id="${tx.id}">
+          <!-- Header -->
+          <div class="tree-tx-header px-3.5 py-2.5 ${depth === 0 ? 'bg-[var(--bg-subtle)]' : 'bg-purple-900/20'} border-b border-[var(--border-color)] flex items-center justify-between gap-2 select-none cursor-pointer" data-tx-id="${tx.id}">
+            <div class="flex items-center space-x-2.5 min-w-0 flex-1">
+              <input type="checkbox" class="tree-tx-chk rounded text-purple-600 focus:ring-0 cursor-pointer w-4 h-4 shrink-0" data-tx-id="${tx.id}" ${isSelected ? 'checked' : ''} title="Transaktion für Aktionen auswählen">
+              
+              <button class="btn-toggle-tree-tx text-[var(--text-muted)] hover:text-[var(--text-main)] p-0.5 rounded cursor-pointer shrink-0" data-tx-id="${tx.id}" title="${isCollapsed ? 'Aufklappen' : 'Einklappen'}">
+                <i data-lucide="${isCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-4 h-4"></i>
+              </button>
+
+              <i data-lucide="${isSub ? 'git-branch' : 'layers'}" class="w-4 h-4 ${isSub ? 'text-purple-400' : 'text-indigo-400'} shrink-0"></i>
+
+              <span class="font-bold text-xs text-[var(--text-main)] truncate font-sans">${escapeHtml(tx.name)}</span>
+              
+              ${isSub ? `
+                <span class="badge badge-purple text-[10px] font-mono flex items-center gap-1 shrink-0">
+                  <span>↳ Sub-Gruppe</span>
+                  <span class="text-purple-300 font-sans font-normal truncate max-w-[130px]" title="Kind von '${escapeHtml(parentTx?.name || '')}'">in '${escapeHtml(parentTx?.name || '')}'</span>
+                </span>
+              ` : `
+                <span class="badge badge-slate text-[10px] font-mono shrink-0">Hauptgruppe</span>
+              `}
+
+              <span class="badge ${childEntries.length > 0 ? 'badge-indigo' : 'badge-slate'} text-[10px] font-mono shrink-0">${childEntries.length} Requests</span>
+              ${subTxs.length > 0 ? `<span class="badge badge-purple text-[10px] font-mono shrink-0">${subTxs.length} Sub-Gruppen</span>` : ''}
+            </div>
+
+            <!-- Actions / Hierarchy Controls -->
+            <div class="flex items-center space-x-1 shrink-0" onclick="event.stopPropagation()">
+              
+              <!-- Einrücken (unter vorherige Gruppe schachteln) -->
+              ${canIndent ? `
+                <button class="btn btn-secondary btn-xs btn-tree-indent text-indigo-400 hover:text-indigo-300 flex items-center gap-1 text-[11px] px-2 py-1 font-sans" data-tx-id="${tx.id}" title="Unter die darüber liegende Gruppe schachteln (Einrücken)">
+                  <i data-lucide="corner-down-right" class="w-3.5 h-3.5"></i>
+                  <span class="hidden sm:inline">Einrücken</span>
+                </button>
+              ` : ''}
+
+              <!-- Ausrücken (eine Ebene nach oben) -->
+              ${canOutdent ? `
+                <button class="btn btn-secondary btn-xs btn-tree-outdent text-amber-400 hover:text-amber-300 flex items-center gap-1 text-[11px] px-2 py-1 font-sans" data-tx-id="${tx.id}" title="Eine Hierarchie-Stufe nach oben rücken (Ausrücken)">
+                  <i data-lucide="corner-up-left" class="w-3.5 h-3.5"></i>
+                  <span class="hidden sm:inline">Ausrücken</span>
+                </button>
+              ` : ''}
+
+              <!-- Parent-Dropdown -->
+              <select class="select-tx-parent bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] text-[11px] rounded px-1.5 py-1 max-w-[120px] truncate focus:outline-none focus:border-purple-500 cursor-pointer" data-tx-id="${tx.id}" title="Übergeordnete Gruppe direkt ändern">
+                <option value="">↳ Ebene: Root</option>
+                ${validParentOptions.map(p => `
+                  <option value="${p.id}" ${tx.parentId === p.id ? 'selected' : ''}>
+                    ↳ in "${escapeHtml(p.name)}"
+                  </option>
+                `).join('')}
+              </select>
+
+              <!-- + Sub -->
+              <button class="btn btn-secondary btn-xs btn-tree-add-sub-tx flex items-center gap-1 text-[11px] text-purple-400 hover:text-purple-300 font-semibold px-2 py-1" data-tx-id="${tx.id}" title="Neue Sub-Transaktion in '${escapeHtml(tx.name)}' erstellen">
+                <i data-lucide="folder-plus" class="w-3 h-3"></i>
+                <span>+ Sub</span>
+              </button>
+
+              <!-- Rename -->
+              <button class="btn btn-icon btn-xs btn-tree-rename-tx text-[var(--text-muted)] hover:text-white p-1 rounded" data-tx-id="${tx.id}" data-tx-name="${escapeHtml(tx.name)}" title="Transaktion umbenennen">
+                <i data-lucide="edit-2" class="w-3.5 h-3.5"></i>
+              </button>
+
+              <!-- Move Up / Down -->
+              <button class="btn btn-icon btn-xs btn-tree-move-up text-[var(--text-muted)] hover:text-white p-1 rounded" data-tx-id="${tx.id}" title="Nach oben verschieben">
+                <i data-lucide="arrow-up" class="w-3.5 h-3.5"></i>
+              </button>
+              <button class="btn btn-icon btn-xs btn-tree-move-down text-[var(--text-muted)] hover:text-white p-1 rounded" data-tx-id="${tx.id}" title="Nach unten verschieben">
+                <i data-lucide="arrow-down" class="w-3.5 h-3.5"></i>
+              </button>
+
+              <!-- Delete -->
+              <button class="btn btn-icon btn-xs btn-tree-delete-tx text-[var(--text-muted)] hover:text-rose-500 p-1 rounded" data-tx-id="${tx.id}" title="Transaktion löschen">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Body / Children (Sub-Transaktionen & Requests) -->
+          ${!isCollapsed ? `
+            <div class="p-3 bg-[var(--bg-app)] space-y-2">
+              
+              <!-- Verschachtelte Sub-Transaktionen (mit eigener Führungslinie) -->
+              ${subTxs.length > 0 ? `
+                <div class="tree-subtx-container relative pl-4 border-l-2 border-purple-500/40 ml-3.5 space-y-2">
+                  <div class="text-[10px] font-bold text-purple-300/80 uppercase font-mono tracking-wider pt-0.5">
+                    Sub-Transaktionen (${subTxs.length})
+                  </div>
+                  ${subTxs.map(sub => renderTxBranch(sub, depth + 1, tx)).join('')}
+                </div>
+              ` : ''}
+
+              <!-- Requests in dieser Transaktion (mit eigener Führungslinie) -->
+              <div class="tree-req-container relative pl-4 border-l-2 border-indigo-500/30 ml-3.5 space-y-1">
+                ${childEntries.length === 0 ? `
+                  <div class="p-3 text-center text-[11px] text-[var(--text-muted)] italic border border-dashed border-[var(--border-color)] rounded">
+                    Keine direkten Requests in dieser Gruppe. Markiere Requests per Checkbox, um sie hierher zu verschieben.
+                  </div>
+                ` : childEntries.map(e => {
+                  const isReqSelected = treeSelectedEntryIds.has(e.id);
+                  const methodBadge = e.method === 'GET' ? 'badge-emerald' : 'badge-amber';
+                  const statusBadge = (e.status >= 200 && e.status < 300) ? 'badge-emerald' : 'badge-slate';
+
+                  return `
+                    <div class="tree-req-row relative px-3 py-1.5 rounded flex items-center justify-between gap-2.5 transition text-xs font-mono select-none cursor-pointer ${isReqSelected ? 'bg-purple-950/35 border border-purple-500/50 shadow-xs' : 'bg-[var(--bg-surface)] border border-[var(--border-color)]/50 hover:bg-[var(--bg-hover)]'}" data-entry-id="${e.id}">
+                      <!-- Elbow Connector -->
+                      <div class="absolute -left-4 top-3.5 w-3.5 h-px bg-indigo-500/40 pointer-events-none"></div>
+
+                      <div class="flex items-center space-x-2.5 min-w-0 flex-1">
+                        <input type="checkbox" class="tree-req-chk rounded text-purple-600 focus:ring-0 cursor-pointer w-4 h-4 shrink-0" data-entry-id="${e.id}" ${isReqSelected ? 'checked' : ''} title="Diesen Request für Aktionen auswählen">
+                        <span class="badge ${isReqSelected ? 'badge-indigo ring-1 ring-indigo-400 font-bold' : 'badge-slate'} text-[10px] font-mono shrink-0">#${e.id}</span>
+                        <span class="badge ${methodBadge} text-[10px] w-11 justify-center shrink-0">${e.method}</span>
+                        <span class="badge ${statusBadge} text-[10px] shrink-0">${e.status || '-'}</span>
+                        <span class="badge badge-slate text-[9px] uppercase font-mono shrink-0">${e.category || 'fetch'}</span>
+                        <span class="text-[var(--text-main)] font-semibold truncate max-w-[150px] font-sans shrink-0" title="${escapeHtml(e.domain || '')}">${escapeHtml(e.domain || '')}</span>
+                        <span class="text-[var(--text-muted)] truncate flex-1 font-mono text-[11px]" title="${escapeHtml(e.path || '/')}">${escapeHtml(e.path || '/')}</span>
+                      </div>
+
+                      <div class="flex items-center space-x-1 shrink-0" onclick="event.stopPropagation()">
+                        <button class="btn btn-icon btn-xs btn-tree-remove-req text-[var(--text-muted)] hover:text-rose-400 p-1 rounded" data-entry-id="${e.id}" title="Aus dieser Transaktion entfernen">
+                          <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                        </button>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+
+            </div>
+          ` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="flex-1 overflow-y-auto p-5 font-sans bg-[var(--bg-app)]" data-scroll-key="gen-tx-tree-scroll">
+      <div class="max-w-4xl mx-auto space-y-4">
+        
+        <!-- 1. HEADER -->
+        <div class="flex items-center justify-between pb-3 border-b border-[var(--border-color)]">
+          <div>
+            <div class="flex items-center gap-2">
+              <span class="text-sm font-bold text-[var(--text-main)]">Transaktions-Editor (Hierarchischer Tree)</span>
+              <span class="badge badge-purple font-mono text-[11px] px-2 py-0.5">${transactions.length} Transaktions-Knoten</span>
+            </div>
+            <div class="text-xs text-[var(--text-muted)] mt-0.5">
+              Hierarchische Gliederung der Requests in Transaktionen und Sub-Transaktionen. Nutze <strong>Einrücken</strong> oder das Dropdown, um Gruppen untereinander zu verschachteln.
+            </div>
+          </div>
+          <div class="flex items-center space-x-2">
+            <button id="btn-tree-collapse-all" class="btn btn-secondary btn-xs">Alle einklappen</button>
+            <button id="btn-tree-expand-all" class="btn btn-secondary btn-xs">Alle ausklappen</button>
+          </div>
+        </div>
+
+        <!-- 2. STICKY AKTIONEN-LEISTE FÜR AUSWAHL & NEUE TRANSAKTION -->
+        <div class="p-3.5 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-sm sticky top-0 z-10">
+          <div class="flex items-center gap-3 flex-1 flex-wrap">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold text-[var(--text-main)]">
+                ${selectedCount > 0 
+                  ? `<span class="badge badge-indigo font-mono text-[11px]">${treeSelectedEntryIds.size} Req. + ${treeSelectedTxIds.size} Gruppen gewählt</span>` 
+                  : '<span class="text-[var(--text-muted)] text-xs">Keine Elemente gewählt</span>'}
+              </span>
+              ${selectedCount > 0 ? `
+                <button id="btn-tree-clear-selection" class="text-[11px] text-purple-400 hover:underline cursor-pointer">Auswahl aufheben</button>
+              ` : ''}
+            </div>
+
+            <!-- Eingabe neuer Name & Ziel-Ebene (Parent) -->
+            <div class="flex items-center gap-2 flex-1 min-w-[280px]">
+              <input 
+                type="text" 
+                id="input-new-tree-tx-name" 
+                value="${escapeHtml(newTxNameInput)}" 
+                placeholder="Name für neue Transaktion (z. B. 02_Login)..." 
+                class="flex-1 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] text-xs rounded-md px-3 py-1.5 focus:outline-none focus:border-purple-500 font-sans"
+              >
+              
+              <!-- Ziel-Parent Selector -->
+              <select id="select-tree-new-tx-parent" class="bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] text-xs rounded-md px-2.5 py-1.5 focus:outline-none focus:border-purple-500 cursor-pointer max-w-[200px] truncate" title="Wo soll die neue Gruppe angelegt werden?">
+                <option value="">Ebene: Hauptgruppe (Root)</option>
+                ${transactions.map(t => `
+                  <option value="${t.id}" ${effectiveNewTxParentId === t.id ? 'selected' : ''}>
+                    ${t.parentId ? '↳ ' : ''}Unter "${escapeHtml(t.name)}"
+                  </option>
+                `).join('')}
+              </select>
+
+              <button id="btn-create-tx-from-tree-selection" class="btn btn-primary btn-sm bg-purple-600 hover:bg-purple-500 text-white font-semibold flex items-center gap-1.5 shrink-0 shadow-sm" title="Erstellt eine neue Gruppe an der gewählten Position und schiebt markierte Requests/Gruppen ein">
+                <i data-lucide="folder-plus" class="w-3.5 h-3.5"></i>
+                <span>+ Als Gruppe einfügen</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Dropdown: In bestehende Gruppe verschieben -->
+          ${treeSelectedEntryIds.size > 0 ? `
+            <div class="flex items-center gap-2 shrink-0 border-l border-[var(--border-color)] pl-3">
+              <span class="text-[11px] text-[var(--text-muted)]">In Gruppe verschieben:</span>
+              <select id="select-tree-move-to-tx" class="bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] text-xs rounded-md px-2 py-1 focus:outline-none focus:border-purple-500 cursor-pointer max-w-[160px] truncate">
+                <option value="">– Ziel wählen –</option>
+                ${transactions.map(t => `<option value="${t.id}">${t.parentId ? '  ↳ ' : ''}${escapeHtml(t.name)}</option>`).join('')}
+              </select>
+            </div>
+          ` : ''}
+        </div>
+
+        <!-- 3. TREE VIEW DER TRANSAKTIONEN -->
+        <div class="space-y-3">
+          ${rootTxs.map(rtx => renderTxBranch(rtx, 0, null)).join('')}
+
+          <!-- Unassigned Requests (falls vorhanden) -->
+          ${unassignedEntries.length > 0 ? `
+            <div class="tree-tx-block rounded-xl border border-dashed border-amber-500/40 bg-amber-950/15 overflow-hidden mb-3">
+              <div class="px-3.5 py-2 bg-amber-500/10 border-b border-amber-500/20 flex items-center justify-between text-xs">
+                <div class="flex items-center space-x-2">
+                  <i data-lucide="help-circle" class="w-4 h-4 text-amber-400"></i>
+                  <span class="font-bold text-amber-300 font-sans">Nicht zugewiesene Requests</span>
+                  <span class="badge badge-amber text-[10px] font-mono">${unassignedEntries.length} Requests</span>
+                  <span class="text-[11px] text-[var(--text-muted)] italic hidden sm:inline">– Markiere sie per Checkbox, um sie einer Transaktion zuzuweisen</span>
+                </div>
+              </div>
+
+              <div class="p-2.5 space-y-1">
+                ${unassignedEntries.map(e => {
+                  const isReqSelected = treeSelectedEntryIds.has(e.id);
+                  const methodBadge = e.method === 'GET' ? 'badge-emerald' : 'badge-amber';
+                  const statusBadge = (e.status >= 200 && e.status < 300) ? 'badge-emerald' : 'badge-slate';
+
+                  return `
+                    <div class="tree-req-row px-3 py-1.5 rounded flex items-center justify-between gap-2.5 transition text-xs font-mono select-none cursor-pointer ${isReqSelected ? 'bg-purple-950/35 border border-purple-500/50' : 'bg-[var(--bg-surface)] border border-[var(--border-color)]/50 hover:bg-[var(--bg-hover)]'}" data-entry-id="${e.id}">
+                      <div class="flex items-center space-x-2.5 min-w-0 flex-1">
+                        <input type="checkbox" class="tree-req-chk rounded text-purple-600 focus:ring-0 cursor-pointer w-4 h-4 shrink-0" data-entry-id="${e.id}" ${isReqSelected ? 'checked' : ''}>
+                        <span class="badge ${isReqSelected ? 'badge-indigo ring-1 ring-indigo-400 font-bold' : 'badge-slate'} text-[10px] font-mono shrink-0">#${e.id}</span>
+                        <span class="badge ${methodBadge} text-[10px] w-11 justify-center shrink-0">${e.method}</span>
+                        <span class="badge ${statusBadge} text-[10px] shrink-0">${e.status || '-'}</span>
+                        <span class="badge badge-slate text-[9px] uppercase font-mono shrink-0">${e.category || 'fetch'}</span>
+                        <span class="text-[var(--text-main)] font-semibold truncate max-w-[150px] font-sans shrink-0" title="${escapeHtml(e.domain || '')}">${escapeHtml(e.domain || '')}</span>
+                        <span class="text-[var(--text-muted)] truncate flex-1 font-mono text-[11px]">${escapeHtml(e.path || '/')}</span>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+
+      </div>
+    </div>
+  `;
+}
+
 function renderGeneratorScriptView({ generatedScript }) {
   return `
     <div class="flex-1 flex flex-col overflow-hidden bg-[var(--bg-app)] font-mono text-xs select-text">
@@ -628,46 +972,175 @@ function renderGeneratorScriptView({ generatedScript }) {
   `;
 }
 
-function renderAllowedHostsView({ allHosts, allowedHosts }) {
+function formatBytes(bytes) {
+  if (!bytes || bytes <= 0) return '0 B';
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return Math.round(bytes / 1024) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+function renderAllowedHostsView({
+  allHosts = [],
+  filteredHosts = [],
+  allowedHosts = new Set(),
+  hostSearchQuery = '',
+  hostFilterType = 'all',
+  hostSortBy = 'count',
+  stats = {}
+}) {
+  const isSearchOrFilterActive = (hostSearchQuery || '').trim() !== '' || hostFilterType !== 'all';
+  const totalCalls = stats.totalRequests || allHosts.reduce((s, h) => s + (h.count || 0), 0);
+
   return `
     <div class="flex-1 overflow-y-auto p-6 font-sans bg-[var(--bg-app)]" data-scroll-key="gen-hosts-scroll">
-      <div class="max-w-3xl mx-auto space-y-4">
-        <div class="flex items-center justify-between pb-3 border-b border-[var(--border-color)]">
+      <div class="max-w-4xl mx-auto space-y-4">
+        
+        <!-- 1. HEADER MIT STATS & TITEL -->
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between pb-3 border-b border-[var(--border-color)] gap-3">
           <div>
-            <div class="text-sm font-bold text-[var(--text-main)]">Allowed Hosts (Domain Whitelist)</div>
-            <div class="text-xs text-[var(--text-muted)] mt-0.5">Requests an nicht aktivierte Hosts werden bei der k6-Generierung automatisch herausgefiltert.</div>
+            <div class="flex items-center gap-2.5">
+              <span class="text-sm font-bold text-[var(--text-main)]">Allowed Hosts (Domain Whitelist)</span>
+              <span class="badge ${stats.activeHosts > 0 ? 'badge-indigo' : 'badge-rose'} font-mono text-[11px] px-2 py-0.5">
+                ${stats.activeHosts || 0} von ${stats.totalHosts || allHosts.length} aktiv
+              </span>
+            </div>
+            <div class="text-xs text-[var(--text-muted)] mt-1 flex items-center gap-2 flex-wrap">
+              <span>Requests an nicht aktivierte Hosts werden bei der k6-Generierung automatisch herausgefiltert.</span>
+              <span class="text-[var(--text-muted)]">•</span>
+              <span><strong>${stats.activeRequests || 0}</strong> aktive Aufrufe (${formatBytes(stats.activeBytes || 0)})</span>
+            </div>
           </div>
 
-          <div class="flex items-center space-x-2 text-xs">
-            <button id="btn-allow-all-hosts" class="btn btn-secondary btn-sm">Alle erlauben</button>
-            <button id="btn-disallow-all-hosts" class="btn btn-secondary btn-sm">Alle abwählen</button>
+          <!-- SCHNELLAKTIONEN (BULK BUTTONS) -->
+          <div class="flex items-center gap-1.5 flex-wrap shrink-0">
+            <button id="btn-allow-all-hosts" class="btn btn-secondary btn-xs font-semibold" title="Alle ${allHosts.length} Hosts in das Testskript aufnehmen">
+              Alle erlauben
+            </button>
+            <button id="btn-disallow-all-hosts" class="btn btn-secondary btn-xs text-rose-400 hover:text-rose-300 font-semibold" title="Alle Hosts abwählen (leere Whitelist)">
+              Alle abwählen
+            </button>
+            <button id="btn-allow-app-only" class="btn btn-secondary btn-xs text-emerald-400 hover:text-emerald-300 font-semibold" title="Nur eigene App-Domains aktivieren, Tracker abwählen">
+              Nur App-Domains
+            </button>
+            <button id="btn-disallow-trackers-only" class="btn btn-secondary btn-xs text-amber-400 hover:text-amber-300 font-semibold" title="Nur bekannte Tracker & CDNs abwählen">
+              Tracker abwählen
+            </button>
+            <button id="btn-invert-hosts" class="btn btn-secondary btn-xs text-[var(--text-muted)] hover:text-[var(--text-main)]" title="Auswahl aller Hosts umkehren">
+              Umkehren
+            </button>
           </div>
         </div>
 
-        <div class="divide-y divide-[var(--border-subtle)] border border-[var(--border-color)] rounded-lg overflow-hidden bg-[var(--bg-surface)]">
-          ${allHosts.map(h => {
+        <!-- 2. FILTERLEISTE: SUCHE, FILTER-PILLS & SORTIERUNG -->
+        <div class="p-3 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-lg flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-sm">
+          
+          <!-- SUCHE MIT ICON & RESET -->
+          <div class="relative flex-1 min-w-[200px]">
+            <i data-lucide="search" class="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-[var(--text-muted)]"></i>
+            <input 
+              type="text" 
+              id="input-host-search" 
+              value="${escapeHtml(hostSearchQuery)}" 
+              placeholder="Host oder Domain suchen (z. B. api, simplytest, google)..." 
+              class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] text-xs rounded-md pl-8.5 pr-7 py-1.5 focus:outline-none focus:border-indigo-500 font-mono"
+            >
+            ${hostSearchQuery ? `
+              <button id="btn-clear-host-search" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-main)] text-xs font-bold cursor-pointer" title="Suche leeren">✕</button>
+            ` : ''}
+          </div>
+
+          <!-- FILTER PILLS -->
+          <div class="flex items-center gap-1 overflow-x-auto text-xs py-0.5">
+            <button class="btn-host-filter-tab px-2.5 py-1 rounded-md text-[11px] font-medium transition cursor-pointer ${hostFilterType === 'all' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-[var(--bg-subtle)] text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-filter="all">
+              Alle (${stats.totalHosts || allHosts.length})
+            </button>
+            <button class="btn-host-filter-tab px-2.5 py-1 rounded-md text-[11px] font-medium transition cursor-pointer ${hostFilterType === 'active' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-[var(--bg-subtle)] text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-filter="active">
+              Aktiv (${stats.activeHosts || 0})
+            </button>
+            <button class="btn-host-filter-tab px-2.5 py-1 rounded-md text-[11px] font-medium transition cursor-pointer ${hostFilterType === 'inactive' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-[var(--bg-subtle)] text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-filter="inactive">
+              Inaktiv (${stats.inactiveHosts || 0})
+            </button>
+            <button class="btn-host-filter-tab px-2.5 py-1 rounded-md text-[11px] font-medium transition cursor-pointer ${hostFilterType === 'app' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-[var(--bg-subtle)] text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-filter="app">
+              App-Domains (${stats.appHosts || 0})
+            </button>
+            <button class="btn-host-filter-tab px-2.5 py-1 rounded-md text-[11px] font-medium transition cursor-pointer ${hostFilterType === 'tracker' ? 'bg-indigo-600 text-white shadow-sm' : 'bg-[var(--bg-subtle)] text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-filter="tracker">
+              Tracker (${stats.trackerHosts || 0})
+            </button>
+          </div>
+
+          <!-- SORTIERUNG -->
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span class="text-[11px] text-[var(--text-muted)]">Sortierung:</span>
+            <select id="select-host-sort" class="bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] text-[11px] rounded-md px-2 py-1 focus:outline-none focus:border-indigo-500 cursor-pointer">
+              <option value="count" ${hostSortBy === 'count' ? 'selected' : ''}>Meiste Aufrufe</option>
+              <option value="bytes" ${hostSortBy === 'bytes' ? 'selected' : ''}>Datenvolumen</option>
+              <option value="domain" ${hostSortBy === 'domain' ? 'selected' : ''}>Domain-Name (A-Z)</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 3. GEFILTERTE AKTIONEN (WENN SUCHE ODER FILTER AKTIV) -->
+        ${isSearchOrFilterActive ? `
+          <div class="px-3.5 py-2 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-color)] flex items-center justify-between text-xs">
+            <div class="flex items-center gap-2">
+              <span class="text-[var(--text-muted)] text-[11px]">Gefiltert: <strong>${filteredHosts.length}</strong> von <strong>${allHosts.length}</strong> Hosts</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btn-allow-filtered-hosts" class="btn btn-secondary btn-xs text-indigo-400 font-semibold" title="Nur die aktuell angezeigten Hosts aktivieren">
+                Gefilterte erlauben (${filteredHosts.length})
+              </button>
+              <button id="btn-disallow-filtered-hosts" class="btn btn-secondary btn-xs text-rose-400 font-semibold" title="Nur die aktuell angezeigten Hosts abwählen">
+                Gefilterte abwählen
+              </button>
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- 4. HOSTS LISTE -->
+        <div class="divide-y divide-[var(--border-subtle)] border border-[var(--border-color)] rounded-lg overflow-hidden bg-[var(--bg-surface)] shadow-sm">
+          ${filteredHosts.length === 0 ? `
+            <div class="p-8 text-center text-xs text-[var(--text-muted)] space-y-2">
+              <div class="font-medium text-[var(--text-main)]">Keine Hosts gefunden</div>
+              <div>Keine Domains entsprechen dem Suchbegriff oder den aktuellen Filtern.</div>
+              <button id="btn-reset-host-filter" class="btn btn-secondary btn-xs mt-2">Filter zurücksetzen</button>
+            </div>
+          ` : filteredHosts.map(h => {
             const isAllowed = allowedHosts.has(h.domain);
+            const callPct = totalCalls > 0 ? Math.round((h.count / totalCalls) * 100) : 0;
+
             return `
-              <div class="p-3.5 flex items-center justify-between hover:bg-[var(--bg-hover)] transition cursor-pointer host-row" data-domain="${escapeHtml(h.domain)}">
-                <div class="flex items-center space-x-3">
-                  <input type="checkbox" class="host-chk rounded text-[var(--color-primary)] focus:ring-0 cursor-pointer" data-domain="${escapeHtml(h.domain)}" ${isAllowed ? 'checked' : ''}>
-                  <div>
-                    <div class="font-mono text-xs font-semibold ${isAllowed ? 'text-[var(--text-main)]' : 'text-[var(--text-muted)] line-through'}">${escapeHtml(h.domain)}</div>
-                    <div class="text-[11px] text-[var(--text-muted)] mt-0.5">Aufrufe: <strong>${h.count}</strong> • Datenvolumen: <strong>${Math.round((h.bytes || 0) / 1024)} KB</strong></div>
+              <div class="group p-3 flex items-center justify-between hover:bg-[var(--bg-hover)] transition cursor-pointer host-row select-none ${isAllowed ? 'bg-[var(--bg-surface)]' : 'bg-[var(--bg-subtle)]/40 opacity-75'}" data-domain="${escapeHtml(h.domain)}">
+                <div class="flex items-center space-x-3 min-w-0 flex-1 pr-3">
+                  <input type="checkbox" class="host-chk rounded text-[var(--color-primary)] focus:ring-0 cursor-pointer w-4 h-4" data-domain="${escapeHtml(h.domain)}" ${isAllowed ? 'checked' : ''} title="${isAllowed ? 'Host abwählen' : 'Host erlauben'}">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2">
+                      <span class="font-mono text-xs font-semibold truncate ${isAllowed ? 'text-[var(--text-main)]' : 'text-[var(--text-muted)] line-through'}">${escapeHtml(h.domain)}</span>
+                      ${isAllowed ? `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" title="Aktiviert"></span>` : ''}
+                    </div>
+                    <div class="text-[11px] text-[var(--text-muted)] mt-0.5 flex items-center gap-2 flex-wrap">
+                      <span>Aufrufe: <strong class="text-[var(--text-main)] font-mono">${h.count}</strong> (${callPct}%)</span>
+                      <span>•</span>
+                      <span>Datenvolumen: <strong class="text-[var(--text-main)] font-mono">${formatBytes(h.bytes)}</strong></span>
+                    </div>
                   </div>
                 </div>
 
-                <div>
+                <div class="flex items-center space-x-2 shrink-0">
+                  <button class="btn-solo-host text-[10px] text-[var(--text-muted)] hover:text-indigo-400 hover:bg-indigo-500/15 px-2 py-0.5 rounded border border-transparent hover:border-indigo-500/30 transition opacity-0 group-hover:opacity-100 font-sans" data-domain="${escapeHtml(h.domain)}" title="Nur diesen Host aktivieren (alle anderen abwählen)">
+                    Nur diesen
+                  </button>
                   ${h.isTracker ? `<span class="badge badge-rose text-[10px] font-bold">Tracker / CDN</span>` : `<span class="badge badge-emerald text-[10px]">App-Domain</span>`}
                 </div>
               </div>
             `;
           }).join('')}
         </div>
+
       </div>
     </div>
   `;
 }
+
 
 function renderSplitInspectorDetailGen({ entry, reqTab, resTab, resContentMode }) {
   const headers = entry.request_headers || [];

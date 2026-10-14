@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 
 from src.backend.services.recorder_service.k6_generator import K6Generator
 from src.backend.services.recorder_service.har_builder import flows_to_har
+from src.backend.services.recorder_service.cdp_recorder import CDPRecorder
 
 
 def get_free_port(start_port: int = 9880) -> int:
@@ -45,6 +46,7 @@ class RecordingSessionManager:
         cls,
         url: str,
         browser_id: str = "chrome",
+        recording_engine: str = "cdp",
         domain_filters: Optional[List[str]] = None,
         capture_browser_events: bool = True,
         script_name: str = "user_flow.js",
@@ -52,11 +54,9 @@ class RecordingSessionManager:
         folder_id: Optional[str] = None
     ) -> Dict[str, Any]:
         """
-        Startet eine LuP Studio Proxy-Recording-Sitzung nach dem Grafana k6 Studio Prinzip:
-        1. Startet einen lokalen mitmdump Proxy mit LuP Recorder Addon.
-        2. Injiziert das LuP In-Browser HUD automatisch in jede geladene HTML-Seite.
-        3. Startet Google Chrome nativ (arm64 auf macOS) mit Proxy-Konfiguration und SSL-Toleranz.
-        4. Fängt alle Requests und User-Interaktionen sauber ab.
+        Startet eine LuP Studio Recording-Sitzung wahlweise über:
+        - CDP (Chrome DevTools Protocol, 1:1 identisch zu k6 Studio / Chrome DevTools)
+        - LuP Proxy (mitmproxy mit Streaming und In-Browser HUD)
         """
         if not url.startswith("http://") and not url.startswith("https://"):
             url = f"https://{url}"
@@ -71,17 +71,114 @@ class RecordingSessionManager:
         domain = (parsed_url.hostname or "domain").replace("www.", "")
         start_tx = f"{domain} - start"
 
-        # 1. Temporäres Profil und Output-Dateien anlegen
+        current_dir = Path(__file__).parent
+        hud_path = os.path.realpath(current_dir / "lup_hud.js")
+
+        # Chrome-Pfad ermitteln
+        chrome_bin = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+        if not os.path.exists(chrome_bin):
+            chrome_bin = shutil.which("google-chrome") or shutil.which("chromium")
+
+        if not chrome_bin or not os.path.exists(chrome_bin):
+            return {
+                "success": False,
+                "error": "Google Chrome oder Chromium wurde auf dem System nicht gefunden."
+            }
+
+        # =============================================================
+        # MODUS 1: CDP (Chrome DevTools Protocol) - Standard & k6 Studio Parität
+        # =============================================================
+        if recording_engine.lower() == "cdp":
+            temp_dir = tempfile.mkdtemp(prefix="lup_cdp_session_")
+            profile_dir = os.path.realpath(os.path.join(temp_dir, "profile"))
+            os.makedirs(profile_dir, exist_ok=True)
+
+            cdp_port = get_free_port(9222)
+
+            chrome_args = [
+                chrome_bin,
+                f"--remote-debugging-port={cdp_port}",
+                f"--user-data-dir={profile_dir}",
+                "--remote-allow-origins=*",
+                "--no-first-run",
+                "--no-default-browser-check",
+                "--disable-popup-blocking",
+                "--test-type",
+                "--ignore-certificate-errors",
+                "--allow-insecure-localhost",
+                "--disable-features=PrivateNetworkAccessPermissionPrompt,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessRespectPreflightResults",
+                "about:blank"
+            ]
+            if platform.system().lower() == "darwin":
+                chrome_args = ["arch", "-arm64"] + chrome_args
+
+            try:
+                chrome_proc = subprocess.Popen(chrome_args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except Exception as e:
+                return {
+                    "success": False,
+                    "error": f"Fehler beim Starten von Chrome (CDP): {str(e)}"
+                }
+
+            # Warten bis Chrome auf dem CDP-Port bereit ist
+            if not wait_for_port(cdp_port, timeout=8.0):
+                try:
+                    chrome_proc.terminate()
+                except Exception:
+                    pass
+                return {
+                    "success": False,
+                    "error": f"Chrome konnte auf CDP-Port {cdp_port} nicht gestartet werden."
+                }
+
+            cdp_recorder = CDPRecorder(
+                cdp_port=cdp_port,
+                target_url=url,
+                domain_filters=domain_filters or [],
+                hud_path=hud_path,
+                capture_events=capture_browser_events
+            )
+            cdp_recorder.start(wait_ready=True)
+
+            cls._active_session = {
+                "engine": "cdp",
+                "start_time": time.time(),
+                "url": url,
+                "script_name": script_name,
+                "project_id": project_id,
+                "folder_id": folder_id,
+                "cdp_port": cdp_port,
+                "cdp_recorder": cdp_recorder,
+                "chrome_process": chrome_proc,
+                "temp_dir": temp_dir,
+                "domain_filters": domain_filters or [],
+                "events": [],
+                "transactions": [start_tx],
+                "assertions": []
+            }
+
+            print(f"🚀 [LuP Recorder] CDP Engine gestartet auf Port {cdp_port} für Chrome ({chrome_proc.pid})!")
+
+            return {
+                "success": True,
+                "session_id": chrome_proc.pid,
+                "engine": "cdp",
+                "cdp_port": cdp_port,
+                "url": url,
+                "browser": "Google Chrome (CDP Mode)",
+                "message": "Chrome mit CDP (Chrome DevTools Protocol) und Floating HUD erfolgreich gestartet!"
+            }
+
+        # =============================================================
+        # MODUS 2: PROXY (mitmproxy)
+        # =============================================================
         temp_dir = tempfile.mkdtemp(prefix="lup_proxy_session_")
         profile_dir = os.path.realpath(os.path.join(temp_dir, "profile"))
         os.makedirs(profile_dir, exist_ok=True)
         output_path = os.path.realpath(os.path.join(temp_dir, "recorded_flows.json"))
 
-        current_dir = Path(__file__).parent
         addon_path = os.path.realpath(current_dir / "recorder_addon.py")
-        hud_path = os.path.realpath(current_dir / "lup_hud.js")
 
-        # 2. mitmdump Binary finden
         workspace_root = Path(__file__).resolve().parents[4]
         mitm_bin = workspace_root / ".venv" / "bin" / "mitmdump"
         if not mitm_bin.exists():
@@ -91,7 +188,6 @@ class RecordingSessionManager:
 
         proxy_port = get_free_port(9880)
 
-        # 3. mitmdump Proxy-Prozess starten
         mitm_env = os.environ.copy()
         mitm_env["LUP_RECORD_OUTPUT_PATH"] = output_path
         mitm_env["LUP_HUD_PATH"] = hud_path
@@ -142,22 +238,6 @@ class RecordingSessionManager:
             return {
                 "success": False,
                 "error": err_msg
-            }
-
-        # 4. Google Chrome nativ starten
-        chrome_bin = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-        if not os.path.exists(chrome_bin):
-            chrome_bin = shutil.which("google-chrome") or shutil.which("chromium")
-
-        if not chrome_bin or not os.path.exists(chrome_bin):
-            try:
-                mitm_proc.terminate()
-            except Exception:
-                pass
-            mitm_log_file.close()
-            return {
-                "success": False,
-                "error": "Google Chrome oder Chromium wurde auf dem System nicht gefunden."
             }
 
         # WICHTIG: In Chromium darf kein 'http://' Präfix bei --proxy-server stehen,
@@ -230,6 +310,11 @@ class RecordingSessionManager:
             return {"status": "no_active_session"}
 
         session = cls._active_session
+
+        # Im CDP Modus an den CDP Recorder weiterleiten
+        if session.get("engine") == "cdp" and session.get("cdp_recorder"):
+            session["cdp_recorder"].add_external_event(event_type, payload)
+
         # Nur echte Test-Events aufzeichnen (kein hud_mounted, stop_recording, etc.)
         if event_type not in ("hud_mounted", "stop_recording", "recording_pause", "recording_resume"):
             session["events"].append({
@@ -261,6 +346,40 @@ class RecordingSessionManager:
 
         session = cls._active_session
 
+        # Prüfen ob Chrome unerwartet geschlossen wurde
+        chrome_proc = session.get("chrome_process")
+        if chrome_proc and chrome_proc.poll() is not None:
+            stopped_result = cls.stop_session()
+            return {
+                "active": False,
+                "stopped_by_user": True,
+                "result": stopped_result
+            }
+
+        # CDP ENGINE STATUS
+        if session.get("engine") == "cdp":
+            cdp = session.get("cdp_recorder")
+            if cdp:
+                cdp_status = cdp.get_status()
+                if cdp_status.get("stopped"):
+                    stopped_result = cls.stop_session()
+                    return {
+                        "active": False,
+                        "stopped_by_hud": True,
+                        "result": stopped_result
+                    }
+                return {
+                    "active": True,
+                    "engine": "cdp",
+                    "url": session["url"],
+                    "transactions": cdp_status.get("transactions", session.get("transactions", ["start"])),
+                    "flows_count": cdp_status.get("flows_count", 0),
+                    "events_count": max(len(session.get("events", [])), cdp_status.get("events_count", 0)),
+                    "is_paused": False,
+                    "elapsed_seconds": int(time.time() - session["start_time"])
+                }
+
+        # PROXY ENGINE STATUS
         # Prüfen ob der Proxy-Prozess unerwartet abgestürzt ist
         mitm_proc = session.get("mitm_process")
         if mitm_proc and mitm_proc.poll() is not None and mitm_proc.returncode != 0:
@@ -307,6 +426,7 @@ class RecordingSessionManager:
 
         return {
             "active": True,
+            "engine": "proxy",
             "url": session["url"],
             "transactions": transactions,
             "flows_count": flows_count,
@@ -318,7 +438,7 @@ class RecordingSessionManager:
     @classmethod
     def stop_session(cls) -> Optional[Dict[str, Any]]:
         """
-        Beendet die Aufzeichnungssitzung, liest aufgezeichnete Flows aus dem Proxy
+        Beendet die Aufzeichnungssitzung, liest aufgezeichnete Flows (aus CDP oder Proxy)
         und generiert das vollständige Grafana k6 Testskript.
         """
         if cls._is_stopping:
@@ -339,8 +459,30 @@ class RecordingSessionManager:
         session = cls._active_session
         cls._active_session = None
 
-        # 1. Kurz warten damit ausstehende mitmdump-Requests und I/O flushen
+        # 1. Kurz warten damit ausstehende Requests flushen
         time.sleep(0.5)
+
+        engine = session.get("engine", "proxy")
+        flows: List[Dict[str, Any]] = []
+        assertions: List[Dict[str, Any]] = list(session.get("assertions", []))
+        transactions: List[str] = list(session.get("transactions", ["01_Startseite"]))
+        events: List[Dict[str, Any]] = list(session.get("events", []))
+        notes: List[Dict[str, Any]] = []
+
+        if engine == "cdp":
+            cdp = session.get("cdp_recorder")
+            if cdp:
+                cdp_res = cdp.stop()
+                flows = cdp_res.get("flows", [])
+                if cdp_res.get("transactions"):
+                    transactions = cdp_res.get("transactions")
+                if cdp_res.get("assertions"):
+                    assertions.extend(cdp_res.get("assertions"))
+                if cdp_res.get("notes"):
+                    notes = cdp_res.get("notes")
+                if cdp_res.get("events"):
+                    events.extend(cdp_res.get("events"))
+
         for proc_key in ["chrome_process", "mitm_process"]:
             proc = session.get(proc_key)
             if proc:
@@ -360,39 +502,45 @@ class RecordingSessionManager:
             except Exception:
                 pass
 
-        # 2. Flows, Events und Assertions aus der vom Proxy geschriebenen JSON laden
-        output_path = session.get("output_path")
-        flows: List[Dict[str, Any]] = []
-        assertions: List[Dict[str, Any]] = list(session.get("assertions", []))
-        transactions: List[str] = list(session.get("transactions", ["01_Startseite"]))
-        events: List[Dict[str, Any]] = list(session.get("events", []))
-        notes: List[Dict[str, Any]] = []
+        # 2. Falls Proxy Modus: Flows, Events und Assertions aus der vom Proxy geschriebenen JSON laden
+        if engine == "proxy":
+            output_path = session.get("output_path")
+            if output_path:
+                # Fallback falls der finale Rename noch als .tmp vorliegt
+                tmp_path = output_path + ".tmp"
+                if not os.path.exists(output_path) and os.path.exists(tmp_path):
+                    try:
+                        os.replace(tmp_path, output_path)
+                    except Exception:
+                        pass
 
-        if output_path:
-            # Fallback falls der finale Rename noch als .tmp vorliegt
-            tmp_path = output_path + ".tmp"
-            if not os.path.exists(output_path) and os.path.exists(tmp_path):
+            if output_path and os.path.exists(output_path):
                 try:
-                    os.replace(tmp_path, output_path)
-                except Exception:
-                    pass
+                    with open(output_path, "r", encoding="utf-8") as f:
+                        proxy_data = json.load(f)
+                        flows = proxy_data.get("flows", [])
+                        if proxy_data.get("transactions"):
+                            transactions = proxy_data.get("transactions")
+                        if proxy_data.get("assertions"):
+                            assertions.extend(proxy_data.get("assertions"))
+                        if proxy_data.get("notes"):
+                            notes = proxy_data.get("notes")
+                        proxy_events = proxy_data.get("events", [])
+                        if proxy_events:
+                            events.extend(proxy_events)
+                except Exception as e:
+                    print(f"⚠️ [LuP Recorder] Fehler beim Lesen der aufgezeichneten Flows: {e}")
 
-        if output_path and os.path.exists(output_path):
-            try:
-                with open(output_path, "r", encoding="utf-8") as f:
-                    proxy_data = json.load(f)
-                    flows = proxy_data.get("flows", [])
-                    if proxy_data.get("transactions"):
-                        transactions = proxy_data.get("transactions")
-                    if proxy_data.get("assertions"):
-                        assertions.extend(proxy_data.get("assertions"))
-                    if proxy_data.get("notes"):
-                        notes = proxy_data.get("notes")
-                    proxy_events = proxy_data.get("events", [])
-                    if proxy_events:
-                        events.extend(proxy_events)
-            except Exception as e:
-                print(f"⚠️ [LuP Recorder] Fehler beim Lesen der aufgezeichneten Flows: {e}")
+        # Events deduplizieren nach Typ, Timestamp und Selektor/URL
+        seen_events = set()
+        deduped_events = []
+        for ev in events:
+            p = ev.get("payload", {}) if isinstance(ev, dict) else {}
+            key = (ev.get("type"), p.get("timestamp"), p.get("selector", p.get("url", "")))
+            if key not in seen_events:
+                seen_events.add(key)
+                deduped_events.append(ev)
+        events = deduped_events
 
         # 3. Standardkonformes HAR 1.2 und Recipe-Manifest generieren
         har_obj = flows_to_har(flows, target_url=session.get("url", ""))

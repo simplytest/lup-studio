@@ -6,6 +6,7 @@
 export function renderRecorderModalTemplate({
   startUrl,
   domainFilters,
+  recordingEngine = 'cdp',
   captureBrowserEvents,
   scriptName,
   browsers,
@@ -68,7 +69,47 @@ export function renderRecorderModalTemplate({
           </div>
         </div>
 
-        <!-- 2. DOMAIN FILTER TAGS (WHITELIST) -->
+        <!-- 2. RECORDING ENGINE (CDP vs. PROXY) -->
+        <div class="space-y-1.5">
+          <label class="text-slate-300 font-semibold flex items-center justify-between">
+            <span class="flex items-center gap-1.5">
+              <i data-lucide="cpu" class="w-3.5 h-3.5 text-indigo-400"></i>
+              <span>Recording Engine:</span>
+            </span>
+            <span class="text-[10px] text-slate-500 font-normal">Aufzeichnungsmodus</span>
+          </label>
+          <div class="grid grid-cols-2 gap-2">
+            <!-- CDP Card -->
+            <label class="recorder-engine-card relative flex items-start gap-2.5 p-3 rounded border cursor-pointer transition ${recordingEngine === 'cdp' ? 'border-indigo-500 bg-indigo-500/10 shadow-sm shadow-indigo-500/10' : 'border-[#3f3f46]/60 bg-[#141418] hover:border-slate-500'}">
+              <input type="radio" name="recorder-engine" value="cdp" class="mt-0.5 text-indigo-600 focus:ring-0 cursor-pointer" ${recordingEngine === 'cdp' ? 'checked' : ''}>
+              <div class="flex-1 min-w-0">
+                <div class="font-semibold text-slate-200 text-xs flex items-center gap-1.5">
+                  <span>CDP (Chrome DevTools)</span>
+                  <span class="badge border border-emerald-500/40 text-emerald-300 bg-emerald-500/10 text-[9px] px-1 rounded font-mono">k6 Studio</span>
+                </div>
+                <div class="text-[10px] text-slate-400 mt-1 leading-snug">
+                  Nativer Browser-Traffic, echte Timings, kein Proxy-Zertifikat nötig. 1:1 identisch zu k6 Studio.
+                </div>
+              </div>
+            </label>
+
+            <!-- Proxy Card -->
+            <label class="recorder-engine-card relative flex items-start gap-2.5 p-3 rounded border cursor-pointer transition ${recordingEngine === 'proxy' ? 'border-indigo-500 bg-indigo-500/10 shadow-sm shadow-indigo-500/10' : 'border-[#3f3f46]/60 bg-[#141418] hover:border-slate-500'}">
+              <input type="radio" name="recorder-engine" value="proxy" class="mt-0.5 text-indigo-600 focus:ring-0 cursor-pointer" ${recordingEngine === 'proxy' ? 'checked' : ''}>
+              <div class="flex-1 min-w-0">
+                <div class="font-semibold text-slate-200 text-xs flex items-center gap-1.5">
+                  <span>LuP Proxy (mitmproxy)</span>
+                  <span class="badge border border-slate-600 text-slate-400 bg-slate-800 text-[9px] px-1 rounded font-mono">Proxy</span>
+                </div>
+                <div class="text-[10px] text-slate-400 mt-1 leading-snug">
+                  Klassischer Man-in-the-Middle Netzwerk-Proxy. Fängt auch externen Traffic und Non-Chrome Clients ab.
+                </div>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <!-- 3. DOMAIN FILTER TAGS (WHITELIST) -->
         <div class="panel p-3 bg-[#141418] border border-[var(--border-color)] rounded-md space-y-2">
           <div class="flex items-center justify-between text-[11px]">
             <span class="font-semibold text-slate-300 flex items-center gap-1.5">
@@ -97,7 +138,7 @@ export function renderRecorderModalTemplate({
           </div>
         </div>
 
-        <!-- 3. BROWSER EVENTS OPTION -->
+        <!-- 4. BROWSER EVENTS OPTION -->
         <div class="panel p-3.5 bg-[#141418] border border-[var(--border-color)] hover:border-indigo-500/40 rounded-md transition space-y-1.5">
           <label class="flex items-start space-x-3 cursor-pointer">
             <input type="checkbox" 

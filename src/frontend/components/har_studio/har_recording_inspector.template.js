@@ -49,12 +49,6 @@ export function renderRecordingInspectorTemplate({
         </div>
 
         <div class="flex items-center space-x-2 shrink-0">
-          <!-- NEW RECORDING -->
-          <button id="btn-inspector-new-recording" class="btn btn-secondary btn-sm flex items-center gap-1.5" title="Neue Aufzeichnung starten">
-            <i data-lucide="video" class="w-3.5 h-3.5 text-amber-500"></i>
-            <span>New recording</span>
-          </button>
-
           <!-- CREATE TEST DROPDOWN BUTTON -->
           <div class="relative inline-block text-left" id="create-test-dropdown-wrap">
             <button id="btn-toggle-create-test" class="btn btn-primary btn-sm flex items-center gap-1.5 shadow" title="Test erstellen">

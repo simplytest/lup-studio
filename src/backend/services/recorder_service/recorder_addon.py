@@ -269,8 +269,8 @@ class LupRecorderAddon:
         if flow.request.method in ("POST", "PUT", "PATCH"):
             try:
                 req_body = flow.request.get_text()
-                if req_body and len(req_body) > 200000:
-                    req_body = req_body[:200000] # Obergrenze gegen riesige Blobs
+                if req_body and len(req_body) > 5_000_000:
+                    req_body = req_body[:5_000_000] # Obergrenze gegen riesige Blobs
             except Exception:
                 req_body = None
 
@@ -282,10 +282,14 @@ class LupRecorderAddon:
         # Response-Body erfassen (für HAR Studio Detail-Inspektor und Token-Korrelationen)
         resp_body = ""
         try:
-            if any(t in content_type for t in ("text/", "json", "xml", "javascript")):
+            if any(t in content_type for t in ("text/", "json", "xml", "javascript", "application/x-www-form-urlencoded")):
+                try:
+                    flow.response.decode()
+                except Exception:
+                    pass
                 text = flow.response.get_text()
-                if text and len(text) <= 300000:
-                    resp_body = text
+                if text:
+                    resp_body = text if len(text) <= 5_000_000 else text[:5_000_000]
         except Exception:
             resp_body = ""
 

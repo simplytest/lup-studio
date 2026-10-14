@@ -524,36 +524,15 @@ class App {
   async handleHarScriptGenerated(updatedScript) {
     if (!updatedScript) return;
 
-    // Falls das Skript noch keine Backend-ID hat (z. B. frisch aus dem HTTP/Browser Generator):
-    if (!updatedScript.id && this.activeProject) {
+    if (this.activeProject) {
       try {
         const token = localStorage.getItem('luprunner_token');
-        const existing = this.activeProject.scripts?.find(s => 
-          s.name === updatedScript.name && String(s.folder_id || '') === String(updatedScript.folder_id || '')
-        );
-
         let res;
-        if (existing) {
-          res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts/${existing.id}`, {
+
+        if (updatedScript.id) {
+          // Bereits persistiertes Skript aktualisieren
+          res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts/${updatedScript.id}`, {
             method: 'PUT',
-            headers: {
-              'Content-Type': 'application/json',
-              'Authorization': `Bearer ${token}`
-            },
-            body: JSON.stringify({
-              name: updatedScript.name,
-              folder_id: updatedScript.folder_id,
-              content: updatedScript.content,
-              script_options_json: {
-                target_engine: updatedScript.target_engine || 'k6_http',
-                display_name: updatedScript.name,
-                har_recipe: updatedScript.har_recipe
-              }
-            })
-          });
-        } else {
-          res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts`, {
-            method: 'POST',
             headers: {
               'Content-Type': 'application/json',
               'Authorization': `Bearer ${token}`
@@ -569,9 +548,52 @@ class App {
               }
             })
           });
+        } else {
+          // Prüfen ob bereits ein Skript gleichen Namens existiert
+          const existing = this.activeProject.scripts?.find(s => 
+            s.name === updatedScript.name && String(s.folder_id || '') === String(updatedScript.folder_id || '')
+          );
+
+          if (existing) {
+            res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts/${existing.id}`, {
+              method: 'PUT',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+              },
+              body: JSON.stringify({
+                name: updatedScript.name,
+                folder_id: updatedScript.folder_id || null,
+                content: updatedScript.content,
+                script_options_json: {
+                  target_engine: updatedScript.target_engine || 'k6_http',
+                  display_name: updatedScript.name,
+                  har_recipe: updatedScript.har_recipe
+                }
+              })
+            });
+          } else {
+            res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${token}`
+              },
+              body: JSON.stringify({
+                name: updatedScript.name,
+                folder_id: updatedScript.folder_id || null,
+                content: updatedScript.content,
+                script_options_json: {
+                  target_engine: updatedScript.target_engine || 'k6_http',
+                  display_name: updatedScript.name,
+                  har_recipe: updatedScript.har_recipe
+                }
+              })
+            });
+          }
         }
 
-        if (!res.ok && res.status === 400) {
+        if (res && !res.ok && res.status === 400) {
           // Falls die Datei bereits existiert: Hole das Projekt neu und aktualisiere per PUT
           const allRes = await fetch(`/api/v1/projects/${this.activeProject.id}`, {
             headers: { 'Authorization': `Bearer ${token}` }
@@ -612,6 +634,14 @@ class App {
 
     this.activeScript = updatedScript;
 
+    // 0. HAR Studio View über das gespeicherte Skript und Rezept informieren
+    if (this.harStudioView) {
+      this.harStudioView.activeEditingTargetScript = updatedScript;
+      if (updatedScript.script_options_json?.har_recipe) {
+        this.harStudioView.existingRecipe = updatedScript.script_options_json.har_recipe;
+      }
+    }
+
     // 1. Aktualisiere zugehöriges Skript im Tab falls vorhanden
     let codeTab = this.tabBar.tabs.find(t => String(t.id) === String(updatedScript.id));
     if (codeTab) {
@@ -621,9 +651,12 @@ class App {
     }
 
     // 2. Auch im HAR Studio Tab aktualisieren
-    let harTab = this.tabBar.tabs.find(t => String(t.id) === `har_studio_${updatedScript.id}`);
+    let harTab = this.tabBar.tabs.find(t => t.type === 'har_studio');
     if (harTab) {
-      harTab.script = updatedScript;
+      harTab.targetScript = updatedScript;
+      if (updatedScript.script_options_json?.har_recipe) {
+        harTab.existingRecipe = updatedScript.script_options_json.har_recipe;
+      }
     }
 
     this.tabBar.render();

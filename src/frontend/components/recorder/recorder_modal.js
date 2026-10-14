@@ -16,6 +16,7 @@ export class RecorderModal {
     this.scriptName = 'user_flow.har';
     this.browsers = [];
     this.selectedBrowserId = 'chrome';
+    this.recordingEngine = 'cdp';
     this.isRecording = false;
   }
 
@@ -60,6 +61,7 @@ export class RecorderModal {
     modal.innerHTML = renderRecorderModalTemplate({
       startUrl: this.startUrl,
       domainFilters: this.domainFilters,
+      recordingEngine: this.recordingEngine,
       captureBrowserEvents: this.captureBrowserEvents,
       scriptName: this.scriptName,
       browsers: this.browsers,
@@ -106,6 +108,26 @@ export class RecorderModal {
         clearBtn.classList.add('hidden');
       });
     }
+
+    // Recording Engine Toggle (CDP vs. Proxy)
+    const engineRadios = modal.querySelectorAll('input[name="recorder-engine"]');
+    engineRadios.forEach(radio => {
+      radio.addEventListener('change', (e) => {
+        if (e.target.checked) {
+          this.recordingEngine = e.target.value;
+          // Visual card highlights aktualisieren
+          modal.querySelectorAll('.recorder-engine-card').forEach(card => {
+            const isSelected = card.contains(e.target);
+            card.classList.toggle('border-indigo-500', isSelected);
+            card.classList.toggle('bg-indigo-500/10', isSelected);
+            card.classList.toggle('shadow-sm', isSelected);
+            card.classList.toggle('shadow-indigo-500/10', isSelected);
+            card.classList.toggle('border-[#3f3f46]/60', !isSelected);
+            card.classList.toggle('bg-[#141418]', !isSelected);
+          });
+        }
+      });
+    });
 
     // Capture Browser Events Toggle
     const chkEvents = modal.querySelector('#recorder-capture-events');
@@ -266,6 +288,7 @@ export class RecorderModal {
 
       const payload = {
         browser_id: this.selectedBrowserId,
+        recording_engine: this.recordingEngine,
         url: url,
         domain_filters: this.domainFilters,
         capture_browser_events: this.captureBrowserEvents,

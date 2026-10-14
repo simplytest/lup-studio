@@ -34,6 +34,7 @@ class BrowserLaunchRequest(BaseModel):
 class RecordingSessionStartRequest(BaseModel):
     url: str = Field(default="https://test.k6.io")
     browser_id: str = Field(default="chrome")
+    recording_engine: str = Field(default="cdp")  # "cdp" oder "proxy"
     domain_filters: Optional[List[str]] = None
     capture_browser_events: bool = True
     script_name: str = Field(default="user_flow.js")
@@ -140,6 +141,7 @@ def start_recording_session(
         result = RecordingSessionManager.start_session(
             url=req.url,
             browser_id=req.browser_id,
+            recording_engine=req.recording_engine,
             domain_filters=req.domain_filters,
             capture_browser_events=req.capture_browser_events,
             script_name=req.script_name,

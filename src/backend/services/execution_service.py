@@ -67,8 +67,8 @@ class ExecutionService:
         end = min(ends) if ends else len(line) - 1
         raw_content = line[start:end]
 
-        # Newlines dekodieren
-        content = raw_content.replace('\\n', '\n')
+        # Logrus/Go String-Escapes dekodieren (\", \n, \t, \r)
+        content = raw_content.replace('\\"', '"').replace('\\n', '\n').replace('\\t', '\t').replace('\\r', '\r')
 
         parts = content.split('\n\n', 1)
         header_block = parts[0] if len(parts) > 0 else ""
@@ -306,13 +306,13 @@ class ExecutionService:
                         }
                         completed_calls.append(call_entry)
 
-                        # Für SSE Payload: Body bei riesigen HTML-Seiten (> 150KB) schonend für DOM kürzen
-                        if len(raw_resp_body) > 150000:
+                        # Für SSE Payload: Nur extrem große Payloads (> 5MB) schonend für DOM kürzen
+                        if len(raw_resp_body) > 5_000_000:
                             call_entry_sse = {
                                 **call_entry,
                                 "response": {
                                     **call_entry["response"],
-                                    "body": raw_resp_body[:100000] + "\n\n... [Live-Vorschau gekürzt. Vollständig in testruns/traffic.json] ..."
+                                    "body": raw_resp_body[:2_000_000] + "\n\n... [Live-Vorschau gekürzt (> 2MB). Vollständig in testruns/traffic.json] ..."
                                 }
                             }
                         else:

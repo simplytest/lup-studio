@@ -208,15 +208,6 @@ export class HarRecordingInspector {
       };
     }
 
-    // New Recording Button
-    const btnNewRec = container.querySelector('#btn-inspector-new-recording');
-    if (btnNewRec) {
-      btnNewRec.onclick = () => {
-        if (this.studioView.onOpenRecorder) {
-          this.studioView.onOpenRecorder();
-        }
-      };
-    }
 
     // 2. Sub-Tab Umschaltung (Requests vs. Browser events)
     container.querySelectorAll('[data-inspector-subtab]').forEach(btn => {

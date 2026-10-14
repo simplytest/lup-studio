@@ -15,6 +15,7 @@ class ScriptSaveAsRequest(BaseModel):
     name: str = Field(..., min_length=1, max_length=255)
     folder_id: Optional[uuid.UUID] = None
     content: Optional[str] = None
+    script_options_json: Optional[Dict[str, Any]] = None
 
 class HarImportRequest(BaseModel):
     name: str = Field(default="har_scenario.js", min_length=1, max_length=255)
