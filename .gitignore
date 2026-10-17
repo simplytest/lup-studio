@@ -27,5 +27,10 @@ Thumbs.db
 *.log
 tmp/
 prototype/projects_workspace/
-bin/
+# Binaries & external runtimes
+bin/*
+!bin/jmeter
+!bin/luprun-ci
+!bin/.gitkeep
 testruns/
+

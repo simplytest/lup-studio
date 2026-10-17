@@ -254,9 +254,12 @@ export class OutputPanel {
   }
 
   handleStreamEvent(event) {
+    const isJmx = (this.activeScript?.name || '').toLowerCase().endsWith('.jmx');
+    const engineLabel = isJmx ? 'Apache JMeter' : 'k6';
+
     if (event.type === 'start') {
       this.lastTestrunDir = event.testrun_dir || '';
-      this.vuLogs.push(`[START] k6 Standalone-Lauf für '${event.script}' gestartet...\n`);
+      this.vuLogs.push(`[START] ${engineLabel} Standalone-Lauf für '${event.script}' gestartet...\n`);
       this.vuLogs.push(`[WORKSPACE] Protokolldaten werden gespeichert in: ${event.testrun_dir}\n`);
       this.render();
     } else if (event.type === 'log') {
@@ -273,7 +276,7 @@ export class OutputPanel {
       }
       const logTabBtn = this.container?.querySelector('[data-subtab="console"]');
       if (logTabBtn) {
-        logTabBtn.textContent = `k6 Konsole (${this.vuLogs.length} Zeilen)`;
+        logTabBtn.textContent = `${isJmx ? 'JMeter' : 'k6'} Konsole (${this.vuLogs.length} Zeilen)`;
       }
     } else if (event.type === 'call') {
       this.vuCalls.push(event.call);
@@ -408,6 +411,7 @@ export class OutputPanel {
       bodyContent = this.renderConsoleView();
     }
 
+    const isJmx = (this.activeScript?.name || '').toLowerCase().endsWith('.jmx');
     return render1VuTabTemplate({
       vuSubTab: this.vuSubTab,
       vuCalls: this.vuCalls,
@@ -415,7 +419,8 @@ export class OutputPanel {
       is1VuRunning: this.is1VuRunning,
       vuSummary: this.vuSummary,
       lastTestrunDir: this.lastTestrunDir,
-      bodyContent
+      bodyContent,
+      engineName: isJmx ? 'JMeter' : 'k6'
     });
   }
 
@@ -585,6 +590,7 @@ export class OutputPanel {
       });
     }
 
+    const isJmx = (this.activeScript?.name || '').toLowerCase().endsWith('.jmx');
     return renderProtocolViewTemplate({
       is1VuRunning: this.is1VuRunning,
       vuCalls: this.vuCalls,
@@ -596,7 +602,8 @@ export class OutputPanel {
       resSubTab: this.resSubTab,
       responseSearchQuery: this.responseSearchQuery,
       searchMatchesCount,
-      inspectorContent
+      inspectorContent,
+      engineName: isJmx ? 'JMeter' : 'k6'
     });
   }
 
@@ -726,16 +733,20 @@ export class OutputPanel {
   }
 
   renderMetricsView() {
+    const isJmx = (this.activeScript?.name || '').toLowerCase().endsWith('.jmx');
     return renderMetricsViewTemplate({
       metrics: this.vuSummary?.metrics || {},
       lastTestrunDir: this.lastTestrunDir,
-      totalCallsCount: this.vuCalls.length
+      totalCallsCount: this.vuCalls.length,
+      engineName: isJmx ? 'JMeter' : 'k6'
     });
   }
 
   renderConsoleView() {
+    const isJmx = (this.activeScript?.name || '').toLowerCase().endsWith('.jmx');
     return renderConsoleViewTemplate({
-      vuLogs: this.vuLogs
+      vuLogs: this.vuLogs,
+      engineName: isJmx ? 'JMeter' : 'k6'
     });
   }
 
@@ -987,6 +998,18 @@ export class OutputPanel {
         }
       };
     }
+
+    // 4h. Gespeicherte Testrun-Dateien per Klick im Editor oben öffnen
+    this.container.querySelectorAll('.btn-open-testrun-file').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        e.preventDefault();
+        const filename = btn.getAttribute('data-file');
+        if (!filename || !this.activeProject || !this.activeScript) return;
+        if (window.openTestrunFileInEditor) {
+          await window.openTestrunFileInEditor(this.activeProject, this.activeScript, filename);
+        }
+      });
+    });
 
     // 5. Plus: Neues Terminal öffnen
     const addBtn = this.container.querySelector('#btn-add-terminal');

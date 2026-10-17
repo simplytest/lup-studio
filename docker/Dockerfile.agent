@@ -1,0 +1,61 @@
+# ==============================================================================
+# luprunner – Linux Load Agent Dockerfile
+# Enthält: Python 3.11, OpenJDK 17, Apache JMeter 5.6.3, Grafana k6, Git & Tools
+# ==============================================================================
+FROM debian:bookworm-slim
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV JMETER_VERSION=5.6.3
+ENV JMETER_HOME=/opt/apache-jmeter-${JMETER_VERSION}
+ENV PATH="${JMETER_HOME}/bin:${PATH}"
+
+# 1. Systempakete, Java 17, Git & Werkzeuge
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    python3 \
+    python3-pip \
+    python3-venv \
+    openjdk-17-jre-headless \
+    curl \
+    ca-certificates \
+    git \
+    procps \
+    tar \
+    && rm -rf /var/lib/apt/lists/*
+
+# 2. Grafana k6 installieren (Multi-Arch: amd64 / arm64)
+RUN ARCH=$(dpkg --print-architecture) \
+    && if [ "$ARCH" = "arm64" ]; then K6_ARCH="arm64"; else K6_ARCH="amd64"; fi \
+    && curl -fsSL "https://github.com/grafana/k6/releases/download/v0.50.0/k6-v0.50.0-linux-${K6_ARCH}.tar.gz" -o /tmp/k6.tar.gz \
+    && tar -xzf /tmp/k6.tar.gz -C /tmp \
+    && mv /tmp/k6-v0.50.0-linux-${K6_ARCH}/k6 /usr/local/bin/k6 \
+    && rm -rf /tmp/k6*
+
+# 3. Apache JMeter installieren
+RUN curl -fsSL https://archive.apache.org/dist/jmeter/binaries/apache-jmeter-${JMETER_VERSION}.tgz -o /tmp/jmeter.tgz \
+    && tar -xzf /tmp/jmeter.tgz -C /opt \
+    && rm /tmp/jmeter.tgz \
+    && ln -s ${JMETER_HOME}/bin/jmeter /usr/local/bin/jmeter
+
+# 4. Arbeitsverzeichnis & Python Virtual Environment
+WORKDIR /app
+RUN python3 -m venv /opt/venv
+ENV PATH="/opt/venv/bin:${PATH}"
+ENV PYTHONPATH="/app"
+
+# Python Abhängigkeiten installieren
+RUN pip install --no-cache-dir \
+    fastapi==0.110.0 \
+    uvicorn==0.28.0 \
+    httpx==0.27.0 \
+    pydantic==2.6.4 \
+    redis==5.0.3
+
+# Agenten-Code kopieren
+COPY src/agent /app/src/agent
+
+# Verzeichnisse für Testläufe
+RUN mkdir -p /var/luprunner/runs
+
+EXPOSE 9115
+
+CMD ["python", "-m", "src.agent.main"]

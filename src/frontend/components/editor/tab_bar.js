@@ -154,6 +154,32 @@ export class TabBar {
     if (this.onTabChange) this.onTabChange(tab);
   }
 
+  openReadOnlyFileTab(filename, content) {
+    const tabId = `file_${filename}`;
+    let tab = this.tabs.find(t => String(t.id) === String(tabId));
+    if (!tab) {
+      tab = {
+        id: tabId,
+        name: filename,
+        script: { id: tabId, name: filename },
+        content: content,
+        type: 'file',
+        isReadOnly: true,
+        isDirty: false,
+        active: true
+      };
+      this.tabs.forEach(t => t.active = false);
+      this.tabs.push(tab);
+    } else {
+      this.tabs.forEach(t => t.active = false);
+      tab.active = true;
+      tab.content = content;
+    }
+
+    this.render();
+    if (this.onTabChange) this.onTabChange(tab);
+  }
+
   openRecorderTab(project, folderId = null) {
     const tabId = 'recorder_tab';
     let tab = this.tabs.find(t => String(t.id) === String(tabId));

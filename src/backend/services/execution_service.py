@@ -7,7 +7,10 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import AsyncGenerator, Dict, Any, Optional, List
 
+import csv
+import xml.etree.ElementTree as ET
 from src.backend.services.k6_service import K6Service
+from src.backend.services.jmeter_service import JMeterService
 
 
 class ExecutionService:
@@ -148,7 +151,34 @@ class ExecutionService:
                     return True
                 except Exception:
                     pass
-        return False
+    @classmethod
+    def _ensure_tdm_libraries(cls, proj_path: Path, testrun_dir: Path):
+        """
+        Stellt sicher, dass die TDM Client Bibliotheken (k6 JS und JMeter Groovy)
+        sowohl im lib-Verzeichnis des Projekts als auch im aktuellen Testrun-Ordner bereitstehen.
+        """
+        try:
+            shared_dir = Path(__file__).resolve().parents[2] / "shared"
+            tdm_js = shared_dir / "tdm.js"
+            tdm_groovy = shared_dir / "TdmClient.groovy"
+            tdm_pkg_groovy = shared_dir / "luprunner" / "tdm" / "TdmClient.groovy"
+
+            for base_dir in [proj_path, testrun_dir]:
+                lib_dir = base_dir / "lib"
+                lib_dir.mkdir(parents=True, exist_ok=True)
+                pkg_dir = lib_dir / "luprunner" / "tdm"
+                pkg_dir.mkdir(parents=True, exist_ok=True)
+
+                if tdm_js.exists():
+                    shutil.copy2(tdm_js, lib_dir / "tdm.js")
+                if tdm_groovy.exists():
+                    shutil.copy2(tdm_groovy, lib_dir / "TdmClient.groovy")
+                if tdm_pkg_groovy.exists():
+                    shutil.copy2(tdm_pkg_groovy, pkg_dir / "TdmClient.groovy")
+                elif tdm_groovy.exists():
+                    shutil.copy2(tdm_groovy, pkg_dir / "TdmClient.groovy")
+        except Exception:
+            pass
 
     @classmethod
     async def run_k6_stream(
@@ -175,6 +205,7 @@ class ExecutionService:
         # 1. Zielverzeichnis testruns/<script_folder> vorbereiten (nur letzte Instanz bleibt)
         testrun_dir = cls.get_testruns_dir(str(proj_path), script_name)
         cls.clean_previous_testrun(testrun_dir)
+        cls._ensure_tdm_libraries(proj_path, testrun_dir)
 
         # 2. Skript-Datei temporär für diesen Run schreiben
         run_script_path = testrun_dir / "run_script.js"
@@ -182,6 +213,16 @@ class ExecutionService:
         run_script_path.write_text(prepared_script, encoding="utf-8")
 
         summary_export_path = testrun_dir / "summary_raw.json"
+
+        # TDM Pre-Flight Replikation für dieses Skript
+        try:
+            from src.backend.services.testdata_service import TestdataService
+            replicated = TestdataService.preflight_replicate_for_script(script_name, script_content)
+            if replicated:
+                joined_pools = ", ".join(replicated)
+                yield f"data: {json.dumps({'type': 'stdout', 'line': f'[TDM] Pre-Flight: {len(replicated)} Testdaten-Pool(s) auf Prod-Redis synchronisiert: {joined_pools}'})}\n\n"
+        except Exception:
+            pass
 
         yield f"data: {json.dumps({'type': 'start', 'script': script_name, 'testrun_dir': str(testrun_dir), 'timestamp': datetime.now(timezone.utc).isoformat()})}\n\n"
 
@@ -513,6 +554,583 @@ export const options = {{
 
         return result
 
+    @staticmethod
+    def _compute_stats(values: List[float]) -> Dict[str, float]:
+        if not values:
+            return {"avg_ms": 0.0, "min_ms": 0.0, "med_ms": 0.0, "max_ms": 0.0, "p90_ms": 0.0, "p95_ms": 0.0}
+        s = sorted(values)
+        n = len(s)
+        avg = sum(s) / n
+        def p(pct: float) -> float:
+            if n == 1:
+                return s[0]
+            idx = int(round((pct / 100.0) * (n - 1)))
+            return s[min(max(idx, 0), n - 1)]
+        return {
+            "avg_ms": round(avg, 2),
+            "min_ms": round(s[0], 2),
+            "med_ms": round(p(50), 2),
+            "max_ms": round(s[-1], 2),
+            "p90_ms": round(p(90), 2),
+            "p95_ms": round(p(95), 2),
+        }
+
+    @classmethod
+    def _extract_jmeter_request_body(cls, sampler_data: str) -> str:
+        if not sampler_data:
+            return ""
+        for marker in ("POST data:\n", "POST data:\r\n", "Upload Data:\n", "Upload Data:\r\n", "Body Data:\n", "Body Data:\r\n"):
+            if marker in sampler_data:
+                part = sampler_data.split(marker, 1)[1]
+                for end_marker in ("\nCookie Data:", "\r\nCookie Data:", "\n[no cookies]", "\r\n[no cookies]", "\nCookie:", "\r\nCookie:"):
+                    if end_marker in part:
+                        part = part.split(end_marker, 1)[0]
+                return part.strip()
+        return ""
+
+    @classmethod
+    def _parse_headers_text(cls, headers_text: str) -> tuple[str, Dict[str, str]]:
+        headers: Dict[str, str] = {}
+        proto = "HTTP/1.1"
+        if not headers_text:
+            return proto, headers
+        lines = headers_text.splitlines()
+        for idx, line in enumerate(lines):
+            line_str = line.strip()
+            if idx == 0 and line_str.startswith("HTTP/"):
+                parts = line_str.split(" ", 2)
+                proto = parts[0]
+                continue
+            if ":" in line_str:
+                k, v = line_str.split(":", 1)
+                k_clean = k.strip()
+                v_clean = v.strip()
+                if k_clean in headers:
+                    headers[k_clean] += f"\n{v_clean}"
+                else:
+                    headers[k_clean] = v_clean
+        return proto, headers
+
+    @classmethod
+    def _parse_sample_element(
+        cls,
+        elem: ET.Element,
+        call_idx: int
+    ) -> Dict[str, Any]:
+        label = (elem.get("lb") or f"Sampler_{call_idx}").strip()
+        try:
+            elapsed = float(elem.get("t", 0))
+        except (ValueError, TypeError):
+            elapsed = 0.0
+        try:
+            latency = float(elem.get("lt", 0))
+        except (ValueError, TypeError):
+            latency = 0.0
+        try:
+            connect = float(elem.get("ct", 0))
+        except (ValueError, TypeError):
+            connect = 0.0
+
+        success_str = str(elem.get("s", "true")).strip().lower()
+        success = success_str in ("true", "1", "yes")
+
+        resp_code_raw = elem.get("rc", "200")
+        try:
+            resp_code = int(resp_code_raw)
+        except (ValueError, TypeError):
+            resp_code = 200 if success else 0
+
+        resp_msg = elem.get("rm", "OK" if success else "Error")
+
+        # URL
+        url_elem = elem.find("java.net.URL")
+        url = url_elem.text.strip() if (url_elem is not None and url_elem.text) else ""
+        if url.lower() in ("null", "none"):
+            url = ""
+
+        # Sampler data
+        sampler_elem = elem.find("samplerData")
+        sampler_data = sampler_elem.text if (sampler_elem is not None and sampler_elem.text) else ""
+
+        # Method
+        method = ""
+        method_elem = elem.find("method")
+        if method_elem is not None and method_elem.text:
+            method = method_elem.text.strip().upper()
+        if not method and sampler_data:
+            first_line = sampler_data.split("\n")[0].strip()
+            tokens = first_line.split()
+            if tokens and tokens[0].upper() in ("GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"):
+                method = tokens[0].upper()
+                if not url and len(tokens) > 1 and tokens[1].startswith("http"):
+                    url = tokens[1]
+
+        if not method:
+            method = "GET" if (url or elem.tag == "httpSample") else "CALL"
+        if not url:
+            url = label or "/"
+
+        # Request Headers
+        req_h_elem = elem.find("requestHeader")
+        req_h_text = req_h_elem.text if (req_h_elem is not None and req_h_elem.text) else ""
+        req_proto, req_headers = cls._parse_headers_text(req_h_text)
+
+        # Request Body
+        req_body = cls._extract_jmeter_request_body(sampler_data)
+        if not req_body and method in ("POST", "PUT", "PATCH") and sampler_data:
+            lines = sampler_data.splitlines()
+            if len(lines) > 1:
+                req_body = "\n".join(lines[1:]).strip()
+
+        # Response Headers
+        res_h_elem = elem.find("responseHeader")
+        res_h_text = res_h_elem.text if (res_h_elem is not None and res_h_elem.text) else ""
+        res_proto, res_headers = cls._parse_headers_text(res_h_text)
+
+        # Response Body
+        res_d_elem = elem.find("responseData")
+        res_body = res_d_elem.text if (res_d_elem is not None and res_d_elem.text) else ""
+
+        if not res_body and not success:
+            for ass in elem.findall("assertionResult"):
+                fail_msg = ass.find("failureMessage")
+                if fail_msg is not None and fail_msg.text:
+                    res_body = fail_msg.text.strip()
+                    break
+        if not res_body and not success:
+            res_body = resp_msg
+
+        return {
+            "call_index": call_idx,
+            "request_id": f"jmeter-{call_idx}",
+            "duration_ms": elapsed,
+            "latency_ms": latency,
+            "connect_ms": connect,
+            "success": success,
+            "label": label,
+            "request": {
+                "method": method,
+                "url": url,
+                "label": label,
+                "proto": req_proto or "HTTP/1.1",
+                "headers": req_headers,
+                "body": req_body
+            },
+            "response": {
+                "status": resp_code,
+                "status_text": resp_msg,
+                "proto": res_proto or "HTTP/1.1",
+                "headers": res_headers,
+                "body": res_body
+            }
+        }
+
+    @classmethod
+    def _process_jmeter_results(cls, results_jtl_path: Path) -> tuple[List[Dict[str, Any]], Dict[str, Any]]:
+        completed_calls: List[Dict[str, Any]] = []
+        result_metrics: Dict[str, Any] = {
+            "http_req_duration": {},
+            "group_duration": {},
+            "groups": [],
+            "ttfb": {},
+            "ttr": {},
+            "connecting": {},
+            "tls_handshaking": {},
+            "total_requests": 0,
+            "failed_requests": 0,
+            "checks": {"passed": 0, "failed": 0}
+        }
+        if not results_jtl_path.exists():
+            return completed_calls, result_metrics
+
+        try:
+            content = results_jtl_path.read_text(encoding="utf-8", errors="replace").strip()
+            if not content:
+                return completed_calls, result_metrics
+
+            durations: List[float] = []
+            latencies: List[float] = []
+            connect_times: List[float] = []
+            ttrs: List[float] = []
+            groups_map: Dict[str, List[float]] = {}
+            failed_count = 0
+
+            # 1. XML-Format erkennen & parsen
+            if content.startswith("<"):
+                try:
+                    root = ET.fromstring(content)
+                    leaf_nodes: List[tuple[ET.Element, Optional[str]]] = []
+
+                    def collect_elements(node: ET.Element, current_group: Optional[str] = None):
+                        children = [c for c in node if c.tag in ("httpSample", "sample")]
+                        node_label = (node.get("lb") or "").strip()
+
+                        if children:
+                            # Composite Node (z.B. Transaction Controller) -> Group erfassen
+                            tx_name = node_label or current_group or "Transaction"
+                            try:
+                                tx_elapsed = float(node.get("t", 0))
+                            except (ValueError, TypeError):
+                                tx_elapsed = 0.0
+                            if tx_name not in groups_map:
+                                groups_map[tx_name] = []
+                            groups_map[tx_name].append(tx_elapsed)
+
+                            for child in children:
+                                collect_elements(child, current_group=tx_name)
+                        else:
+                            # Einzelner Leaf-Sampler
+                            # Ignoriere leere Transaction-Controller ohne Kinder und ohne URL
+                            is_empty_tx = (
+                                node.tag == "sample" and
+                                node.find("java.net.URL") is None and
+                                node.find("samplerData") is None and
+                                "transaction" in (node.get("rm") or "").lower()
+                            )
+                            if not is_empty_tx:
+                                leaf_nodes.append((node, current_group))
+
+                    for child in root:
+                        if child.tag in ("httpSample", "sample"):
+                            collect_elements(child, current_group=None)
+
+                    # Leaf nodes in Calls & Metriken umwandeln
+                    for node, group_name in leaf_nodes:
+                        call_obj = cls._parse_sample_element(node, len(completed_calls) + 1)
+                        completed_calls.append(call_obj)
+
+                        durations.append(call_obj["duration_ms"])
+                        latencies.append(call_obj["latency_ms"])
+                        connect_times.append(call_obj["connect_ms"])
+                        ttrs.append(max(0.0, call_obj["duration_ms"] - call_obj["latency_ms"]))
+
+                        if not call_obj["success"]:
+                            failed_count += 1
+
+                        # Falls kein übergeordneter Transaction Controller existiert, Sampler-Label als Gruppe nutzen
+                        g_label = group_name or call_obj["label"]
+                        if not group_name:
+                            if g_label not in groups_map:
+                                groups_map[g_label] = []
+                            groups_map[g_label].append(call_obj["duration_ms"])
+
+                    # Assertions zählen
+                    assertion_passed = 0
+                    assertion_failed = 0
+                    for node, _ in leaf_nodes:
+                        for ass in node.findall("assertionResult"):
+                            fail = ass.find("failure")
+                            err = ass.find("error")
+                            is_fail = (fail is not None and fail.text == "true") or (err is not None and err.text == "true")
+                            if is_fail:
+                                assertion_failed += 1
+                            else:
+                                assertion_passed += 1
+
+                    if assertion_passed + assertion_failed > 0:
+                        result_metrics["checks"] = {
+                            "passed": assertion_passed,
+                            "failed": assertion_failed
+                        }
+                    else:
+                        result_metrics["checks"] = {
+                            "passed": len(durations) - failed_count,
+                            "failed": failed_count
+                        }
+
+                except Exception as xml_err:
+                    print(f"[ExecutionService] Fehler beim Parsen des JMeter XML: {xml_err}")
+
+            # 2. CSV-Fallback
+            if not completed_calls and not content.startswith("<"):
+                first_line = content.split("\n", 1)[0]
+                delimiter = "\t" if "\t" in first_line else ","
+                reader = csv.DictReader(content.splitlines(), delimiter=delimiter)
+
+                idx = 0
+                for row in reader:
+                    label = (row.get("label") or f"Sampler_{idx + 1}").strip()
+                    try:
+                        elapsed = float(row.get("elapsed", 0))
+                    except (ValueError, TypeError):
+                        elapsed = 0.0
+                    try:
+                        latency = float(row.get("Latency", 0))
+                    except (ValueError, TypeError):
+                        latency = 0.0
+                    try:
+                        connect = float(row.get("Connect", 0))
+                    except (ValueError, TypeError):
+                        connect = 0.0
+
+                    resp_msg = row.get("responseMessage", "OK")
+                    raw_url = (row.get("URL") or "").strip()
+
+                    # Transaction Controller in CSV überspringen (nicht als HTTP-Call werten)
+                    if (not raw_url or raw_url.lower() in ("null", "none")) and "transaction" in resp_msg.lower():
+                        if label not in groups_map:
+                            groups_map[label] = []
+                        groups_map[label].append(elapsed)
+                        continue
+
+                    idx += 1
+                    durations.append(elapsed)
+                    latencies.append(latency)
+                    connect_times.append(connect)
+                    ttrs.append(max(0.0, elapsed - latency))
+
+                    if label not in groups_map:
+                        groups_map[label] = []
+                    groups_map[label].append(elapsed)
+
+                    success_str = str(row.get("success", "true")).strip().lower()
+                    success = success_str in ("true", "1", "yes")
+                    if not success:
+                        failed_count += 1
+
+                    resp_code_raw = row.get("responseCode", "200")
+                    try:
+                        resp_code = int(resp_code_raw)
+                    except (ValueError, TypeError):
+                        resp_code = 0 if not success else 200
+
+                    url = raw_url if (raw_url and raw_url.lower() not in ("null", "none")) else label
+                    failure_msg = row.get("failureMessage", "") or ""
+
+                    completed_calls.append({
+                        "call_index": idx,
+                        "request_id": f"jmeter-{idx}",
+                        "duration_ms": elapsed,
+                        "request": {
+                            "method": "GET" if url != label else "CALL",
+                            "url": url,
+                            "label": label,
+                            "proto": "HTTP/1.1",
+                            "headers": {},
+                            "body": ""
+                        },
+                        "response": {
+                            "status": resp_code,
+                            "status_text": resp_msg,
+                            "headers": {},
+                            "body": failure_msg if failure_msg else ""
+                        }
+                    })
+
+                result_metrics["checks"] = {
+                    "passed": len(durations) - failed_count,
+                    "failed": failed_count
+                }
+
+            result_metrics["http_req_duration"] = cls._compute_stats(durations)
+            result_metrics["ttfb"] = cls._compute_stats(latencies)
+            result_metrics["ttr"] = cls._compute_stats(ttrs)
+            result_metrics["connecting"] = cls._compute_stats(connect_times)
+            result_metrics["total_requests"] = len(durations)
+            result_metrics["failed_requests"] = failed_count
+
+            groups_list = []
+            for g_name, g_durs in groups_map.items():
+                g_stats = cls._compute_stats(g_durs)
+                groups_list.append({
+                    "name": g_name,
+                    **g_stats
+                })
+            result_metrics["groups"] = groups_list
+            if durations:
+                all_group_durs = [d for durs in groups_map.values() for d in durs]
+                result_metrics["group_duration"] = cls._compute_stats(all_group_durs if all_group_durs else durations)
+
+        except Exception as e:
+            print(f"[ExecutionService] Fehler beim Parsen von JTL: {e}")
+
+        return completed_calls, result_metrics
+
+    @classmethod
+    async def run_jmeter_stream(
+        cls,
+        project_disk_path: str,
+        script_name: str,
+        script_content: str,
+        run_id: Optional[str] = None
+    ) -> AsyncGenerator[str, None]:
+        """
+        Führt einen Apache JMeter Testplan (.jmx) aus, streamt das Protokoll live via SSE und
+        speichert die Ergebnisse im Projekt unter 'testruns/<script_name>/'.
+        """
+        jmeter_bin = JMeterService.find_jmeter_binary()
+        if not jmeter_bin:
+            yield f"data: {json.dumps({'type': 'error', 'message': 'Apache JMeter binary nicht gefunden. Bitte installieren Sie JMeter (z.B. per brew install jmeter oder JMETER_HOME setzen).'})}\n\n"
+            return
+
+        proj_path = Path(project_disk_path).resolve()
+        if not proj_path.exists():
+            yield f"data: {json.dumps({'type': 'error', 'message': f'Projektpfad existiert nicht: {proj_path}'})}\n\n"
+            return
+
+        # 1. Zielverzeichnis vorbereiten
+        testrun_dir = cls.get_testruns_dir(str(proj_path), script_name)
+        cls.clean_previous_testrun(testrun_dir)
+        cls._ensure_tdm_libraries(proj_path, testrun_dir)
+
+        # 2. .jmx Skript temporär in den Testrun-Ordner schreiben
+        run_script_path = testrun_dir / "run_script.jmx"
+        run_script_path.write_text(script_content, encoding="utf-8")
+
+        results_jtl_path = testrun_dir / "results.jtl"
+        jmeter_log_path = testrun_dir / "jmeter.log"
+
+        # TDM Pre-Flight Replikation für dieses Skript
+        try:
+            from src.backend.services.testdata_service import TestdataService
+            replicated = TestdataService.preflight_replicate_for_script(script_name, script_content)
+            if replicated:
+                joined_pools = ", ".join(replicated)
+                yield f"data: {json.dumps({'type': 'stdout', 'line': f'[TDM] Pre-Flight: {len(replicated)} Testdaten-Pool(s) auf Prod-Redis synchronisiert: {joined_pools}'})}\n\n"
+        except Exception:
+            pass
+
+        yield f"data: {json.dumps({'type': 'start', 'script': script_name, 'testrun_dir': str(testrun_dir), 'timestamp': datetime.now(timezone.utc).isoformat()})}\n\n"
+
+        shared_dir = Path(__file__).resolve().parents[2] / "shared"
+        cp_dirs = [
+            str(shared_dir),
+            str(proj_path / "lib"),
+            str(proj_path),
+            str(testrun_dir / "lib"),
+            str(testrun_dir)
+        ]
+        cp_arg = ":".join(cp_dirs)
+        redis_url = os.environ.get("LUP_REDIS_URL", "redis://localhost:6380")
+        redis_host = os.environ.get("LUP_REDIS_HOST", "localhost")
+        redis_port = os.environ.get("LUP_REDIS_PORT", "6380")
+
+        cmd = [
+            jmeter_bin,
+            "-n",
+            "-t", str(run_script_path),
+            "-l", str(results_jtl_path),
+            "-j", str(jmeter_log_path),
+            f"-Juser.classpath={cp_arg}",
+            f"-Jgroovy.classpath={cp_arg}",
+            f"-JLUP_REDIS_URL={redis_url}",
+            f"-JLUP_REDIS_HOST={redis_host}",
+            f"-JLUP_REDIS_PORT={redis_port}",
+            "-Jjmeter.save.saveservice.output_format=xml",
+            "-Jjmeter.save.saveservice.response_data=true",
+            "-Jjmeter.save.saveservice.samplerData=true",
+            "-Jjmeter.save.saveservice.requestHeaders=true",
+            "-Jjmeter.save.saveservice.responseHeaders=true",
+            "-Jjmeter.save.saveservice.url=true",
+            "-Jjmeter.save.saveservice.response_code=true",
+            "-Jjmeter.save.saveservice.response_message=true",
+            "-Jjmeter.save.saveservice.successful=true",
+            "-Jjmeter.save.saveservice.thread_name=true",
+            "-Jjmeter.save.saveservice.time=true",
+            "-Jjmeter.save.saveservice.latency=true",
+            "-Jjmeter.save.saveservice.connect_time=true",
+            "-Jjmeter.save.saveservice.subresults=true",
+            "-Jjmeter.save.saveservice.assertions=true",
+            "-Jjmeter.save.saveservice.bytes=true",
+        ]
+
+        full_logs: List[str] = []
+        run_key = str(run_id) if run_id else f"{str(proj_path)}:{script_name}"
+        process: Optional[asyncio.subprocess.Process] = None
+
+        try:
+            process = await asyncio.create_subprocess_exec(
+                *cmd,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+                limit=32 * 1024 * 1024,
+                cwd=str(proj_path),
+                env={
+                    **os.environ,
+                    "JVM_ARGS": os.environ.get("JVM_ARGS", "-Xms512m -Xmx1024m")
+                }
+            )
+            cls.active_processes[run_key] = process
+
+            queue: asyncio.Queue = asyncio.Queue()
+
+            async def stream_reader(stream, is_stderr: bool):
+                remainder = ""
+                try:
+                    while True:
+                        chunk = await stream.read(64 * 1024)
+                        if not chunk:
+                            if remainder:
+                                await queue.put((remainder, is_stderr))
+                            break
+                        text = remainder + chunk.decode("utf-8", errors="replace")
+                        lines = text.split("\n")
+                        remainder = lines.pop()
+                        for l in lines:
+                            await queue.put((l + "\n", is_stderr))
+                except Exception as e:
+                    await queue.put((f"[READER ERROR] {e}\n", is_stderr))
+                finally:
+                    await queue.put((None, is_stderr))
+
+            stdout_task = asyncio.create_task(stream_reader(process.stdout, False))
+            stderr_task = asyncio.create_task(stream_reader(process.stderr, True))
+
+            done_streams = 0
+            while done_streams < 2:
+                item = await queue.get()
+                line, is_stderr = item
+                if line is None:
+                    done_streams += 1
+                    continue
+
+                full_logs.append(line)
+                display_text = line if len(line) <= 8000 else (line[:4000] + "\n... [Gekürzt] ...\n")
+                yield f"data: {json.dumps({'type': 'log', 'text': display_text, 'is_stderr': is_stderr})}\n\n"
+
+            await stdout_task
+            await stderr_task
+            await process.wait()
+
+            # 3. JTL-Ergebnisse analysieren
+            completed_calls, metrics_summary = cls._process_jmeter_results(results_jtl_path)
+
+            for call in completed_calls:
+                yield f"data: {json.dumps({'type': 'call', 'call': call})}\n\n"
+
+            # 4. Dateien im Testrun-Ordner abspeichern
+            summary_file = testrun_dir / "summary.json"
+            summary_content = {
+                "script_name": script_name,
+                "project_disk_path": str(proj_path),
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "exit_code": process.returncode,
+                "total_calls": len(completed_calls),
+                "metrics": metrics_summary
+            }
+            summary_file.write_text(json.dumps(summary_content, indent=2), encoding="utf-8")
+
+            traffic_file = testrun_dir / "traffic.json"
+            traffic_file.write_text(json.dumps(completed_calls, indent=2), encoding="utf-8")
+
+            log_file = testrun_dir / "jmeter_console.log"
+            log_file.write_text("".join(full_logs), encoding="utf-8")
+
+            yield f"data: {json.dumps({'type': 'done', 'exit_code': process.returncode, 'summary': summary_content, 'testrun_dir': str(testrun_dir)})}\n\n"
+
+        except Exception as e:
+            yield f"data: {json.dumps({'type': 'error', 'message': f'Laufzeitfehler bei JMeter-Ausführung: {str(e)}'})}\n\n"
+        finally:
+            cls.active_processes.pop(run_key, None)
+            if process and process.returncode is None:
+                try:
+                    process.terminate()
+                    await asyncio.sleep(0.1)
+                    if process.returncode is None:
+                        process.kill()
+                except Exception:
+                    pass
+
     @classmethod
     def get_latest_testrun(cls, project_disk_path: str, script_name: str) -> Optional[Dict[str, Any]]:
         """Gibt die gespeicherten Daten des letzten Testruns zurück."""
@@ -531,6 +1149,26 @@ export const options = {{
             "summary": summary,
             "traffic": traffic
         }
+
+    @classmethod
+    def get_testrun_file(cls, project_disk_path: str, script_name: str, filename: str) -> Optional[Dict[str, Any]]:
+        """Liest den Dateiinhalt einer beliebigen Testrun-Datei aus (summary.json, traffic.json, jmeter_console.log, results.jtl)."""
+        testrun_dir = cls.get_testruns_dir(project_disk_path, script_name)
+        if not testrun_dir.exists():
+            return None
+        safe_filename = Path(filename).name
+        target_file = testrun_dir / safe_filename
+        if not target_file.exists() or not target_file.is_file():
+            return None
+        try:
+            content = target_file.read_text(encoding="utf-8", errors="replace")
+            return {
+                "filename": safe_filename,
+                "content": content,
+                "size": target_file.stat().st_size
+            }
+        except Exception:
+            return None
 
     @classmethod
     def get_all_testrun_statuses(cls, project_disk_path: str) -> Dict[str, Dict[str, Any]]:

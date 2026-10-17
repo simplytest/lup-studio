@@ -127,18 +127,55 @@ class TestRun(Base):
     release = relationship("ProjectRelease", back_populates="test_runs")
 
 
+class RedisInstance(Base):
+    __tablename__ = "redis_instances"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(100), unique=True, nullable=False)
+    master_url = Column(String(255), default="redis://localhost:6382/0", nullable=False)
+    prod_url = Column(String(255), default="redis://localhost:6380/0", nullable=False)
+    docker_prod_url = Column(String(255), default="redis://luprunner-redis:6379/0", nullable=False)
+    is_default = Column(Boolean, default=False, nullable=False)
+    status = Column(String(32), default="ONLINE", nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+
+    data_pools = relationship("DataPool", back_populates="instance", cascade="all, delete-orphan")
+
+
 class DataPool(Base):
     __tablename__ = "data_pools"
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=True, index=True)
+    instance_id = Column(UUID(as_uuid=True), ForeignKey("redis_instances.id", ondelete="SET NULL"), nullable=True, index=True)
     name = Column(String(255), nullable=False)
-    format = Column(String(32), default="csv", nullable=False) # 'csv' oder 'json'
+    format = Column(String(32), default="columnar", nullable=False)  # 'columnar', 'csv', 'sql'
+    scope = Column(String(32), default="shared", nullable=False)     # 'shared', 'script_scoped'
+    target_script_name = Column(String(255), nullable=True)
+    description = Column(Text, nullable=True)
     total_records = Column(Integer, default=0, nullable=False)
     file_path = Column(String(1024), nullable=True)
     created_at = Column(DateTime(timezone=True), default=utc_now)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
 
     project = relationship("Project", back_populates="data_pools")
+    instance = relationship("RedisInstance", back_populates="data_pools")
+    columns = relationship("DataPoolColumn", back_populates="pool", cascade="all, delete-orphan")
+
+
+class DataPoolColumn(Base):
+    __tablename__ = "data_pool_columns"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    pool_id = Column(UUID(as_uuid=True), ForeignKey("data_pools.id", ondelete="CASCADE"), nullable=False, index=True)
+    column_name = Column(String(100), nullable=False)
+    data_type = Column(String(32), default="unique", nullable=False)  # 'unique', 'reusable', 'virtual'
+    generator_type = Column(String(32), default="none", nullable=False)  # 'none', 'seq', 'rnd_int', 'rnd_string', 'date_time'
+    generator_config_json = Column(JSONB, default=dict, nullable=False)
+    total_items = Column(Integer, default=0, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+
+    pool = relationship("DataPool", back_populates="columns")
 
 
 class UserSession(Base):
@@ -200,5 +237,56 @@ class SlaClass(Base):
     __table_args__ = (
         Index("idx_sla_owner_global", "owner_id", "is_global"),
         Index("idx_sla_project", "project_id"),
+    )
+
+
+class RegisteredAgent(Base):
+    __tablename__ = "registered_agents"
+
+    id = Column(String(64), primary_key=True)  # z. B. 'agent-1', UUID oder Hostname-Hash
+    hostname = Column(String(255), nullable=False)
+    ip_address = Column(String(45), nullable=False)
+    physical_ip = Column(String(64), nullable=True)
+    agent_version = Column(String(32), default="1.0.0", nullable=True)
+    agent_type = Column(String(32), default="docker_linux", nullable=False)  # docker_linux, linux_vm, windows
+    cpu_cores = Column(Integer, default=1, nullable=False)
+    memory_total_mb = Column(Integer, default=1024, nullable=False)
+    group_name = Column(String(100), default="Default Group", nullable=False)
+    notes = Column(Text, default="", nullable=True)
+    config_json = Column(JSONB, default=dict, nullable=False)
+    is_disabled = Column(Boolean, default=False, nullable=False)
+    capabilities_json = Column(JSONB, default=dict, nullable=False)
+    status = Column(String(32), default="IDLE", nullable=False)  # IDLE, BOOKED, RUNNING, DRAINING, DISABLED, OFFLINE
+    active_run_id = Column(String(64), nullable=True)
+    current_metrics_json = Column(JSONB, default=dict, nullable=False)  # {"cpu_pct": 5.2, "mem_pct": 22.4, "vus": 0}
+    last_heartbeat = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+    registered_at = Column(DateTime(timezone=True), default=utc_now, nullable=False)
+
+    bookings = relationship("AgentBooking", back_populates="agent", cascade="all, delete-orphan")
+
+    __table_args__ = (
+        Index("idx_agent_status_heartbeat", "status", "last_heartbeat"),
+    )
+
+
+class AgentBooking(Base):
+    __tablename__ = "agent_bookings"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    agent_id = Column(String(64), ForeignKey("registered_agents.id", ondelete="CASCADE"), nullable=False, index=True)
+    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    booked_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    run_id = Column(String(64), nullable=True)
+    start_time = Column(DateTime(timezone=True), nullable=False)
+    end_time = Column(DateTime(timezone=True), nullable=False)
+    status = Column(String(32), default="RESERVED", nullable=False)  # RESERVED, ACTIVE, RELEASED, CANCELLED
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+
+    agent = relationship("RegisteredAgent", back_populates="bookings")
+    project = relationship("Project")
+    user = relationship("User")
+
+    __table_args__ = (
+        Index("idx_agent_booking_collision", "agent_id", "start_time", "end_time", "status"),
     )
 

@@ -1,0 +1,3 @@
+# luprunner bin directory
+# Contains executable runners and local engine distributions.
+# Large distributions (k6, apache-jmeter-*) are provisioned via scripts/setup_binaries.sh

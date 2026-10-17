@@ -14,7 +14,7 @@ export class SaveAsModal {
     this.currentContent = null;
   }
 
-  open({ project, script, currentContent = null }) {
+  open({ project, script, currentContent = null, initialEngine = null }) {
     this.close();
     if (!project || !script) return;
 
@@ -23,15 +23,49 @@ export class SaveAsModal {
     this.currentContent = currentContent;
 
     const isHar = (script.name || '').toLowerCase().endsWith('.har');
-    this.selectedEngine = (script.target_engine === 'jmeter' || (script.name || '').toLowerCase().endsWith('.jmx')) ? 'jmeter' : 'k6_http';
+    this.selectedEngine = initialEngine || script.target_engine || (
+      (script.name || '').toLowerCase().endsWith('.jmx') 
+        ? 'jmeter' 
+        : ((script.name || '').toLowerCase().endsWith('.browser.js') ? 'k6_browser' : 'k6_http')
+    );
 
-    const dotIdx = script.name.lastIndexOf('.');
-    const prefix = dotIdx !== -1 ? script.name.substring(0, dotIdx) : script.name;
-    let ext = dotIdx !== -1 ? script.name.substring(dotIdx) : '';
-    if (!isHar) {
-      ext = this.selectedEngine === 'jmeter' ? '.jmx' : '.js';
+    const isGuid = (str) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(str || '').trim());
+    const opts = script.script_options_json || {};
+    const manifest = opts.har_studio_manifest || {};
+    const targetUrl = manifest.target_url || opts.target_url || opts.recording_context?.target_url || '';
+
+    let prefix = '';
+    if (targetUrl) {
+      try {
+        const u = new URL(targetUrl.startsWith('http') ? targetUrl : `https://${targetUrl}`);
+        if (u.hostname && !isGuid(u.hostname)) prefix = u.hostname.replace(/^www\./i, '');
+      } catch (_) {}
     }
-    const suggestedName = `${prefix}_copy${ext}`;
+
+    if (!prefix) {
+      const candidate = script.display_name || opts.display_name || '';
+      if (candidate && !isGuid(candidate)) {
+        let clean = candidate.trim();
+        prefix = clean.includes(' - ') ? clean.split(' - ')[0].trim().replace(/^www\./i, '') : clean.replace(/^www\./i, '');
+      }
+    }
+
+    if (!prefix) {
+      const raw = (script.name || '').replace(/\.har$/i, '').replace(/\.browser\.js$/i, '').replace(/\.jmx$/i, '').replace(/\.js$/i, '').trim();
+      prefix = isGuid(raw) ? 'test' : raw;
+    }
+
+    let ext = '';
+    if (isHar) {
+      ext = '.har';
+    } else if (this.selectedEngine === 'jmeter') {
+      ext = '.jmx';
+    } else if (this.selectedEngine === 'k6_browser') {
+      ext = '.browser.js';
+    } else {
+      ext = '.js';
+    }
+    const suggestedName = script.id && !isHar && script.name && !isGuid(script.name) ? `${prefix}_copy${ext}` : `${prefix}${ext}`;
 
     const folders = this.project.folders || [];
     let defaultFolderId = script.folder_id || '';
@@ -64,42 +98,6 @@ export class SaveAsModal {
         nameInput.select();
       }
     }
-
-    // Engine Selector Event Handling
-    const engineRadios = modal.querySelectorAll('input[name="save_as_engine"]');
-    const hintTextEl = modal.querySelector('#save-as-hint-text');
-    engineRadios.forEach(radio => {
-      radio.addEventListener('change', () => {
-        this.selectedEngine = radio.value;
-        const currentVal = nameInput ? nameInput.value.trim() : '';
-
-        if (this.selectedEngine === 'jmeter') {
-          if (nameInput) {
-            nameInput.value = currentVal.replace(/\.js$/i, '') + (currentVal.endsWith('.jmx') ? '' : '.jmx');
-          }
-          if (hintTextEl) hintTextEl.textContent = 'Dateiendung .jmx für Apache JMeter.';
-        } else {
-          if (nameInput) {
-            nameInput.value = currentVal.replace(/\.jmx$/i, '') + (currentVal.endsWith('.js') ? '' : '.js');
-          }
-          if (hintTextEl) hintTextEl.textContent = 'Dateiendung .js für Grafana k6.';
-        }
-
-        // Card Styles aktualisieren
-        modal.querySelectorAll('#save-as-engine-selector label').forEach(lbl => {
-          const r = lbl.querySelector('input');
-          if (r && r.checked) {
-            if (r.value === 'jmeter') {
-              lbl.className = 'flex items-center gap-2 p-2 rounded border cursor-pointer transition select-none bg-amber-500/10 border-amber-500 text-amber-400 font-semibold';
-            } else {
-              lbl.className = 'flex items-center gap-2 p-2 rounded border cursor-pointer transition select-none bg-indigo-500/10 border-indigo-500 text-indigo-400 font-semibold';
-            }
-          } else {
-            lbl.className = 'flex items-center gap-2 p-2 rounded border cursor-pointer transition select-none bg-[var(--bg-subtle)] border-[var(--border-color)] text-[var(--text-muted)] hover:border-[var(--border-hover)]';
-          }
-        });
-      });
-    });
 
     modal.querySelector('#btn-close-save-as')?.addEventListener('click', () => this.close());
     modal.querySelector('#btn-cancel-save-as')?.addEventListener('click', () => this.close());
@@ -151,13 +149,38 @@ export class SaveAsModal {
     }
 
     const isHar = (this.script?.name || '').toLowerCase().endsWith('.har');
-    if (isHar && !newName.toLowerCase().endsWith('.har')) {
-      newName = `${newName}.har`;
-    } else if (!isHar) {
-      if (this.selectedEngine === 'jmeter' && !newName.toLowerCase().endsWith('.jmx')) {
-        newName = `${newName.replace(/\.js$/i, '')}.jmx`;
-      } else if (this.selectedEngine === 'k6_http' && !newName.toLowerCase().endsWith('.js')) {
-        newName = `${newName.replace(/\.jmx$/i, '')}.js`;
+    const lower = newName.toLowerCase();
+
+    if (isHar) {
+      const dot = newName.lastIndexOf('.');
+      if (dot > 0 && !lower.endsWith('.har')) {
+        this.showError(`Ungültige Dateiendung: Für HAR-Dateien muss die Dateiendung '.har' lauten (oder weggelassen werden).`);
+        return;
+      }
+      if (!lower.endsWith('.har')) newName += '.har';
+    } else {
+      if (this.selectedEngine === 'jmeter') {
+        const dot = newName.lastIndexOf('.');
+        if (dot > 0 && !lower.endsWith('.jmx')) {
+          this.showError(`Ungültige Dateiendung: Für Apache JMeter muss die Dateiendung '.jmx' lauten (oder weggelassen werden).`);
+          return;
+        }
+        if (!lower.endsWith('.jmx')) newName += '.jmx';
+      } else if (this.selectedEngine === 'k6_browser') {
+        const dot = newName.lastIndexOf('.');
+        if (dot > 0 && !lower.endsWith('.browser.js')) {
+          this.showError(`Ungültige Dateiendung: Für k6 Browser muss die Dateiendung '.browser.js' lauten (oder weggelassen werden).`);
+          return;
+        }
+        if (!lower.endsWith('.browser.js')) newName += '.browser.js';
+      } else {
+        // k6_http
+        const dot = newName.lastIndexOf('.');
+        if (dot > 0 && (!lower.endsWith('.js') || lower.endsWith('.browser.js'))) {
+          this.showError(`Ungültige Dateiendung: Für k6 HTTP muss die Dateiendung '.js' lauten (oder weggelassen werden).`);
+          return;
+        }
+        if (!lower.endsWith('.js')) newName += '.js';
       }
     }
 

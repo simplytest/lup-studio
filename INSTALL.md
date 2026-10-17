@@ -24,38 +24,47 @@ Diese Dokumentation dient menschlichen Administratoren sowie **automatisierten I
 | Komponente | Version | Zweck | Installationsbefehl (Ubuntu / Debian) | Installationsbefehl (macOS) |
 |---|---|---|---|---|
 | **Python** | `>= 3.11` | Backend, Controller, DAL, Agenten | `sudo apt install python3 python3-venv python3-pip` | `brew install python` |
+| **Java JRE/JDK** | `>= 11` | Laufzeitumgebung für Apache JMeter | `sudo apt install openjdk-17-jre-headless` | `brew install openjdk@17` |
 | **Git** | `>= 2.30` | Versionierung physischer Workspaces | `sudo apt install git` | `brew install git` |
 | **Grafana k6** | `>= 0.50` | Lasttest-Engine für moderne Lasttests | *(siehe Abschnitt 3)* | `brew install k6` |
+| **Apache JMeter**| `>= 5.6` | Lasttest-Engine & JMX-Editor/Executor | *(siehe Abschnitt 3)* | `brew install jmeter` |
 | **PostgreSQL** | `>= 15.0` | Single Point of Truth (Workspaces, Releases, Sessions) | `sudo apt install postgresql` | `brew install postgresql@15` |
 | **Redis** | `>= 7.0` | High-Speed Testdaten-Pools & Worker IPC | `sudo apt install redis-server` | `brew install redis` |
 | **Docker** | `>= 24.0` | *(Optional)* Schnelle Bereitstellung der Infrastruktur | `sudo apt install docker.io docker-compose-v2` | OrbStack oder Docker Desktop |
 
 ---
 
-## 3. Installation von Grafana k6
+## 3. Installation der Lasttest-Engines (k6 & Apache JMeter)
 
-### Option A: Debian / Ubuntu (Offizielles Grafana Repo)
+### Option A: Automatisierte Embedded-Bereitstellung (Empfohlen für Standalone & Cluster-Agenten)
+Für ein komplett autarkes Deployment besitzt luprunner ein automatisiertes Provisioning-Skript, das k6 und Apache JMeter direkt in das projektinterne `bin/`-Verzeichnis installiert:
 ```bash
-sudo gpg -k
-sudo gpg --no-default-keyring --keyring /usr/share/keyrings/k6-archive-keyring.gpg --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys C5AD17C747E3415A3642D57D77C6C491D34EE24C
-echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main" | sudo tee /etc/apt/sources.list.d/k6.list
-sudo apt-get update
-sudo apt-get install k6
+./scripts/setup_binaries.sh
 ```
+Dies lädt und konfiguriert:
+- `bin/k6`: Standalone Grafana k6 Binary
+- `bin/apache-jmeter-5.6.3/`: Vollständige Apache JMeter Distribution
+- `bin/jmeter`: Autarker Start-Wrapper (setzt `JMETER_HOME` und JVM-Speichereinstellungen automatisch)
 
-### Option B: macOS (Homebrew)
-```bash
-brew install k6
-```
+---
 
-### Option C: Standalone Linux Binary (Architekturunabhängig)
-```bash
-curl -L -o /tmp/k6.tar.gz https://github.com/grafana/k6/releases/download/v0.53.0/k6-v0.53.0-linux-amd64.tar.gz
-tar -xzf /tmp/k6.tar.gz -C /tmp/
-sudo mv /tmp/k6-v0.53.0-linux-amd64/k6 /usr/local/bin/
-sudo chmod +x /usr/local/bin/k6
-k6 version
-```
+### Option B: Grafana k6 System-Installation
+- **Debian / Ubuntu:**
+  ```bash
+  sudo gpg -k
+  sudo gpg --no-default-keyring --keyring /usr/share/keyrings/k6-archive-keyring.gpg --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys C5AD17C747E3415A3642D57D77C6C491D34EE24C
+  echo "deb [signed-by=/usr/share/keyrings/k6-archive-keyring.gpg] https://dl.k6.io/deb stable main" | sudo tee /etc/apt/sources.list.d/k6.list
+  sudo apt-get update && sudo apt-get install k6
+  ```
+- **macOS:** `brew install k6`
+
+---
+
+### Option C: Apache JMeter System-Installation
+- **Debian / Ubuntu:** `sudo apt-get install jmeter`
+- **macOS:** `brew install jmeter`
+- **Manueller Download:** Entpacken nach `~/.local/bin/jmeter` oder Setzen von `JMETER_BIN_PATH` in `.env`
+
 
 ---
 
@@ -154,6 +163,9 @@ print('✅ Controller Healthcheck OK:', res.json())
 
 res_k6 = requests.get('http://localhost:9100/api/v1/system/k6-status')
 print('✅ k6 Engine Status:', res_k6.json())
+
+res_jmeter = requests.get('http://localhost:9100/api/v1/system/jmeter-status')
+print('✅ Apache JMeter Status:', res_jmeter.json())
 
 res_browsers = requests.get('http://localhost:9100/api/v1/recording/browsers')
 print('✅ Verfügbare Browser für Aufzeichnung:', [b['name'] for b in res_browsers.json() if b['installed']])

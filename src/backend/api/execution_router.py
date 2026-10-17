@@ -49,12 +49,20 @@ async def run_script_stream(
 
     script_content = (body.content if body and body.content is not None else script.content) or ""
 
-    generator = ExecutionService.run_k6_stream(
-        project_disk_path=project_disk_path,
-        script_name=script.name,
-        script_content=script_content,
-        run_id=str(script_id)
-    )
+    if script.name.lower().endswith(".jmx"):
+        generator = ExecutionService.run_jmeter_stream(
+            project_disk_path=project_disk_path,
+            script_name=script.name,
+            script_content=script_content,
+            run_id=str(script_id)
+        )
+    else:
+        generator = ExecutionService.run_k6_stream(
+            project_disk_path=project_disk_path,
+            script_name=script.name,
+            script_content=script_content,
+            run_id=str(script_id)
+        )
 
     return StreamingResponse(
         generator,
@@ -113,6 +121,36 @@ def get_latest_testrun(
         return {"testrun": None}
 
     return {"testrun": res}
+
+
+@router.get("/testrun-file/{project_id}/{script_id}/{filename}")
+def get_testrun_file(
+    project_id: uuid.UUID,
+    script_id: uuid.UUID,
+    filename: str,
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """Liest den Dateiinhalt einer Testrun-Datei (z.B. summary.json, traffic.json, jmeter_console.log, results.jtl) aus."""
+    proj_repo = ProjectRepository(db)
+    project = proj_repo.get_by_id(project_id, current_user.id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden")
+
+    script_repo = ScriptRepository(db)
+    script = script_repo.get_script(script_id, project_id)
+    if not script:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skript nicht gefunden")
+
+    project_disk_path = project.config_json.get("local_disk_path") if project.config_json else None
+    if not project_disk_path:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Projekt hat keinen lokalen Pfad")
+
+    res = ExecutionService.get_testrun_file(project_disk_path, script.name, filename)
+    if not res:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Datei nicht gefunden")
+
+    return res
 
 
 @router.get("/statuses/{project_id}")

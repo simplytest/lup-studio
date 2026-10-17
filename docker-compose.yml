@@ -33,6 +33,21 @@ services:
       timeout: 5s
       retries: 5
 
+  luprunner-redis-master:
+    image: redis:7-alpine
+    container_name: luprunner-redis-master
+    restart: unless-stopped
+    command: redis-server --appendonly yes
+    ports:
+      - "6382:6379"
+    volumes:
+      - redis_master_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
   luprunner-influxdb:
     image: influxdb:2.7-alpine
     container_name: luprunner-influxdb
@@ -76,8 +91,35 @@ services:
       context: ./docker/har-to-k6
     container_name: luprunner-har-to-k6
 
+  luprunner-agent-1:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.agent
+    container_name: luprunner-agent-1
+    restart: unless-stopped
+    environment:
+      - LUP_AGENT_ID=agent-docker-01
+      - LUP_AGENT_IP=luprunner-agent-1
+      - LUP_PHYSICAL_IP=127.0.0.1
+      - LUP_PHYSICAL_HOSTNAME=docker-node-01
+      - LUP_AGENT_VERSION=1.0.0
+      - LUP_CONTROLLER_URL=http://host.docker.internal:9100
+      - LUP_CLUSTER_LISTENER_PORT=9110
+      - LUP_LOCAL_INFLUXDB_URL=http://luprunner-influxdb:8086
+      - LUP_CENTRAL_INFLUXDB_URL=http://luprunner-influxdb:8086
+      - LUP_MASTER_REDIS_URL=redis://luprunner-redis:6379/0
+    ports:
+      - "9115:9115"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - luprunner-redis
+      - luprunner-postgres
+      - luprunner-influxdb
+
 volumes:
   postgres_data:
   redis_data:
+  redis_master_data:
   influxdb_data:
   grafana_data:

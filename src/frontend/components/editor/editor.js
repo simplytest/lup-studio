@@ -4,8 +4,11 @@
  * Strikte Clean-Code-Trennung: Reiner Controller ohne Inline-HTML (AGENTS.md Regel 1).
  */
 
-import { renderEditorTemplate, renderSnippetTooltipHtml } from './editor.template.js';
+import { renderEditorTemplate, renderSnippetTooltipHtml, renderReplaceWithTestdataModalTemplate } from './editor.template.js';
 import { SNIPPET_CATEGORIES, EDITOR_SNIPPETS } from './editor_snippets.js';
+import { JMeterTreeView } from './jmeter_tree_view.js';
+import { renderJMeterToolbarTemplate } from './jmeter_tree_view.template.js';
+import { JMETER_PALETTE_CATEGORIES } from './jmeter_palette.template.js';
 
 export class Editor {
   constructor(onContentChanged, onSaveShortcut, onSaveAsShortcut = null) {
@@ -35,6 +38,60 @@ export class Editor {
     this.projectTasks = [];
     this.activeScript = null;
     this.project = null;
+
+    // Apache JMeter Visuelle Baumansicht & Komponenten-Palette
+    this.jmeterViewMode = 'tree'; // 'tree' | 'code'
+    this.jmeterPaletteSearchQuery = '';
+    this.jmeterPaletteCollapsedCats = new Set();
+    this.jmeterInsertPosition = 'after'; // 'after' | 'before' | 'child'
+    this.noScriptHelperMode = localStorage.getItem('luprunner_no_script_helper_mode') || 'k6';
+
+    this.jmeterTreeView = new JMeterTreeView({
+      onXmlChanged: (newXml) => {
+        this.currentCode = newXml;
+        if (this.monacoInstance) {
+          this.isSilentUpdate = true;
+          this.monacoInstance.setValue(newXml);
+          this.isSilentUpdate = false;
+        }
+        if (this.onContentChanged) {
+          this.onContentChanged(newXml);
+        }
+      },
+      onViewModeChanged: (mode) => {
+        this.jmeterViewMode = mode;
+        this.jmeterTreeView.setViewMode(mode);
+        if (mode === 'code') {
+          const xml = this.jmeterTreeView.serializeXml();
+          this.currentCode = xml;
+          if (this.monacoInstance) {
+            this.isSilentUpdate = true;
+            const model = this.monacoInstance.getModel();
+            if (model) {
+              window.monaco.editor.setModelLanguage(model, 'xml');
+            }
+            this.monacoInstance.setValue(xml);
+            this.isSilentUpdate = false;
+          }
+        } else if (mode === 'tree') {
+          const code = this.monacoInstance ? this.monacoInstance.getValue() : this.currentCode;
+          this.jmeterTreeView.loadXml(code, true);
+        }
+        this.updateViewModes();
+        this.layout();
+      },
+      onSelectionChanged: () => {
+        this.updateHelperPanel();
+      },
+      onTogglePalette: () => {
+        this.setHelperCollapsed(!this.isHelperCollapsed);
+      },
+      onSaveShortcut: () => {
+        if (this.onSaveShortcut) {
+          this.onSaveShortcut(this.getValue());
+        }
+      }
+    });
   }
 
   setActiveScript(script, project = null) {
@@ -43,7 +100,9 @@ export class Editor {
       this.project = project;
       this.projectTasks = project?.config_json?.tasks || [];
     }
+    this.jmeterTreeView.setContext(project || this.project, script);
     this.updateHelperPanel();
+    this.updateViewModes();
   }
 
   setProjectTasks(tasks = []) {
@@ -602,20 +661,14 @@ ${thresholdLines.join(',\n')}
     return { categories, categorySnippetsMap, totalCount, linkedTasks: taskData.linkedTasks };
   }
 
-  render(container) {
-    if (!container) return;
-    this.container = container;
-
-    // Falls der Editor-Host bereits existiert, nur Helper-Panel aktualisieren
-    if (container.querySelector('#monaco-host')) {
-      this.updateHelperPanel();
-      this.layout();
-      return;
-    }
-
+  _getEditorTemplateParams(customOverrides = {}) {
+    const hasScript = !!this.activeScript && this.currentFilename !== 'readme.txt';
+    const isJmx = hasScript 
+      ? (this.currentFilename || '').endsWith('.jmx')
+      : (this.noScriptHelperMode === 'jmeter');
     const { categories, categorySnippetsMap, totalCount, linkedTasks } = this.getTreeData();
 
-    container.innerHTML = renderEditorTemplate({
+    return {
       isHelperCollapsed: this.isHelperCollapsed,
       helperWidth: this.helperWidth,
       searchQuery: this.helperSearchQuery,
@@ -623,8 +676,32 @@ ${thresholdLines.join(',\n')}
       categorySnippetsMap,
       collapsedCategoryIds: this.collapsedCategoryIds,
       totalSnippetsCount: totalCount,
-      linkedTasks
-    });
+      linkedTasks,
+      isJmx,
+      hasActiveScript: hasScript,
+      noScriptHelperMode: this.noScriptHelperMode,
+      jmeterViewMode: this.jmeterViewMode,
+      jmeterPaletteSearchQuery: this.jmeterPaletteSearchQuery,
+      jmeterPaletteCollapsedCats: this.jmeterPaletteCollapsedCats,
+      jmeterInsertPosition: this.jmeterInsertPosition,
+      jmeterHasSelection: !!this.jmeterTreeView?.selectedNode,
+      ...customOverrides
+    };
+  }
+
+  render(container) {
+    if (!container) return;
+    this.container = container;
+
+    // Falls der Editor-Host bereits existiert, nur Helper-Panel & JMeter View aktualisieren
+    if (container.querySelector('#monaco-host')) {
+      this.updateHelperPanel();
+      this.updateViewModes();
+      this.layout();
+      return;
+    }
+
+    container.innerHTML = renderEditorTemplate(this._getEditorTemplateParams());
 
     if (window.lucide) window.lucide.createIcons();
 
@@ -637,6 +714,8 @@ ${thresholdLines.join(',\n')}
     } else {
       window.addEventListener('monaco-ready', () => this.initMonaco(), { once: true });
     }
+
+    this.updateViewModes();
   }
 
   bindEvents() {
@@ -659,6 +738,17 @@ ${thresholdLines.join(',\n')}
       };
     }
 
+    // Globaler Cmd+S / Ctrl+S Listener für JMeter Baumansicht
+    window.addEventListener('keydown', (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 's' && !e.shiftKey) {
+        const isJmx = (this.currentFilename || '').endsWith('.jmx');
+        if (isJmx && this.jmeterViewMode === 'tree') {
+          e.preventDefault();
+          if (this.onSaveShortcut) this.onSaveShortcut(this.getValue());
+        }
+      }
+    });
+
     const btnCreateTask = this.container.querySelector('#btn-editor-create-task');
     if (btnCreateTask) {
       btnCreateTask.onclick = () => {
@@ -669,16 +759,14 @@ ${thresholdLines.join(',\n')}
     }
 
     // 1. Expand Button (wenn Panel minimiert ist)
-    const btnExpand = this.container.querySelector('#btn-expand-editor-helper');
-    if (btnExpand) {
-      btnExpand.onclick = () => this.setHelperCollapsed(false);
-    }
+    this.container.querySelectorAll('#btn-expand-editor-helper').forEach(btn => {
+      btn.onclick = () => this.setHelperCollapsed(false);
+    });
 
-    // 2. Collapse Button (im Panel Header)
-    const btnCollapse = this.container.querySelector('#btn-collapse-editor-helper');
-    if (btnCollapse) {
-      btnCollapse.onclick = () => this.setHelperCollapsed(true);
-    }
+    // 2. Collapse Button (im Panel Header - für k6 & JMeter Palette)
+    this.container.querySelectorAll('#btn-collapse-editor-helper').forEach(btn => {
+      btn.onclick = () => this.setHelperCollapsed(true);
+    });
 
     // 2b. Expand All / Collapse All Tree Buttons
     const btnExpandAll = this.container.querySelector('#btn-tree-expand-all');
@@ -742,6 +830,105 @@ ${thresholdLines.join(',\n')}
 
     // 6. Snippet Aktionen, Doppelklick & Mouse-Over Tooltip
     this.bindSnippetInteractions();
+
+    // 7. JMeter Komponenten-Palette Events
+    this.bindJMeterPaletteEvents();
+
+    // 8. Modus-Combobox wenn kein Skript geöffnet ist
+    const selectNoScript = this.container.querySelector('#select-no-script-helper-mode');
+    if (selectNoScript) {
+      selectNoScript.onchange = (e) => {
+        this.noScriptHelperMode = e.target.value;
+        localStorage.setItem('luprunner_no_script_helper_mode', this.noScriptHelperMode);
+        this.updateHelperPanel();
+      };
+    }
+  }
+
+  bindJMeterPaletteEvents() {
+    if (!this.container) return;
+
+    // Position-Buttons (Danach / Davor / Hinein)
+    this.container.querySelectorAll('.btn-palette-pos').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const pos = btn.getAttribute('data-pos');
+        if (pos) {
+          this.jmeterInsertPosition = pos;
+          this.jmeterTreeView.insertPosition = pos;
+          this.updateHelperPanel();
+        }
+      };
+    });
+
+    // Palette Suche
+    const jmxSearchInput = this.container.querySelector('#jmeter-palette-search-input');
+    if (jmxSearchInput) {
+      jmxSearchInput.oninput = (e) => {
+        this.jmeterPaletteSearchQuery = e.target.value;
+        if (this.jmeterPaletteSearchQuery.trim()) {
+          this.jmeterPaletteCollapsedCats.clear();
+        }
+        this.updateHelperPanel();
+      };
+    }
+
+    const btnClearJmxSearch = this.container.querySelector('#btn-clear-jmeter-search');
+    if (btnClearJmxSearch) {
+      btnClearJmxSearch.onclick = () => {
+        this.jmeterPaletteSearchQuery = '';
+        this.updateHelperPanel();
+      };
+    }
+
+    // Kategorie Auf-/Zuklappen
+    this.container.querySelectorAll('[data-toggle-palette-cat]').forEach(header => {
+      header.onclick = (e) => {
+        e.stopPropagation();
+        const catId = header.getAttribute('data-toggle-palette-cat');
+        if (this.jmeterPaletteCollapsedCats.has(catId)) {
+          this.jmeterPaletteCollapsedCats.delete(catId);
+        } else {
+          this.jmeterPaletteCollapsedCats.add(catId);
+        }
+        this.updateHelperPanel();
+      };
+    });
+
+    const btnJmxExpandAll = this.container.querySelector('#btn-jmx-palette-expand-all');
+    if (btnJmxExpandAll) {
+      btnJmxExpandAll.onclick = () => {
+        this.jmeterPaletteCollapsedCats.clear();
+        this.updateHelperPanel();
+      };
+    }
+
+    const btnJmxCollapseAll = this.container.querySelector('#btn-jmx-palette-collapse-all');
+    if (btnJmxCollapseAll) {
+      btnJmxCollapseAll.onclick = () => {
+        JMETER_PALETTE_CATEGORIES.forEach(c => this.jmeterPaletteCollapsedCats.add(c.id));
+        this.updateHelperPanel();
+      };
+    }
+
+    // Element Hinzufügen (Klick auf ein aktives / implementiertes Element)
+    this.container.querySelectorAll('[data-jmeter-add-tag]').forEach(item => {
+      item.onclick = (e) => {
+        e.stopPropagation();
+        const tag = item.getAttribute('data-jmeter-add-tag');
+        if (!tag) return;
+
+        if (this.jmeterViewMode === 'code') {
+          if (this.monacoInstance) {
+            this.jmeterTreeView.loadXml(this.monacoInstance.getValue(), true);
+          }
+          this.jmeterViewMode = 'tree';
+          this.updateViewModes();
+        }
+
+        this.jmeterTreeView.addElement(tag, this.jmeterInsertPosition);
+      };
+    });
   }
 
   saveCollapsedCategories() {
@@ -930,27 +1117,19 @@ ${thresholdLines.join(',\n')}
     this.hideTooltip();
     this.isHelperCollapsed = !!collapsed;
     localStorage.setItem('luprunner_editor_helper_collapsed', String(this.isHelperCollapsed));
-
-    if (this.container) {
-      const { categories, categorySnippetsMap, totalCount, linkedTasks } = this.getTreeData();
-      this.container.innerHTML = renderEditorTemplate({
-        isHelperCollapsed: this.isHelperCollapsed,
-        helperWidth: this.helperWidth,
-        searchQuery: this.helperSearchQuery,
-        categories,
-        categorySnippetsMap,
-        collapsedCategoryIds: this.collapsedCategoryIds,
-        totalSnippetsCount: totalCount,
-        linkedTasks
-      });
-
-      if (window.lucide) window.lucide.createIcons();
-      this.bindEvents();
-
-      // Monaco Host neu binden
-      this.rebindMonacoHost();
-      this.layout();
+    if (this.jmeterTreeView) {
+      this.jmeterTreeView.setHelperCollapsed(this.isHelperCollapsed);
     }
+
+    if (!this.container) return;
+
+    const helperSplitter = this.container.querySelector('#editor-helper-splitter');
+    if (helperSplitter) {
+      helperSplitter.classList.toggle('hidden', this.isHelperCollapsed);
+    }
+
+    this.updateHelperPanel();
+    this.layout();
   }
 
   updateHelperPanel() {
@@ -958,32 +1137,31 @@ ${thresholdLines.join(',\n')}
     const panel = this.container.querySelector('#editor-helper-panel');
     if (!panel) return;
 
-    const { categories, categorySnippetsMap, totalCount, linkedTasks } = this.getTreeData();
-
-    // Scroll Position sichern
+    // Scroll Position sichern (nur wenn nicht eingeklappt)
     const scrollEl = panel.querySelector('[data-scroll-key="editor-snippets-scroll"]');
     const scrollTop = scrollEl ? scrollEl.scrollTop : 0;
+    const jmxScrollEl = panel.querySelector('#jmeter-palette-scroll');
+    const jmxScrollTop = jmxScrollEl ? jmxScrollEl.scrollTop : 0;
 
     const tempContainer = document.createElement('div');
-    tempContainer.innerHTML = renderEditorTemplate({
-      isHelperCollapsed: false,
-      helperWidth: this.helperWidth,
-      searchQuery: this.helperSearchQuery,
-      categories,
-      categorySnippetsMap,
-      collapsedCategoryIds: this.collapsedCategoryIds,
-      totalSnippetsCount: totalCount,
-      linkedTasks
-    });
+    tempContainer.innerHTML = renderEditorTemplate(this._getEditorTemplateParams({
+      isHelperCollapsed: this.isHelperCollapsed
+    }));
 
     const newPanel = tempContainer.querySelector('#editor-helper-panel');
     if (newPanel) {
+      panel.style.width = newPanel.style.width;
+      panel.className = newPanel.className;
       panel.innerHTML = newPanel.innerHTML;
       if (window.lucide) window.lucide.createIcons();
       this.bindEvents();
 
-      const newScrollEl = panel.querySelector('[data-scroll-key="editor-snippets-scroll"]');
-      if (newScrollEl) newScrollEl.scrollTop = scrollTop;
+      if (!this.isHelperCollapsed) {
+        const newScrollEl = panel.querySelector('[data-scroll-key="editor-snippets-scroll"]');
+        if (newScrollEl) newScrollEl.scrollTop = scrollTop;
+        const newJmxScrollEl = panel.querySelector('#jmeter-palette-scroll');
+        if (newJmxScrollEl) newJmxScrollEl.scrollTop = jmxScrollTop;
+      }
     }
   }
 
@@ -1072,6 +1250,22 @@ ${thresholdLines.join(',\n')}
       }
     });
 
+    // Kontextmenü-Aktion: "🔄 Durch Testdaten ersetzen..."
+    this.monacoInstance.addAction({
+      id: 'luprunner-replace-with-testdata',
+      label: '🔄 Durch Testdaten ersetzen...',
+      contextMenuGroupId: 'modification',
+      contextMenuOrder: 1.5,
+      precondition: 'editorHasSelection',
+      run: (ed) => {
+        const selection = ed.getSelection();
+        const selectedText = ed.getModel().getValueInRange(selection);
+        if (selectedText && selectedText.trim().length > 0) {
+          this.openReplaceWithTestdataModal(selectedText, selection);
+        }
+      }
+    });
+
     // HAR-Archiv Paste Erkennung & Auto-Konvertierung
     this.monacoInstance.onDidPaste(async () => {
       const currentVal = this.monacoInstance.getValue();
@@ -1123,19 +1317,120 @@ ${thresholdLines.join(',\n')}
     this.currentCode = code;
     this.currentFilename = filename;
 
-    if (!this.monacoInstance) return;
-
-    this.isSilentUpdate = true;
-    const model = this.monacoInstance.getModel();
-    if (model) {
-      window.monaco.editor.setModelLanguage(model, this.detectLanguage(filename));
-      this.monacoInstance.setValue(code);
+    const isJmx = filename.endsWith('.jmx');
+    if (isJmx) {
+      this.jmeterTreeView.setContext(this.project, this.activeScript || { name: filename });
+      this.jmeterTreeView.loadXml(code, true);
     }
-    this.isSilentUpdate = false;
+
+    if (this.monacoInstance) {
+      this.isSilentUpdate = true;
+      const model = this.monacoInstance.getModel();
+      if (model) {
+        window.monaco.editor.setModelLanguage(model, this.detectLanguage(filename));
+        this.monacoInstance.setValue(code);
+      }
+      this.isSilentUpdate = false;
+    }
+
+    this.updateHelperPanel();
+    this.updateViewModes();
+    this.layout();
   }
 
   getValue() {
+    const isJmx = (this.currentFilename || '').endsWith('.jmx');
+    if (isJmx && this.jmeterViewMode === 'tree') {
+      return this.jmeterTreeView.serializeXml();
+    }
     return this.monacoInstance ? this.monacoInstance.getValue() : this.currentCode;
+  }
+
+  updateViewModes() {
+    if (!this.container) return;
+    const isJmx = (this.currentFilename || '').endsWith('.jmx');
+    if (this.jmeterTreeView) {
+      this.jmeterTreeView.isHelperCollapsed = this.isHelperCollapsed;
+    }
+    const visualHost = this.container.querySelector('#jmeter-visual-host');
+    const codeToolbarHost = this.container.querySelector('#jmeter-code-toolbar-host');
+    const monacoHost = this.container.querySelector('#monaco-host');
+    const helperPanel = this.container.querySelector('#editor-helper-panel');
+    const helperSplitter = this.container.querySelector('#editor-helper-splitter');
+
+    // Helper Panel Splitter nach isHelperCollapsed steuern
+    if (helperSplitter) {
+      helperSplitter.classList.toggle('hidden', this.isHelperCollapsed);
+    }
+    this.updateHelperPanel();
+
+    if (isJmx) {
+      if (this.jmeterViewMode === 'tree') {
+        this.jmeterTreeView.setViewMode('tree');
+        if (visualHost) {
+          visualHost.classList.remove('hidden');
+          visualHost.classList.add('flex', 'flex-col');
+          this.jmeterTreeView.render(visualHost);
+        }
+        if (codeToolbarHost) codeToolbarHost.classList.add('hidden');
+        if (monacoHost) monacoHost.classList.add('hidden');
+      } else {
+        this.jmeterTreeView.setViewMode('code');
+        if (visualHost) {
+          visualHost.classList.add('hidden');
+          visualHost.classList.remove('flex', 'flex-col');
+        }
+        if (codeToolbarHost) {
+          codeToolbarHost.classList.remove('hidden');
+          codeToolbarHost.innerHTML = renderJMeterToolbarTemplate({
+            activeViewMode: 'code',
+            filename: this.currentFilename,
+            isLaunching: this.jmeterTreeView.isLaunching,
+            isHelperCollapsed: this.isHelperCollapsed
+          });
+          if (window.lucide) window.lucide.createIcons();
+          this.bindJMeterCodeToolbarEvents(codeToolbarHost);
+        }
+        if (monacoHost) {
+          monacoHost.classList.remove('hidden');
+          this.layout();
+        }
+      }
+    } else {
+      if (visualHost) {
+        visualHost.classList.add('hidden');
+        visualHost.classList.remove('flex', 'flex-col');
+      }
+      if (codeToolbarHost) codeToolbarHost.classList.add('hidden');
+      if (monacoHost) monacoHost.classList.remove('hidden');
+      this.layout();
+    }
+  }
+
+  bindJMeterCodeToolbarEvents(toolbarEl) {
+    if (!toolbarEl) return;
+    const btnTree = toolbarEl.querySelector('#btn-jmx-toggle-tree');
+    if (btnTree) {
+      btnTree.onclick = () => {
+        const latestXml = this.monacoInstance ? this.monacoInstance.getValue() : this.currentCode;
+        this.jmeterViewMode = 'tree';
+        this.jmeterTreeView.setViewMode('tree');
+        this.jmeterTreeView.loadXml(latestXml, true);
+        this.updateViewModes();
+      };
+    }
+    const btnLaunch = toolbarEl.querySelector('#btn-jmx-launch-gui');
+    if (btnLaunch) {
+      btnLaunch.onclick = () => this.jmeterTreeView.launchJMeterGui();
+    }
+    const btnReload = toolbarEl.querySelector('#btn-jmx-reload-from-disk');
+    if (btnReload) {
+      btnReload.onclick = () => this.jmeterTreeView.reloadFromDisk();
+    }
+    const btnExpand = toolbarEl.querySelector('#btn-expand-editor-helper');
+    if (btnExpand) {
+      btnExpand.onclick = () => this.setHelperCollapsed(false);
+    }
   }
 
   setReadOnly(readOnly) {
@@ -1147,6 +1442,214 @@ ${thresholdLines.join(',\n')}
   layout() {
     if (this.monacoInstance) {
       this.monacoInstance.layout();
+      requestAnimationFrame(() => {
+        if (this.monacoInstance) this.monacoInstance.layout();
+      });
+    }
+  }
+
+  /**
+   * Öffnet das Kontext-Modal zum Ersetzen des markierten Werts mit TDM-Testdaten
+   */
+  async openReplaceWithTestdataModal(selectedText, selection) {
+    let pools = [];
+    try {
+      const res = await fetch('/api/v1/tdm/pools');
+      if (res.ok) {
+        pools = await res.json();
+      }
+    } catch (err) {
+      console.warn('Konnte TDM-Pools nicht laden:', err);
+    }
+
+    const modalContainer = document.getElementById('modal-container') || document.body;
+    let modalWrapper = document.getElementById('editor-tdm-modal-wrapper');
+    if (!modalWrapper) {
+      modalWrapper = document.createElement('div');
+      modalWrapper.id = 'editor-tdm-modal-wrapper';
+      modalContainer.appendChild(modalWrapper);
+    }
+
+    modalWrapper.innerHTML = renderReplaceWithTestdataModalTemplate({
+      pools: pools,
+      selectedText: selectedText
+    });
+    if (window.lucide) window.lucide.createIcons({ root: modalWrapper });
+
+    const poolSelect = modalWrapper.querySelector('#select-tdm-pool');
+    const colSelect = modalWrapper.querySelector('#select-tdm-col');
+    const prevIter = modalWrapper.querySelector('#preview-iteration-syntax');
+    const prevNext = modalWrapper.querySelector('#preview-next-syntax');
+    const chkTemplate = modalWrapper.querySelector('#chk-use-template-interpolation');
+
+    const updateColumns = () => {
+      if (!poolSelect || !colSelect) return;
+      const selectedPoolName = poolSelect.value;
+      const pool = pools.find(p => p.name === selectedPoolName);
+      colSelect.innerHTML = '';
+      if (pool && pool.columns && pool.columns.length > 0) {
+        pool.columns.forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = c.column_name;
+          opt.textContent = `${c.column_name} (${c.data_type || 'unique'})`;
+          colSelect.appendChild(opt);
+        });
+      } else {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = 'Keine Spalten vorhanden';
+        colSelect.appendChild(opt);
+      }
+      updatePreviews();
+    };
+
+    const updatePreviews = () => {
+      const col = colSelect?.value || 'SPALTE';
+      const useTmpl = chkTemplate?.checked ?? true;
+      if (prevIter) {
+        prevIter.textContent = useTmpl ? `\${vars.${col}}` : `vars.${col}`;
+      }
+      if (prevNext) {
+        prevNext.textContent = useTmpl ? `\${vars.next.${col}}` : `vars.next.${col}`;
+      }
+    };
+
+    if (poolSelect) {
+      poolSelect.addEventListener('change', updateColumns);
+      updateColumns();
+    }
+    if (colSelect) {
+      colSelect.addEventListener('change', updatePreviews);
+    }
+    if (chkTemplate) {
+      chkTemplate.addEventListener('change', updatePreviews);
+    }
+
+    const closeModal = () => {
+      modalWrapper.innerHTML = '';
+    };
+    modalWrapper.querySelectorAll('.btn-close-modal').forEach(btn => {
+      btn.addEventListener('click', closeModal);
+    });
+
+    const confirmBtn = modalWrapper.querySelector('#btn-confirm-replace-testdata');
+    if (confirmBtn) {
+      confirmBtn.addEventListener('click', async () => {
+        const poolName = poolSelect?.value;
+        const colName = colSelect?.value;
+        if (!poolName || !colName) {
+          alert('Bitte wähle einen Testdaten-Pool und eine Spalte aus.');
+          return;
+        }
+
+        const modeInput = modalWrapper.querySelector('input[name="tdm-mode"]:checked');
+        const mode = modeInput ? modeInput.value : 'iteration';
+        const useTmpl = chkTemplate?.checked ?? true;
+        const autoBoilerplate = modalWrapper.querySelector('#chk-auto-inject-boilerplate')?.checked ?? true;
+
+        const expr = (mode === 'next') ? `vars.next.${colName}` : `vars.${colName}`;
+        const replacement = useTmpl ? `\${${expr}}` : expr;
+
+        // 1. Monaco Edit ausführen
+        this.monacoInstance.executeEdits('replace-with-testdata', [{
+          range: selection,
+          text: replacement,
+          forceMoveMarkers: true
+        }]);
+
+        // 2. TDM-Boilerplate im Code sicherstellen
+        if (autoBoilerplate) {
+          this._ensureTdmBoilerplateInCode(poolName);
+        }
+
+        // 3. Metadaten (tdm_pools) im Skript / Manifest hinterlegen
+        await this._registerTdmPoolInScriptMetadata(poolName);
+
+        closeModal();
+
+        // 4. Benachrichtigung / Feedback
+        const msg = `Ersetzt durch '${replacement}' & Pool '${poolName}' im Skript-Manifest verknüpft.`;
+        if (window.outputTerminalAddLog) {
+          window.outputTerminalAddLog(`[TDM] ${msg}`);
+        }
+        if (this.onContentChanged) {
+          this.onContentChanged(this.getValue());
+        }
+      });
+    }
+  }
+
+  /**
+   * Stellt sicher, dass das TDM-Grundgerüst (Import, vars.bind, teardown) im k6-Code vorhanden ist
+   */
+  _ensureTdmBoilerplateInCode(poolName) {
+    let code = this.monacoInstance.getValue();
+    let modified = false;
+
+    // 1. Import & Init sicherstellen
+    if (!code.includes("from './lib/tdm.js'") && !code.includes("from './tdm.js'")) {
+      const importBlock = "import { TdmClient } from './lib/tdm.js';\n\nconst tdm = new TdmClient();\ntdm.connect();\n\n";
+      code = importBlock + code;
+      modified = true;
+    } else if (!code.includes("new TdmClient(")) {
+      code = code + "\n\nconst tdm = new TdmClient();\ntdm.connect();\n";
+      modified = true;
+    }
+
+    // 2. vars.bind(poolName) in default function sicherstellen
+    const bindRegex = new RegExp(`tdm\\.bind\\s*\\(\\s*['"]${poolName}['"]\\s*\\)`);
+    if (!bindRegex.test(code)) {
+      const defaultFuncRegex = /export\s+default\s+function\s*\([^\)]*\)\s*\{/;
+      const match = code.match(defaultFuncRegex);
+      if (match) {
+        const insertPos = match.index + match[0].length;
+        const bindStatement = `\n  const vars = tdm.bind('${poolName}');`;
+        code = code.slice(0, insertPos) + bindStatement + code.slice(insertPos);
+        modified = true;
+      }
+    }
+
+    // 3. Teardown sicherstellen
+    if (!code.includes("tdm.disconnect()") && !code.includes("export function teardown")) {
+      code += "\n\nexport function teardown() {\n  tdm.disconnect();\n}\n";
+      modified = true;
+    }
+
+    if (modified) {
+      this.isSilentUpdate = true;
+      this.monacoInstance.setValue(code);
+      this.isSilentUpdate = false;
+    }
+  }
+
+  /**
+   * Speichert die verknüpften Pools (tdm_pools) in den Skript-Metadaten
+   */
+  async _registerTdmPoolInScriptMetadata(poolName) {
+    if (!this.activeScript || !this.project) return;
+    try {
+      const currentOpts = Object.assign({}, this.activeScript.script_options_json || {});
+      const pools = Array.isArray(currentOpts.tdm_pools) ? [...currentOpts.tdm_pools] : [];
+      if (!pools.includes(poolName)) {
+        pools.push(poolName);
+        currentOpts.tdm_pools = pools;
+        this.activeScript.script_options_json = currentOpts;
+
+        const token = localStorage.getItem('luprunner_token');
+        await fetch(`/api/v1/projects/${this.project.id}/scripts/${this.activeScript.id}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+          },
+          body: JSON.stringify({
+            content: this.getValue(),
+            script_options_json: currentOpts
+          })
+        });
+      }
+    } catch (e) {
+      console.warn('Fehler beim Aktualisieren der Skript-Metadaten:', e);
     }
   }
 }

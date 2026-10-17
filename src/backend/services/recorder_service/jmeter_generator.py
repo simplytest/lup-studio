@@ -104,12 +104,22 @@ class JMeterGenerator:
         tg_hash_tree = ET.SubElement(test_plan_hash_tree, "hashTree")
 
         # 5. Einträge nach Transaktionsgruppen / Pagerefs ordnen
+        page_title_map = {}
+        for p in har_data.get("log", {}).get("pages", []):
+            if p.get("id"):
+                page_title_map[p["id"]] = p.get("title") or p["id"]
+        if groups:
+            for g in groups:
+                if g.get("id"):
+                    page_title_map[g["id"]] = g.get("name") or g["id"]
+
         grouped_entries: Dict[str, List[Dict[str, Any]]] = {}
         for entry in entries:
             pageref = entry.get("pageref") or "01_Startseite"
-            if pageref not in grouped_entries:
-                grouped_entries[pageref] = []
-            grouped_entries[pageref].append(entry)
+            tx_name = page_title_map.get(pageref, pageref)
+            if tx_name not in grouped_entries:
+                grouped_entries[tx_name] = []
+            grouped_entries[tx_name].append(entry)
 
         if not grouped_entries and entries:
             grouped_entries["01_Startseite"] = entries
@@ -184,7 +194,7 @@ class JMeterGenerator:
                 # Header Manager
                 headers = req.get("headers", [])
                 safe_headers = [h for h in headers if h.get("name", "").lower() in (
-                    "content-type", "accept", "user-agent", "authorization", "x-requested-with"
+                    "content-type", "accept", "user-agent", "authorization", "x-requested-with", "referer", "origin"
                 )]
                 if safe_headers:
                     header_mgr = ET.SubElement(sampler_hash_tree, "HeaderManager", {
@@ -246,5 +256,9 @@ class JMeterGenerator:
             ET.SubElement(tx_hash_tree, "hashTree")
 
         # XML Pretty Print / Dekodierung
+        try:
+            ET.indent(jmeter_test_plan, space="  ")
+        except Exception:
+            pass
         xml_bytes = ET.tostring(jmeter_test_plan, encoding="utf-8", xml_declaration=True)
         return xml_bytes.decode("utf-8")

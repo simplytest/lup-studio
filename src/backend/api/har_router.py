@@ -1,3 +1,6 @@
+import os
+import shutil
+import subprocess
 import uuid
 import json
 import hashlib
@@ -23,6 +26,12 @@ from src.backend.services.git_workspace_service import GitWorkspaceService
 router = APIRouter(prefix="/api/v1/projects/{project_id}/har", tags=["HAR Studio"])
 
 
+class HarCatalogLinkRequest(BaseModel):
+    file_name: str
+    sha256_hash: Optional[str] = None
+    source_disk_path: Optional[str] = None
+
+
 class HarAnalyzeRequest(BaseModel):
     script_id: Optional[uuid.UUID] = None
     har_content: Optional[str] = None
@@ -45,16 +54,10 @@ class HarGenerateRequest(BaseModel):
 
 
 def _find_har_text_for_script(script: ProjectScript, project, s_repo: ScriptRepository) -> Optional[str]:
-    # 1. Wenn die Datei selbst eine .har Datei ist
-    if script.name.endswith(".har") and (script.content or script.raw_har_content):
-        return script.content or script.raw_har_content
-
-    # 2. Wenn das Skript verknüpften raw_har_content besitzt
-    if script.raw_har_content:
-        return script.raw_har_content
-
-    # 3. Wenn im Recipe ein source_har_id hinterlegt ist
     recipe = (script.script_options_json or {}).get("har_recipe")
+    source_har_file = recipe.get("source_har_file") if recipe else None
+
+    # 1. Wenn im Recipe ein source_har_id hinterlegt ist
     if recipe and recipe.get("source_har_id"):
         try:
             source_script = s_repo.get_script(uuid.UUID(recipe["source_har_id"]), project.id)
@@ -63,7 +66,7 @@ def _find_har_text_for_script(script: ProjectScript, project, s_repo: ScriptRepo
         except Exception:
             pass
 
-    # 4. Suche auf Festplatte
+    # 2. Suche auf Festplatte
     if project.config_json and project.config_json.get("local_disk_path"):
         proj_disk = Path(project.config_json["local_disk_path"])
         stem = Path(script.name).stem
@@ -73,18 +76,34 @@ def _find_har_text_for_script(script: ProjectScript, project, s_repo: ScriptRepo
         search_dirs.append(proj_disk / "recordings")
         search_dirs.append(proj_disk)
 
+        candidate_names = []
+        if source_har_file:
+            candidate_names.append(source_har_file)
+        if script.name.endswith(".har"):
+            candidate_names.append(script.name)
+        candidate_names.extend([f"{stem}.har", f"{stem}.original.har"])
+
         for d in search_dirs:
             if not d.exists():
                 continue
-            for name in [f"{stem}.original.har", f"{stem}.har"]:
+            for name in candidate_names:
                 candidate = d / name
-                if candidate.exists():
+                if candidate.exists() and candidate.is_file():
                     return candidate.read_text(encoding="utf-8", errors="replace")
 
         # Recursive search fallback
         for candidate in proj_disk.rglob("*.har"):
-            if candidate.stem.lower() in [f"{stem}.original".lower(), stem.lower()]:
+            cand_stem = candidate.stem.lower()
+            if cand_stem in [stem.lower(), f"{stem}.original".lower()]:
                 return candidate.read_text(encoding="utf-8", errors="replace")
+            if source_har_file and candidate.name.lower() == source_har_file.lower():
+                return candidate.read_text(encoding="utf-8", errors="replace")
+
+    # 3. Fallback: Falls noch in DB vorhanden
+    if script.content and script.name.endswith(".har"):
+        return script.content
+    if script.raw_har_content:
+        return script.raw_har_content
 
     return None
 
@@ -516,3 +535,250 @@ def generate_script_from_studio(
         "conflict": False,
         "script": ScriptResponse.model_validate(result_script).model_dump()
     }
+
+
+@router.get("/catalog")
+def get_har_catalog(
+    project_id: uuid.UUID,
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Liefert einen Katalog aller auf dem Server vorhandenen HAR-Aufnahmen
+    inklusive Dateigröße, SHA-256 Hash, Referenzzähler und Status im aktuellen Projekt.
+    """
+    p_repo = ProjectRepository(db)
+    current_proj = p_repo.get_by_id(project_id, current_user.id)
+    if not current_proj:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
+
+    all_projects = p_repo.list_by_owner(current_user.id)
+    all_db_scripts = db.query(ProjectScript).all()
+
+    # Aktuelle Skripte/Aufnahmen dieses Projekts
+    curr_script_names = {s.name.lower() for s in all_db_scripts if s.project_id == project_id}
+    curr_script_hashes = {
+        (s.script_options_json or {}).get("sha256_hash")
+        for s in all_db_scripts
+        if s.project_id == project_id and (s.script_options_json or {}).get("sha256_hash")
+    }
+
+    # Reference Counting Map
+    ref_count_by_name: Dict[str, int] = {}
+    ref_count_by_hash: Dict[str, int] = {}
+    for s in all_db_scripts:
+        opts = s.script_options_json or {}
+        rec = opts.get("har_recipe") if isinstance(opts.get("har_recipe"), dict) else {}
+        h = opts.get("sha256_hash")
+        if h:
+            ref_count_by_hash[h] = ref_count_by_hash.get(h, 0) + 1
+        if s.name.lower().endswith(".har"):
+            ref_count_by_name[s.name.lower()] = ref_count_by_name.get(s.name.lower(), 0) + 1
+        src_file = rec.get("source_har_file")
+        if src_file:
+            ref_count_by_name[src_file.lower()] = ref_count_by_name.get(src_file.lower(), 0) + 1
+        src_hash = rec.get("source_har_hash") or rec.get("generated_content_hash")
+        if src_hash:
+            ref_count_by_hash[src_hash] = ref_count_by_hash.get(src_hash, 0) + 1
+
+    found_items = []
+    seen_hashes = set()
+    seen_names = set()
+
+    search_roots = []
+    base_ws = Path(os.path.expanduser("~/.luprunner/workspaces"))
+    if base_ws.exists():
+        search_roots.append(base_ws)
+    for p in all_projects:
+        cfg = p.config_json or {}
+        if cfg.get("local_disk_path"):
+            dp = Path(os.path.expanduser(cfg["local_disk_path"]))
+            if dp.exists() and dp not in search_roots:
+                search_roots.append(dp)
+
+    for root in search_roots:
+        for har_file in root.rglob("*.har"):
+            if har_file.name.endswith(".original.har"):
+                continue
+            if not har_file.is_file():
+                continue
+
+            stat = har_file.stat()
+            size = stat.st_size
+            mtime = datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat()
+
+            # Hash ermitteln (schnell über DB Cache oder file read)
+            file_hash = None
+            for s in all_db_scripts:
+                if s.name.lower() == har_file.name.lower():
+                    file_hash = (s.script_options_json or {}).get("sha256_hash")
+                    if file_hash:
+                        break
+            if not file_hash:
+                try:
+                    file_hash = hashlib.sha256(har_file.read_bytes()).hexdigest()
+                except Exception:
+                    file_hash = f"err_{stat.st_size}_{stat.st_mtime}"
+
+            if file_hash in seen_hashes and har_file.name in seen_names:
+                continue
+            seen_hashes.add(file_hash)
+            seen_names.add(har_file.name)
+
+            ref_count = max(
+                ref_count_by_hash.get(file_hash, 0),
+                ref_count_by_name.get(har_file.name.lower(), 0)
+            )
+
+            is_linked = (
+                har_file.name.lower() in curr_script_names or
+                file_hash in curr_script_hashes
+            )
+
+            if size > 1024 * 1024:
+                size_str = f"{size / (1024 * 1024):.1f} MB"
+            elif size > 1024:
+                size_str = f"{size / 1024:.0f} KB"
+            else:
+                size_str = f"{size} B"
+
+            source_proj = "Server"
+            for p in all_projects:
+                p_path = (p.config_json or {}).get("local_disk_path")
+                if p_path and str(har_file).startswith(p_path):
+                    source_proj = p.name
+                    break
+
+            found_items.append({
+                "file_name": har_file.name,
+                "display_name": har_file.stem,
+                "sha256_hash": file_hash,
+                "file_size_bytes": size,
+                "size_formatted": size_str,
+                "source_disk_path": str(har_file),
+                "source_project": source_proj,
+                "modified_at": mtime,
+                "ref_count": ref_count,
+                "is_linked_in_current_project": is_linked
+            })
+
+    found_items.sort(key=lambda x: x["modified_at"], reverse=True)
+    return found_items
+
+
+@router.post("/catalog/link", response_model=ScriptResponse, status_code=status.HTTP_201_CREATED)
+def link_har_from_catalog(
+    project_id: uuid.UUID,
+    req: HarCatalogLinkRequest,
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Verknüpft eine existierende Server-Aufnahme per Referenz in das aktuelle Projekt,
+    ohne Daten redundant im Netzwerk oder in Postgres-Blobs zu übertragen.
+    """
+    p_repo = ProjectRepository(db)
+    project = p_repo.get_by_id(project_id, current_user.id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
+
+    s_repo = ScriptRepository(db)
+    local_path = project.config_json.get("local_disk_path") if project.config_json else None
+    if not local_path:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Projekt hat keinen lokalen Festplattenpfad.")
+
+    p_dir = Path(os.path.expanduser(local_path))
+    rec_dir = p_dir / "recordings"
+    rec_dir.mkdir(parents=True, exist_ok=True)
+
+    # 1. Quell-Datei auf Server finden
+    src_path = None
+    if req.source_disk_path and Path(req.source_disk_path).exists():
+        src_path = Path(req.source_disk_path)
+    else:
+        base_ws = Path(os.path.expanduser("~/.luprunner/workspaces"))
+        for cand in base_ws.rglob(req.file_name):
+            if cand.is_file():
+                src_path = cand
+                break
+
+    if not src_path or not src_path.exists():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Aufnahme '{req.file_name}' auf dem Server nicht gefunden.")
+
+    # 2. In das Zielprojekt verknüpfen / kopieren
+    target_har = rec_dir / req.file_name
+    if not target_har.exists():
+        try:
+            try:
+                os.link(src_path, target_har)
+            except Exception:
+                shutil.copy2(src_path, target_har)
+        except Exception as e:
+            raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Kopieren fehlgeschlagen: {e}")
+
+    # Begleit-Events mitnehmen, falls vorhanden
+    src_events = src_path.parent / f"{src_path.stem}.events.json"
+    if src_events.exists():
+        target_events = rec_dir / f"{src_path.stem}.events.json"
+        if not target_events.exists():
+            try:
+                shutil.copy2(src_events, target_events)
+            except Exception:
+                pass
+
+    # 3. Recordings-Ordner in DB finden oder anlegen
+    all_folders = s_repo.list_folders(project_id)
+    rec_folder = next((f for f in all_folders if f.name.lower() == "recordings"), None)
+    if not rec_folder:
+        rec_folder = s_repo.create_folder(project_id, "recordings", None)
+
+    # 4. Prüfen ob Script schon in DB existiert
+    existing = db.query(ProjectScript).filter(
+        ProjectScript.project_id == project_id,
+        ProjectScript.name == req.file_name
+    ).first()
+
+    stat = target_har.stat()
+    file_hash = req.sha256_hash
+    if not file_hash:
+        try:
+            file_hash = hashlib.sha256(target_har.read_bytes()).hexdigest()
+        except Exception:
+            file_hash = ""
+
+    opts = {
+        "display_name": target_har.stem,
+        "sha256_hash": file_hash,
+        "file_size_bytes": stat.st_size,
+        "imported_from": "server_catalog"
+    }
+
+    if existing:
+        existing.folder_id = rec_folder.id
+        existing.content = ""
+        existing.raw_har_content = None
+        existing.script_options_json = {**(existing.script_options_json or {}), **opts}
+        db.commit()
+        db.refresh(existing)
+        script = existing
+    else:
+        script = s_repo.create_script(
+            project_id=project_id,
+            name=req.file_name,
+            content="",
+            folder_id=rec_folder.id,
+            script_options_json=opts,
+            raw_har_content=None
+        )
+
+    # 5. Git Sync im Projekt
+    try:
+        subprocess.run(["git", "add", "-A"], cwd=str(p_dir), check=False, capture_output=True)
+        subprocess.run(["git", "commit", "-m", f"Link server recording: {req.file_name}"], cwd=str(p_dir), check=False, capture_output=True)
+    except Exception:
+        pass
+
+    resp = ScriptResponse.model_validate(script)
+    resp.companion_files = [{"name": req.file_name, "type": "har", "source": "disk"}]
+    return resp
+

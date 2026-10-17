@@ -10,6 +10,8 @@ import { RecorderView } from './components/recorder/recorder_view.js';
 import { AppHeader } from './components/header/app_header.js';
 import { BacklogView } from './components/backlog/backlog_view.js';
 import { BacklogSidebar } from './components/backlog/backlog_sidebar.js';
+import { ClusterMonitor } from './components/cluster_monitor/cluster_monitor.js';
+import { DatapoolsView } from './components/datapools/datapools_view.js';
 import { themeService } from './services/theme_service.js';
 
 class App {
@@ -22,6 +24,8 @@ class App {
     this.harStudioContainer = document.getElementById('har-studio-mount');
     this.recorderContainer = document.getElementById('recorder-mount');
     this.backlogContainer = document.getElementById('backlog-mount');
+    this.clusterMonitorContainer = document.getElementById('cluster-monitor-mount');
+    this.datapoolsContainer = document.getElementById('datapools-mount');
     this.outputPanelContainer = document.getElementById('output-panel-mount');
     this.statusBarContainer = document.getElementById('status-bar-mount');
 
@@ -62,13 +66,19 @@ class App {
     );
     this.activityBar.render(this.activityBarContainer);
 
-    // 4. Sidebar Wrapper initialisieren (für Explorer und Backlog-Sidebar)
+    // 4. Sidebar Wrapper initialisieren (für Explorer, Backlog und Cluster-Sidebar)
     this.sidebarContainer.innerHTML = `
       <div id="explorer-sidebar-view" class="h-full"></div>
       <div id="backlog-sidebar-view" class="h-full hidden"></div>
+      <div id="cluster-sidebar-view" class="h-full hidden"></div>
+      <div id="datapools-sidebar-view" class="h-full hidden"></div>
     `;
     this.explorerSidebarContainer = document.getElementById('explorer-sidebar-view');
     this.backlogSidebarContainer = document.getElementById('backlog-sidebar-view');
+    this.clusterSidebarContainer = document.getElementById('cluster-sidebar-view');
+    this.datapoolsSidebarContainer = document.getElementById('datapools-sidebar-view');
+
+    this.datapoolsView = new DatapoolsView();
 
     // 4a. Projekt-Explorer initialisieren
     this.explorer = new Explorer(
@@ -243,8 +253,32 @@ class App {
       }
     };
 
-    window.promptSaveAsScript = (project, script, content = null) => {
-      this.handleSaveAs(null, script, content);
+    window.openTestrunFileInEditor = async (project, script, filename) => {
+      if (!project || !script || !filename) return;
+      const token = localStorage.getItem('luprunner_token');
+      try {
+        const res = await fetch(`/api/v1/execution/testrun-file/${project.id}/${script.id}/${filename}`, {
+          headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+        });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.detail || `Datei ${filename} konnte nicht geladen werden`);
+        }
+        const data = await res.json();
+        this.openExplorerView();
+        if (this.tabBar) {
+          this.tabBar.openReadOnlyFileTab(filename, data.content || '');
+        }
+      } catch (err) {
+        console.error('Fehler beim Öffnen der Testrun-Datei:', err);
+        if (this.notifications) {
+          this.notifications.show(err.message, 'error');
+        }
+      }
+    };
+
+    window.promptSaveAsScript = (project, script, content = null, initialEngine = null) => {
+      this.handleSaveAs(null, script, content, initialEngine);
     };
 
     // Globale Tastenkombinationen (Cmd+S / Cmd+Shift+S)
@@ -270,6 +304,14 @@ class App {
       this.openRecorderTab(project, folderId);
     };
 
+    // 10. Cluster & Agent Monitor initialisieren
+    this.clusterMonitor = new ClusterMonitor({
+      projects: this.explorer?.projects || [],
+      currentProject: this.activeProject,
+      currentUser: this.authModal?.currentUser,
+      notifications: this.outputPanel
+    });
+
     console.log('🚀 luprunner VS-Code Frontend erfolgreich initialisiert.');
 
     // 8. Session prüfen
@@ -286,19 +328,8 @@ class App {
   }
 
   handleOpenAgentsView() {
-    console.log('Öffne Agenten & Cluster View...');
     this.activityBar.setActive('agents');
-    // Öffne das Terminal und gib Cluster-Status aus
-    const panel = document.getElementById('output-terminal');
-    if (panel && panel.classList.contains('hidden')) {
-      panel.classList.remove('hidden');
-    }
-    const logFn = window.outputTerminalAddLog || console.log;
-    logFn('--- Lasttest-Cluster Agenten Status (4x Agenten aktiv) ---');
-    logFn('[Agent 1] 10.0.1.11 - Bereit (CPU: 2%, RAM: 18%)');
-    logFn('[Agent 2] 10.0.1.12 - Bereit (CPU: 1%, RAM: 19%)');
-    logFn('[Agent 3] 10.0.1.13 - Bereit (CPU: 3%, RAM: 21%)');
-    logFn('[Agent 4] 10.0.1.14 - Bereit (CPU: 2%, RAM: 17%)');
+    this.openAgentsClusterView();
   }
 
   handleProfileClick(anchorEl) {
@@ -370,14 +401,16 @@ class App {
     this.tabBar.openTab(script);
   }
 
-  handleTabChange(tab) {
+  async handleTabChange(tab) {
     if (this.backlogContainer) this.backlogContainer.classList.add('hidden');
+    if (this.clusterMonitorContainer) this.clusterMonitorContainer.classList.add('hidden');
     if (!tab) {
       this.activeScript = null;
       if (this.statusBar) this.statusBar.setActiveFile('');
       if (this.editorContainer) this.editorContainer.classList.remove('hidden');
       if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
       if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
+      if (this.editor) this.editor.setActiveScript(null);
       this.editor.setContent('// Kein Skript geöffnet', 'readme.txt');
       return;
     }
@@ -424,7 +457,25 @@ class App {
     if (this.editor) {
       this.editor.setActiveScript(tab.script, this.activeProject);
     }
-    this.editor.setContent(tab.content, tab.name);
+
+    // On-Demand Lazy-Loading des Skriptinhalts, falls schlank aus Projektbaum geladen
+    if (!tab.isReadOnly && !tab.isNew && tab.id && (!tab.content || tab.content === '') && this.activeProject) {
+      const token = localStorage.getItem('luprunner_token');
+      try {
+        const res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts/${tab.id}`, {
+          headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+        });
+        if (res.ok) {
+          const fullScript = await res.json();
+          tab.content = fullScript.content || '';
+          if (tab.script) tab.script.content = tab.content;
+        }
+      } catch (e) {
+        console.error('Lazy-loading script error:', e);
+      }
+    }
+
+    this.editor.setContent(tab.content || '', tab.name);
   }
 
   handleEditorContentChanged(newCode) {
@@ -443,6 +494,13 @@ class App {
     if (tab.type === 'har_studio') {
       if (this.harStudioView) {
         await this.harStudioView.generateScript();
+      }
+      return;
+    }
+
+    if (tab.type === 'file' || tab.isReadOnly) {
+      if (this.notifications) {
+        this.notifications.show(`'${tab.name}' ist eine schreibgeschützte Testrun-Datei.`, 'info');
       }
       return;
     }
@@ -480,7 +538,7 @@ class App {
     }
   }
 
-  handleSaveAs(targetTab = null, targetScript = null, explicitContent = null) {
+  handleSaveAs(targetTab = null, targetScript = null, explicitContent = null, initialEngine = null) {
     if (!this.activeProject) return;
 
     let script = targetScript;
@@ -515,7 +573,7 @@ class App {
     }
 
     if (this.explorer?.promptSaveAs) {
-      this.explorer.promptSaveAs(script, content);
+      this.explorer.promptSaveAs(script, content, initialEngine);
     }
   }
 
@@ -560,7 +618,7 @@ class App {
     }
   }
 
-  openHarStudio(project, script, existingRecipe = null, targetScript = null) {
+  async openHarStudio(project, script, existingRecipe = null, targetScript = null) {
     const proj = project || this.activeProject;
     const scr = script || this.activeScript;
     if (!proj || !scr) {
@@ -568,6 +626,22 @@ class App {
       return;
     }
     this.activeProject = proj;
+
+    if (targetScript && !targetScript.content && targetScript.id) {
+      const token = localStorage.getItem('luprunner_token');
+      try {
+        const res = await fetch(`/api/v1/projects/${proj.id}/scripts/${targetScript.id}`, {
+          headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+        });
+        if (res.ok) {
+          const full = await res.json();
+          targetScript.content = full.content || '';
+        }
+      } catch (e) {
+        console.error('Failed to load targetScript content for HAR studio:', e);
+      }
+    }
+
     this.tabBar.openHarStudioTab(scr, existingRecipe, targetScript);
   }
 
@@ -728,13 +802,15 @@ class App {
     this.tabBar.openTab(updatedScript);
 
     const versionStr = updatedScript.version ? ` (v${updatedScript.version})` : '';
+    const isJmx = (updatedScript.name || '').endsWith('.jmx');
+    const label = isJmx ? 'Apache JMeter Testplan' : 'k6-Skript';
     if (this.outputPanel) {
-      this.outputPanel.addSystemLog(`✨ k6-Skript '${updatedScript.name}' über HAR Studio neu generiert & gespeichert${versionStr}.`);
+      this.outputPanel.addSystemLog(`✨ ${label} '${updatedScript.name}' über HAR Studio neu generiert & gespeichert${versionStr}.`);
     }
     if (this.appHeader) {
-      this.appHeader.showMessage(`k6-Skript '${updatedScript.name}' generiert & gespeichert`, 'success');
+      this.appHeader.showMessage(`${label} '${updatedScript.name}' generiert & gespeichert`, 'success');
     }
-    console.log(`✨ k6-Skript '${updatedScript.name}' über HAR Studio erfolgreich generiert.`);
+    console.log(`✨ ${label} '${updatedScript.name}' über HAR Studio erfolgreich generiert.`);
   }
 
   openRecorderTab(project = null, folderId = null) {
@@ -820,6 +896,13 @@ class App {
   }
 
   handleViewChange(viewId, toggle) {
+    document.body.setAttribute('data-active-view', viewId);
+
+    if (toggle) {
+      this.sidebarContainer.classList.toggle('hidden');
+      return;
+    }
+
     if (viewId === 'settings') {
       this.authModal.openUserSettings();
       return;
@@ -830,6 +913,16 @@ class App {
       return;
     }
 
+    if (viewId === 'agents') {
+      this.openAgentsClusterView();
+      return;
+    }
+
+    if (viewId === 'datapools') {
+      this.openDatapoolsView();
+      return;
+    }
+
     if (viewId === 'explorer') {
       this.openExplorerView();
       return;
@@ -837,20 +930,19 @@ class App {
 
     // Default: Zurück zu Explorer, falls nicht anders belegt
     this.openExplorerView();
-
-    if (toggle) {
-      this.sidebarContainer.classList.toggle('hidden');
-    } else {
-      this.sidebarContainer.classList.remove('hidden');
-    }
   }
 
   openExplorerView() {
     this.sidebarContainer.classList.remove('hidden');
     if (this.explorerSidebarContainer) this.explorerSidebarContainer.classList.remove('hidden');
     if (this.backlogSidebarContainer) this.backlogSidebarContainer.classList.add('hidden');
+    if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.add('hidden');
+    if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
 
     if (this.backlogContainer) this.backlogContainer.classList.add('hidden');
+    if (this.clusterMonitorContainer) this.clusterMonitorContainer.classList.add('hidden');
+    if (this.datapoolsContainer) this.datapoolsContainer.classList.add('hidden');
+    if (this.clusterMonitor) this.clusterMonitor.destroy();
 
     const activeTab = this.tabBar.getActiveTab();
     if (activeTab) {
@@ -866,6 +958,8 @@ class App {
   openBacklogView() {
     this.sidebarContainer.classList.remove('hidden');
     if (this.explorerSidebarContainer) this.explorerSidebarContainer.classList.add('hidden');
+    if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.add('hidden');
+    if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
     if (this.backlogSidebarContainer) {
       this.backlogSidebarContainer.classList.remove('hidden');
       if (this.backlogSidebar) {
@@ -877,6 +971,9 @@ class App {
     if (this.editorContainer) this.editorContainer.classList.add('hidden');
     if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
     if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
+    if (this.clusterMonitorContainer) this.clusterMonitorContainer.classList.add('hidden');
+    if (this.datapoolsContainer) this.datapoolsContainer.classList.add('hidden');
+    if (this.clusterMonitor) this.clusterMonitor.destroy();
 
     if (this.backlogContainer) {
       this.backlogContainer.classList.remove('hidden');
@@ -888,6 +985,58 @@ class App {
     }
     if (this.statusBar) {
       this.statusBar.setActiveFile('Backlog & SLA');
+    }
+  }
+
+  openAgentsClusterView() {
+    this.sidebarContainer.classList.remove('hidden');
+    if (this.explorerSidebarContainer) this.explorerSidebarContainer.classList.add('hidden');
+    if (this.backlogSidebarContainer) this.backlogSidebarContainer.classList.add('hidden');
+    if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
+    if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.remove('hidden');
+
+    if (this.editorContainer) this.editorContainer.classList.add('hidden');
+    if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
+    if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
+    if (this.backlogContainer) this.backlogContainer.classList.add('hidden');
+    if (this.datapoolsContainer) this.datapoolsContainer.classList.add('hidden');
+
+    if (this.clusterMonitorContainer) {
+      this.clusterMonitorContainer.classList.remove('hidden');
+      if (this.clusterMonitor) {
+        this.clusterMonitor.setProjects(this.explorer?.projects || []);
+        this.clusterMonitor.setCurrentUser(this.authModal?.currentUser);
+        this.clusterMonitor.setBacklogTasks(this.backlogView?.tasks || this.activeProject?.config_json?.tasks || []);
+        this.clusterMonitor.mount(this.clusterMonitorContainer, this.clusterSidebarContainer);
+      }
+    }
+    if (this.statusBar) {
+      this.statusBar.setActiveFile('Lasttest-Cluster & Agenten');
+    }
+  }
+
+  openDatapoolsView() {
+    this.sidebarContainer.classList.remove('hidden');
+    if (this.explorerSidebarContainer) this.explorerSidebarContainer.classList.add('hidden');
+    if (this.backlogSidebarContainer) this.backlogSidebarContainer.classList.add('hidden');
+    if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.add('hidden');
+    if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.remove('hidden');
+
+    if (this.editorContainer) this.editorContainer.classList.add('hidden');
+    if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
+    if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
+    if (this.backlogContainer) this.backlogContainer.classList.add('hidden');
+    if (this.clusterMonitorContainer) this.clusterMonitorContainer.classList.add('hidden');
+
+    if (this.datapoolsContainer) {
+      this.datapoolsContainer.classList.remove('hidden');
+      if (this.datapoolsView) {
+        this.datapoolsView.setCurrentUser(this.authModal?.currentUser);
+        this.datapoolsView.mount(this.datapoolsContainer, this.datapoolsSidebarContainer);
+      }
+    }
+    if (this.statusBar) {
+      this.statusBar.setActiveFile('Testdaten-Pools (Redis)');
     }
   }
 }

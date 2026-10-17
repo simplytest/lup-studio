@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# luprunner Embedded Apache JMeter Runner
+# ==============================================================================
+set -e
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Priorisiere die mitgelieferte Distribution im selben Ordner
+if [ -d "$SCRIPT_DIR/apache-jmeter-5.6.3" ]; then
+    JMETER_DIST="$SCRIPT_DIR/apache-jmeter-5.6.3"
+elif [ -d "$SCRIPT_DIR/apache-jmeter" ]; then
+    JMETER_DIST="$SCRIPT_DIR/apache-jmeter"
+else
+    # Fallback Suche nach beliebigem apache-jmeter Ordner in bin
+    JMETER_DIST="$(find "$SCRIPT_DIR" -maxdepth 1 -type d -name "apache-jmeter*" | head -n 1)"
+fi
+
+if [ -z "$JMETER_DIST" ] || [ ! -x "$JMETER_DIST/bin/jmeter" ]; then
+    echo "[luprunner] FEHLER: Kein Apache JMeter Verzeichnis unter $SCRIPT_DIR gefunden." >&2
+    exit 1
+fi
+
+export JMETER_HOME="$JMETER_DIST"
+
+# Standard-Speicherlimit (kann via JVM_ARGS überschrieben werden)
+if [ -z "$JVM_ARGS" ]; then
+    export JVM_ARGS="-Xms512m -Xmx1024m"
+fi
+
+exec "$JMETER_DIST/bin/jmeter" "$@"

@@ -109,7 +109,7 @@ export class HarStudioView {
     if (this.existingRecipe || targetScript) {
       const engine = this.existingRecipe?.target_engine || 
                      targetScript?.script_options_json?.har_recipe?.target_engine ||
-                     (targetScript?.name?.endsWith('.browser.js') ? 'k6_browser' : 'k6_http');
+                     (targetScript?.name?.endsWith('.browser.js') ? 'k6_browser' : (targetScript?.name?.endsWith('.jmx') ? 'jmeter' : 'k6_http'));
       this.targetEngine = engine;
       this.targetScriptName = this.existingRecipe?.target_script_name || targetScript?.name || '';
       this.studioMode = engine === 'k6_browser' ? 'browser_generator' : 'http_generator';
@@ -123,6 +123,13 @@ export class HarStudioView {
     this.showGenerateModal = false;
     if (this.httpGenerator && typeof this.httpGenerator.reset === 'function') {
       this.httpGenerator.reset();
+      if (this.targetEngine === 'jmeter') {
+        this.httpGenerator.scriptPreviewEngine = 'jmeter';
+      } else if (this.targetEngine === 'k6_browser') {
+        this.httpGenerator.scriptPreviewEngine = 'k6_browser';
+      } else {
+        this.httpGenerator.scriptPreviewEngine = 'k6_http';
+      }
     }
 
     // Prüfen ob Interaktions-Events vorhanden sind
@@ -298,6 +305,13 @@ export class HarStudioView {
       }
       if (recipe.export_cookies !== undefined) {
         this.httpGenerator.exportCookies = !!recipe.export_cookies;
+      }
+      if (recipe.target_engine === 'jmeter' || this.targetEngine === 'jmeter') {
+        this.httpGenerator.scriptPreviewEngine = 'jmeter';
+      } else if (recipe.target_engine === 'k6_browser' || this.targetEngine === 'k6_browser') {
+        this.httpGenerator.scriptPreviewEngine = 'k6_browser';
+      } else {
+        this.httpGenerator.scriptPreviewEngine = 'k6_http';
       }
     }
   }

@@ -93,7 +93,8 @@ export function render1VuTabTemplate({
   is1VuRunning = false,
   vuSummary = null,
   lastTestrunDir = '',
-  bodyContent = ''
+  bodyContent = '',
+  engineName = 'k6'
 }) {
   const lastFolder = lastTestrunDir ? lastTestrunDir.split('/').pop() : '';
 
@@ -109,7 +110,7 @@ export function render1VuTabTemplate({
             Zeiten & Metriken (TTFB / TTR)
           </button>
           <button class="tab ${vuSubTab === 'console' ? 'is-active' : ''}" data-subtab="console">
-            k6 Konsole (${vuLogs.length} Zeilen)
+            ${engineName} Konsole (${vuLogs.length} Zeilen)
           </button>
         </div>
 
@@ -117,7 +118,7 @@ export function render1VuTabTemplate({
           ${is1VuRunning ? `
             <span class="flex items-center text-amber-500 dark:text-amber-400 font-bold mr-1">
               <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping mr-1.5"></span>
-              k6 1-VU aktiv...
+              ${engineName} 1-VU aktiv...
             </span>
             <button id="btn-stop-vu-inline" class="btn btn-sm is-error" title="Testlauf sofort abbrechen (Shift+F5)">
               <i data-lucide="square" class="w-2.5 h-2.5 fill-current"></i>
@@ -162,14 +163,15 @@ export function renderProtocolViewTemplate({
   resSubTab = 'preview',
   responseSearchQuery = '',
   searchMatchesCount = null,
-  inspectorContent = ''
+  inspectorContent = '',
+  engineName = 'k6'
 }) {
   if (is1VuRunning && vuCalls.length === 0) {
     return `
       <div class="flex-1 p-6 flex flex-col items-center justify-center text-amber-500 dark:text-amber-400 space-y-3">
         <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-amber-500"></i>
-        <div class="font-bold text-sm">k6 1-VU Probelauf wird ausgeführt...</div>
-        <div class="text-[10px] text-[var(--text-muted)]">Erfasse HTTP-Verkehrsdaten mit --http-debug=full...</div>
+        <div class="font-bold text-sm">${escapeHtml(engineName)} 1-VU Probelauf wird ausgeführt...</div>
+        <div class="text-[10px] text-[var(--text-muted)]">${engineName === 'JMeter' ? 'Erfasse HTTP-Verkehrsdaten mit Apache JMeter...' : 'Erfasse HTTP-Verkehrsdaten mit --http-debug=full...'}</div>
       </div>
     `;
   }
@@ -180,10 +182,10 @@ export function renderProtocolViewTemplate({
       <div class="flex-1 p-6 flex flex-col items-center justify-center text-[var(--text-muted)] space-y-2">
         <i data-lucide="${hasErrors ? 'alert-triangle' : 'activity'}" class="w-8 h-8 ${hasErrors ? 'text-rose-500' : 'text-[var(--text-subtle)]'}"></i>
         <div class="font-medium">${hasErrors ? 'Beim Starten des Laufs ist ein Fehler aufgetreten.' : 'Noch keine HTTP-Verkehrsdaten vorhanden.'}</div>
-        <div class="text-[10px] text-[var(--text-subtle)]">${hasErrors ? 'Prüfe den Tab "k6 Konsole" für Fehlermeldungen.' : 'Klicke oben rechts auf den grünen Play-Button (F5 / Run), um den 1-VU Probelauf mit Verkehrsaufzeichnung zu starten.'}</div>
+        <div class="text-[10px] text-[var(--text-subtle)]">${hasErrors ? `Prüfe den Tab "${escapeHtml(engineName)} Konsole" für Fehlermeldungen.` : 'Klicke oben rechts auf den grünen Play-Button (F5 / Run), um den 1-VU Probelauf mit Verkehrsaufzeichnung zu starten.'}</div>
         ${hasErrors ? `
           <button class="btn btn-sm is-error mt-2 font-mono" onclick="document.querySelector('[data-subtab=console]')?.click()">
-            k6 Konsole anzeigen
+            ${escapeHtml(engineName)} Konsole anzeigen
           </button>
         ` : ''}
       </div>
@@ -192,8 +194,12 @@ export function renderProtocolViewTemplate({
 
   const status = currentCall?.response?.status || 0;
   const isOk = status >= 200 && status < 400;
-  const method = currentCall?.request?.method || 'GET';
-  const methodColor = method === 'GET' ? 'text-sky-600 dark:text-sky-400' : method === 'POST' ? 'text-emerald-600 dark:text-emerald-400' : method === 'DELETE' ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400';
+  const rawCurrentMethod = currentCall?.request?.method || 'GET';
+  const method = (rawCurrentMethod && rawCurrentMethod !== 'null') ? rawCurrentMethod : 'GET';
+  const methodColor = method === 'GET' ? 'text-sky-600 dark:text-sky-400' : method === 'POST' ? 'text-emerald-600 dark:text-emerald-400' : method === 'DELETE' ? 'text-rose-600 dark:text-rose-400' : (method === 'TX' || method === 'CALL') ? 'text-purple-600 dark:text-purple-400' : 'text-amber-600 dark:text-amber-400';
+
+  const rawCurrentUrl = currentCall?.request?.url;
+  const displayCurrentUrl = (rawCurrentUrl && rawCurrentUrl !== 'null' && rawCurrentUrl !== 'None') ? rawCurrentUrl : (currentCall?.request?.label || '/');
 
   const reqHeaders = currentCall?.request?.headers || {};
   const reqHeadersCount = Object.keys(reqHeaders).length;
@@ -215,15 +221,18 @@ export function renderProtocolViewTemplate({
             const isSelected = c.call_index === (currentCall?.call_index || 1);
             const cStatus = c.response?.status || 0;
             const cIsOk = cStatus >= 200 && cStatus < 400;
-            const cMethod = c.request?.method || 'GET';
-            const cMethodColor = cMethod === 'GET' ? 'text-sky-600 dark:text-sky-400' : cMethod === 'POST' ? 'text-emerald-600 dark:text-emerald-400' : cMethod === 'DELETE' ? 'text-rose-600 dark:text-rose-400' : 'text-amber-600 dark:text-amber-400';
+            const rawMethod = c.request?.method || 'GET';
+            const cMethod = (rawMethod && rawMethod !== 'null') ? rawMethod : 'GET';
+            const cMethodColor = cMethod === 'GET' ? 'text-sky-600 dark:text-sky-400' : cMethod === 'POST' ? 'text-emerald-600 dark:text-emerald-400' : cMethod === 'DELETE' ? 'text-rose-600 dark:text-rose-400' : (cMethod === 'TX' || cMethod === 'CALL') ? 'text-purple-600 dark:text-purple-400' : 'text-amber-600 dark:text-amber-400';
+            const rawUrl = c.request?.url;
+            const displayUrl = (rawUrl && rawUrl !== 'null' && rawUrl !== 'None') ? rawUrl : (c.request?.label || '/');
 
             return `
               <div class="call-row px-2.5 py-1.5 flex items-center justify-between cursor-pointer transition select-none ${isSelected ? 'active bg-indigo-500/15 border-l-2 border-indigo-500 text-[var(--text-main)] font-semibold' : 'hover:bg-[var(--bg-hover)] text-[var(--text-muted)]'}" data-call-idx="${c.call_index}">
                 <div class="flex items-center space-x-2 truncate min-w-0 pr-2">
                   <span class="text-[var(--text-subtle)] font-mono text-[9px] w-4 shrink-0">${c.call_index}</span>
                   <span class="font-bold text-[10px] shrink-0 ${cMethodColor}">${cMethod}</span>
-                  <span class="truncate text-[11px] font-mono text-[var(--text-main)]" title="${escapeHtml(c.request?.url)}">${escapeHtml(c.request?.url || '/')}</span>
+                  <span class="truncate text-[11px] font-mono text-[var(--text-main)]" title="${escapeHtml(displayUrl)}">${escapeHtml(displayUrl)}</span>
                 </div>
                 <div class="flex items-center space-x-1.5 shrink-0 text-[10px] font-mono">
                   <span class="badge ${cIsOk ? 'badge-emerald' : 'badge-rose'} font-bold">
@@ -248,8 +257,8 @@ export function renderProtocolViewTemplate({
             <div class="flex items-center space-x-2 truncate min-w-0 mr-2">
               <span class="text-[var(--text-subtle)] font-mono text-[10px]">#${currentCall.call_index}</span>
               <span class="font-bold text-[11px] ${methodColor}">${method}</span>
-              <span class="truncate text-[11px] font-mono select-all text-[var(--text-main)]" title="${escapeHtml(currentCall.request?.url)}">${escapeHtml(currentCall.request?.url)}</span>
-              <button class="btn-copy-content p-0.5 hover:opacity-100 opacity-60 rounded transition shrink-0 cursor-pointer" data-copy-text="${escapeHtml(currentCall.request?.url)}" title="URL kopieren">
+              <span class="truncate text-[11px] font-mono select-all text-[var(--text-main)]" title="${escapeHtml(displayCurrentUrl)}">${escapeHtml(displayCurrentUrl)}</span>
+              <button class="btn-copy-content p-0.5 hover:opacity-100 opacity-60 rounded transition shrink-0 cursor-pointer" data-copy-text="${escapeHtml(displayCurrentUrl)}" title="URL kopieren">
                 <i data-lucide="copy" class="w-3 h-3"></i>
               </button>
             </div>
@@ -609,7 +618,8 @@ export function renderBinaryViewTemplate({ body = '', contentType = '', hexDump 
 export function renderMetricsViewTemplate({
   metrics = {},
   lastTestrunDir = '',
-  totalCallsCount = 0
+  totalCallsCount = 0,
+  engineName = 'k6'
 }) {
   const ttfb = metrics.ttfb || {};
   const ttr = metrics.ttr || {};
@@ -629,7 +639,7 @@ export function renderMetricsViewTemplate({
       <div class="flex items-center justify-between border-b border-[var(--border-color)] pb-2">
         <div>
           <div class="text-sm font-bold text-[var(--text-main)]">Performance- und Zeiten-Protokoll</div>
-          <div class="text-[10px] text-[var(--text-muted)]">Messwerte des letzten 1-VU Laufs mit Standalone-k6</div>
+          <div class="text-[10px] text-[var(--text-muted)]">Messwerte des letzten 1-VU Laufs mit Standalone-${escapeHtml(engineName)}</div>
         </div>
         ${lastTestrunDir ? `
           <div class="text-right text-[10px] text-[var(--text-muted)]">
@@ -674,7 +684,7 @@ export function renderMetricsViewTemplate({
         <!-- 4. Group Duration (Transaktionsdauer) -->
         <div class="panel p-3 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-lg">
           <div class="font-bold text-xs mb-1 flex items-center justify-between text-purple-600 dark:text-purple-400">
-            <span>Group Duration</span>
+            <span>${engineName === 'JMeter' ? 'Transaktions- / Sampler-Dauer' : 'Group Duration'}</span>
             <span class="badge badge-indigo">Transaktionen</span>
           </div>
           <div class="text-2xl font-bold">${groupDuration.avg_ms ?? '-'} <span class="text-xs text-[var(--text-muted)] font-normal">ms (avg)</span></div>
@@ -689,7 +699,7 @@ export function renderMetricsViewTemplate({
       <div class="panel p-3.5 space-y-2.5 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-lg">
         <div class="flex items-center justify-between">
           <div class="font-bold text-[var(--text-main)] text-xs flex items-center gap-2">
-            <span>Transaktions- & Schritt-Laufzeiten (k6 group)</span>
+            <span>${engineName === 'JMeter' ? 'Transaktions- & Sampler-Laufzeiten' : 'Transaktions- & Schritt-Laufzeiten (k6 group)'}</span>
             <span class="badge badge-slate">${groups.length} Gruppen</span>
           </div>
         </div>
@@ -699,7 +709,7 @@ export function renderMetricsViewTemplate({
             <table class="w-full text-left text-[11px] border-collapse">
               <thead>
                 <tr class="bg-[var(--bg-subtle)] text-[var(--text-muted)] border-b border-[var(--border-color)]">
-                  <th class="p-2 font-semibold">Gruppe / Schritt</th>
+                  <th class="p-2 font-semibold">${engineName === 'JMeter' ? 'Sampler / Controller' : 'Gruppe / Schritt'}</th>
                   <th class="p-2 font-semibold text-right">Dauer (Avg)</th>
                   <th class="p-2 font-semibold text-right">Min / Max</th>
                   <th class="p-2 font-semibold text-right">P90 / P95</th>
@@ -730,7 +740,7 @@ export function renderMetricsViewTemplate({
           </div>
         ` : `
           <div class="p-3 text-[11px] text-[var(--text-muted)] bg-[var(--bg-subtle)] rounded-lg border border-[var(--border-subtle)] flex items-center gap-2">
-            <span>Keine k6 groups im Skript erkannt. Tipp: Nutze <code class="text-purple-600 dark:text-purple-300 bg-purple-500/10 px-1 py-0.5 rounded font-mono">group('Schritt 1', () => { ... })</code>, um Transaktionslaufzeiten zu messen.</span>
+            <span>Keine ${engineName === 'JMeter' ? 'Sampler' : 'k6 groups'} im Skript erkannt.${engineName === 'JMeter' ? '' : ' Tipp: Nutze <code class="text-purple-600 dark:text-purple-300 bg-purple-500/10 px-1 py-0.5 rounded font-mono">group(\'Schritt 1\', () => { ... })</code>, um Transaktionslaufzeiten zu messen.'}</span>
           </div>
         `}
       </div>
@@ -747,11 +757,38 @@ export function renderMetricsViewTemplate({
 
         <div class="border border-[var(--border-color)] rounded-lg p-3 bg-[var(--bg-surface)] space-y-2">
           <div class="font-bold text-[var(--text-main)]">Gespeicherte Testrun-Dateien</div>
-          <div class="text-[10px] text-[var(--text-subtle)]">Nur die aktuellste Instanz bleibt gespeichert:</div>
-          <div class="text-[10px] space-y-1 text-indigo-600 dark:text-indigo-300">
-            <div>📄 <span class="text-[var(--text-main)]">summary.json</span> (Aggregierte Metriken, TTFB, TTR, Groups)</div>
-            <div>📄 <span class="text-[var(--text-main)]">traffic.json</span> (${totalCallsCount} protokollierten Calls inkl. Headers & Bodies)</div>
-            <div>📄 <span class="text-[var(--text-main)]">k6_console.log</span> (Vollständiger Textauszug)</div>
+          <div class="text-[10px] text-[var(--text-subtle)]">Nur die aktuellste Instanz bleibt gespeichert (Klick öffnet Datei oben im Editor):</div>
+          <div class="text-[11px] space-y-1.5">
+            <div class="flex items-center gap-1.5">
+              <span>📄</span>
+              <button class="btn-open-testrun-file text-left text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer font-bold" data-file="summary.json" title="Klicken, um summary.json oben im Editor zu öffnen">
+                summary.json
+              </button>
+              <span class="text-[var(--text-muted)] text-[10px]">(Aggregierte Metriken, TTFB, TTR, Groups)</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span>📄</span>
+              <button class="btn-open-testrun-file text-left text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer font-bold" data-file="traffic.json" title="Klicken, um traffic.json oben im Editor zu öffnen">
+                traffic.json
+              </button>
+              <span class="text-[var(--text-muted)] text-[10px]">(${totalCallsCount} protokollierten Calls inkl. Headers & Bodies)</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <span>📄</span>
+              <button class="btn-open-testrun-file text-left text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer font-bold" data-file="${engineName === 'JMeter' ? 'jmeter_console.log' : 'k6_console.log'}" title="Klicken, um Konsole-Log oben im Editor zu öffnen">
+                ${engineName === 'JMeter' ? 'jmeter_console.log' : 'k6_console.log'}
+              </button>
+              <span class="text-[var(--text-muted)] text-[10px]">(Vollständiger Textauszug)</span>
+            </div>
+            ${engineName === 'JMeter' ? `
+              <div class="flex items-center gap-1.5">
+                <span>📄</span>
+                <button class="btn-open-testrun-file text-left text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer font-bold" data-file="results.jtl" title="Klicken, um results.jtl oben im Editor zu öffnen">
+                  results.jtl
+                </button>
+                <span class="text-[var(--text-muted)] text-[10px]">(Rohdaten / XML-Testlauf-Ergebnisse)</span>
+              </div>
+            ` : ''}
           </div>
         </div>
       </div>
@@ -760,9 +797,9 @@ export function renderMetricsViewTemplate({
 }
 
 /**
- * Rendert die k6 Konsole
+ * Rendert die Konsole (k6 oder JMeter)
  */
-export function renderConsoleViewTemplate({ vuLogs = [] }) {
+export function renderConsoleViewTemplate({ vuLogs = [], engineName = 'k6' }) {
   return `
     <div id="k6-console-scroll" class="flex-1 overflow-y-auto p-3 font-mono text-[11px] space-y-0.5 text-[var(--text-main)] bg-[var(--bg-subtle)] whitespace-pre-wrap select-text">
       ${vuLogs.length === 0 ? `

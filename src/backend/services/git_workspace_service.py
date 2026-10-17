@@ -934,18 +934,22 @@ class GitWorkspaceService:
                             s_obj.script_options_json = {**(s_obj.script_options_json or {}), "raw_events_json": events_str}
                             updated_opts = True
 
-                        if file_name.endswith(".har") and not s_obj.raw_har_content:
-                            s_obj.raw_har_content = s_obj.content
-                            updated_opts = True
-                        elif not s_obj.raw_har_content:
-                            for har_cand in [Path(root) / f"{stem}.original.har", Path(root) / f"{stem}.har"]:
-                                if har_cand.exists():
-                                    try:
-                                        s_obj.raw_har_content = har_cand.read_text(encoding="utf-8", errors="replace")
+                        if file_name.endswith(".har"):
+                            # Blobs bleiben auf Server-Festplatte; DB speichert nur SHA-256 Hash und Metadaten
+                            opts = dict(s_obj.script_options_json or {})
+                            if not opts.get("sha256_hash"):
+                                try:
+                                    har_cand = Path(root) / file_name
+                                    if har_cand.exists():
+                                        data = har_cand.read_bytes()
+                                        opts["sha256_hash"] = hashlib.sha256(data).hexdigest()
+                                        opts["file_size_bytes"] = len(data)
+                                        s_obj.script_options_json = opts
+                                        s_obj.content = ""
+                                        s_obj.raw_har_content = None
                                         updated_opts = True
-                                        break
-                                    except Exception:
-                                        pass
+                                except Exception:
+                                    pass
                         if updated_opts:
                             db.commit()
 

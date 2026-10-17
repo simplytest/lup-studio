@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""
+luprun-ci - luprunner CI/CD Automation CLI
+Erlaubt das Ausführen von Lasttests via Jenkins, GitLab CI und GitHub Actions.
+Liest luprun.json Konfigurationen, steuert den luprunner-Controller an,
+überwacht SLAs und erzeugt JUnit-XML Testberichte.
+"""
+
+import sys
+import os
+import json
+import argparse
+import urllib.request
+import urllib.error
+import time
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="luprun-ci: Führt luprun Lasttest-Konfigurationen im CI/CD-Pipeline-Kontext aus."
+    )
+    parser.add_argument(
+        "-c", "--config",
+        required=True,
+        help="Pfad zur luprun-Konfigurationsdatei (z.B. luprun.json oder .luprun.json)"
+    )
+    parser.add_argument(
+        "-u", "--controller",
+        default=os.getenv("LUPRUNNER_CONTROLLER_URL", "http://localhost:8000"),
+        help="Basis-URL des luprunner Controllers (Standard: http://localhost:8000 oder ENV LUPRUNNER_CONTROLLER_URL)"
+    )
+    parser.add_argument(
+        "-k", "--api-key",
+        default=os.getenv("LUPRUNNER_CI_API_KEY", "luprunner-ci-secret-token"),
+        help="CI/CD API-Key zur Authentifizierung (Standard: ENV LUPRUNNER_CI_API_KEY)"
+    )
+    parser.add_argument(
+        "-j", "--junit-out",
+        default="junit_report.xml",
+        help="Zielpfad für den JUnit-XML Bericht für Jenkins (Standard: junit_report.xml)"
+    )
+    parser.add_argument(
+        "--vus",
+        type=int,
+        help="Überschreibt die Anzahl der VUs aus der Konfiguration"
+    )
+    parser.add_argument(
+        "--duration",
+        help="Überschreibt die Testdauer aus der Konfiguration (z.B. 2m, 30s)"
+    )
+    parser.add_argument(
+        "--env",
+        action="append",
+        help="Zusätzliche Umgebungsvariablen im Format KEY=VALUE"
+    )
+    parser.add_argument(
+        "--timeout",
+        type=int,
+        default=3600,
+        help="Maximales Timeout in Sekunden (Standard: 3600)"
+    )
+    return parser.parse_args()
+
+
+def main():
+    args = parse_args()
+
+    # 1. Konfiguration einlesen
+    if not os.path.exists(args.config):
+        print(f"❌ Fehler: Konfigurationsdatei '{args.config}' nicht gefunden.", file=sys.stderr)
+        sys.exit(2)
+
+    try:
+        with open(args.config, "r", encoding="utf-8") as f:
+            config_data = json.load(f)
+    except Exception as e:
+        print(f"❌ Fehler beim Parsen der Konfigurationsdatei: {e}", file=sys.stderr)
+        sys.exit(2)
+
+    # CLI Overrides anwenden
+    if args.vus:
+        config_data.setdefault("load_profile", {})["vus"] = args.vus
+    if args.duration:
+        config_data.setdefault("load_profile", {})["duration"] = args.duration
+    if args.env:
+        config_data.setdefault("env", {})
+        for item in args.env:
+            if "=" in item:
+                k, v = item.split("=", 1)
+                config_data["env"][k.strip()] = v.strip()
+
+    controller_url = args.controller.rstrip("/")
+    api_endpoint = f"{controller_url}/api/v1/ci/run"
+
+    print("=================================================================")
+    print("🚀 luprunner CI/CD Pipeline Execution (Jenkins / Automation)")
+    print("=================================================================")
+    print(f"Konfiguration:     {args.config}")
+    print(f"Szenario-Name:     {config_data.get('name', 'Unbenannt')}")
+    print(f"Projekt:           {config_data.get('project')}")
+    print(f"Skript:            {config_data.get('script')}")
+    print(f"VUs / Dauer:       {config_data.get('load_profile', {}).get('vus', 1)} VUs | {config_data.get('load_profile', {}).get('duration', '60s')}")
+    print(f"Controller:        {controller_url}")
+    print(f"JUnit-Ziel:        {args.junit_out}")
+    print("-----------------------------------------------------------------")
+    print("⏳ Sende Ausführungsbefehl an luprunner Controller...")
+
+    payload = {
+        "config": config_data,
+        "wait": True,
+        "timeout_seconds": args.timeout
+    }
+    payload_bytes = json.dumps(payload).encode("utf-8")
+
+    req = urllib.request.Request(
+        api_endpoint,
+        data=payload_bytes,
+        headers={
+            "Content-Type": "application/json",
+            "X-API-Key": args.api_key
+        },
+        method="POST"
+    )
+
+    start_time = time.time()
+    try:
+        with urllib.request.urlopen(req, timeout=args.timeout + 60) as response:
+            res_body = response.read().decode("utf-8")
+            result = json.loads(res_body)
+    except urllib.error.HTTPError as e:
+        err_msg = e.read().decode("utf-8", errors="replace")
+        print(f"❌ Controller meldet HTTP Fehler {e.code}: {err_msg}", file=sys.stderr)
+        sys.exit(2)
+    except Exception as e:
+        print(f"❌ Verbindungsfehler zum luprunner Controller: {e}", file=sys.stderr)
+        sys.exit(2)
+
+    run_id = result.get("run_id")
+    status = result.get("status")
+    duration = result.get("duration_seconds", 0)
+    sla_passed = result.get("sla_passed", True)
+    sla_results = result.get("sla_results", [])
+
+    print(f"\n✅ Testlauf abgeschlossen in {duration:.1f}s (Run ID: {run_id})")
+    print(f"Status: {status.upper()}")
+
+    # 2. JUnit XML Report abrufen und speichern
+    if result.get("junit_xml_available"):
+        junit_url = f"{controller_url}/api/v1/ci/runs/{run_id}/report.junit.xml"
+        try:
+            junit_req = urllib.request.Request(
+                junit_url,
+                headers={"X-API-Key": args.api_key}
+            )
+            with urllib.request.urlopen(junit_req) as j_res:
+                xml_content = j_res.read().decode("utf-8")
+                os.makedirs(os.path.dirname(os.path.abspath(args.junit_out)) or ".", exist_ok=True)
+                with open(args.junit_out, "w", encoding="utf-8") as f:
+                    f.write(xml_content)
+                print(f"📄 JUnit XML Report gespeichert unter: {args.junit_out}")
+        except Exception as e:
+            print(f"⚠️ Warnung: JUnit-Report konnte nicht heruntergeladen werden: {e}", file=sys.stderr)
+
+    # 3. SLA / Quality Gate Zusammenfassung ausgeben
+    if sla_results:
+        print("\n-----------------------------------------------------------------")
+        print("🎯 SLA / Quality-Gate Auswertung:")
+        print("-----------------------------------------------------------------")
+        for sla in sla_results:
+            icon = "✅" if sla.get("passed") else "❌"
+            print(f" {icon} {sla.get('metric')}: {sla.get('message')}")
+        print("-----------------------------------------------------------------")
+
+    # 4. Exit Code bestimmen
+    if not sla_passed or status == "failed":
+        print("\n❌ PIPELINE FAILED: Mindestens ein Schwellenwert (SLA) wurde verletzt!", file=sys.stderr)
+        sys.exit(1)
+    else:
+        print("\n🎉 PIPELINE SUCCESS: Alle SLAs und Lastkriterien erfolgreich erfüllt!")
+        sys.exit(0)
+
+
+if __name__ == "__main__":
+    main()

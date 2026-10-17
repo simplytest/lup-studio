@@ -144,66 +144,18 @@ export class HarRecordingInspector {
       };
     }
 
-    // 1. Dropdown Toggle "Create test"
-    const btnToggleCreate = container.querySelector('#btn-toggle-create-test');
-    if (btnToggleCreate) {
-      btnToggleCreate.onclick = (e) => {
-        e.stopPropagation();
-        this.isCreateDropdownOpen = !this.isCreateDropdownOpen;
-        this.render(container);
-      };
-    }
-
-    // Klick außerhalb schließt das Dropdown
-    const closeDropdown = (e) => {
-      if (this.isCreateDropdownOpen && !e.target.closest('#create-test-dropdown-wrap')) {
-        this.isCreateDropdownOpen = false;
-        this.render(container);
-      }
-    };
-    document.removeEventListener('click', this._closeDropdownHandler);
-    this._closeDropdownHandler = closeDropdown;
-    document.addEventListener('click', closeDropdown);
-
-    // Create Actions
-    const btnCreateHttp = container.querySelector('#btn-create-http-test');
-    if (btnCreateHttp) {
-      btnCreateHttp.onclick = () => {
-        this.isCreateDropdownOpen = false;
-        const chosenName = this.studioView.promptForScriptName ? this.studioView.promptForScriptName('k6_http') : null;
-        if (!chosenName) return; // Benutzer hat abgebrochen
+    // 1. Skript erstellen Button
+    const btnCreateScript = container.querySelector('#btn-create-script');
+    if (btnCreateScript) {
+      btnCreateScript.onclick = () => {
         this.studioView.targetEngine = 'k6_http';
-        this.studioView.targetScriptName = chosenName;
+        const defaultName = this.studioView.getDefaultTargetName ? this.studioView.getDefaultTargetName('k6_http') : 'test.js';
+        this.studioView.targetScriptName = defaultName;
+        if (this.studioView.httpGenerator) {
+          this.studioView.httpGenerator.scriptPreviewEngine = 'k6_http';
+        }
         if (this.studioView.setStudioMode) {
           this.studioView.setStudioMode('http_generator');
-        }
-      };
-    }
-
-    const btnCreateJMeter = container.querySelector('#btn-create-jmeter-test');
-    if (btnCreateJMeter) {
-      btnCreateJMeter.onclick = () => {
-        this.isCreateDropdownOpen = false;
-        const chosenName = this.studioView.promptForScriptName ? this.studioView.promptForScriptName('jmeter') : null;
-        if (!chosenName) return; // Benutzer hat abgebrochen
-        this.studioView.targetEngine = 'jmeter';
-        this.studioView.targetScriptName = chosenName;
-        if (this.studioView.generateScript) {
-          this.studioView.generateScript();
-        }
-      };
-    }
-
-    const btnCreateBrowser = container.querySelector('#btn-create-browser-test');
-    if (btnCreateBrowser) {
-      btnCreateBrowser.onclick = () => {
-        this.isCreateDropdownOpen = false;
-        const chosenName = this.studioView.promptForScriptName ? this.studioView.promptForScriptName('k6_browser') : null;
-        if (!chosenName) return; // Benutzer hat abgebrochen
-        this.studioView.targetEngine = 'k6_browser';
-        this.studioView.targetScriptName = chosenName;
-        if (this.studioView.setStudioMode) {
-          this.studioView.setStudioMode('browser_generator');
         }
       };
     }

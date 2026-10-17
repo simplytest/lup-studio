@@ -69,13 +69,18 @@ export function renderHttpGeneratorTemplate({
   treeSelectedEntryIds = new Set(),
   treeSelectedTxIds = new Set(),
   newTxNameInput = '',
-  scriptPreviewEngine = 'k6_http', // 'k6_http' | 'jmeter'
+  treeNewTxParentId = '',
+  scriptPreviewEngine = 'k6_http', // 'k6_http' | 'jmeter' | 'k6_browser'
   jmeterScript = '',
+  browserScript = '',
   isFetchingJmeter = false,
   headerExportMode = 'relevant',
   exportCookies = false
 }) {
   const safeName = escapeHtml(generatorName);
+  const isJmeter = scriptPreviewEngine === 'jmeter';
+  const isBrowser = scriptPreviewEngine === 'k6_browser';
+  const engineLabel = isJmeter ? 'JMeter (.jmx)' : isBrowser ? 'Browser (.browser.js)' : 'k6 (.js)';
   const activeRequestsCount = entries.filter(e => !excludedEntryIds.has(e.id)).length;
   const totalRequestsCount = entries.length;
 
@@ -91,40 +96,51 @@ export function renderHttpGeneratorTemplate({
           <span class="text-xs font-semibold text-[var(--text-muted)]">Generator</span>
           <div class="h-3.5 w-px bg-[var(--border-color)]"></div>
           <div class="flex items-center space-x-2 min-w-0">
-            <span class="text-sm font-bold text-[var(--text-main)] truncate">${safeName}</span>
-            <button id="btn-generator-rename-script" class="btn btn-icon btn-sm text-[var(--text-muted)] hover:text-[var(--text-main)]" title="Name bearbeiten">
-              <i data-lucide="edit-2" class="w-3.5 h-3.5"></i>
-            </button>
+            <span class="text-sm font-bold text-[var(--text-main)] truncate" title="${safeName}">${safeName}</span>
           </div>
         </div>
 
         <div class="flex items-center space-x-2 shrink-0">
-          <!-- SPEICHERN MIT REZEPT (AGENTS.MD REGEL 2) -->
-          <button id="btn-save-http-script" class="btn btn-secondary btn-sm flex items-center gap-1.5" title="k6 Skript & Kochrezept dauerhaft sichern">
-            <i data-lucide="save" class="w-3.5 h-3.5 text-indigo-400"></i>
-            <span>k6 sichern</span>
-          </button>
-
-          <!-- ALS JMETER (.JMX) GENERIEREN & SICHERN -->
-          <button id="btn-generate-jmeter-script" class="btn btn-secondary btn-sm flex items-center gap-1.5 text-amber-400 hover:text-amber-300 border-amber-500/30 hover:bg-amber-500/10" title="Als Apache JMeter Testplan (.jmx) mit Kochrezept generieren & sichern">
-            <i data-lucide="file-code" class="w-3.5 h-3.5 text-amber-400"></i>
-            <span>Als JMeter (.jmx)</span>
-          </button>
-
-          <!-- SPEICHERN UNTER MIT REZEPT (SAVE AS) -->
-          <button id="btn-save-as-http-script" class="btn btn-secondary btn-sm flex items-center gap-1.5" title="Skript unter neuem Namen speichern">
-            <i data-lucide="file-plus" class="w-3.5 h-3.5 text-slate-400"></i>
-            <span>Speichern unter...</span>
-          </button>
-
-          <!-- VALIDATE (1-VU PROBELAUF) -->
-          <button id="btn-validate-script" class="btn btn-secondary btn-sm flex items-center gap-1.5 text-emerald-500" title="1-VU Syntax- & Korrelations-Check">
-            <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>
-            <span>Validate</span>
-          </button>
+          <!-- SPEICHERN ALS DROPDOWN -->
+          <div class="relative" id="gen-save-as-dropdown-wrap">
+            <button type="button" id="btn-gen-save-as-dropdown" class="btn btn-secondary btn-sm flex items-center gap-1.5 font-semibold text-[var(--text-main)] shadow-sm" title="Skript in einem Zielformat speichern">
+              <i data-lucide="save" class="w-3.5 h-3.5 text-indigo-400"></i>
+              <span>Speichern als...</span>
+              <i data-lucide="chevron-down" class="w-3 h-3 text-[var(--text-muted)]"></i>
+            </button>
+            <div id="gen-save-as-menu" class="hidden absolute right-0 mt-1.5 w-60 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] shadow-xl z-50 py-1 backdrop-blur-md">
+              <button type="button" class="w-full px-3 py-2 text-left hover:bg-[var(--bg-hover)] flex items-center gap-2.5 transition text-xs select-none btn-gen-save-as-item" data-save-engine="k6_http">
+                <span class="p-1 rounded bg-indigo-500/20 text-indigo-400 shrink-0">
+                  <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+                </span>
+                <div class="min-w-0">
+                  <div class="font-semibold text-[var(--text-main)]">k6 (HTTP)</div>
+                  <div class="text-[10px] text-[var(--text-muted)] font-mono">.js Lasttest-Skript</div>
+                </div>
+              </button>
+              <button type="button" class="w-full px-3 py-2 text-left hover:bg-[var(--bg-hover)] flex items-center gap-2.5 transition text-xs select-none border-t border-[var(--border-color)] btn-gen-save-as-item" data-save-engine="jmeter">
+                <span class="p-1 rounded bg-amber-500/20 text-amber-400 shrink-0">
+                  <i data-lucide="file-code" class="w-3.5 h-3.5"></i>
+                </span>
+                <div class="min-w-0">
+                  <div class="font-semibold text-[var(--text-main)]">Apache JMeter</div>
+                  <div class="text-[10px] text-[var(--text-muted)] font-mono">.jmx Testplan (XML)</div>
+                </div>
+              </button>
+              <button type="button" class="w-full px-3 py-2 text-left hover:bg-[var(--bg-hover)] flex items-center gap-2.5 transition text-xs select-none border-t border-[var(--border-color)] btn-gen-save-as-item" data-save-engine="k6_browser">
+                <span class="p-1 rounded bg-purple-500/20 text-purple-400 shrink-0">
+                  <i data-lucide="globe" class="w-3.5 h-3.5"></i>
+                </span>
+                <div class="min-w-0">
+                  <div class="font-semibold text-[var(--text-main)]">k6 Browser</div>
+                  <div class="text-[10px] text-[var(--text-muted)] font-mono">.browser.js (Playwright)</div>
+                </div>
+              </button>
+            </div>
+          </div>
 
           <!-- RUN BUTTON -->
-          <button id="btn-run-http-test" class="btn btn-primary btn-sm flex items-center gap-1.5 shadow" title="Test ausführen">
+          <button id="btn-run-http-test" class="btn btn-primary btn-sm flex items-center gap-1.5 shadow font-semibold" title="Test ausführen">
             <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
             <span>Run Test</span>
           </button>
@@ -215,6 +231,7 @@ export function renderHttpGeneratorTemplate({
           generatedScript,
           activeEngine: scriptPreviewEngine,
           jmeterScript,
+          browserScript,
           isFetchingJmeter,
           headerExportMode,
           exportCookies
@@ -374,9 +391,14 @@ function renderSequentialEntriesWithTransactions({
             <span class="truncate">${escapeHtml(e.path || '/')}</span>
             ${noteText ? `<span class="badge badge-amber text-[9px] shrink-0 px-1 py-0.5" title="${escapeHtml(noteText)}">💬</span>` : ''}
           </div>
-          <!-- TRANSAKTION-BADGE (READ-ONLY IN DIESER SICHT) -->
-          <div class="w-28 shrink-0 flex items-center justify-center">
-            <span class="badge ${curTx.parentId ? 'badge-purple' : 'badge-slate'} text-[10px] truncate max-w-[110px]" title="Transaktion: ${escapeHtml(curTx.name)}">${curTx.parentId ? '↳ ' : ''}${escapeHtml(curTx.name)}</span>
+          <!-- TRANSAKTION-DROPDOWN -->
+          <div class="w-28 shrink-0 flex items-center justify-center" onclick="event.stopPropagation()">
+            <select class="gen-entry-tx-select bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] text-[10px] rounded px-1.5 py-0.5 focus:outline-none focus:border-purple-500 font-sans cursor-pointer max-w-[110px] truncate" data-entry-id="${e.id}" title="Transaktionsgruppe für diesen Request ändern">
+              ${transactions.map(t => {
+                const isSelected = curTx && curTx.id === t.id;
+                return `<option value="${t.id}" ${isSelected ? 'selected' : ''}>${t.parentId ? '↳ ' : ''}${escapeHtml(t.name)}</option>`;
+              }).join('')}
+            </select>
           </div>
           <!-- SLA-DROPDOWN -->
           <div class="w-24 shrink-0 flex items-center justify-center" onclick="event.stopPropagation()">
@@ -491,7 +513,7 @@ function renderGeneratorRequestsSplitView({
             </div>
           </div>
 
-          <!-- TOOLBAR FÜR TRANSAKTIONEN (SEQUENZIELL, COLLAPSIBLE, NICHT MEHR HIER EDITIERBAR) -->
+          <!-- TOOLBAR FÜR TRANSAKTIONEN -->
           <div class="h-9 px-3 border-b border-[var(--border-color)] bg-[var(--bg-subtle)] flex items-center justify-between shrink-0 select-none">
             <div class="flex items-center space-x-2 text-xs">
               <span class="font-bold text-[var(--text-main)]">Transaktionen (${transactions.length})</span>
@@ -506,8 +528,39 @@ function renderGeneratorRequestsSplitView({
                 <i data-lucide="maximize-2" class="w-3 h-3"></i>
                 <span>Alle ausklappen</span>
               </button>
+              <button id="btn-add-transaction" class="btn btn-secondary btn-xs flex items-center gap-1.5 text-indigo-400 hover:text-indigo-300 font-semibold cursor-pointer hover:bg-indigo-500/10 px-2 py-0.5" title="Neue Transaktionsgruppe erstellen">
+                <i data-lucide="plus" class="w-3 h-3"></i>
+                <span>+ Transaktion</span>
+              </button>
             </div>
           </div>
+
+          <!-- MARKIERTE REQUESTS AKTIONENLEISTE (SEQUENZIELLER BEREICH / MULTI-AUSWAHL) -->
+          ${markedEntryIds.size > 0 ? `
+            <div class="px-3.5 py-1.5 bg-indigo-500/15 border-b border-indigo-500/30 flex items-center justify-between shrink-0 text-xs">
+              <div class="flex items-center gap-2">
+                <i data-lucide="check-square" class="w-3.5 h-3.5 text-indigo-400"></i>
+                <span class="font-bold text-indigo-200">${markedEntryIds.size} Requests markiert</span>
+              </div>
+              <div class="flex items-center space-x-2">
+                <button id="btn-create-tx-from-marked" class="btn btn-primary btn-xs flex items-center gap-1 shadow font-sans" title="Neue eigenständige Transaktion aus markierten Requests erstellen">
+                  <i data-lucide="folder-plus" class="w-3 h-3"></i>
+                  <span>+ Neue Transaktion</span>
+                </button>
+                <button id="btn-create-sub-tx-from-marked" class="btn btn-secondary btn-xs flex items-center gap-1 text-indigo-300 hover:text-white font-sans" title="Verschachtelte Sub-Transaktion (untergeordnete Gruppe) erstellen">
+                  <i data-lucide="git-branch" class="w-3 h-3"></i>
+                  <span>+ Sub-Transaktion</span>
+                </button>
+                <select id="select-move-marked-to-tx" class="bg-[var(--field-bg)] border border-indigo-500/50 text-[var(--field-fg)] text-[10px] rounded px-2 py-0.5 focus:outline-none focus:border-indigo-400 font-sans cursor-pointer max-w-[150px] truncate" title="Markierte Requests in bestehende Transaktion verschieben">
+                  <option value="">– In Transaktion... –</option>
+                  ${transactions.map(t => `<option value="${t.id}">${t.parentId ? '  ↳ ' : ''}${escapeHtml(t.name)}</option>`).join('')}
+                </select>
+                <button id="btn-clear-marked" class="btn btn-secondary btn-xs text-[var(--text-muted)] hover:text-white" title="Markierung aufheben">
+                  Auswahl aufheben
+                </button>
+              </div>
+            </div>
+          ` : ''}
 
           <!-- SPALTEN-HEADER -->
           <div class="h-8 px-3 border-b border-[var(--border-color)] bg-[var(--bg-subtle)] flex items-center gap-2 text-[10px] font-bold tracking-wider text-[var(--text-muted)] uppercase select-none shrink-0">
@@ -967,36 +1020,45 @@ function renderGeneratorScriptView({
   generatedScript,
   activeEngine = 'k6_http',
   jmeterScript = '',
+  browserScript = '',
   isFetchingJmeter = false,
   headerExportMode = 'relevant',
   exportCookies = false
 }) {
   const isJmeter = activeEngine === 'jmeter';
-  const displayCode = isJmeter 
-    ? (isFetchingJmeter ? '<!-- ⏳ Generiere standardkonformen Apache JMeter 5.6 Testplan aus HAR-Rezept... -->' : (jmeterScript || '<!-- Klicke oben auf JMeter laden... -->'))
-    : generatedScript;
+  const isBrowser = activeEngine === 'k6_browser';
+
+  let displayCode = generatedScript;
+  if (isJmeter) {
+    displayCode = isFetchingJmeter 
+      ? '<!-- ⏳ Generiere standardkonformen Apache JMeter 5.6 Testplan aus HAR-Rezept... -->' 
+      : (jmeterScript || '<!-- JMeter Testplan wird generiert... -->');
+  } else if (isBrowser) {
+    displayCode = browserScript || '// ⏳ Generiere k6 Browser Testskript (Playwright API)...';
+  }
 
   return `
     <div class="flex-1 flex flex-col overflow-hidden bg-[var(--bg-app)] font-mono text-xs select-text">
       <!-- ENGINE TOGGLE & ACTION BANNER -->
       <div class="px-5 py-2.5 bg-[var(--bg-subtle)] border-b border-[var(--border-color)] flex items-center justify-between shrink-0 flex-wrap gap-2">
         <div class="flex items-center space-x-3 flex-wrap gap-2">
-          <!-- FORMAT TOGGLE BUTTONS -->
-          <div class="flex items-center space-x-1 p-0.5 bg-[var(--bg-elevated)] rounded border border-[var(--border-color)]">
-            <button class="px-2.5 py-1 rounded text-[11px] font-semibold flex items-center gap-1.5 transition ${!isJmeter ? 'bg-indigo-600 text-white shadow' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-preview-engine="k6_http">
-              <i data-lucide="zap" class="w-3 h-3"></i>
-              <span>k6 HTTP (.js)</span>
-            </button>
-            <button class="px-2.5 py-1 rounded text-[11px] font-semibold flex items-center gap-1.5 transition ${isJmeter ? 'bg-amber-600 text-white shadow' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-preview-engine="jmeter">
-              <i data-lucide="file-code" class="w-3 h-3"></i>
-              <span>Apache JMeter (.jmx)</span>
-            </button>
+          <!-- FORMAT DROPDOWN -->
+          <div class="flex items-center space-x-2">
+            <label for="select-script-engine" class="text-[11px] font-semibold text-[var(--text-muted)] flex items-center gap-1.5 font-sans">
+              <i data-lucide="cpu" class="w-3.5 h-3.5 text-indigo-400"></i>
+              <span>Format:</span>
+            </label>
+            <select id="select-script-engine" class="bg-[var(--bg-elevated)] border border-[var(--border-color)] text-[var(--text-main)] font-semibold rounded px-2.5 py-1 text-xs font-sans cursor-pointer focus:outline-none focus:border-indigo-500 shadow-sm" title="Zielformat für die Skript-Generierung wählen">
+              <option value="k6_http" ${activeEngine === 'k6_http' ? 'selected' : ''}>k6 (HTTP) [.js]</option>
+              <option value="jmeter" ${activeEngine === 'jmeter' ? 'selected' : ''}>Apache JMeter [.jmx]</option>
+              <option value="k6_browser" ${activeEngine === 'k6_browser' ? 'selected' : ''}>k6 Browser [.browser.js]</option>
+            </select>
           </div>
 
           <!-- HEADER & COOKIES STEUERUNG (NUR BEI K6 HTTP) -->
-          ${!isJmeter ? `
+          ${activeEngine === 'k6_http' ? `
             <div class="flex items-center space-x-2 pl-3 border-l border-[var(--border-color)]">
-              <span class="text-[11px] text-[var(--text-muted)] font-medium flex items-center gap-1">
+              <span class="text-[11px] text-[var(--text-muted)] font-medium flex items-center gap-1 font-sans">
                 <i data-lucide="sliders" class="w-3.5 h-3.5 text-indigo-400"></i>
                 <span>Headers:</span>
               </span>
@@ -1013,20 +1075,13 @@ function renderGeneratorScriptView({
             </div>
           ` : ''}
 
-          <span class="text-[11px] text-[var(--text-muted)] hidden xl:inline">
-            ${isJmeter ? 'Standardkonformer Apache JMeter 5.6 Testplan (XML).' : 'On-the-Fly generierter Grafana k6 JavaScript-Code.'}
+          <span class="text-[11px] text-[var(--text-muted)] hidden xl:inline font-sans">
+            ${isJmeter ? 'Standardkonformer Apache JMeter 5.6 Testplan (XML).' : isBrowser ? 'Event-Driven k6 Browser Skript (Playwright API).' : 'On-the-Fly generierter Grafana k6 JavaScript-Code.'}
           </span>
         </div>
 
         <div class="flex items-center space-x-2">
-          ${isJmeter ? `
-          <button id="btn-save-jmeter-preview" class="btn btn-primary btn-xs bg-amber-600 hover:bg-amber-500 text-white flex items-center gap-1 shadow" title="Diesen JMeter Testplan sichern">
-            <i data-lucide="save" class="w-3 h-3"></i>
-            <span>Als .jmx sichern</span>
-          </button>
-          ` : ''}
-
-          <button id="btn-copy-gen-code" class="btn btn-secondary btn-xs flex items-center gap-1.5" title="Code kopieren">
+          <button id="btn-copy-gen-code" class="btn btn-secondary btn-xs flex items-center gap-1.5 font-sans" title="Code in Zwischenablage kopieren">
             <i data-lucide="copy" class="w-3 h-3"></i>
             <span>Kopieren</span>
           </button>

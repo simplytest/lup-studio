@@ -1,0 +1,394 @@
+import uuid
+from typing import List, Optional, Dict, Any
+from fastapi import APIRouter, Depends, HTTPException, status, Query
+from sqlalchemy.orm import Session
+
+from src.backend.db.connection import get_db
+from src.backend.services.testdata_service import TestdataService
+from src.backend.models.testdata_dto import (
+    RedisInstanceDTO,
+    CreateRedisInstanceRequest,
+    DataPoolDTO,
+    CreateDataPoolRequest,
+    UpdateDataPoolRequest,
+    CreateColumnRequest,
+    UpdateColumnRequest,
+    ImportCsvRequest,
+    ImportSqlQueryRequest,
+    ReplicatePoolRequest,
+    ReplicatePoolResponse,
+    FeedBatchRequest,
+    FeedBatchResponse,
+    GridDataResponse,
+    InsertValueRequest,
+    InsertAdjacentColumnRequest,
+    RenameColumnRequest
+)
+
+router = APIRouter(prefix="/api/v1/tdm", tags=["Test Data Management"])
+
+
+# ==========================================
+# 1. INSTANZEN
+# ==========================================
+
+@router.get("/instances", response_model=List[RedisInstanceDTO])
+def list_instances(db: Session = Depends(get_db)):
+    return TestdataService.list_instances(db)
+
+
+@router.post("/instances", response_model=RedisInstanceDTO)
+def create_instance(req: CreateRedisInstanceRequest, db: Session = Depends(get_db)):
+    try:
+        inst = TestdataService.create_instance(
+            db,
+            name=req.name,
+            master_url=req.master_url,
+            prod_url=req.prod_url,
+            docker_prod_url=req.docker_prod_url,
+            is_default=req.is_default or False
+        )
+        return RedisInstanceDTO.model_validate(inst)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+# ==========================================
+# 2. POOLS / TABELLEN
+# ==========================================
+
+@router.get("/pools", response_model=List[DataPoolDTO])
+def list_pools(project_id: Optional[uuid.UUID] = Query(None), db: Session = Depends(get_db)):
+    return TestdataService.list_pools(db, project_id=project_id)
+
+
+@router.get("/pools/{pool_id}", response_model=DataPoolDTO)
+def get_pool(pool_id: uuid.UUID, db: Session = Depends(get_db)):
+    try:
+        return TestdataService.get_pool(db, pool_id)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.post("/pools", response_model=DataPoolDTO)
+def create_pool(req: CreateDataPoolRequest, db: Session = Depends(get_db)):
+    try:
+        pool = TestdataService.create_pool(db, req)
+        return TestdataService.get_pool(db, pool.id)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.get("/pools/{pool_id}/grid", response_model=GridDataResponse)
+def get_grid_data(
+    pool_id: uuid.UUID,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(50, ge=1, le=200),
+    db: Session = Depends(get_db)
+):
+    """Liefert die tabellarischen Daten im kompakten Data Grid Format mit Paging."""
+    try:
+        return TestdataService.get_grid_data(db, pool_id, page=page, page_size=page_size)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.delete("/pools/{pool_id}")
+def delete_pool(pool_id: uuid.UUID, db: Session = Depends(get_db)):
+    success = TestdataService.delete_pool(db, pool_id)
+    if not success:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pool nicht gefunden.")
+    return {"status": "ok", "message": "Pool gelöscht."}
+
+
+# ==========================================
+# 3. SPALTEN CRUD & DATEN-ABFRAGE
+# ==========================================
+
+@router.post("/pools/{pool_id}/columns")
+def add_column(pool_id: uuid.UUID, req: CreateColumnRequest, db: Session = Depends(get_db)):
+    try:
+        col = TestdataService.add_column(db, pool_id, req)
+        return {"status": "ok", "column_name": col.column_name, "data_type": col.data_type}
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.put("/pools/{pool_id}/columns/{column_name}/rename")
+def rename_column(
+    pool_id: uuid.UUID,
+    column_name: str,
+    req: RenameColumnRequest,
+    db: Session = Depends(get_db)
+):
+    try:
+        col = TestdataService.rename_column(db, pool_id, column_name, req.new_column_name)
+        return {"status": "ok", "old_name": column_name, "new_name": col.column_name}
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.delete("/pools/{pool_id}/columns/{column_name}")
+def delete_column(pool_id: uuid.UUID, column_name: str, db: Session = Depends(get_db)):
+    success = TestdataService.delete_column(db, pool_id, column_name)
+    if not success:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Spalte nicht gefunden.")
+    return {"status": "ok"}
+
+
+@router.get("/pools/{pool_id}/columns/{column_name}/data")
+def get_column_data(
+    pool_id: uuid.UUID,
+    column_name: str,
+    offset: int = Query(0, ge=0),
+    limit: int = Query(50, ge=1, le=1000),
+    db: Session = Depends(get_db)
+):
+    try:
+        return TestdataService.get_column_data(db, pool_id, column_name, offset=offset, limit=limit)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.post("/pools/{pool_id}/columns/{column_name}/value")
+def append_column_value(
+    pool_id: uuid.UUID,
+    column_name: str,
+    req: Dict[str, str],
+    db: Session = Depends(get_db)
+):
+    val = req.get("value", "")
+    try:
+        new_len = TestdataService.append_column_value(db, pool_id, column_name, val)
+        return {"status": "ok", "total_items": new_len}
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.post("/pools/{pool_id}/columns/{column_name}/insert")
+def insert_column_value(
+    pool_id: uuid.UUID,
+    column_name: str,
+    req: InsertValueRequest,
+    db: Session = Depends(get_db)
+):
+    """Fügt einen Wert oben (index=0), unten (index=-1) oder dazwischen ein; untere Werte rücken nach unten."""
+    try:
+        new_len = TestdataService.insert_column_value(db, pool_id, column_name, req.index, req.value)
+        return {"status": "ok", "total_items": new_len}
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.put("/pools/{pool_id}/columns/{column_name}/value/{index}")
+def update_column_value(
+    pool_id: uuid.UUID,
+    column_name: str,
+    index: int,
+    req: Dict[str, str],
+    db: Session = Depends(get_db)
+):
+    val = req.get("value", "")
+    try:
+        TestdataService.update_column_value(db, pool_id, column_name, index, val)
+        return {"status": "ok"}
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.delete("/pools/{pool_id}/columns/{column_name}/value/{index}")
+def delete_column_value(
+    pool_id: uuid.UUID,
+    column_name: str,
+    index: int,
+    db: Session = Depends(get_db)
+):
+    """Löscht einen Wert an Index; darunterliegende rücken automatisch nach oben."""
+    success = TestdataService.delete_column_value(db, pool_id, column_name, index)
+    if not success:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Löschen fehlgeschlagen.")
+    return {"status": "ok"}
+
+
+# ==========================================
+# 4. IMPORT- & EXPORT-AKTIONEN
+# ==========================================
+
+@router.post("/pools/{pool_id}/import/csv")
+def import_csv(pool_id: uuid.UUID, req: ImportCsvRequest, db: Session = Depends(get_db)):
+    try:
+        res = TestdataService.import_csv(
+            db,
+            pool_id=pool_id,
+            csv_content=req.csv_content,
+            delimiter=req.delimiter,
+            mode=req.mode or "append",
+            has_header=req.has_header if req.has_header is not None else True,
+            new_pool_name=req.new_pool_name,
+            scope=req.scope or "shared",
+            target_script_name=req.target_script_name,
+            column_types=req.column_types
+        )
+        return res
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
+
+@router.post("/import/csv")
+def import_csv_new_pool(req: ImportCsvRequest, db: Session = Depends(get_db)):
+    """Direkter Import in eine neu zu erstellende Tabelle."""
+    try:
+        if not req.new_pool_name:
+            raise ValueError("Name der neuen Tabelle erforderlich.")
+        res = TestdataService.import_csv(
+            db,
+            pool_id=None,
+            csv_content=req.csv_content,
+            delimiter=req.delimiter,
+            mode="append",
+            has_header=req.has_header if req.has_header is not None else True,
+            new_pool_name=req.new_pool_name,
+            scope=req.scope or "shared",
+            target_script_name=req.target_script_name,
+            column_types=req.column_types
+        )
+        return res
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.get("/pools/{pool_id}/export/csv")
+def export_pool_csv(pool_id: uuid.UUID, db: Session = Depends(get_db)):
+    from fastapi.responses import Response
+    try:
+        pool = TestdataService.get_pool(db, pool_id)
+        csv_data = TestdataService.export_csv(db, pool_id)
+        filename = f"{pool.name}.csv"
+        return Response(
+            content=csv_data,
+            media_type="text/csv",
+            headers={"Content-Disposition": f"attachment; filename={filename}"}
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.get("/backup/full")
+def export_full_backup(db: Session = Depends(get_db)):
+    """Liefert ein komplettes JSON-Backup aller Testdaten-Tabellen."""
+    return TestdataService.export_full_backup(db)
+
+
+@router.post("/pools/{pool_id}/import/sql")
+def import_sql(pool_id: uuid.UUID, req: ImportSqlQueryRequest, db: Session = Depends(get_db)):
+    try:
+        res = TestdataService.import_sql_query(
+            db,
+            pool_id=pool_id,
+            db_connection_url=req.db_connection_url,
+            sql_query=req.sql_query,
+            mode=req.mode or "append",
+            column_types=req.column_types
+        )
+        return res
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+# ==========================================
+# 5. REPLIKATION & PROD-MANAGEMENT
+# ==========================================
+
+@router.post("/pools/{pool_id}/replicate-prod", response_model=ReplicatePoolResponse)
+def replicate_pool_to_prod(
+    pool_id: uuid.UUID,
+    req: Optional[ReplicatePoolRequest] = None,
+    db: Session = Depends(get_db)
+):
+    purge = req.purge_prod_first if req else True
+    try:
+        return TestdataService.replicate_pool_to_prod(db, pool_id=pool_id, purge_prod_first=purge)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
+
+@router.post("/pools/{pool_id}/purge-prod")
+def purge_prod_pool(pool_id: uuid.UUID, db: Session = Depends(get_db)):
+    try:
+        success = TestdataService.purge_prod_pool(db, pool_id)
+        return {"status": "ok" if success else "error"}
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
+
+# ==========================================
+# 6. CENTRAL FEED API (FÜR k6 AGENTEN & STUDIO TEST)
+# ==========================================
+
+@router.post("/feed/{pool_name}/batch", response_model=FeedBatchResponse)
+def feed_batch(
+    pool_name: str,
+    req: FeedBatchRequest,
+    db: Session = Depends(get_db)
+):
+    """
+    High-Performance Batch-Feed für Lasttest-VUs (k6).
+    Holt z. B. 10 bis 50 Zeilen atomar.
+    Unique Spalten werden per LPOP konsumiert.
+    Falls Unique-Pool leer: Liefert exhausted=True (k6 bricht Testlauf ab).
+    """
+    try:
+        count = max(1, min(req.count or 10, 500))
+        res = TestdataService.fetch_logical_rows(
+            db,
+            pool_name=pool_name,
+            requested_columns=req.columns,
+            count=count
+        )
+        return res
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
+
+@router.get("/feed/{pool_name}/row")
+def feed_single_row(
+    pool_name: str,
+    cols: str = Query(..., description="Kommagetrennte Liste von Spaltennamen"),
+    db: Session = Depends(get_db)
+):
+    """Holt eine einzelne logische Zeile (z. B. für interaktiven Studio-Test)."""
+    columns = [c.strip() for c in cols.split(",") if c.strip()]
+    if not columns:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Mindestens eine Spalte erforderlich.")
+    try:
+        res = TestdataService.fetch_logical_rows(db, pool_name=pool_name, requested_columns=columns, count=1)
+        if res.exhausted and not res.rows:
+            raise HTTPException(
+                status_code=status.HTTP_410_GONE,
+                detail=f"Testdaten-Pool erschöpft! Spalte '{res.exhausted_column}' hat keine weiteren Werte."
+            )
+        return res.rows[0] if res.rows else {}
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.post("/pools/{pool_id}/columns/{column_name}/next")
+def get_next_virtual_value(
+    pool_id: uuid.UUID,
+    column_name: str,
+    db: Session = Depends(get_db)
+):
+    """Führt den virtuellen Generator live aus und liefert den nächsten Wert zurück."""
+    try:
+        return TestdataService.get_next_virtual_value(db, pool_id, column_name)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+

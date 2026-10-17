@@ -1,0 +1,35 @@
+{
+  "version": "1.0",
+  "name": "CI Regression Lasttest Checkout",
+  "project": "Demo Projekt",
+  "script": "tests/checkout.js",
+  "engine": "k6",
+  "execution_mode": "local",
+  "load_profile": {
+    "vus": 20,
+    "duration": "60s",
+    "ramp_up": "10s"
+  },
+  "cluster": {
+    "enabled": false,
+    "agents_count": 1
+  },
+  "slas": [
+    {
+      "metric": "http_req_duration_p95",
+      "operator": "<",
+      "threshold": 500,
+      "unit": "ms"
+    },
+    {
+      "metric": "error_rate",
+      "operator": "<=",
+      "threshold": 1.0,
+      "unit": "%"
+    }
+  ],
+  "env": {
+    "TARGET_ENV": "staging",
+    "BASE_URL": "https://staging.internal.example.com"
+  }
+}

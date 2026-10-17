@@ -20,6 +20,7 @@ import { SaveAsModal } from './save_as_modal.js';
 import { MetadataModal } from './metadata_modal.js';
 import { RecorderModal as RecordModal } from '../recorder/recorder_modal.js';
 import { ContextMenu } from './context_menu.js';
+import { HarCatalogModal } from './har_catalog_modal.js';
 import { renderPropertiesPanelTemplate } from './properties_panel.template.js';
 
 export class Explorer {
@@ -50,6 +51,9 @@ export class Explorer {
     this.newItemModal = new NewItemModal(() => this.reloadProjects());
     this.saveAsModal = new SaveAsModal((newScript) => this.handleSaveAsCompleted(newScript));
     this.recordModal = new RecordModal((newScript) => this.handleScriptCreated(newScript));
+    this.harCatalogModal = new HarCatalogModal(async () => {
+      await this.loadProjects();
+    });
     this.contextMenu = new ContextMenu();
 
     // Testrun Statuses pro Skript (grau / grün / rot)
@@ -350,6 +354,9 @@ export class Explorer {
                 </button>
                 <button class="btn btn-icon btn-import-har-to-folder opacity-0 group-hover:opacity-100 hover:text-amber-400 p-0.5" data-folder-id="${folder.id}" title="HAR-Datei in '${folder.name}' importieren">
                   <i data-lucide="file-up" class="w-3 h-3 text-amber-400"></i>
+                </button>
+                <button class="btn btn-icon btn-open-har-catalog opacity-0 group-hover:opacity-100 hover:text-indigo-400 p-0.5" title="Server-Bibliothek: Vorhandene HAR-Aufnahmen durchsuchen & verknüpfen">
+                  <i data-lucide="library" class="w-3 h-3 text-indigo-400"></i>
                 </button>
               ` : `
                 <button class="btn btn-icon btn-add-script-to-folder opacity-0 group-hover:opacity-100 hover:text-indigo-400 p-0.5" data-folder-id="${folder.id}" title="Neues Skript in '${folder.name}' erstellen">
@@ -781,6 +788,14 @@ export class Explorer {
           input.value = '';
           input.click();
         }
+      };
+    });
+
+    // Server-Bibliothek (HAR-Katalog) öffnen
+    this.container.querySelectorAll('.btn-open-har-catalog').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        this.openHarCatalog();
       };
     });
 
@@ -1420,6 +1435,11 @@ export class Explorer {
                 }
               }
             },
+            {
+              label: 'Aus Server-Bibliothek hinzufügen...',
+              icon: 'library',
+              action: () => this.openHarCatalog()
+            },
             { separator: true },
             {
               label: "Neues Skript in 'recordings'...",
@@ -1641,12 +1661,13 @@ export class Explorer {
     }
   }
 
-  promptSaveAs(script, currentContent = null) {
+  promptSaveAs(script, currentContent = null, initialEngine = null) {
     if (!this.activeProject || !script) return;
     this.saveAsModal.open({
       project: this.activeProject,
       script,
-      currentContent
+      currentContent,
+      initialEngine
     });
   }
 
@@ -2106,5 +2127,10 @@ export class Explorer {
     } catch (e) {
       console.error('Fehler beim Löschen des Projekts:', e);
     }
+  }
+
+  openHarCatalog() {
+    if (!this.activeProject) return;
+    this.harCatalogModal.open(this.activeProject.id);
   }
 }

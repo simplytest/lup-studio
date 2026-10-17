@@ -1,0 +1,62 @@
+pipeline {
+    agent any
+
+    environment {
+        // Basis-URL des zentralen luprunner Controllers
+        LUPRUNNER_CONTROLLER_URL = 'http://luprunner-host:8000'
+        
+        // CI/CD Authentifizierungs-Token (in Jenkins Credentials als Secret Text hinterlegt)
+        LUPRUNNER_CI_API_KEY = credentials('luprunner-ci-api-token')
+    }
+
+    parameters {
+        string(name: 'CONFIG_FILE', defaultValue: 'luprun.json', description: 'Pfad zur luprun-Konfigurationsdatei')
+        string(name: 'OVERRIDE_VUS', defaultValue: '', description: 'Optionale VU-Übersteuerung (z.B. 100)')
+        string(name: 'OVERRIDE_DURATION', defaultValue: '', description: 'Optionale Dauern-Übersteuerung (z.B. 5m)')
+    }
+
+    stages {
+        stage('Repository Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('luprunner Lasttest Ausführung') {
+            steps {
+                script {
+                    def vusArg = params.OVERRIDE_VUS ? "--vus ${params.OVERRIDE_VUS}" : ""
+                    def durationArg = params.OVERRIDE_DURATION ? "--duration ${params.OVERRIDE_DURATION}" : ""
+
+                    // luprun-ci CLI ruft Controller an, wartet auf Testende, wertet SLAs aus und erzeugt JUnit-XML
+                    sh """
+                        chmod +x ./bin/luprun-ci
+                        ./bin/luprun-ci \\
+                            --config "${params.CONFIG_FILE}" \\
+                            --controller "${env.LUPRUNNER_CONTROLLER_URL}" \\
+                            --api-key "${env.LUPRUNNER_CI_API_KEY}" \\
+                            --junit-out target/test-results/junit_report.xml \\
+                            ${vusArg} \\
+                            ${durationArg}
+                    """
+                }
+            }
+        }
+    }
+
+    post {
+        always {
+            // Jenkins Test-Result Plugin: Zeigt SLA-Status und Fehler direkt in der Jenkins-UI an
+            junit allowEmptyResults: true, testResults: 'target/test-results/*.xml'
+        }
+        success {
+            echo '🎉 Lasttest erfolgreich abgeschlossen: Alle Quality Gates und SLAs wurden erfüllt!'
+        }
+        unstable {
+            echo '⚠️ Lasttest instabil: Schwellenwerte oder Timeouts erreicht.'
+        }
+        failure {
+            echo '❌ Lasttest fehlgeschlagen: SLA-Verletzung oder technischer Abbruch.'
+        }
+    }
+}

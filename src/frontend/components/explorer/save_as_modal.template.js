@@ -5,12 +5,21 @@
 
 export function renderSaveAsModalTemplate({ isHar, suggestedName, defaultFolderId, folders = [], selectedEngine = 'k6_http' }) {
   const safeName = escapeHtml(suggestedName || '');
-  const title = isHar ? 'HAR-Aufnahme speichern unter...' : 'Skript speichern unter...';
-  const icon = isHar ? 'radio' : 'copy';
-  const iconColor = isHar ? 'text-amber-400' : 'text-indigo-400';
+  const isJmeter = selectedEngine === 'jmeter';
+  const isBrowser = selectedEngine === 'k6_browser';
+  const engineTitle = isJmeter 
+    ? 'JMeter Testplan (.jmx) speichern unter...' 
+    : isBrowser 
+      ? 'k6 Browser Skript (.browser.js) speichern unter...' 
+      : 'k6 Lasttest-Skript (.js) speichern unter...';
+  const title = isHar ? 'HAR-Aufnahme speichern unter...' : engineTitle;
+  const icon = isHar ? 'radio' : isJmeter ? 'file-code' : isBrowser ? 'globe' : 'zap';
+  const iconColor = isHar ? 'text-amber-400' : isJmeter ? 'text-amber-400' : isBrowser ? 'text-purple-400' : 'text-indigo-400';
   const hintText = isHar 
     ? 'Dateiendung .har bleibt erhalten.' 
-    : (selectedEngine === 'jmeter' ? 'Dateiendung .jmx für Apache JMeter.' : 'Dateiendung .js für Grafana k6.');
+    : (selectedEngine === 'jmeter' 
+        ? 'Dateiendung .jmx für Apache JMeter.' 
+        : (selectedEngine === 'k6_browser' ? 'Dateiendung .browser.js für k6 Browser.' : 'Dateiendung .js für Grafana k6.'));
 
   return `
     <div class="panel max-w-sm w-full shadow-2xl overflow-hidden text-xs select-none">
@@ -29,36 +38,6 @@ export function renderSaveAsModalTemplate({ isHar, suggestedName, defaultFolderI
           <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
           <span id="save-as-error-text"></span>
         </div>
-
-        ${!isHar ? `
-        <!-- ZIEL-ENGINE / FORMAT WAHL -->
-        <div>
-          <label class="text-[var(--text-main)] block mb-1.5 font-semibold">Test-Engine / Format:</label>
-          <div class="grid grid-cols-2 gap-2" id="save-as-engine-selector">
-            <label class="flex items-center gap-2 p-2 rounded border cursor-pointer transition select-none ${selectedEngine === 'k6_http' ? 'bg-indigo-500/10 border-indigo-500 text-indigo-400 font-semibold' : 'bg-[var(--bg-subtle)] border-[var(--border-color)] text-[var(--text-muted)] hover:border-[var(--border-hover)]'}">
-              <input type="radio" name="save_as_engine" value="k6_http" ${selectedEngine === 'k6_http' ? 'checked' : ''} class="sr-only">
-              <div class="p-1 rounded bg-indigo-500/20 text-indigo-400 shrink-0">
-                <i data-lucide="zap" class="w-3.5 h-3.5"></i>
-              </div>
-              <div class="min-w-0">
-                <div class="text-[11px] leading-tight text-[var(--text-main)]">k6 HTTP</div>
-                <div class="text-[9px] opacity-70 truncate font-mono">.js</div>
-              </div>
-            </label>
-
-            <label class="flex items-center gap-2 p-2 rounded border cursor-pointer transition select-none ${selectedEngine === 'jmeter' ? 'bg-amber-500/10 border-amber-500 text-amber-400 font-semibold' : 'bg-[var(--bg-subtle)] border-[var(--border-color)] text-[var(--text-muted)] hover:border-[var(--border-hover)]'}">
-              <input type="radio" name="save_as_engine" value="jmeter" ${selectedEngine === 'jmeter' ? 'checked' : ''} class="sr-only">
-              <div class="p-1 rounded bg-amber-500/20 text-amber-400 shrink-0">
-                <i data-lucide="file-code" class="w-3.5 h-3.5"></i>
-              </div>
-              <div class="min-w-0">
-                <div class="text-[11px] leading-tight text-[var(--text-main)]">JMeter</div>
-                <div class="text-[9px] opacity-70 truncate font-mono">.jmx</div>
-              </div>
-            </label>
-          </div>
-        </div>
-        ` : ''}
 
         <div>
           <label class="text-[var(--text-main)] block mb-1 font-semibold">Neuer Dateiname:</label>

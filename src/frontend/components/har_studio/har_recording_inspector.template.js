@@ -49,50 +49,12 @@ export function renderRecordingInspectorTemplate({
         </div>
 
         <div class="flex items-center space-x-2 shrink-0">
-          <!-- CREATE TEST DROPDOWN BUTTON -->
-          <div class="relative inline-block text-left" id="create-test-dropdown-wrap">
-            <button id="btn-toggle-create-test" class="btn btn-primary btn-sm flex items-center gap-1.5 shadow" title="Test erstellen">
-              <span>Create test</span>
-              <i data-lucide="chevron-down" class="w-3.5 h-3.5"></i>
-            </button>
-
-            <!-- DROPDOWN MENÜ -->
-            ${isCreateDropdownOpen ? `
-              <div id="create-test-menu" class="origin-top-right absolute right-0 mt-1.5 w-64 rounded-md shadow-2xl panel bg-[var(--bg-elevated)] border border-[var(--border-color)] divide-y divide-[var(--border-subtle)] z-50 animate-in fade-in zoom-in-95 duration-100">
-                <div class="p-1">
-                  <button id="btn-create-http-test" class="w-full text-left px-3 py-2.5 rounded hover:bg-[var(--bg-hover)] transition flex items-start gap-3 group">
-                    <div class="p-1.5 rounded bg-indigo-500/10 text-indigo-400 group-hover:bg-indigo-500/20 shrink-0 mt-0.5">
-                      <i data-lucide="zap" class="w-4 h-4"></i>
-                    </div>
-                    <div>
-                      <div class="font-bold text-xs text-[var(--text-main)] group-hover:text-indigo-400">HTTP test (k6)</div>
-                      <div class="text-[11px] text-[var(--text-muted)] mt-0.5 leading-snug">Generate a k6 script from HTTP requests using rules (bis 50k VUs)</div>
-                    </div>
-                  </button>
-
-                  <button id="btn-create-jmeter-test" class="w-full text-left px-3 py-2.5 rounded hover:bg-[var(--bg-hover)] transition flex items-start gap-3 group">
-                    <div class="p-1.5 rounded bg-rose-500/10 text-rose-400 group-hover:bg-rose-500/20 shrink-0 mt-0.5">
-                      <i data-lucide="file-code" class="w-4 h-4"></i>
-                    </div>
-                    <div>
-                      <div class="font-bold text-xs text-[var(--text-main)] group-hover:text-rose-400">JMeter test (.jmx)</div>
-                      <div class="text-[11px] text-[var(--text-muted)] mt-0.5 leading-snug">Apache JMeter Testplan mit Thread-Groups & HTTP-Samplern</div>
-                    </div>
-                  </button>
-
-                  <button id="btn-create-browser-test" class="w-full text-left px-3 py-2.5 rounded hover:bg-[var(--bg-hover)] transition flex items-start gap-3 group">
-                    <div class="p-1.5 rounded bg-amber-500/10 text-amber-500 group-hover:bg-amber-500/20 shrink-0 mt-0.5">
-                      <i data-lucide="monitor" class="w-4 h-4"></i>
-                    </div>
-                    <div>
-                      <div class="font-bold text-xs text-[var(--text-main)] group-hover:text-amber-500">Browser test (k6-browser)</div>
-                      <div class="text-[11px] text-[var(--text-muted)] mt-0.5 leading-snug">Create a browser test from recorded interactions (k6-browser)</div>
-                    </div>
-                  </button>
-                </div>
-              </div>
-            ` : ''}
-          </div>
+        <div class="flex items-center space-x-2 shrink-0">
+          <button id="btn-create-script" class="btn btn-primary btn-sm flex items-center gap-1.5 shadow font-semibold" title="Lasttest-Skript aus HAR erstellen">
+            <i data-lucide="file-code" class="w-4 h-4"></i>
+            <span>Skript erstellen</span>
+          </button>
+        </div>
         </div>
       </div>
       ${hasManualEdits ? `

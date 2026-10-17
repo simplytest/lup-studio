@@ -30,6 +30,7 @@ from src.backend.models.project_dto import (
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 from pathlib import Path
 from sqlalchemy import func
@@ -37,6 +38,7 @@ from src.backend.db.models import ProjectScript
 from src.backend.services.git_workspace_service import GitWorkspaceService
 from src.backend.services.har_service import HarConverterService
 from src.backend.services.recorder_service import RecorderService
+from src.backend.services.jmeter_service import JMeterService
 from src.backend.api.har_router import _find_har_text_for_script
 
 router = APIRouter(prefix="/api/v1/projects", tags=["Projects"])
@@ -94,8 +96,6 @@ def enrich_script_companions(p, s: ScriptResponse, all_scripts: List[ScriptRespo
                     target_har_path = df.parent / expected_har_name
                     try:
                         df.rename(target_har_path)
-                        subprocess.run(["git", "add", "-A"], cwd=str(dp), check=False, capture_output=True)
-                        subprocess.run(["git", "commit", "-m", f"Sync companion HAR: {df.name} -> {expected_har_name}"], cwd=str(dp), check=False, capture_output=True)
                         exact_disk_file = target_har_path
                         disk_har_files.remove(df)
                         disk_har_files.append(target_har_path)
@@ -113,9 +113,11 @@ def enrich_script_companions(p, s: ScriptResponse, all_scripts: List[ScriptRespo
     return s
 
 
-def enrich_project_with_companions(p) -> ProjectResponse:
+def enrich_project_with_companions(p, strip_heavy_content: bool = True) -> ProjectResponse:
     """
-    Ergänzt Skripte um Begleitdateien (wie z. B. k6.har) aus PostgreSQL und dem lokalen Dateisystem.
+    Ergänzt Skripte um Begleitdateien (wie z. B. k6.har) aus dem lokalen Dateisystem.
+    Bei strip_heavy_content=True werden schwere Datei-Inhalte (HAR Blobs und Skripte > 30 KB)
+    nicht im Projektbaum mitgesendet, sondern schlank und blitzschnell on-demand nachgeladen.
     """
     p_resp = ProjectResponse.model_validate(p)
     
@@ -130,11 +132,19 @@ def enrich_project_with_companions(p) -> ProjectResponse:
 
     for s in p_resp.scripts:
         enrich_script_companions(p, s, all_scripts)
+        if strip_heavy_content:
+            s.raw_har_content = None
+            if s.name.lower().endswith(".har") or len(s.content or "") > 30000:
+                s.content = ""
 
     def enrich_folder_hierarchy(folders):
         for f in folders:
             for s in f.scripts:
                 enrich_script_companions(p, s, all_scripts)
+                if strip_heavy_content:
+                    s.raw_har_content = None
+                    if s.name.lower().endswith(".har") or len(s.content or "") > 30000:
+                        s.content = ""
             enrich_folder_hierarchy(f.subfolders)
 
     enrich_folder_hierarchy(p_resp.folders)
@@ -148,14 +158,8 @@ def list_projects(
 ):
     repo = ProjectRepository(db)
     projects = repo.list_by_owner(current_user.id)
-    for p in projects:
-        try:
-            GitWorkspaceService.synchronize_workspace(db, p)
-        except Exception as e:
-            print(f"[list_projects] Sync warning: {e}")
-    db.expire_all()
-    projects = repo.list_by_owner(current_user.id)
-    return [enrich_project_with_companions(p) for p in projects]
+    # Keine blockierende Git-Synchronisation bei reinem GET-Listing
+    return [enrich_project_with_companions(p, strip_heavy_content=True) for p in projects]
 
 
 
@@ -477,13 +481,23 @@ def create_script(
             recipe["generated_content_hash"] = hashlib.sha256(target_content.encode("utf-8")).hexdigest()
         opts["har_recipe"] = recipe
 
+    db_content = target_content
+    db_raw_har = req.raw_har_content
+    if physical_script_name.endswith(".har"):
+        har_bytes = (target_content or req.raw_har_content or "").encode("utf-8")
+        if har_bytes:
+            opts["sha256_hash"] = hashlib.sha256(har_bytes).hexdigest()
+            opts["file_size_bytes"] = len(har_bytes)
+        db_content = ""
+        db_raw_har = None
+
     script = s_repo.create_script(
         project_id=project_id,
         name=physical_script_name,
-        content=target_content,
+        content=db_content,
         folder_id=req.folder_id,
         script_options_json=opts,
-        raw_har_content=req.raw_har_content,
+        raw_har_content=db_raw_har,
         script_id=target_script_id
     )
 
@@ -492,11 +506,11 @@ def create_script(
         subfolder = s_repo.get_folder_disk_path(req.folder_id, project_id) if req.folder_id else None
         stem = Path(script.name).stem
 
-        # 1. Haupt-Skript speichern
+        # 1. Haupt-Skript speichern (auf Festplatte mit vollem Inhalt)
         GitWorkspaceService.save_script_file(
             local_disk_path=local_path,
             script_name=script.name,
-            content=script.content,
+            content=target_content,
             subfolder=subfolder,
             commit_msg=f"Create script: {script.name} ({display_candidate})"
         )
@@ -817,7 +831,25 @@ def get_script(
     script = s_repo.get_script(script_id, project_id)
     if not script:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skript nicht gefunden.")
+
+    # Lazy Disk-Fallback: Falls content in DB leer ist (z.B. HARs oder ausgelagerte Dateien)
+    content = script.content or ""
+    if not content and project.config_json and project.config_json.get("local_disk_path"):
+        dp = Path(os.path.expanduser(project.config_json["local_disk_path"]))
+        sub = s_repo.get_folder_disk_path(script.folder_id, project_id) if script.folder_id else None
+        target_dir = (dp / sub) if sub else dp
+        cand = target_dir / script.name
+        if not cand.exists() and (dp / "recordings" / script.name).exists():
+            cand = dp / "recordings" / script.name
+        if cand.exists():
+            try:
+                content = cand.read_text(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
     resp = ScriptResponse.model_validate(script)
+    resp.content = content
+    resp.raw_har_content = None
     return enrich_script_companions(project, resp, [resp])
 
 @router.put("/{project_id}/scripts/{script_id}", response_model=ScriptResponse)
@@ -975,7 +1007,25 @@ def delete_script(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skript nicht gefunden.")
 
     local_path = project.config_json.get("local_disk_path") if project.config_json else None
-    if local_path:
+    
+    # Referenzprüfung für HAR-Dateien: Falls noch andere Skripte/Projekte darauf verweisen, Datei auf Server behalten!
+    is_har = script.name.lower().endswith(".har")
+    skip_disk_delete = False
+    if is_har:
+        all_scripts = db.query(ProjectScript).all()
+        ref_count = 0
+        for other in all_scripts:
+            if other.id == script.id:
+                continue
+            rec = (other.script_options_json or {}).get("har_recipe", {})
+            if rec.get("source_har_file") == script.name or rec.get("source_har_id") == str(script.id):
+                ref_count += 1
+            elif other.name.lower() == script.name.lower():
+                ref_count += 1
+        if ref_count > 0:
+            skip_disk_delete = True
+
+    if local_path and not skip_disk_delete:
         subfolder = s_repo.get_folder_disk_path(script.folder_id, project_id) if script.folder_id else None
         GitWorkspaceService.delete_script_files(
             local_disk_path=local_path,
@@ -1108,13 +1158,19 @@ def import_har_script(
     except Exception as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"HAR Konvertierungsfehler: {str(e)}")
 
+    har_hash = hashlib.sha256(req.har_content.encode("utf-8")).hexdigest() if req.har_content else ""
     script = s_repo.create_script(
         project_id=project_id,
         name=clean_name,
         content=k6_script,
         folder_id=req.folder_id,
-        raw_har_content=req.har_content,
-        script_options_json={"imported_from": "har", "filter_assets": req.filter_assets}
+        raw_har_content=None,
+        script_options_json={
+            "imported_from": "har",
+            "filter_assets": req.filter_assets,
+            "sha256_hash": har_hash,
+            "file_size_bytes": len(req.har_content.encode("utf-8")) if req.har_content else 0
+        }
     )
 
     local_path = project.config_json.get("local_disk_path") if project.config_json else None
@@ -1343,6 +1399,157 @@ def reveal_in_explorer(
         return {"success": True, "path": str(reveal_target)}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Fehler beim Öffnen des Dateimanagers: {e}")
+
+
+@router.post("/{project_id}/scripts/{script_id}/launch-jmeter")
+def launch_jmeter_gui(
+    project_id: uuid.UUID,
+    script_id: uuid.UUID,
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Startet Apache JMeter GUI mit dem ausgewählten Testplan (.jmx).
+    Sichert vor dem Start den aktuellen Stand auf die Festplatte,
+    sodass JMeter direkt die aktuelle Datei öffnet.
+    """
+    proj_repo = ProjectRepository(db)
+    project = proj_repo.get_by_id(project_id, current_user.id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
+
+    script_repo = ScriptRepository(db)
+    script = script_repo.get_script(script_id, project_id)
+    if not script:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skript nicht gefunden.")
+
+    local_path = (project.config_json or {}).get("local_disk_path")
+    if not local_path:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Projekt hat keinen lokalen Pfad auf der Festplatte konfiguriert.")
+
+    # 1. Sicherstellen, dass die Datei auf der Festplatte existiert & aktuell ist
+    subfolder = script_repo.get_folder_disk_path(script.folder_id, project_id) if script.folder_id else None
+    GitWorkspaceService.save_script_file(
+        local_disk_path=local_path,
+        script_name=script.name,
+        content=script.content or "",
+        subfolder=subfolder
+    )
+
+    disk_base = Path(os.path.expanduser(local_path)).resolve()
+    target_file = (disk_base / subfolder / script.name) if subfolder else (disk_base / script.name)
+    if not target_file.exists():
+        target_file = disk_base / "scripts" / script.name
+
+    # 2. JMeter Executable suchen
+    jmeter_bin = JMeterService.find_jmeter_binary()
+
+    if not jmeter_bin:
+        # Fallback auf macOS: ApacheJMeter App via open
+        try:
+            res = subprocess.run(["open", "-a", "ApacheJMeter", "--args", "-t", str(target_file)], capture_output=True)
+            if res.returncode == 0:
+                return {
+                    "success": True,
+                    "message": f"Apache JMeter gestartet mit '{script.name}'",
+                    "file_path": str(target_file)
+                }
+        except Exception:
+            pass
+
+        return {
+            "success": False,
+            "message": "Apache JMeter wurde auf dem System nicht gefunden.",
+            "file_path": str(target_file),
+            "hint": "Bitte installiere JMeter (z.B. im Terminal mit 'brew install jmeter') oder setze die Umgebungsvariable JMETER_HOME."
+        }
+
+    # 3. JMeter als Hintergrundprozess starten
+    try:
+        subprocess.Popen(
+            [jmeter_bin, "-t", str(target_file)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True
+        )
+        return {
+            "success": True,
+            "message": f"Apache JMeter gestartet mit '{script.name}' ({jmeter_bin})",
+            "file_path": str(target_file),
+            "executable": jmeter_bin
+        }
+    except Exception as e:
+        return {
+            "success": False,
+            "message": f"Fehler beim Starten von JMeter: {str(e)}",
+            "file_path": str(target_file)
+        }
+
+
+@router.post("/{project_id}/scripts/{script_id}/reload-from-disk")
+def reload_script_from_disk(
+    project_id: uuid.UUID,
+    script_id: uuid.UUID,
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Liest den aktuellen Dateiinhalt von der Festplatte neu ein
+    (z. B. nachdem die Datei in der externen Apache JMeter GUI bearbeitet und gespeichert wurde)
+    und aktualisiert den Skriptinhalt in der Datenbank.
+    """
+    proj_repo = ProjectRepository(db)
+    project = proj_repo.get_by_id(project_id, current_user.id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
+
+    script_repo = ScriptRepository(db)
+    script = script_repo.get_script(script_id, project_id)
+    if not script:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skript nicht gefunden.")
+
+    local_path = (project.config_json or {}).get("local_disk_path")
+    if not local_path:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Projekt hat keinen lokalen Pfad konfiguriert.")
+
+    disk_base = Path(os.path.expanduser(local_path)).resolve()
+    subfolder = script_repo.get_folder_disk_path(script.folder_id, project_id) if script.folder_id else None
+
+    candidates = [
+        (disk_base / subfolder / script.name) if subfolder else None,
+        disk_base / "scripts" / script.name,
+        disk_base / script.name
+    ]
+    file_on_disk = None
+    for cand in candidates:
+        if cand and cand.exists() and cand.is_file():
+            file_on_disk = cand
+            break
+
+    if not file_on_disk:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Datei '{script.name}' wurde auf der Festplatte nicht gefunden.")
+
+    try:
+        new_content = file_on_disk.read_text(encoding="utf-8")
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Fehler beim Lesen der Datei: {str(e)}")
+
+    updated = script_repo.update_script(
+        script_id=script_id,
+        project_id=project_id,
+        content=new_content
+    )
+    return {
+        "success": True,
+        "script": {
+            "id": str(updated.id),
+            "name": updated.name,
+            "content": updated.content,
+            "version": updated.version
+        },
+        "file_path": str(file_on_disk),
+        "message": f"Datei '{script.name}' erfolgreich von der Festplatte neu geladen!"
+    }
 
 
 

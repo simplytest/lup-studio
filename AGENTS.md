@@ -37,3 +37,49 @@ Wird ein Lasttest-Skript oder eine Datei per "Save As" (Speichern unter...) neu 
 
 - **Keine eigenmächtigen Tests:** Wenn der Benutzer anweist *"nicht testen bescheid sagen ich test"*, dürfen **keine** Testsuiten oder Testläufe ausgeführt werden.
 - Stattdessen nur Syntaxvalidierung (`node --check`, `python3 -m py_compile`) durchführen und den Benutzer informieren.
+
+---
+
+## 4. UI- & Styleguide-Richtlinien (Layout, Farben, Splitter, Minimalismus)
+
+**Grundsatz:**
+Für alle Ansichten, Komponenten und Layout-Entwicklungen in luprunner gelten verbindlich folgende Vorgaben:
+
+1. **Pastellfarbene Schnelltasten & Header-Farbvererbung:**
+   - **Activity Bar (ganz links):** Schnelltasten besitzen individuelle, harmonische Pastellfarben im Hintergrund.
+   - **Farbvererbung:** Der über eine Schnelltaste ausgewählte Bereich überträgt seine spezifische Farbe auf die **Header aller Teilbereiche**:
+     - Header links (Sidebar / Tree View)
+     - Header in der Mitte (Editor / Hauptbereich)
+     - Header rechts (Hilfsfunktionen / Inspector / Details)
+     - Header unten (Log- & Output-Panel)
+
+2. **Einheitliche 4-Bereiche-Architektur:**
+   Jeder Funktionsbereich folgt immer demselben logischen Aufbau:
+   - **Links:** Immer der **Tree View** (hierarchische Navigation / Baumansicht).
+   - **Mitte:** Immer der **Editor** bzw. der zentrale Arbeitsbereich.
+   - **Rechts:** Falls notwendig **Hilfsfunktionen, Details oder Inspector**.
+   - **Unten:** Immer **Log und Ausgabe** (Output Panel).
+
+3. **Dynamische Splitter & Ein-/Ausklappbarkeit:**
+   - Alle Teilbereiche sind mit **interaktiven Splittern** (Drag & Drop) ausgestattet, um die Breiten/Höhen flexibel anpassen zu können.
+   - Die Bereiche **links, rechts und unten sind jederzeit ein- und ausklappbar**.
+   - **Toggle per Schnelltaste:** Ein zweiter Klick auf die bereits aktive Schnelltaste ganz links blendet die linke Sidebar ein bzw. aus.
+
+4. **Editor-Synchronisation & Auto-Close:**
+   - Geöffnete Editoren laufen synchron zum Zustand des Datenbestands.
+   - Wird eine Datei, ein Skript oder eine Entität gelöscht, schließt sich der zugehörige Editor automatisch.
+
+5. **Visueller Minimalismus ("Weniger ist mehr"):**
+   - Oberflächen dürfen nicht überladen wirken. Weniger UI-Ballast, damit die **wichtigen Kerninformationen sofort ins Auge springen** und nicht im Rauschen untergehen.
+
+6. **Kontrast & Theme-Unterstützung (Dark / Light Mode):**
+   - Höchste Aufmerksamkeit auf barrierefreie Kontraste in Texten, Icons und Badges.
+   - Der integrierte Umschalter zwischen **dunklem und hellem Modus** muss in allen Komponenten und Headern fehlerfrei greifen.
+
+7. **Zentrales CSS (`main.css`) – Keine Formatierung im Code:**
+   - Das gesamte Layout wird durchgängig über CSS-Klassen und semantische CSS-Variablen in `main.css` abgedeckt.
+   - **Keine ad-hoc Formatierungen oder Inline-Styles** (`style="..."`) direkt im JavaScript- oder HTML-Code.
+
+8. **Strikte Trennung von Code und HTML:**
+   - Controller (`<component>.js`) für Logik, State, Events und API-Calls.
+   - Templates (`<component>.template.js`) für reines Markup, abgesichert per `escapeHtml`.

@@ -37,8 +37,9 @@ export class HarHttpGenerator {
       }
     ];
     this.generatedScript = '';
-    this.scriptPreviewEngine = 'k6_http'; // 'k6_http' | 'jmeter'
+    this.scriptPreviewEngine = 'k6_http'; // 'k6_http' | 'jmeter' | 'k6_browser'
     this.jmeterScript = '';
+    this.browserScript = '';
     this.isFetchingJmeter = false;
     this.reqTab = 'headers';
     this.resTab = 'headers';
@@ -63,7 +64,27 @@ export class HarHttpGenerator {
     this.exportCookies = false;
   }
 
+  ensureTransactionsValid() {
+    if (!Array.isArray(this.transactions)) {
+      this.transactions = [];
+      return;
+    }
+    this.transactions = this.transactions.map((t, idx) => {
+      if (typeof t === 'string') {
+        return { id: `tx_${idx + 1}`, name: t.trim() || `Transaktion ${idx + 1}`, parentId: null };
+      }
+      if (t && typeof t === 'object') {
+        const id = t.id ? String(t.id) : `tx_${idx + 1}`;
+        const name = (t.name || t.transaction_name || t.title || `Transaktion ${idx + 1}`).trim();
+        const parentId = t.parentId ? String(t.parentId) : null;
+        return { id, name, parentId };
+      }
+      return { id: `tx_${idx + 1}`, name: `Transaktion ${idx + 1}`, parentId: null };
+    });
+  }
+
   ensureState() {
+    this.ensureTransactionsValid();
     if (!this.allowedDocumentTypes || !(this.allowedDocumentTypes instanceof Set)) {
       this.allowedDocumentTypes = new Set(['document', 'api', 'script', 'stylesheet', 'image', 'font', 'other']);
     }
@@ -97,11 +118,14 @@ export class HarHttpGenerator {
     if (!this.entryTransactionMap || typeof this.entryTransactionMap !== 'object') {
       this.entryTransactionMap = {};
     }
-    if (typeof this.scriptPreviewEngine !== 'string') {
-      this.scriptPreviewEngine = 'k6_http';
+    if (typeof this.scriptPreviewEngine !== 'string' || (this.studioView?.targetEngine === 'jmeter' && this.scriptPreviewEngine === 'k6_http')) {
+      this.scriptPreviewEngine = this.studioView?.targetEngine === 'jmeter' ? 'jmeter' : 'k6_http';
     }
     if (typeof this.jmeterScript !== 'string') {
       this.jmeterScript = '';
+    }
+    if (typeof this.browserScript !== 'string') {
+      this.browserScript = '';
     }
     if (!this.headerExportMode) {
       this.headerExportMode = 'relevant';
@@ -134,7 +158,7 @@ export class HarHttpGenerator {
     this.deletedEntryIds = new Set();
     this.slaAssignments = {};
     this.transactions = [];
-    this.scriptPreviewEngine = 'k6_http';
+    this.scriptPreviewEngine = this.studioView?.targetEngine === 'jmeter' ? 'jmeter' : 'k6_http';
     this.jmeterScript = '';
     this.isFetchingJmeter = false;
     this.entryTransactionMap = {};
@@ -1248,7 +1272,56 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
 
     code += `}\n`;
     this.generatedScript = code;
-    this.jmeterScript = '';
+  }
+
+  switchTab(tab) {
+    this.activeTab = tab;
+    if (this.activeTab === 'script') {
+      if (this.scriptPreviewEngine === 'jmeter' && !this.jmeterScript && !this.isFetchingJmeter) {
+        this.fetchJMeterPreview();
+        return;
+      }
+      if (this.scriptPreviewEngine === 'k6_browser') {
+        this.generateBrowserPreview();
+      }
+    }
+    this.render(this.container);
+  }
+
+  setScriptPreviewEngine(newEngine) {
+    this.scriptPreviewEngine = newEngine;
+    this.studioView.targetEngine = newEngine;
+
+    let curName = this.studioView.activeEditingTargetScript?.name || this.studioView.targetScriptName;
+    if (!curName) {
+      curName = this.studioView.getDefaultTargetName ? this.studioView.getDefaultTargetName(newEngine) : 'test.js';
+    }
+    const stem = curName.replace(/\.(browser\.js|jmx|js)$/i, '');
+    if (newEngine === 'jmeter') {
+      this.studioView.targetScriptName = `${stem}.jmx`;
+    } else if (newEngine === 'k6_browser') {
+      this.studioView.targetScriptName = `${stem}.browser.js`;
+    } else {
+      this.studioView.targetScriptName = `${stem}.js`;
+    }
+
+    if (newEngine === 'jmeter' && !this.jmeterScript && !this.isFetchingJmeter) {
+      this.fetchJMeterPreview();
+      return;
+    }
+    if (newEngine === 'k6_browser') {
+      this.generateBrowserPreview();
+    }
+    this.render(this.container);
+  }
+
+  generateBrowserPreview() {
+    if (this.studioView?.browserStudio) {
+      if (!this.studioView.browserStudio.isInitialized) {
+        this.studioView.browserStudio.initFromEvents();
+      }
+      this.browserScript = this.studioView.browserStudio.generateK6BrowserScript();
+    }
   }
 
   render(container) {
@@ -1398,7 +1471,7 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
     });
     this.currentFilteredHosts = filteredHosts;
 
-    const generatorName = `Generator - ${(this.studioView.script?.name || 'test.har').replace(/\.har$/i, '')}`;
+    const generatorName = this.studioView.script?.display_name || (this.studioView.script?.name || 'HAR Recording').replace(/\.har$/i, '');
 
     container.innerHTML = renderHttpGeneratorTemplate({
       generatorName,
@@ -1442,6 +1515,7 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
       markedEndEntryId: this.markedEndEntryId,
       scriptPreviewEngine: this.scriptPreviewEngine,
       jmeterScript: this.jmeterScript,
+      browserScript: this.browserScript,
       isFetchingJmeter: this.isFetchingJmeter,
       headerExportMode: this.headerExportMode,
       exportCookies: this.exportCookies
@@ -1476,8 +1550,7 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
     const btnGenSaveAsWarning = container.querySelector('#btn-gen-save-as-warning');
     if (btnGenSaveAsWarning) {
       btnGenSaveAsWarning.onclick = () => {
-        const btnSaveAs = container.querySelector('#btn-save-as-http-script');
-        if (btnSaveAs) btnSaveAs.click();
+        this.promptSaveAsWithEngine(this.scriptPreviewEngine || 'k6_http');
       };
     }
 
@@ -1491,11 +1564,13 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
       };
     }
 
-    // 2. Sub-Tabs (Requests, Script, Allowed hosts)
+    // 2. Sub-Tabs (Requests, Transaktionen, Script, Allowed hosts)
     container.querySelectorAll('[data-gen-tab]').forEach(btn => {
-      btn.onclick = () => {
-        this.activeTab = btn.getAttribute('data-gen-tab');
-        this.render(container);
+      btn.onclick = (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const tab = btn.getAttribute('data-gen-tab');
+        this.switchTab(tab);
       };
     });
 
@@ -1553,6 +1628,33 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
         this.render(container);
       };
     }
+
+    // 3b-2. Neue Transaktion im Requests-Tab anlegen
+    const btnAddTx = container.querySelector('#btn-add-transaction');
+    if (btnAddTx) {
+      btnAddTx.onclick = () => {
+        const name = window.prompt('Name der neuen Transaktion:', `Transaktion ${this.transactions.length + 1}`);
+        if (name && name.trim()) {
+          this.addTransaction(name.trim());
+        }
+      };
+    }
+
+    // 3b-3. Request direkt einer Transaktion zuweisen
+    container.querySelectorAll('.gen-entry-tx-select').forEach(sel => {
+      sel.onchange = (e) => {
+        e.stopPropagation();
+        const eid = parseInt(sel.getAttribute('data-entry-id'), 10);
+        const txId = sel.value;
+        if (txId) {
+          this.entryTransactionMap[eid] = txId;
+        } else {
+          delete this.entryTransactionMap[eid];
+        }
+        this.generateOnTheFlyScript();
+        this.render(this.container);
+      };
+    });
 
     // 3c. Einklappen / Ausklappen
     container.querySelectorAll('.btn-toggle-collapse-tx').forEach(btn => {
@@ -1862,6 +1964,19 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
 
     // Zusätzlicher Delegierter Handler auf Container für absolute Klicksicherheit
     container.onclick = (e) => {
+      // 1. Tab Navigation
+      const tabBtn = e.target.closest('[data-gen-tab]');
+      if (tabBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const tab = tabBtn.getAttribute('data-gen-tab');
+        if (tab && tab !== this.activeTab) {
+          this.switchTab(tab);
+        }
+        return;
+      }
+
+      // 2. Doc Type Filter
       const toggleDocBtn = e.target.closest('.btn-toggle-doc-type');
       if (toggleDocBtn) {
         e.preventDefault();
@@ -1870,6 +1985,8 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
         this.toggleDocType(docType);
         return;
       }
+
+      // 3. Tree: Request entfernen
       const removeReqBtn = e.target.closest('.btn-tree-remove-req');
       if (removeReqBtn) {
         e.preventDefault();
@@ -1878,18 +1995,91 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
         this.removeEntryFromTransaction(eid);
         return;
       }
+
+      // 4. Tree: Transaktion einklappen / ausklappen
+      const toggleTreeTxBtn = e.target.closest('.btn-toggle-tree-tx');
+      if (toggleTreeTxBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const txId = toggleTreeTxBtn.getAttribute('data-tx-id');
+        this.toggleCollapseTransaction(txId);
+        return;
+      }
+
+      // 5. Tree: Sub-Transaktion hinzufügen
+      const addSubTxBtn = e.target.closest('.btn-tree-add-sub-tx');
+      if (addSubTxBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const parentTxId = addSubTxBtn.getAttribute('data-tx-id');
+        const parentTx = this.transactions.find(t => t.id === parentTxId);
+        const name = window.prompt(`Name der Sub-Transaktion unter '${parentTx?.name || 'Gruppe'}':`, `${parentTx?.name || 'Tx'}_Sub`);
+        if (name && name.trim()) {
+          this.addSubTransaction(parentTxId, name.trim());
+        }
+        return;
+      }
+
+      // 6. Tree: Transaktion umbenennen
+      const renameTxBtn = e.target.closest('.btn-tree-rename-tx');
+      if (renameTxBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const txId = renameTxBtn.getAttribute('data-tx-id');
+        const curName = renameTxBtn.getAttribute('data-tx-name') || '';
+        const newName = window.prompt('Transaktionsnamen bearbeiten:', curName);
+        if (newName && newName.trim()) {
+          this.renameTransaction(txId, newName.trim());
+        }
+        return;
+      }
+
+      // 7. Tree: Transaktion löschen
+      const deleteTxBtn = e.target.closest('.btn-tree-delete-tx');
+      if (deleteTxBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const txId = deleteTxBtn.getAttribute('data-tx-id');
+        this.deleteTransaction(txId);
+        return;
+      }
+
+      // 8. Tree: Einrücken / Ausrücken
+      const indentBtn = e.target.closest('.btn-tree-indent');
+      if (indentBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.indentTransaction(indentBtn.getAttribute('data-tx-id'));
+        return;
+      }
+
+      const outdentBtn = e.target.closest('.btn-tree-outdent');
+      if (outdentBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.outdentTransaction(outdentBtn.getAttribute('data-tx-id'));
+        return;
+      }
+
+      // 9. Tree: Move Up / Down
+      const moveUpBtn = e.target.closest('.btn-tree-move-up');
+      if (moveUpBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.moveTransactionUp(moveUpBtn.getAttribute('data-tx-id'));
+        return;
+      }
+
+      const moveDownBtn = e.target.closest('.btn-tree-move-down');
+      if (moveDownBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        this.moveTransactionDown(moveDownBtn.getAttribute('data-tx-id'));
+        return;
+      }
     };
 
     // 3g. Legacy / Fallback Transaktions-Aktionen
-    const btnAddTx = container.querySelector('#btn-add-transaction');
-    if (btnAddTx) {
-      btnAddTx.onclick = () => {
-        const name = window.prompt('Name der neuen Transaktion:', `Transaktion ${this.transactions.length + 1}`);
-        if (name && name.trim()) {
-          this.addTransaction(name.trim());
-        }
-      };
-    }
 
     container.querySelectorAll('.btn-rename-tx').forEach(btn => {
       btn.onclick = (e) => {
@@ -2329,33 +2519,23 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
     if (btnCopyCode) {
       btnCopyCode.onclick = () => {
         if (navigator.clipboard) {
-          const codeToCopy = (this.scriptPreviewEngine === 'jmeter' && this.jmeterScript) ? this.jmeterScript : this.generatedScript;
+          const isJm = this.scriptPreviewEngine === 'jmeter';
+          const isBr = this.scriptPreviewEngine === 'k6_browser';
+          const codeToCopy = isJm ? (this.jmeterScript || '') : isBr ? (this.browserScript || '') : (this.generatedScript || '');
           navigator.clipboard.writeText(codeToCopy);
           if (window.luprunnerNotify) {
-            window.luprunnerNotify(`${this.scriptPreviewEngine === 'jmeter' ? 'JMeter-Testplan' : 'k6-Skript'} in die Zwischenablage kopiert`, 'success', 2000);
+            window.luprunnerNotify(`${isJm ? 'JMeter-Testplan' : isBr ? 'k6-Browser-Skript' : 'k6-Skript'} in die Zwischenablage kopiert`, 'success', 2000);
           }
         }
       };
     }
 
-    // 8b. Engine-Switcher (k6 HTTP vs. Apache JMeter Vorschau)
-    container.querySelectorAll('[data-preview-engine]').forEach(btn => {
-      btn.onclick = () => {
-        const eng = btn.getAttribute('data-preview-engine');
-        if (eng === this.scriptPreviewEngine) return;
-        this.scriptPreviewEngine = eng;
-        if (eng === 'jmeter' && !this.jmeterScript) {
-          this.fetchJMeterPreview();
-        } else {
-          this.render(container);
-        }
+    // 8b. Engine-Dropdown (k6 HTTP, JMeter, k6 Browser)
+    const selEngine = container.querySelector('#select-script-engine');
+    if (selEngine) {
+      selEngine.onchange = (e) => {
+        this.setScriptPreviewEngine(e.target.value);
       };
-    });
-
-    // 8c. JMeter Vorschau direkt sichern
-    const btnSaveJmeterPreview = container.querySelector('#btn-save-jmeter-preview');
-    if (btnSaveJmeterPreview) {
-      btnSaveJmeterPreview.onclick = () => this.generateAndSaveJMeterScript();
     }
 
     // 8d. Header & Cookie Export Controls
@@ -2377,100 +2557,33 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
       };
     }
 
-    // 9. Skript Sichern & Kochrezept persistieren (AGENTS.MD Regel 2)
-    const btnSaveScript = container.querySelector('#btn-save-http-script');
-    if (btnSaveScript) {
-      btnSaveScript.onclick = () => this.saveScriptWithRecipe();
-    }
+    // 9. Speichern als... Dropdown (k6_http, jmeter, k6_browser)
+    const btnSaveAsDropdown = container.querySelector('#btn-gen-save-as-dropdown');
+    const saveAsMenu = container.querySelector('#gen-save-as-menu');
+    if (btnSaveAsDropdown && saveAsMenu) {
+      btnSaveAsDropdown.onclick = (e) => {
+        e.stopPropagation();
+        saveAsMenu.classList.toggle('hidden');
+      };
 
-    // 9-JM. Als JMeter (.jmx) sichern (Header Button)
-    const btnGenerateJMeter = container.querySelector('#btn-generate-jmeter-script');
-    if (btnGenerateJMeter) {
-      btnGenerateJMeter.onclick = () => this.generateAndSaveJMeterScript();
-    }
-
-    // 9a. Skriptname bearbeiten (Header Stift-Icon)
-    const btnRenameScript = container.querySelector('#btn-generator-rename-script');
-    if (btnRenameScript) {
-      btnRenameScript.onclick = () => {
-        const chosen = this.studioView.promptForScriptName ? this.studioView.promptForScriptName('k6_http') : null;
-        if (chosen) {
-          this.studioView.targetScriptName = chosen;
-          this.render(container);
+      const closeMenu = (e) => {
+        if (!e.target.closest('#gen-save-as-dropdown-wrap')) {
+          saveAsMenu.classList.add('hidden');
         }
       };
+      document.addEventListener('click', closeMenu);
     }
 
-    // 9b. Speichern unter... (Save As)
-    const btnSaveAs = container.querySelector('#btn-save-as-http-script');
-    if (btnSaveAs) {
-      btnSaveAs.onclick = async () => {
-        if (window.promptSaveAsScript && this.studioView.script && this.studioView.project) {
-          const targetScriptName = this.studioView.targetScriptName || (this.studioView.getDefaultTargetName ? this.studioView.getDefaultTargetName('k6_http') : 'test.js');
-          let contentHash = '';
-          if (window.crypto && window.crypto.subtle) {
-            try {
-              const msgUint8 = new TextEncoder().encode(this.generatedScript || '');
-              const hashBuffer = await crypto.subtle.digest('SHA-256', msgUint8);
-              const hashArray = Array.from(new Uint8Array(hashBuffer));
-              contentHash = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-            } catch (_) {}
-          }
-          window.promptSaveAsScript(
-            this.studioView.project,
-            {
-              id: this.studioView.activeEditingTargetScript?.id || null,
-              name: targetScriptName,
-              folder_id: this.studioView.activeEditingTargetScript?.folder_id || null,
-              target_engine: 'k6_http',
-              content: this.generatedScript,
-              har_recipe: {
-                version: '2.0',
-                source_har_file: this.studioView.script.name,
-                source_har_id: this.studioView.script.id,
-                target_script_name: targetScriptName,
-                generated_content_hash: contentHash,
-                allowed_hosts: Array.from(this.allowedHosts),
-                allowed_document_types: Array.from(this.allowedDocumentTypes),
-                excluded_entry_ids: Array.from(this.excludedEntryIds),
-                deleted_entry_ids: Array.from(this.deletedEntryIds),
-                transactions: this.transactions,
-                entry_transaction_map: this.entryTransactionMap,
-                test_rules: this.testRules,
-                sla_assignments: this.slaAssignments,
-                header_export_mode: this.headerExportMode,
-                export_cookies: this.exportCookies,
-                generated_at: new Date().toISOString()
-              }
-            },
-            this.generatedScript
-          );
-        }
+    container.querySelectorAll('.btn-gen-save-as-item').forEach(item => {
+      item.onclick = async (e) => {
+        e.stopPropagation();
+        if (saveAsMenu) saveAsMenu.classList.add('hidden');
+        const engine = item.getAttribute('data-save-engine') || 'k6_http';
+        await this.promptSaveAsWithEngine(engine);
       };
-    }
+    });
 
-    // 10. Run Test / Validate (1-VU Probelauf direkt im Generator)
-    const btnValidate = container.querySelector('#btn-validate-script');
-    if (btnValidate) {
-      btnValidate.onclick = () => {
-        if (window.outputTerminalAddLog) {
-          window.outputTerminalAddLog('▶ 1-VU Probelauf (Validation) für generiertes Szenario gestartet...');
-        }
-        if (this.studioView.script && this.studioView.project) {
-          const dummyScript = {
-            ...this.studioView.script,
-            name: (this.studioView.script.name || 'test.har').replace(/\.har$/i, '_preview.js'),
-            content: this.generatedScript
-          };
-          if (this.studioView.onValidateScript) {
-            this.studioView.onValidateScript(this.generatedScript, dummyScript);
-          } else {
-            this.saveScriptWithRecipe(true);
-          }
-        }
-      };
-    }
-
+    // 10. Run Test (1-VU Probelauf direkt im Generator)
     const btnRun = container.querySelector('#btn-run-http-test');
     if (btnRun) {
       btnRun.onclick = () => {
@@ -2516,13 +2629,126 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
     }
   }
 
+  async promptSaveAsWithEngine(engine = 'k6_http') {
+    if (!this.studioView?.script || !this.studioView?.project) return;
+
+    let contentToSave = '';
+    let ext = '.js';
+
+    if (engine === 'jmeter') {
+      ext = '.jmx';
+      if (!this.jmeterScript) {
+        await this.fetchJMeterPreview();
+      }
+      contentToSave = this.jmeterScript;
+    } else if (engine === 'k6_browser') {
+      ext = '.browser.js';
+      if (!this.browserScript) {
+        this.generateBrowserPreview();
+      }
+      contentToSave = this.browserScript;
+    } else {
+      engine = 'k6_http';
+      ext = '.js';
+      if (!this.generatedScript) {
+        this.generateOnTheFlyScript();
+      }
+      contentToSave = this.generatedScript;
+    }
+
+    const isGuid = (str) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(str || '').trim());
+    const scriptOpts = this.studioView.script?.script_options_json || {};
+    const manifest = scriptOpts.har_studio_manifest || {};
+    const targetUrl = manifest.target_url || scriptOpts.target_url || scriptOpts.recording_context?.target_url || '';
+
+    let defaultStem = '';
+    if (targetUrl) {
+      try {
+        const u = new URL(targetUrl.startsWith('http') ? targetUrl : `https://${targetUrl}`);
+        if (u.hostname && !isGuid(u.hostname)) defaultStem = u.hostname.replace(/^www\./i, '');
+      } catch (_) {}
+    }
+
+    if (!defaultStem) {
+      const candidate = this.studioView.script?.display_name || scriptOpts.display_name || '';
+      if (candidate && !isGuid(candidate)) {
+        let clean = candidate.trim();
+        defaultStem = clean.includes(' - ') ? clean.split(' - ')[0].trim().replace(/^www\./i, '') : clean.replace(/^www\./i, '');
+      }
+    }
+
+    if (!defaultStem && this.allowedHosts && this.allowedHosts.size > 0) {
+      const firstHost = Array.from(this.allowedHosts).find(h => !h.includes('cdn') && !h.includes('analytics')) || Array.from(this.allowedHosts)[0];
+      if (firstHost) defaultStem = firstHost.replace(/^www\./i, '');
+    }
+
+    if (!defaultStem) {
+      const raw = (this.studioView.script?.name || '').replace(/\.har$/i, '').replace(/\.browser\.js$/i, '').replace(/\.jmx$/i, '').replace(/\.js$/i, '').trim();
+      defaultStem = isGuid(raw) ? 'loadtest' : raw;
+    }
+
+    const targetScriptName = `${defaultStem}${ext}`;
+
+    let contentHash = '';
+    if (window.crypto && window.crypto.subtle) {
+      try {
+        const msgUint8 = new TextEncoder().encode(contentToSave || '');
+        const hashBuffer = await crypto.subtle.digest('SHA-256', msgUint8);
+        const hashArray = Array.from(new Uint8Array(hashBuffer));
+        contentHash = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+      } catch (_) {}
+    }
+
+    const scriptObj = {
+      id: null,
+      name: targetScriptName,
+      folder_id: null,
+      target_engine: engine,
+      content: contentToSave,
+      har_recipe: {
+        version: '2.0',
+        source_har_file: this.studioView.script.name,
+        source_har_id: this.studioView.script.id,
+        target_script_name: targetScriptName,
+        target_engine: engine,
+        generated_content_hash: contentHash,
+        allowed_hosts: Array.from(this.allowedHosts),
+        allowed_document_types: Array.from(this.allowedDocumentTypes),
+        excluded_entry_ids: Array.from(this.excludedEntryIds),
+        deleted_entry_ids: Array.from(this.deletedEntryIds),
+        transactions: this.transactions,
+        entry_transaction_map: this.entryTransactionMap,
+        test_rules: this.testRules,
+        sla_assignments: this.slaAssignments,
+        header_export_mode: this.headerExportMode,
+        export_cookies: this.exportCookies,
+        generated_at: new Date().toISOString()
+      }
+    };
+
+    if (window.promptSaveAsScript) {
+      window.promptSaveAsScript(this.studioView.project, scriptObj, contentToSave, engine);
+    }
+  }
+
   async saveScriptWithRecipe(andRun = false) {
     if (!this.studioView.script || !this.studioView.project) return;
+
+    if (this.scriptPreviewEngine === 'jmeter') {
+      return this.generateAndSaveJMeterScript(andRun);
+    }
+
+    const isBrowser = this.scriptPreviewEngine === 'k6_browser';
+    const currentEngine = isBrowser ? 'k6_browser' : 'k6_http';
+    if (isBrowser && !this.browserScript) {
+      this.generateBrowserPreview();
+    }
+    const contentToSave = isBrowser ? this.browserScript : this.generatedScript;
 
     // 1. Skriptname prüfen bzw. abfragen
     let targetScriptName = this.studioView.activeEditingTargetScript?.name || this.studioView.targetScriptName;
     if (!targetScriptName || (!this.studioView.activeEditingTargetScript && (targetScriptName.includes('-4') || targetScriptName.length > 30 || targetScriptName === 'test.js'))) {
-      targetScriptName = this.studioView.promptForScriptName ? this.studioView.promptForScriptName('k6_http') : null;
+      targetScriptName = this.studioView.promptForScriptName ? this.studioView.promptForScriptName(currentEngine) : null;
       if (!targetScriptName) return; // Benutzer hat abgebrochen
     }
 
@@ -2538,7 +2764,7 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
     let contentHash = '';
     if (window.crypto && window.crypto.subtle) {
       try {
-        const msgUint8 = new TextEncoder().encode(this.generatedScript || '');
+        const msgUint8 = new TextEncoder().encode(contentToSave || '');
         const hashBuffer = await crypto.subtle.digest('SHA-256', msgUint8);
         const hashArray = Array.from(new Uint8Array(hashBuffer));
         contentHash = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
@@ -2553,13 +2779,14 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
         id: this.studioView.activeEditingTargetScript?.id,
         name: targetScriptName,
         folder_id: targetFolderId,
-        content: this.generatedScript,
-        target_engine: 'k6_http',
+        content: contentToSave,
+        target_engine: currentEngine,
         har_recipe: {
           version: '2.0',
           source_har_file: this.studioView.script.name,
           source_har_id: this.studioView.script.id,
           target_script_name: targetScriptName,
+          target_engine: currentEngine,
           generated_content_hash: contentHash,
           allowed_hosts: Array.from(this.allowedHosts),
           allowed_document_types: Array.from(this.allowedDocumentTypes),
@@ -2581,11 +2808,11 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
       this.render(this.container);
 
       if (window.luprunnerNotify) {
-        window.luprunnerNotify(`✅ Skript '${targetScriptName}' erfolgreich im Ordner Skripte gesichert!`, 'success', 3500);
+        window.luprunnerNotify(`✅ Skript '${targetScriptName}' (${currentEngine === 'k6_browser' ? 'k6-Browser' : 'k6-HTTP'}) erfolgreich im Ordner Skripte gesichert!`, 'success', 3500);
       }
 
       if (andRun && this.studioView.onValidateScript) {
-        this.studioView.onValidateScript(this.generatedScript, savedScript);
+        this.studioView.onValidateScript(contentToSave, savedScript);
       }
     }
   }

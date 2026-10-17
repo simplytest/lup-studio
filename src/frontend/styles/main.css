@@ -708,6 +708,121 @@ html.light .activity-icon-btn.active::before {
   background-color: var(--vscode-activitybar-active, #3b82f6);
 }
 
+/* ==========================================================================
+   FARBVERERBUNG: Header (Links, Mitte, Rechts, Unten) übernehmen Button-Farbe
+   ========================================================================== */
+body {
+  --view-accent-color: #818cf8;
+  --view-accent-bg: rgba(99, 102, 241, 0.12);
+  --view-accent-border: rgba(99, 102, 241, 0.28);
+}
+
+body[data-active-view="explorer"] {
+  --view-accent-color: #a5b4fc;
+  --view-accent-bg: rgba(99, 102, 241, 0.14);
+  --view-accent-border: rgba(99, 102, 241, 0.3);
+}
+body[data-active-view="search"] {
+  --view-accent-color: #fde68a;
+  --view-accent-bg: rgba(245, 158, 11, 0.14);
+  --view-accent-border: rgba(245, 158, 11, 0.3);
+}
+body[data-active-view="git"] {
+  --view-accent-color: #fed7aa;
+  --view-accent-bg: rgba(249, 115, 22, 0.14);
+  --view-accent-border: rgba(249, 115, 22, 0.3);
+}
+body[data-active-view="controller"] {
+  --view-accent-color: #fca5a5;
+  --view-accent-bg: rgba(239, 68, 68, 0.14);
+  --view-accent-border: rgba(239, 68, 68, 0.3);
+}
+body[data-active-view="datapools"] {
+  --view-accent-color: #86efac;
+  --view-accent-bg: rgba(34, 197, 94, 0.14);
+  --view-accent-border: rgba(34, 197, 94, 0.3);
+}
+body[data-active-view="backlog"] {
+  --view-accent-color: #d8b4fe;
+  --view-accent-bg: rgba(168, 85, 247, 0.14);
+  --view-accent-border: rgba(168, 85, 247, 0.3);
+}
+body[data-active-view="runs"] {
+  --view-accent-color: #f472b6;
+  --view-accent-bg: rgba(236, 72, 153, 0.14);
+  --view-accent-border: rgba(236, 72, 153, 0.3);
+}
+body[data-active-view="agents"] {
+  --view-accent-color: #67e8f9;
+  --view-accent-bg: rgba(6, 182, 212, 0.14);
+  --view-accent-border: rgba(6, 182, 212, 0.3);
+}
+body[data-active-view="settings"] {
+  --view-accent-color: #cbd5e1;
+  --view-accent-bg: rgba(148, 163, 184, 0.14);
+  --view-accent-border: rgba(148, 163, 184, 0.3);
+}
+
+/* Light Mode Varianten */
+html.light body[data-active-view="explorer"] {
+  --view-accent-color: #3730a3;
+  --view-accent-bg: #e0e7ff;
+  --view-accent-border: #c7d2fe;
+}
+html.light body[data-active-view="search"] {
+  --view-accent-color: #b45309;
+  --view-accent-bg: #fef3c7;
+  --view-accent-border: #fde68a;
+}
+html.light body[data-active-view="git"] {
+  --view-accent-color: #c2410c;
+  --view-accent-bg: #ffedd5;
+  --view-accent-border: #fed7aa;
+}
+html.light body[data-active-view="controller"] {
+  --view-accent-color: #b91c1c;
+  --view-accent-bg: #fee2e2;
+  --view-accent-border: #fca5a5;
+}
+html.light body[data-active-view="datapools"] {
+  --view-accent-color: #15803d;
+  --view-accent-bg: #dcfce7;
+  --view-accent-border: #bbf7d0;
+}
+html.light body[data-active-view="backlog"] {
+  --view-accent-color: #7e22ce;
+  --view-accent-bg: #f3e8ff;
+  --view-accent-border: #e9d5ff;
+}
+html.light body[data-active-view="runs"] {
+  --view-accent-color: #be185d;
+  --view-accent-bg: #fce7f3;
+  --view-accent-border: #fbcfe8;
+}
+html.light body[data-active-view="agents"] {
+  --view-accent-color: #0891b2;
+  --view-accent-bg: #cffafe;
+  --view-accent-border: #a5f3fc;
+}
+html.light body[data-active-view="settings"] {
+  --view-accent-color: #334155;
+  --view-accent-bg: #f1f5f9;
+  --view-accent-border: #e2e8f0;
+}
+
+/* Header-Elemente übernehmen die Akzentfarbe harmonisch */
+.view-header-colored,
+#tab-bar-mount,
+#output-panel-mount > div > div:first-child,
+#cluster-sidebar-root > div:first-child,
+#datapools-sidebar-root > div:first-child,
+#backlog-sidebar-view > div > div:first-child,
+#explorer-sidebar-view .explorer-header {
+  border-top: 2px solid var(--view-accent-color) !important;
+  background-color: var(--view-accent-bg) !important;
+  transition: all 0.2s ease-in-out;
+}
+
 /* Splitter / Resizers */
 #sidebar-splitter, #panel-splitter, #proto-col-splitter, #editor-helper-splitter {
   transition: background-color 0.15s ease;
