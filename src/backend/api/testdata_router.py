@@ -22,7 +22,13 @@ from src.backend.models.testdata_dto import (
     GridDataResponse,
     InsertValueRequest,
     InsertAdjacentColumnRequest,
-    RenameColumnRequest
+    RenameColumnRequest,
+    DatabaseConnectionDTO,
+    CreateDatabaseConnectionRequest,
+    TestDatabaseConnectionRequest,
+    TestDatabaseConnectionResponse,
+    PreviewSqlQueryRequest,
+    PreviewSqlQueryResponse
 )
 
 router = APIRouter(prefix="/api/v1/tdm", tags=["Test Data Management"])
@@ -91,6 +97,14 @@ def get_grid_data(
         return TestdataService.get_grid_data(db, pool_id, page=page, page_size=page_size)
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.put("/pools/{pool_id}", response_model=DataPoolDTO)
+def update_pool(pool_id: uuid.UUID, req: UpdateDataPoolRequest, db: Session = Depends(get_db)):
+    try:
+        return TestdataService.update_pool(db, pool_id, req)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 
 @router.delete("/pools/{pool_id}")
@@ -281,6 +295,75 @@ def export_full_backup(db: Session = Depends(get_db)):
     return TestdataService.export_full_backup(db)
 
 
+# ==========================================
+# 4.1 DB-VERBINDUNGEN & SQL ENGINE
+# ==========================================
+
+@router.get("/connections", response_model=List[DatabaseConnectionDTO])
+def list_db_connections(db: Session = Depends(get_db)):
+    """Liefert alle gespeicherten Datenbank-Verbindungen."""
+    return TestdataService.list_db_connections(db)
+
+
+@router.post("/connections", response_model=DatabaseConnectionDTO)
+def create_db_connection(req: CreateDatabaseConnectionRequest, db: Session = Depends(get_db)):
+    """Legt eine neue DB-Verbindung (Connect String) an."""
+    try:
+        return TestdataService.create_db_connection(db, req)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.delete("/connections/{connection_id}")
+def delete_db_connection(connection_id: uuid.UUID, db: Session = Depends(get_db)):
+    """Löscht ein gespeichertes DB-Verbindungsprofil."""
+    success = TestdataService.delete_db_connection(db, connection_id)
+    if not success:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="DB-Verbindung nicht gefunden.")
+    return {"status": "ok", "message": "DB-Verbindung gelöscht."}
+
+
+@router.post("/connections/test", response_model=TestDatabaseConnectionResponse)
+def test_db_connection(req: TestDatabaseConnectionRequest):
+    """Testet einen Connect String (Ping / Dialect-Check)."""
+    return TestdataService.test_db_connection(req.connection_url)
+
+
+@router.post("/sql/preview", response_model=PreviewSqlQueryResponse)
+def preview_sql_query(req: PreviewSqlQueryRequest, db: Session = Depends(get_db)):
+    """Führt eine SQL-Vorschau aus (begrenzt auf limit Zeilen) und liefert Spalten und Beispieldaten."""
+    try:
+        return TestdataService.preview_sql_query(
+            db,
+            sql_query=req.sql_query,
+            connection_url=req.connection_url,
+            connection_id=req.connection_id,
+            limit=req.limit or 20
+        )
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.post("/sql/import")
+def import_sql_generalized(req: ImportSqlQueryRequest, db: Session = Depends(get_db)):
+    """Importiert Daten aus einer SQL-Abfrage in eine bestehende oder neue Tabelle und sichert die Query in den Metadaten."""
+    try:
+        return TestdataService.import_sql_query(
+            db,
+            sql_query=req.sql_query,
+            pool_id=req.pool_id,
+            new_pool_name=req.new_pool_name,
+            db_connection_url=req.db_connection_url,
+            connection_id=req.connection_id,
+            connection_name=req.connection_name,
+            mode=req.mode or "append",
+            column_types=req.column_types,
+            max_rows=req.max_rows or 50000
+        )
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
 @router.post("/pools/{pool_id}/import/sql")
 def import_sql(pool_id: uuid.UUID, req: ImportSqlQueryRequest, db: Session = Depends(get_db)):
     try:
@@ -288,9 +371,12 @@ def import_sql(pool_id: uuid.UUID, req: ImportSqlQueryRequest, db: Session = Dep
             db,
             pool_id=pool_id,
             db_connection_url=req.db_connection_url,
+            connection_id=req.connection_id,
+            connection_name=req.connection_name,
             sql_query=req.sql_query,
             mode=req.mode or "append",
-            column_types=req.column_types
+            column_types=req.column_types,
+            max_rows=req.max_rows or 50000
         )
         return res
     except Exception as e:
@@ -354,6 +440,31 @@ def feed_batch(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
+
+@router.post("/pools/{pool_id}/feed", response_model=FeedBatchResponse)
+def pool_test_feed(
+    pool_id: uuid.UUID,
+    req: Dict[str, Any],
+    db: Session = Depends(get_db)
+):
+    """
+    Test-Feed für das Frontend (Studio Test) und k6.
+    Unterstützt sowohl columns als auch requested_columns.
+    """
+    pool = db.query(DataPool).filter(DataPool.id == pool_id).first()
+    if not pool:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pool nicht gefunden")
+
+    cols = req.get("requested_columns") or req.get("columns") or [c.column_name for c in pool.columns]
+    count = max(1, min(int(req.get("count", 1)), 500))
+    try:
+        return TestdataService.fetch_logical_rows(db, pool_name=pool.name, requested_columns=cols, count=count)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
 
 
 @router.get("/feed/{pool_name}/row")

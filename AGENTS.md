@@ -45,13 +45,10 @@ Wird ein Lasttest-Skript oder eine Datei per "Save As" (Speichern unter...) neu 
 **Grundsatz:**
 Für alle Ansichten, Komponenten und Layout-Entwicklungen in luprunner gelten verbindlich folgende Vorgaben:
 
-1. **Pastellfarbene Schnelltasten & Header-Farbvererbung:**
+1. **Pastellfarbene Schnelltasten & Header-Farben:**
    - **Activity Bar (ganz links):** Schnelltasten besitzen individuelle, harmonische Pastellfarben im Hintergrund.
-   - **Farbvererbung:** Der über eine Schnelltaste ausgewählte Bereich überträgt seine spezifische Farbe auf die **Header aller Teilbereiche**:
-     - Header links (Sidebar / Tree View)
-     - Header in der Mitte (Editor / Hauptbereich)
-     - Header rechts (Hilfsfunktionen / Inspector / Details)
-     - Header unten (Log- & Output-Panel)
+   - **Oberster Header:** Der über eine Schnelltaste ausgewählte Bereich überträgt seine spezifische Hintergrundfarbe **ausschließlich auf den obersten Haupt-Header** (`.app-header`).
+   - **Neutrale Teilbereichs-Header:** Alle anderen Header (Sidebar links, Editor/Arbeitsbereich Mitte, Inspector/Details rechts, Output/Log unten) bleiben **farblich neutral**, sind jedoch **immer etwas dunkler als die jeweiligen Inhalte**, um sie visuell klar und sauber abzugrenzen.
 
 2. **Einheitliche 4-Bereiche-Architektur:**
    Jeder Funktionsbereich folgt immer demselben logischen Aufbau:

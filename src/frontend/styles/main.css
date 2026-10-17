@@ -75,7 +75,8 @@
   /* Panels & Cards */
   --panel-bg: #141419;
   --panel-border: #27272a;
-  --panel-header-bg: #18181f;
+  --panel-header-bg: #121216;
+  --header-neutral-bg: #121216;
 
   /* Badges */
   --badge-bg: #27272a;
@@ -88,11 +89,11 @@
   --vscode-activitybar: #121216;
   --vscode-activitybar-active: var(--color-primary);
   --vscode-tab-active-bg: var(--bg-app);
-  --vscode-tab-inactive-bg: var(--bg-subtle);
+  --vscode-tab-inactive-bg: #121216;
   --vscode-tab-border: var(--border-color);
   --vscode-panel-bg: #111115;
   --vscode-border: var(--border-color);
-  --explorer-header-bg: rgba(99, 102, 241, 0.22);
+  --explorer-header-bg: #121216;
 }
 
 html.light {
@@ -162,7 +163,8 @@ html.light {
   /* Panels & Cards */
   --panel-bg: #ffffff;
   --panel-border: #e2e8f0;
-  --panel-header-bg: #f8fafc;
+  --panel-header-bg: #e5e7eb;
+  --header-neutral-bg: #e5e7eb;
 
   /* Badges */
   --badge-bg: #e2e8f0;
@@ -175,11 +177,11 @@ html.light {
   --vscode-activitybar: #f1f5f9;
   --vscode-activitybar-active: var(--color-primary);
   --vscode-tab-active-bg: #ffffff;
-  --vscode-tab-inactive-bg: #f1f5f9;
+  --vscode-tab-inactive-bg: #e5e7eb;
   --vscode-tab-border: var(--border-color);
   --vscode-panel-bg: #ffffff;
   --vscode-border: var(--border-color);
-  --explorer-header-bg: #e0e7ff;
+  --explorer-header-bg: #e5e7eb;
 }
 
 /* --------------------------------------------------------------------------
@@ -810,17 +812,68 @@ html.light body[data-active-view="settings"] {
   --view-accent-border: #e2e8f0;
 }
 
-/* Header-Elemente übernehmen die Akzentfarbe harmonisch */
+/* ==========================================================================
+   OBERSTER APP-HEADER: Übernimmt als EINZIGER die Pastell-/Hintergrundfarbe des aktiven Buttons
+   ========================================================================== */
+.app-header {
+  background-color: var(--view-accent-bg) !important;
+  border-bottom: 1px solid var(--view-accent-border, var(--border-color)) !important;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+html.light .app-header {
+  background-color: var(--view-accent-bg) !important;
+  border-bottom: 1px solid var(--view-accent-border, #cbd5e1) !important;
+}
+
+/* ==========================================================================
+   NEUTRALE HEADER: Alle Teilbereichs-Header sind neutral & etwas dunkler als die Inhalte
+   ========================================================================== */
 .view-header-colored,
+.view-header-neutral,
+.panel-header,
+.har-studio-header,
+.explorer-header,
+#explorer-header,
 #tab-bar-mount,
+#tab-bar-mount > div,
 #output-panel-mount > div > div:first-child,
 #cluster-sidebar-root > div:first-child,
+#cluster-monitor-header,
 #datapools-sidebar-root > div:first-child,
+#datapools-main-header,
+#datapools-wizard-header,
+#datapools-inspector-container > div > div:first-child,
 #backlog-sidebar-view > div > div:first-child,
+#backlog-sidebar-wrap > div:first-of-type,
 #explorer-sidebar-view .explorer-header {
-  border-top: 2px solid var(--view-accent-color) !important;
-  background-color: var(--view-accent-bg) !important;
-  transition: all 0.2s ease-in-out;
+  border-top: none !important;
+  background-color: var(--header-neutral-bg, var(--panel-header-bg)) !important;
+  border-bottom: 1px solid var(--border-color) !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+html.light .view-header-colored,
+html.light .view-header-neutral,
+html.light .panel-header,
+html.light .har-studio-header,
+html.light .explorer-header,
+html.light #explorer-header,
+html.light #tab-bar-mount,
+html.light #tab-bar-mount > div,
+html.light #output-panel-mount > div > div:first-child,
+html.light #cluster-sidebar-root > div:first-child,
+html.light #cluster-monitor-header,
+html.light #datapools-sidebar-root > div:first-child,
+html.light #datapools-main-header,
+html.light #datapools-wizard-header,
+html.light #datapools-inspector-container > div > div:first-child,
+html.light #backlog-sidebar-view > div > div:first-child,
+html.light #backlog-sidebar-wrap > div:first-of-type,
+html.light #explorer-sidebar-view .explorer-header {
+  border-top: none !important;
+  background-color: var(--header-neutral-bg, #e5e7eb) !important;
+  border-bottom: 1px solid #cbd5e1 !important;
 }
 
 /* Splitter / Resizers */
@@ -935,17 +988,15 @@ html.light .sidebar-task-item.is-active {
 /* --------------------------------------------------------------------------
    10. APP LAYOUT INTEGRATION (Header, Activity Bar, Sidebar, Editor, Panel, Status)
    -------------------------------------------------------------------------- */
-.app-header,
 #explorer-header,
 #backlog-sidebar-wrap > div:first-of-type {
   background-color: var(--explorer-header-bg) !important;
   border-bottom: 1px solid var(--border-color) !important;
 }
-html.light .app-header,
 html.light #explorer-header,
 html.light #backlog-sidebar-wrap > div:first-of-type {
-  background-color: #e0e7ff !important;
-  border-bottom: 1px solid #c7d2fe !important;
+  background-color: var(--explorer-header-bg) !important;
+  border-bottom: 1px solid #cbd5e1 !important;
 }
 
 #activity-bar-mount > div {

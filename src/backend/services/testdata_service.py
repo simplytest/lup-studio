@@ -11,7 +11,7 @@ import redis
 from sqlalchemy.orm import Session
 from sqlalchemy import create_engine as create_sql_engine, text
 
-from src.backend.db.models import RedisInstance, DataPool, DataPoolColumn
+from src.backend.db.models import RedisInstance, DataPool, DataPoolColumn, DatabaseConnection
 from src.backend.models.testdata_dto import (
     RedisInstanceDTO,
     DataPoolDTO,
@@ -23,7 +23,12 @@ from src.backend.models.testdata_dto import (
     ImportCsvRequest,
     ImportSqlQueryRequest,
     ReplicatePoolResponse,
-    FeedBatchResponse
+    FeedBatchResponse,
+    DatabaseConnectionDTO,
+    CreateDatabaseConnectionRequest,
+    TestDatabaseConnectionResponse,
+    PreviewSqlQueryRequest,
+    PreviewSqlQueryResponse
 )
 
 logger = logging.getLogger("luprunner.tdm")
@@ -166,6 +171,7 @@ class TestdataService:
                     total_records=sum(c.total_items for c in p.columns),
                     columns=cols_dto,
                     prod_items_count=prod_count,
+                    metadata_json=p.metadata_json or {},
                     created_at=p.created_at,
                     updated_at=p.updated_at
                 )
@@ -202,6 +208,7 @@ class TestdataService:
             description=p.description,
             total_records=sum(c.total_items for c in p.columns),
             columns=cols_dto,
+            metadata_json=p.metadata_json or {},
             created_at=p.created_at,
             updated_at=p.updated_at
         )
@@ -250,6 +257,53 @@ class TestdataService:
         db.commit()
         db.refresh(pool)
         return pool
+
+    @classmethod
+    def update_pool(cls, db: Session, pool_id: uuid.UUID, req: UpdateDataPoolRequest) -> DataPoolDTO:
+        pool = db.query(DataPool).filter(DataPool.id == pool_id).first()
+        if not pool:
+            raise ValueError("Tabelle/Pool nicht gefunden.")
+
+        old_name = pool.name
+        new_name = req.name.strip() if req.name and req.name.strip() else None
+
+        if new_name and new_name != old_name:
+            existing = db.query(DataPool).filter(DataPool.name == new_name, DataPool.id != pool.id).first()
+            if existing:
+                raise ValueError(f"Eine Tabelle mit dem Namen '{new_name}' existiert bereits.")
+
+            r_master, r_prod = cls.get_redis_clients(db, pool.instance_id)
+            for c in pool.columns:
+                for dtype in ["unique", "reusable"]:
+                    old_m_key = f"pool:{old_name}:col:{c.column_name}:{dtype}"
+                    new_m_key = f"pool:{new_name}:col:{c.column_name}:{dtype}"
+                    try:
+                        if r_master.exists(old_m_key):
+                            r_master.rename(old_m_key, new_m_key)
+                    except Exception:
+                        pass
+
+                    old_p_key = f"prod:pool:{old_name}:col:{c.column_name}:{dtype}"
+                    new_p_key = f"prod:pool:{new_name}:col:{c.column_name}:{dtype}"
+                    try:
+                        if r_prod.exists(old_p_key):
+                            r_prod.rename(old_p_key, new_p_key)
+                    except Exception:
+                        pass
+
+            pool.name = new_name
+
+        if req.description is not None:
+            pool.description = req.description
+        if req.scope is not None:
+            pool.scope = req.scope
+        if req.target_script_name is not None:
+            pool.target_script_name = req.target_script_name
+
+        pool.updated_at = datetime.now(timezone.utc)
+        db.commit()
+        db.refresh(pool)
+        return cls.get_pool(db, pool.id)
 
     @classmethod
     def delete_pool(cls, db: Session, pool_id: uuid.UUID) -> bool:
@@ -813,50 +867,182 @@ class TestdataService:
 
         return backup
 
+    # ==========================================
+    # 5.1 DB-VERBINDUNGEN & SQL QUERY ENGINE
+    # ==========================================
+
+    @classmethod
+    def list_db_connections(cls, db: Session) -> List[DatabaseConnectionDTO]:
+        conns = db.query(DatabaseConnection).order_by(DatabaseConnection.name).all()
+        return [DatabaseConnectionDTO.model_validate(c) for c in conns]
+
+    @classmethod
+    def create_db_connection(cls, db: Session, req: CreateDatabaseConnectionRequest) -> DatabaseConnectionDTO:
+        existing = db.query(DatabaseConnection).filter(DatabaseConnection.name == req.name.strip()).first()
+        if existing:
+            raise ValueError(f"Eine DB-Verbindung mit dem Namen '{req.name}' existiert bereits.")
+        c = DatabaseConnection(
+            name=req.name.strip(),
+            db_type=req.db_type or "postgres",
+            connection_url=req.connection_url.strip(),
+            description=req.description
+        )
+        db.add(c)
+        db.commit()
+        db.refresh(c)
+        return DatabaseConnectionDTO.model_validate(c)
+
+    @classmethod
+    def delete_db_connection(cls, db: Session, connection_id: uuid.UUID) -> bool:
+        c = db.query(DatabaseConnection).filter(DatabaseConnection.id == connection_id).first()
+        if not c:
+            return False
+        db.delete(c)
+        db.commit()
+        return True
+
+    @classmethod
+    def test_db_connection(cls, connection_url: str) -> TestDatabaseConnectionResponse:
+        import time
+        start = time.perf_counter()
+        try:
+            engine = create_sql_engine(connection_url.strip(), pool_pre_ping=True)
+            with engine.connect() as conn:
+                try:
+                    conn.execute(text("SELECT 1")).scalar()
+                except Exception:
+                    conn.execute(text("SELECT 1 FROM DUAL")).scalar()
+            latency = round((time.perf_counter() - start) * 1000, 2)
+            dialect = engine.dialect.name
+            return TestDatabaseConnectionResponse(
+                status="CONNECTED",
+                message=f"Verbindung erfolgreich ({dialect.upper()})",
+                latency_ms=latency,
+                server_version=str(dialect)
+            )
+        except Exception as e:
+            return TestDatabaseConnectionResponse(
+                status="ERROR",
+                message=f"Verbindungsfehler: {str(e)}",
+                latency_ms=round((time.perf_counter() - start) * 1000, 2)
+            )
+
+    @classmethod
+    def preview_sql_query(
+        cls,
+        db: Session,
+        sql_query: str,
+        connection_url: Optional[str] = None,
+        connection_id: Optional[uuid.UUID] = None,
+        limit: int = 20
+    ) -> PreviewSqlQueryResponse:
+        import time
+        target_url = connection_url
+        if connection_id:
+            c = db.query(DatabaseConnection).filter(DatabaseConnection.id == connection_id).first()
+            if not c:
+                raise ValueError("DB-Verbindung nicht gefunden.")
+            target_url = c.connection_url
+        if not target_url:
+            raise ValueError("Kein Connection-String angegeben.")
+
+        start = time.perf_counter()
+        engine = create_sql_engine(target_url.strip())
+        with engine.connect() as conn:
+            result = conn.execute(text(sql_query.strip()))
+            headers = list(result.keys())
+            rows_raw = result.fetchmany(limit)
+
+        duration = round((time.perf_counter() - start) * 1000, 2)
+        rows = []
+        for r in rows_raw:
+            row_dict = {}
+            for i, h in enumerate(headers):
+                val = r[i]
+                row_dict[h] = str(val) if val is not None else ""
+            rows.append(row_dict)
+
+        return PreviewSqlQueryResponse(
+            columns=headers,
+            rows=rows,
+            total_preview_count=len(rows),
+            execution_time_ms=duration
+        )
+
     @classmethod
     def import_sql_query(
         cls,
         db: Session,
-        pool_id: uuid.UUID,
-        db_connection_url: str,
         sql_query: str,
+        pool_id: Optional[uuid.UUID] = None,
+        new_pool_name: Optional[str] = None,
+        db_connection_url: Optional[str] = None,
+        connection_id: Optional[uuid.UUID] = None,
+        connection_name: Optional[str] = None,
         mode: str = "append",
-        column_types: Optional[Dict[str, str]] = None
+        column_types: Optional[Dict[str, str]] = None,
+        max_rows: Optional[int] = 50000
     ) -> Dict[str, Any]:
-        """Führt eine SQL-Abfrage auf einer externen Datenbank aus und importiert das Resultat."""
-        pool = db.query(DataPool).filter(DataPool.id == pool_id).first()
-        if not pool:
-            raise ValueError("Pool nicht gefunden.")
+        """Führt eine SQL-Abfrage auf einer externen Datenbank aus, sichert die Query in den Metadaten und importiert das Resultat nach Redis."""
+        target_url = db_connection_url
+        conn_title = connection_name
+        if connection_id:
+            c = db.query(DatabaseConnection).filter(DatabaseConnection.id == connection_id).first()
+            if not c:
+                raise ValueError("DB-Verbindung nicht gefunden.")
+            target_url = c.connection_url
+            conn_title = c.name
+
+        if not target_url:
+            raise ValueError("Kein DB Connection String angegeben.")
+
+        if new_pool_name and new_pool_name.strip():
+            pool_req = CreateDataPoolRequest(
+                name=new_pool_name.strip(),
+                scope="shared"
+            )
+            pool = cls.create_pool(db, pool_req)
+            pool_id = pool.id
+        else:
+            if not pool_id:
+                raise ValueError("Weder Ziel-Tabelle noch neuer Tabellenname angegeben.")
+            pool = db.query(DataPool).filter(DataPool.id == pool_id).first()
+            if not pool:
+                raise ValueError("Tabelle nicht gefunden.")
 
         column_types = column_types or {}
 
-        engine = create_sql_engine(db_connection_url)
+        engine = create_sql_engine(target_url.strip())
         with engine.connect() as conn:
-            result = conn.execute(text(sql_query))
+            result = conn.execute(text(sql_query.strip()))
             headers = list(result.keys())
-            rows = result.fetchall()
+            rows = result.fetchmany(max_rows) if max_rows else result.fetchall()
 
         columns_data: Dict[str, List[str]] = {h: [] for h in headers}
         for row in rows:
             for i, h in enumerate(headers):
-                val = str(row[i]) if row[i] is not None else ""
-                columns_data[h].append(val)
+                val = str(row[i]).strip() if row[i] is not None else ""
+                if val != "":
+                    columns_data[h].append(val)
 
         r_master, _ = cls.get_redis_clients(db, pool.instance_id)
         imported_stats = {}
 
         for h in headers:
             data_items = columns_data[h]
-            if not data_items:
-                continue
-
             col = db.query(DataPoolColumn).filter(
                 DataPoolColumn.pool_id == pool.id,
                 DataPoolColumn.column_name == h
             ).first()
 
             if not col:
-                dtype = column_types.get(h, "reusable")
+                dtype = column_types.get(h)
+                if not dtype:
+                    if any(x in h.lower() for x in ["id", "code", "token", "iban", "card", "uuid"]):
+                        dtype = "unique"
+                    else:
+                        dtype = "reusable"
+
                 col = DataPoolColumn(
                     pool_id=pool.id,
                     column_name=h,
@@ -871,19 +1057,38 @@ class TestdataService:
                 r_master.delete(key)
                 col.total_items = 0
 
-            pipe = r_master.pipeline()
-            batch_size = 5000
-            for i in range(0, len(data_items), batch_size):
-                pipe.rpush(key, *data_items[i:i + batch_size])
-            pipe.execute()
+            if data_items:
+                pipe = r_master.pipeline()
+                batch_size = 5000
+                for i in range(0, len(data_items), batch_size):
+                    pipe.rpush(key, *data_items[i:i + batch_size])
+                pipe.execute()
 
             col.total_items = r_master.llen(key)
-            imported_stats[h] = {"added": len(data_items), "total": col.total_items}
+            imported_stats[h] = {"added": len(data_items), "total": col.total_items, "type": col.data_type}
 
+        # Query & Connection in Pool-Metadaten sichern!
+        meta = dict(pool.metadata_json or {})
+        meta.update({
+            "source_type": "sql",
+            "sql_query": sql_query.strip(),
+            "connection_name": conn_title or "Benutzerdefiniert",
+            "connection_id": str(connection_id) if connection_id else None,
+            "last_sql_sync": datetime.now(timezone.utc).isoformat(),
+            "last_imported_rows": len(rows)
+        })
+        pool.metadata_json = meta
         pool.updated_at = datetime.now(timezone.utc)
         db.commit()
 
-        return {"status": "ok", "imported_columns": headers, "stats": imported_stats}
+        return {
+            "status": "ok",
+            "pool_id": str(pool.id),
+            "pool_name": pool.name,
+            "imported_columns": headers,
+            "total_rows": len(rows),
+            "stats": imported_stats
+        }
 
     # ==========================================
     # 6. REPLIKATION (MASTER -> PROD)

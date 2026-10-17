@@ -74,14 +74,22 @@ export function renderDatapoolsSidebarTemplate({
         </div>
 
         <!-- Quick Actions -->
-        <div class="flex items-center space-x-1 pt-1">
-          <button id="btn-open-create-pool-modal" class="flex-1 px-2 py-1 rounded bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-400 border border-emerald-500/30 text-xs font-medium flex items-center justify-center space-x-1 transition-colors">
+        <div class="flex items-center space-x-1 pt-1 flex-wrap gap-y-1">
+          <button id="btn-open-create-pool-modal" class="flex-1 px-2 py-1 rounded bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-400 border border-emerald-500/30 text-xs font-medium flex items-center justify-center space-x-1 transition-colors" title="Neue unabhängige Testdaten-Tabelle anlegen">
             <i data-lucide="plus" class="w-3 h-3"></i>
-            <span>Neue Tabelle</span>
+            <span>Tabelle</span>
           </button>
-          <button id="btn-open-global-import-modal" class="px-2 py-1 rounded bg-indigo-600/10 hover:bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 text-xs font-medium flex items-center justify-center space-x-1 transition-colors" title="CSV/TSV Import">
+          <button id="btn-open-global-import-modal" class="px-2 py-1 rounded bg-indigo-600/10 hover:bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 text-xs font-medium flex items-center justify-center space-x-1 transition-colors" title="CSV/TSV Datei importieren">
             <i data-lucide="upload" class="w-3 h-3"></i>
-            <span>Import</span>
+            <span>CSV</span>
+          </button>
+          <button id="btn-open-sql-import-modal" class="px-2 py-1 rounded bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 text-xs font-medium flex items-center justify-center space-x-1 transition-colors" title="Daten aus SQL-Abfrage importieren">
+            <i data-lucide="database" class="w-3 h-3"></i>
+            <span>SQL</span>
+          </button>
+          <button id="btn-open-connections-modal" class="px-2 py-1 rounded bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-indigo-400 border border-[var(--border-color)] text-xs font-medium flex items-center justify-center space-x-1 transition-colors" title="DB-Verbindungen (Connect Strings) verwalten">
+            <i data-lucide="plug" class="w-3 h-3"></i>
+            <span>DBs</span>
           </button>
           <button id="btn-export-full-backup" class="p-1 rounded bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-emerald-400 border border-[var(--border-color)] text-xs font-medium" title="Vollständiges TDM Backup herunterladen">
             <i data-lucide="download-cloud" class="w-3.5 h-3.5"></i>
@@ -101,37 +109,22 @@ export function renderDatapoolsSidebarTemplate({
         </div>
       </div>
 
-      <!-- Schlanke Baumstruktur (User Feedback: Nur selektierbare Tabellen, keine überflüssigen Blattknoten) -->
-      <div class="flex-1 overflow-y-auto p-2 space-y-3 text-xs" id="datapools-tree-container">
-        <!-- 1. Geteilte Stammdaten (Shared) -->
-        <div class="space-y-1">
-          <div class="px-2 py-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            <div class="flex items-center space-x-1">
-              <i data-lucide="share-2" class="w-3 h-3 text-emerald-400"></i>
-              <span>Shared Tabellen</span>
-            </div>
-            <span class="px-1.5 py-0.2 rounded-full bg-[var(--bg-elevated)] font-mono text-[9px]">${sharedPools.length}</span>
+      <!-- Schlanke, einheitliche Tabellenliste (Unabhängige Testdaten) -->
+      <div class="flex-1 overflow-y-auto p-2 space-y-1 text-xs" id="datapools-tree-container">
+        <div class="px-2 py-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+          <div class="flex items-center space-x-1">
+            <i data-lucide="table" class="w-3 h-3 text-emerald-400"></i>
+            <span>Tabellen</span>
           </div>
-
-          ${sharedPools.length === 0 ? `
-            <div class="px-3 py-2 text-[11px] text-[var(--text-muted)] italic">Keine geteilten Tabellen.</div>
-          ` : sharedPools.map(pool => renderPoolTreeCard(pool, selectedPoolId)).join('')}
+          <span class="px-1.5 py-0.2 rounded-full bg-[var(--bg-elevated)] font-mono text-[9px]">${filteredPools.length}</span>
         </div>
 
-        <!-- 2. Skript-Spezifische Tabellen -->
-        <div class="space-y-1 pt-2 border-t border-[var(--border-color)]">
-          <div class="px-2 py-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
-            <div class="flex items-center space-x-1">
-              <i data-lucide="file-code" class="w-3 h-3 text-indigo-400"></i>
-              <span>Skript-Spezifisch</span>
-            </div>
-            <span class="px-1.5 py-0.2 rounded-full bg-[var(--bg-elevated)] font-mono text-[9px]">${scriptPools.length}</span>
+        ${filteredPools.length === 0 ? `
+          <div class="px-3 py-6 text-center text-[11px] text-[var(--text-muted)] italic">
+            Keine Tabellen vorhanden.<br/>
+            <span class="text-[10px] text-[var(--text-subtle)]">Neue Tabelle anlegen oder per CSV/SQL importieren.</span>
           </div>
-
-          ${scriptPools.length === 0 ? `
-            <div class="px-3 py-2 text-[11px] text-[var(--text-muted)] italic">Keine skriptspezifischen Tabellen.</div>
-          ` : scriptPools.map(pool => renderPoolTreeCard(pool, selectedPoolId)).join('')}
-        </div>
+        ` : filteredPools.map(pool => renderPoolTreeCard(pool, selectedPoolId)).join('')}
       </div>
 
       <!-- Footer: Master- & Prod-Status -->
@@ -162,6 +155,7 @@ function renderPoolTreeCard(pool, selectedPoolId) {
   const isSelected = String(pool.id) === String(selectedPoolId);
   const totalCount = pool.total_records || (pool.columns || []).reduce((acc, c) => acc + (c.total_items || 0), 0);
   const cols = pool.columns || [];
+  const isSql = pool.metadata_json && pool.metadata_json.source_type === 'sql';
 
   return `
     <div 
@@ -171,22 +165,25 @@ function renderPoolTreeCard(pool, selectedPoolId) {
           : 'border-transparent hover:bg-[var(--bg-hover)]'
       }"
       data-pool-id="${escapeHtml(pool.id)}"
-      title="${escapeHtml(pool.name)}${pool.target_script_name ? ` (${pool.target_script_name})` : ''}"
+      title="${escapeHtml(pool.name)}${isSql ? ` (SQL: ${escapeHtml(pool.metadata_json.connection_name || 'DB')})` : ''}"
     >
       <div class="flex items-center space-x-2 truncate">
-        <i data-lucide="table" class="w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-emerald-400' : 'text-[var(--text-muted)] group-hover:text-emerald-400'}"></i>
+        <i data-lucide="${isSql ? 'database' : 'table'}" class="w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-emerald-400' : (isSql ? 'text-amber-400' : 'text-[var(--text-muted)] group-hover:text-emerald-400')}"></i>
         <div class="truncate">
           <div class="font-medium text-xs truncate ${isSelected ? 'text-emerald-400 font-semibold' : 'text-[var(--text-main)]'}">
             ${escapeHtml(pool.name)}
           </div>
-          ${pool.target_script_name ? `
-            <div class="text-[9px] text-[var(--text-subtle)] truncate font-mono">${escapeHtml(pool.target_script_name)}</div>
+          ${isSql ? `
+            <div class="text-[9px] text-amber-400/80 truncate font-mono">SQL: ${escapeHtml(pool.metadata_json.connection_name || 'DB')}</div>
           ` : ''}
         </div>
       </div>
       <div class="flex items-center space-x-1 shrink-0 ml-2">
         <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-[var(--bg-elevated)] text-[var(--text-muted)] border border-[var(--border-color)]">${cols.length} Sp.</span>
         <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-bold">${totalCount}</span>
+        <button class="btn-tree-rename-pool p-1 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-emerald-400 opacity-0 group-hover:opacity-100 transition-opacity ml-0.5" data-pool-id="${escapeHtml(pool.id)}" title="Tabelle umbenennen">
+          <i data-lucide="edit-2" class="w-3 h-3"></i>
+        </button>
       </div>
     </div>
   `;
@@ -201,7 +198,8 @@ export function renderDatapoolsMainTemplate({
   isLoading = false,
   isInspectorOpen = true,
   inspectorWidth = 320,
-  activeColumnName = null
+  activeColumnName = null,
+  isEditingName = false
 }) {
   if (!pool) {
     return `
@@ -233,7 +231,7 @@ export function renderDatapoolsMainTemplate({
   return `
     <div class="h-full flex flex-col bg-[var(--bg-main)] text-[var(--text-main)] overflow-hidden">
       <!-- Oberer Aktions- und Status-Header -->
-      <div class="px-4 py-2.5 border-b border-[var(--border-color)] bg-[var(--bg-surface)] flex flex-wrap items-center justify-between gap-3 shrink-0">
+      <div id="datapools-main-header" class="px-4 py-2.5 border-b border-[var(--border-color)] flex flex-wrap items-center justify-between gap-3 shrink-0">
         <!-- Metadaten & Status -->
         <div class="flex items-center space-x-3">
           <span class="text-[10px] font-mono uppercase px-2 py-0.5 rounded ${
@@ -244,28 +242,47 @@ export function renderDatapoolsMainTemplate({
             ${escapeHtml(pool.scope)}
           </span>
           <div class="flex items-center space-x-2">
-            <h1 class="text-sm font-bold text-[var(--text-main)] font-mono">${escapeHtml(pool.name)}</h1>
+            ${isEditingName ? `
+              <div class="flex items-center space-x-1.5">
+                <input id="input-inline-pool-name" type="text" value="${escapeHtml(pool.name)}" class="bg-[var(--bg-elevated)] border border-emerald-500 rounded px-2 py-0.5 text-xs font-bold text-[var(--text-main)] font-mono focus:outline-none" />
+                <button id="btn-save-inline-pool-name" class="p-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white" title="Speichern"><i data-lucide="check" class="w-3.5 h-3.5"></i></button>
+                <button id="btn-cancel-inline-pool-name" class="p-1 rounded bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-rose-400" title="Abbrechen"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+              </div>
+            ` : `
+              <h1 class="text-sm font-bold text-[var(--text-main)] font-mono">${escapeHtml(pool.name)}</h1>
+              <button id="btn-rename-pool-header" class="p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-emerald-400 transition-colors" data-pool-id="${escapeHtml(pool.id)}" title="Tabelle umbenennen">
+                <i data-lucide="edit-2" class="w-3.5 h-3.5"></i>
+              </button>
+            `}
             <span class="text-[11px] text-[var(--text-muted)] font-mono">(${cols.length} Spalten, ${totalRows} Zeilen)</span>
           </div>
           <div class="hidden md:flex items-center space-x-2 text-[11px] text-[var(--text-muted)] font-mono pl-2 border-l border-[var(--border-color)]">
             <span>Master: <strong class="text-emerald-400">${pool.total_records || 0}</strong></span>
             <span>Prod-Laufzeit: <strong class="text-blue-400">${prodItems}</strong></span>
-            ${pool.target_script_name ? `<span>Skript: <strong class="text-purple-400">${escapeHtml(pool.target_script_name)}</strong></span>` : ''}
+            ${pool.metadata_json && pool.metadata_json.source_type === 'sql' ? `
+              <span class="px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30 flex items-center space-x-1.5" title="SQL-Quelle: ${escapeHtml(pool.metadata_json.sql_query || '')}">
+                <i data-lucide="database" class="w-3 h-3"></i>
+                <span>SQL: ${escapeHtml(pool.metadata_json.connection_name || 'DB')}</span>
+                <button id="btn-sql-refresh" class="hover:text-white ml-1" data-pool-id="${escapeHtml(pool.id)}" title="Daten aus SQL-Quelle neu abfragen und synchronisieren">
+                  <i data-lucide="refresh-cw" class="w-3 h-3 ${isLoading ? 'animate-spin' : ''}"></i>
+                </button>
+              </span>
+            ` : ''}
           </div>
         </div>
 
         <!-- Aktions-Toolbar -->
         <div class="flex items-center space-x-1.5 flex-wrap">
+          <!-- SQL Abfrage / Assistent -->
+          <button id="btn-open-sql-wizard" class="btn px-2.5 py-1 text-xs bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 rounded font-medium flex items-center space-x-1.5 transition-colors" data-pool-id="${escapeHtml(pool.id)}" title="SQL Import-Assistent mit Connect-String-Helfer öffnen">
+            <i data-lucide="database" class="w-3.5 h-3.5"></i>
+            <span>SQL Import-Assistent</span>
+          </button>
+
           <!-- Replikation nach Prod -->
           <button id="btn-replicate-to-prod" class="btn px-2.5 py-1 text-xs bg-indigo-600 hover:bg-indigo-500 text-white rounded font-medium flex items-center space-x-1 shadow-sm transition-colors" data-pool-id="${escapeHtml(pool.id)}" title="Kopiert Testdaten vom Master auf die Prod-Instanz als Testvorbereitung">
             <i data-lucide="refresh-cw" class="w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}"></i>
             <span>Replicate Prod</span>
-          </button>
-
-          <!-- Prod leeren -->
-          <button id="btn-purge-prod" class="btn px-2.5 py-1 text-xs bg-[var(--bg-elevated)] hover:bg-amber-600/20 text-amber-400 border border-amber-500/30 rounded font-medium flex items-center space-x-1 transition-colors" data-pool-id="${escapeHtml(pool.id)}" title="Leert alle Einträge aus der Prod-Datenbank (Master bleibt erhalten)">
-            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-            <span>Prod leeren</span>
           </button>
 
           <!-- Zeile testen -->
@@ -277,7 +294,7 @@ export function renderDatapoolsMainTemplate({
           <!-- Import -->
           <button id="btn-open-import-modal" class="btn px-2.5 py-1 text-xs bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] text-[var(--text-main)] border border-[var(--border-color)] rounded font-medium flex items-center space-x-1 transition-colors" data-pool-id="${escapeHtml(pool.id)}" title="CSV/TSV importieren (Append oder Drop)">
             <i data-lucide="upload" class="w-3.5 h-3.5"></i>
-            <span>Import</span>
+            <span>CSV Import</span>
           </button>
 
           <!-- CSV Export -->
@@ -1389,5 +1406,756 @@ tdm.injectVars(vars, record)
 
 // Rückwärtskompatibler Alias
 export const renderK6SnippetModalTemplate = renderCodeSnippetModalTemplate;
+
+/**
+ * 10. MODAL: TABELLE UMBENENNEN
+ */
+export function renderRenamePoolModalTemplate({ pool }) {
+  return `
+    <div class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+      <div class="bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+        <div class="px-5 py-4 border-b border-[var(--border-color)] flex items-center justify-between">
+          <div class="flex items-center space-x-2.5">
+            <div class="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+              <i data-lucide="edit-2" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold text-[var(--text-main)]">Tabelle umbenennen</h3>
+              <p class="text-[11px] text-[var(--text-subtle)]">Aktualisiert Metadaten und Redis-Schlüssel synchron</p>
+            </div>
+          </div>
+          <button class="btn-close-modal text-[var(--text-muted)] hover:text-[var(--text-main)] p-1 rounded">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <div class="p-5 space-y-4 text-xs">
+          <div class="space-y-1.5">
+            <label class="font-medium text-[var(--text-muted)]">Neuer Tabellenname</label>
+            <input 
+              id="input-rename-pool-name" 
+              type="text" 
+              value="${escapeHtml(pool ? pool.name : '')}" 
+              class="w-full bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-lg px-3 py-2 text-xs text-[var(--text-main)] focus:outline-none focus:border-emerald-500 font-mono"
+              placeholder="z. B. customer_orders"
+            />
+          </div>
+
+          <div class="p-3 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] text-[11px] text-[var(--text-muted)] space-y-1">
+            <span class="font-semibold text-emerald-400 flex items-center space-x-1">
+              <i data-lucide="info" class="w-3.5 h-3.5"></i>
+              <span>Automatische Redis-Migration</span>
+            </span>
+            <p>Alle Spalten-Schlüssel (Master & Prod) werden in Redis automatisch auf den neuen Tabellennamen migriert.</p>
+          </div>
+        </div>
+
+        <div class="px-5 py-3 border-t border-[var(--border-color)] bg-[var(--bg-elevated)] flex justify-end space-x-2">
+          <button class="btn-close-modal px-4 py-1.5 rounded bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-[var(--text-main)] font-medium">Abbrechen</button>
+          <button id="btn-submit-rename-pool" class="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-medium flex items-center space-x-1.5" data-pool-id="${escapeHtml(pool ? pool.id : '')}">
+            <i data-lucide="check" class="w-3.5 h-3.5"></i>
+            <span>Umbenennen</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * 11. MODAL: DATENBANK-VERBINDUNGEN (Connect Strings)
+ */
+export function renderDbConnectionsModalTemplate({ connections = [], testResult = null }) {
+  return `
+    <div class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+      <div class="bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl shadow-2xl w-full max-w-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[85vh]">
+        <div class="px-5 py-4 border-b border-[var(--border-color)] flex items-center justify-between shrink-0">
+          <div class="flex items-center space-x-2.5">
+            <div class="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+              <i data-lucide="plug" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold text-[var(--text-main)]">Datenbank-Verbindungen (Connect Strings)</h3>
+              <p class="text-[11px] text-[var(--text-subtle)]">Gespeicherte Quell-Datenbanken für SQL-Abfragen & Testdaten-Import</p>
+            </div>
+          </div>
+          <button class="btn-close-modal text-[var(--text-muted)] hover:text-[var(--text-main)] p-1 rounded">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <div class="p-5 overflow-y-auto space-y-5 text-xs flex-1">
+          <!-- Gespeicherte Verbindungen Liste -->
+          <div class="space-y-2">
+            <h4 class="font-bold text-[var(--text-muted)] uppercase tracking-wider text-[10px]">Gespeicherte Verbindungen (${connections.length})</h4>
+            ${connections.length === 0 ? `
+              <div class="p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] text-center text-[var(--text-muted)] italic">
+                Noch keine Datenbank-Verbindungen hinterlegt.
+              </div>
+            ` : `
+              <div class="space-y-1.5">
+                ${connections.map(c => `
+                  <div class="p-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] flex items-center justify-between group hover:border-indigo-500/40 transition-colors">
+                    <div class="space-y-0.5 truncate pr-2">
+                      <div class="flex items-center space-x-2">
+                        <span class="font-bold text-[var(--text-main)]">${escapeHtml(c.name)}</span>
+                        <span class="px-1.5 py-0.2 rounded bg-indigo-500/10 text-indigo-400 border border-indigo-500/30 text-[9px] font-mono uppercase">${escapeHtml(c.db_type)}</span>
+                      </div>
+                      <div class="font-mono text-[10px] text-[var(--text-muted)] truncate">${escapeHtml(c.connection_url)}</div>
+                    </div>
+                    <div class="flex items-center space-x-1.5 shrink-0">
+                      <button class="btn-test-conn-item px-2 py-1 rounded bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-emerald-400 border border-emerald-500/30 text-[11px] flex items-center space-x-1 transition-colors" data-url="${escapeHtml(c.connection_url)}" title="Verbindung testen">
+                        <i data-lucide="zap" class="w-3 h-3"></i>
+                        <span>Testen</span>
+                      </button>
+                      <button class="btn-delete-conn-item p-1 rounded hover:bg-rose-500/20 text-[var(--text-muted)] hover:text-rose-400 transition-colors" data-conn-id="${escapeHtml(c.id)}" title="Verbindung löschen">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                      </button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            `}
+          </div>
+
+          <!-- Neue Verbindung hinzufügen Formular -->
+          <div class="p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] space-y-3">
+            <div class="flex items-center space-x-1.5 text-xs font-bold text-[var(--text-main)]">
+              <i data-lucide="plus-circle" class="w-3.5 h-3.5 text-indigo-400"></i>
+              <span>Neue Verbindung anlegen</span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+              <div class="space-y-1">
+                <label class="text-[11px] text-[var(--text-muted)]">Profilname</label>
+                <input id="input-new-conn-name" type="text" placeholder="z. B. Shop PostgreSQL" class="w-full bg-[var(--bg-surface)] border border-[var(--border-color)] rounded px-2.5 py-1.5 text-xs text-[var(--text-main)] focus:outline-none focus:border-indigo-500" />
+              </div>
+              <div class="space-y-1">
+                <label class="text-[11px] text-[var(--text-muted)]">Datenbanktyp</label>
+                <select id="select-new-conn-type" class="w-full bg-[var(--bg-surface)] border border-[var(--border-color)] rounded px-2.5 py-1.5 text-xs text-[var(--text-main)] focus:outline-none focus:border-indigo-500 font-mono">
+                  <option value="postgres">PostgreSQL</option>
+                  <option value="mysql">MySQL / MariaDB</option>
+                  <option value="sqlite">SQLite</option>
+                  <option value="oracle">Oracle</option>
+                  <option value="mssql">MS SQL Server</option>
+                  <option value="generic">Generisch (SQLAlchemy)</option>
+                </select>
+              </div>
+              <div class="space-y-1">
+                <label class="text-[11px] text-[var(--text-muted)]">Beschreibung (optional)</label>
+                <input id="input-new-conn-desc" type="text" placeholder="z. B. Staging Umgebung" class="w-full bg-[var(--bg-surface)] border border-[var(--border-color)] rounded px-2.5 py-1.5 text-xs text-[var(--text-main)] focus:outline-none focus:border-indigo-500" />
+              </div>
+            </div>
+
+            <div class="space-y-1">
+              <label class="text-[11px] text-[var(--text-muted)] flex items-center justify-between">
+                <span>Connection String / URL</span>
+                <span class="text-[10px] text-[var(--text-subtle)] font-mono">postgresql://user:pass@host:5432/db</span>
+              </label>
+              <input id="input-new-conn-url" type="text" placeholder="postgresql://user:secret@localhost:5432/shopdb" class="w-full bg-[var(--bg-surface)] border border-[var(--border-color)] rounded px-2.5 py-1.5 text-xs text-[var(--text-main)] focus:outline-none focus:border-indigo-500 font-mono" />
+            </div>
+
+            <div class="flex items-center justify-between pt-1">
+              <button id="btn-test-new-conn" class="px-3 py-1.5 rounded bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-emerald-400 border border-emerald-500/30 text-xs font-medium flex items-center space-x-1 transition-colors">
+                <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+                <span>Verbindung testen</span>
+              </button>
+              <button id="btn-save-new-conn" class="px-4 py-1.5 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium flex items-center space-x-1 shadow-sm transition-colors">
+                <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                <span>Verbindung speichern</span>
+              </button>
+            </div>
+
+            <div id="conn-test-result-box" class="hidden"></div>
+          </div>
+        </div>
+
+        <div class="px-5 py-3 border-t border-[var(--border-color)] bg-[var(--bg-elevated)] flex justify-end shrink-0">
+          <button class="btn-close-modal px-4 py-1.5 rounded bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-[var(--text-main)] font-medium">Schließen</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * 12. MODAL: SQL QUERY & DATEN-IMPORT
+ */
+export function renderSqlQueryModalTemplate({
+  pool = null,
+  pools = [],
+  connections = [],
+  previewData = null,
+  selectedConnectionId = null,
+  connectionUrl = '',
+  sqlQuery = '',
+  isLoading = false
+}) {
+  const defaultQuery = sqlQuery || (pool && pool.metadata_json && pool.metadata_json.sql_query 
+    ? pool.metadata_json.sql_query 
+    : 'SELECT id, username, email, created_at FROM users LIMIT 1000;');
+
+  const activeUrl = connectionUrl || (connections[0] ? connections[0].connection_url : '');
+
+  return `
+    <div class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+      <div class="bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl shadow-2xl w-full max-w-4xl overflow-hidden animate-in fade-in zoom-in-95 duration-150 flex flex-col max-h-[90vh]">
+        <!-- Modal Header -->
+        <div class="px-5 py-4 border-b border-[var(--border-color)] flex items-center justify-between shrink-0">
+          <div class="flex items-center space-x-2.5">
+            <div class="p-1.5 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20">
+              <i data-lucide="database" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <h3 class="text-sm font-bold text-[var(--text-main)]">Datenimport über SQL-Abfrage</h3>
+              <p class="text-[11px] text-[var(--text-subtle)]">Query ausführen, Daten in Vorschau prüfen, Query in Metadaten sichern und nach Redis übernehmen</p>
+            </div>
+          </div>
+          <button class="btn-close-modal text-[var(--text-muted)] hover:text-[var(--text-main)] p-1 rounded">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <div class="p-5 overflow-y-auto space-y-4 text-xs flex-1">
+          <!-- 1. Verbindungsauswahl & Connectstring -->
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3 p-3.5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)]">
+            <div class="space-y-1">
+              <label class="text-[11px] font-bold text-[var(--text-muted)]">DB-Verbindungsprofil</label>
+              <select id="select-sql-connection" class="w-full bg-[var(--bg-surface)] border border-[var(--border-color)] rounded px-2.5 py-1.5 text-xs text-[var(--text-main)] focus:outline-none focus:border-amber-500 font-mono">
+                ${connections.map(c => `
+                  <option value="${escapeHtml(c.id)}" data-url="${escapeHtml(c.connection_url)}" ${String(c.id) === String(selectedConnectionId) ? 'selected' : ''}>
+                    ${escapeHtml(c.name)} (${escapeHtml(c.db_type)})
+                  </option>
+                `).join('')}
+                <option value="custom" ${!connections.length ? 'selected' : ''}>-- Eigener Connection-String --</option>
+              </select>
+            </div>
+
+            <div class="space-y-1 md:col-span-2">
+              <label class="text-[11px] font-bold text-[var(--text-muted)] flex items-center justify-between">
+                <span>Connect String (SQLAlchemy URL)</span>
+                <button id="btn-sql-test-conn" class="text-amber-400 hover:underline flex items-center space-x-1 text-[10px]">
+                  <i data-lucide="zap" class="w-3 h-3"></i>
+                  <span>Verbindung testen</span>
+                </button>
+              </label>
+              <input 
+                id="input-sql-connection-url" 
+                type="text" 
+                value="${escapeHtml(activeUrl)}" 
+                placeholder="postgresql://user:pass@host:5432/dbname" 
+                class="w-full bg-[var(--bg-surface)] border border-[var(--border-color)] rounded px-2.5 py-1.5 text-xs text-[var(--text-main)] focus:outline-none focus:border-amber-500 font-mono"
+              />
+            </div>
+            <div id="sql-conn-status-pill" class="hidden md:col-span-3 text-[11px]"></div>
+          </div>
+
+          <!-- 2. Ziel-Tabelle -->
+          <div class="p-3.5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] space-y-2">
+            <label class="text-[11px] font-bold text-[var(--text-muted)]">Ziel-Tabelle in luprunner TDM</label>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <label class="flex items-start space-x-2 p-2.5 rounded border border-[var(--border-color)] bg-[var(--bg-surface)] cursor-pointer hover:border-amber-500/40">
+                <input type="radio" name="sql_target_mode" value="current" class="mt-0.5 text-amber-500" ${pool ? 'checked' : 'disabled'} />
+                <div class="space-y-1 truncate">
+                  <span class="font-medium text-[var(--text-main)]">In bestehende Tabelle: <strong>${escapeHtml(pool ? pool.name : 'Keine ausgewählt')}</strong></span>
+                  <div class="flex items-center space-x-3 text-[10px] text-[var(--text-muted)]">
+                    <label class="flex items-center space-x-1 cursor-pointer">
+                      <input type="radio" name="sql_write_mode" value="append" checked />
+                      <span>Anfügen (Append)</span>
+                    </label>
+                    <label class="flex items-center space-x-1 cursor-pointer">
+                      <input type="radio" name="sql_write_mode" value="drop" />
+                      <span>Ersetzen (Drop & Replace)</span>
+                    </label>
+                  </div>
+                </div>
+              </label>
+
+              <label class="flex items-start space-x-2 p-2.5 rounded border border-[var(--border-color)] bg-[var(--bg-surface)] cursor-pointer hover:border-amber-500/40">
+                <input type="radio" name="sql_target_mode" value="new" class="mt-0.5 text-amber-500" ${!pool ? 'checked' : ''} />
+                <div class="space-y-1 w-full">
+                  <span class="font-medium text-[var(--text-main)]">Als neue Tabelle anlegen:</span>
+                  <input 
+                    id="input-sql-new-pool-name" 
+                    type="text" 
+                    placeholder="z. B. customer_sql_feed" 
+                    class="w-full bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded px-2 py-1 text-xs text-[var(--text-main)] focus:outline-none focus:border-amber-500 font-mono"
+                  />
+                </div>
+              </label>
+            </div>
+          </div>
+
+          <!-- 3. SQL Query Editor -->
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between">
+              <label class="text-[11px] font-bold text-[var(--text-muted)] flex items-center space-x-1">
+                <i data-lucide="terminal" class="w-3.5 h-3.5 text-amber-400"></i>
+                <span>SQL-Abfrage (SELECT Statement)</span>
+              </label>
+              <button id="btn-sql-preview" class="px-3 py-1 rounded bg-amber-500 hover:bg-amber-400 text-black font-semibold text-xs flex items-center space-x-1 shadow-sm transition-colors ${isLoading ? 'opacity-50 pointer-events-none' : ''}">
+                <i data-lucide="play" class="w-3.5 h-3.5"></i>
+                <span>▶ Vorschau ausführen (20 Zeilen)</span>
+              </button>
+            </div>
+            <textarea 
+              id="textarea-sql-query" 
+              rows="5" 
+              class="w-full bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-lg p-3 text-xs text-amber-300 font-mono focus:outline-none focus:border-amber-500 leading-relaxed resize-y"
+              placeholder="SELECT customer_id, email, status, balance FROM customers WHERE active = true LIMIT 5000;"
+            >${escapeHtml(defaultQuery)}</textarea>
+          </div>
+
+          <!-- 4. Datenvorschau Container -->
+          <div id="sql-preview-container" class="space-y-2">
+            ${previewData ? renderSqlPreviewTable(previewData) : `
+              <div class="p-6 rounded-lg border border-dashed border-[var(--border-color)] bg-[var(--bg-elevated)] text-center text-[var(--text-muted)] space-y-1">
+                <i data-lucide="table" class="w-6 h-6 mx-auto text-[var(--text-subtle)]"></i>
+                <p>Klicke auf <strong>"▶ Vorschau ausführen"</strong>, um die ersten Datenzeilen und Spalten zu überprüfen.</p>
+              </div>
+            `}
+          </div>
+        </div>
+
+        <!-- Modal Footer -->
+        <div class="px-5 py-3 border-t border-[var(--border-color)] bg-[var(--bg-elevated)] flex items-center justify-between shrink-0">
+          <span class="text-[11px] text-[var(--text-muted)] font-mono">
+            Max. Import: 50.000 Zeilen
+          </span>
+          <div class="flex items-center space-x-2">
+            <button class="btn-close-modal px-4 py-1.5 rounded bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-[var(--text-main)] font-medium">Abbrechen</button>
+            <button id="btn-sql-import-execute" class="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-medium flex items-center space-x-1.5 shadow-sm transition-colors ${isLoading ? 'opacity-50 pointer-events-none' : ''}">
+              <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>
+              <span>💾 Query sichern & in Redis übernehmen</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * 13. IN-PLACE WIZARD: SQL QUERY & CONNECT-STRING ASSISTENT (Mitte der View statt Modal)
+ */
+export function renderDatapoolsSqlWizardTemplate({
+  pool = null,
+  pools = [],
+  connections = [],
+  selectedConnectionId = null,
+  connMode = 'wizard', // 'wizard', 'saved', 'custom'
+  dbType = 'postgres', // 'postgres', 'mysql', 'sqlite', 'oracle', 'mssql', 'generic'
+  host = 'localhost',
+  port = '5432',
+  database = '',
+  user = 'postgres',
+  password = '',
+  oracleSid = 'XE',
+  filePath = './data.sqlite',
+  customUrl = '',
+  saveProfile = false,
+  profileName = '',
+  testResult = null,
+  isTesting = false,
+  sqlQuery = '',
+  previewData = null,
+  isPreviewLoading = false,
+  targetMode = 'current', // 'current' oder 'new'
+  writeMode = 'append',   // 'append' oder 'drop'
+  newPoolName = '',
+  isImporting = false
+}) {
+  // Live zusammengesetzter Connect-String
+  let liveUrl = '';
+  if (connMode === 'saved') {
+    const saved = connections.find(c => String(c.id) === String(selectedConnectionId));
+    liveUrl = saved ? saved.connection_url : (connections[0]?.connection_url || '');
+  } else if (connMode === 'custom') {
+    liveUrl = customUrl;
+  } else {
+    // Wizard Auto-Assembly
+    const cleanHost = host || 'localhost';
+    const cleanUser = user || '';
+    const cleanPass = password ? encodeURIComponent(password) : '';
+    const authPart = cleanUser ? (cleanPass ? `${cleanUser}:${cleanPass}@` : `${cleanUser}@`) : '';
+
+    if (dbType === 'postgres') {
+      liveUrl = `postgresql://${authPart}${cleanHost}:${port || '5432'}/${database || 'mydb'}`;
+    } else if (dbType === 'mysql') {
+      liveUrl = `mysql+pymysql://${authPart}${cleanHost}:${port || '3306'}/${database || 'mydb'}`;
+    } else if (dbType === 'sqlite') {
+      liveUrl = `sqlite:///${filePath || './data.sqlite'}`;
+    } else if (dbType === 'oracle') {
+      liveUrl = `oracle+cx_oracle://${authPart}${cleanHost}:${port || '1521'}/?service_name=${oracleSid || 'XE'}`;
+    } else if (dbType === 'mssql') {
+      liveUrl = `mssql+pyodbc://${authPart}${cleanHost}:${port || '1433'}/${database || 'mydb'}?driver=ODBC+Driver+17+for+SQL+Server`;
+    } else {
+      liveUrl = customUrl || 'postgresql://user:pass@localhost:5432/mydb';
+    }
+  }
+
+  const defaultQuery = sqlQuery || (pool && pool.metadata_json && pool.metadata_json.sql_query 
+    ? pool.metadata_json.sql_query 
+    : 'SELECT id, username, email, created_at FROM users LIMIT 1000;');
+
+  return `
+    <div class="h-full flex flex-col bg-[var(--bg-main)] text-[var(--text-main)] overflow-hidden select-none">
+      <!-- 1. Header Toolbar (Navigation zurück zur Tabelle) -->
+      <div id="datapools-wizard-header" class="px-5 py-3 border-b border-[var(--border-color)] flex items-center justify-between shrink-0">
+        <div class="flex items-center space-x-3">
+          <button id="btn-wizard-back-to-grid" class="px-2.5 py-1.5 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] text-[var(--text-main)] border border-[var(--border-color)] text-xs font-semibold flex items-center space-x-1.5 transition-colors shadow-sm">
+            <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+            <span>Zurück zur Daten-Tabelle</span>
+          </button>
+          <div class="h-4 w-px bg-[var(--border-color)]"></div>
+          <div class="flex items-center space-x-2">
+            <div class="p-1.5 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20">
+              <i data-lucide="database" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <h2 class="text-xs font-bold uppercase tracking-wider text-[var(--text-main)]">SQL Testdaten-Import Assistent</h2>
+              <p class="text-[11px] text-[var(--text-muted)]">Geführter Assistent für Connect-Strings, Live-Vorschau & Übernahme in Redis</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Schnellstatus -->
+        <div class="flex items-center space-x-2 text-[11px] font-mono text-[var(--text-muted)]">
+          <span class="px-2 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-color)] flex items-center space-x-1.5">
+            <span class="w-2 h-2 rounded-full ${testResult && testResult.status === 'CONNECTED' ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
+            <span>${testResult && testResult.status === 'CONNECTED' ? `Verbunden (${testResult.latency_ms}ms)` : 'Keine Verbindung aktiv'}</span>
+          </span>
+        </div>
+      </div>
+
+      <!-- 2. Scrollbarer Hauptbereich (3 geführte Schritte direkt in der View) -->
+      <div class="flex-1 overflow-y-auto p-6 space-y-6 max-w-5xl mx-auto w-full">
+
+        <!-- ========================================================= -->
+        <!-- SCHRITT 1: DATENBANK-VERBINDUNG MIT CONNECTSTRING-ASSISTENT -->
+        <!-- ========================================================= -->
+        <div class="bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl p-5 shadow-sm space-y-4">
+          <div class="flex items-center justify-between border-b border-[var(--border-color)] pb-3">
+            <div class="flex items-center space-x-2">
+              <span class="w-6 h-6 rounded-full bg-amber-500/20 text-amber-400 font-bold text-xs flex items-center justify-center border border-amber-500/30 font-mono">1</span>
+              <h3 class="text-sm font-bold text-[var(--text-main)]">Datenbank-Verbindung auswählen oder zusammenstellen</h3>
+            </div>
+
+            <!-- Modus-Umschalter -->
+            <div class="flex items-center space-x-1 p-0.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] text-xs">
+              <button class="btn-conn-mode px-3 py-1 rounded-md font-medium transition-colors ${connMode === 'wizard' ? 'bg-amber-500 text-black font-semibold shadow-sm' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-mode="wizard">
+                ✨ Assistent (Geführt)
+              </button>
+              <button class="btn-conn-mode px-3 py-1 rounded-md font-medium transition-colors ${connMode === 'saved' ? 'bg-amber-500 text-black font-semibold shadow-sm' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-mode="saved">
+                📂 Gespeichert (${connections.length})
+              </button>
+              <button class="btn-conn-mode px-3 py-1 rounded-md font-medium transition-colors ${connMode === 'custom' ? 'bg-amber-500 text-black font-semibold shadow-sm' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-mode="custom">
+                ⚙️ Freier String
+              </button>
+            </div>
+          </div>
+
+          <!-- Modus A: Geführter Assistent -->
+          ${connMode === 'wizard' ? `
+            <div class="space-y-4">
+              <!-- Datenbank-Typ Auswahlliste (Cards) -->
+              <div>
+                <label class="block text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] mb-2">Wähle deinen Datenbank-Typ:</label>
+                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
+                  <button class="btn-select-db-type p-2.5 rounded-lg border text-left flex flex-col items-center justify-center space-y-1 transition-all ${dbType === 'postgres' ? 'border-amber-500 bg-amber-500/10 text-amber-400 font-bold shadow-sm' : 'border-[var(--border-color)] bg-[var(--bg-elevated)] hover:border-[var(--text-muted)] text-[var(--text-main)]'}" data-db="postgres">
+                    <span class="text-xl">🐘</span>
+                    <span class="text-xs">PostgreSQL</span>
+                    <span class="text-[9px] font-mono text-[var(--text-subtle)]">:5432</span>
+                  </button>
+
+                  <button class="btn-select-db-type p-2.5 rounded-lg border text-left flex flex-col items-center justify-center space-y-1 transition-all ${dbType === 'mysql' ? 'border-amber-500 bg-amber-500/10 text-amber-400 font-bold shadow-sm' : 'border-[var(--border-color)] bg-[var(--bg-elevated)] hover:border-[var(--text-muted)] text-[var(--text-main)]'}" data-db="mysql">
+                    <span class="text-xl">🐬</span>
+                    <span class="text-xs">MySQL</span>
+                    <span class="text-[9px] font-mono text-[var(--text-subtle)]">:3306</span>
+                  </button>
+
+                  <button class="btn-select-db-type p-2.5 rounded-lg border text-left flex flex-col items-center justify-center space-y-1 transition-all ${dbType === 'sqlite' ? 'border-amber-500 bg-amber-500/10 text-amber-400 font-bold shadow-sm' : 'border-[var(--border-color)] bg-[var(--bg-elevated)] hover:border-[var(--text-muted)] text-[var(--text-main)]'}" data-db="sqlite">
+                    <span class="text-xl">📁</span>
+                    <span class="text-xs">SQLite</span>
+                    <span class="text-[9px] font-mono text-[var(--text-subtle)]">Datei</span>
+                  </button>
+
+                  <button class="btn-select-db-type p-2.5 rounded-lg border text-left flex flex-col items-center justify-center space-y-1 transition-all ${dbType === 'oracle' ? 'border-amber-500 bg-amber-500/10 text-amber-400 font-bold shadow-sm' : 'border-[var(--border-color)] bg-[var(--bg-elevated)] hover:border-[var(--text-muted)] text-[var(--text-main)]'}" data-db="oracle">
+                    <span class="text-xl">🏛️</span>
+                    <span class="text-xs">Oracle</span>
+                    <span class="text-[9px] font-mono text-[var(--text-subtle)]">:1521 / SID</span>
+                  </button>
+
+                  <button class="btn-select-db-type p-2.5 rounded-lg border text-left flex flex-col items-center justify-center space-y-1 transition-all ${dbType === 'mssql' ? 'border-amber-500 bg-amber-500/10 text-amber-400 font-bold shadow-sm' : 'border-[var(--border-color)] bg-[var(--bg-elevated)] hover:border-[var(--text-muted)] text-[var(--text-main)]'}" data-db="mssql">
+                    <span class="text-xl">🏢</span>
+                    <span class="text-xs">MS SQL</span>
+                    <span class="text-[9px] font-mono text-[var(--text-subtle)]">:1433</span>
+                  </button>
+
+                  <button class="btn-select-db-type p-2.5 rounded-lg border text-left flex flex-col items-center justify-center space-y-1 transition-all ${dbType === 'generic' ? 'border-amber-500 bg-amber-500/10 text-amber-400 font-bold shadow-sm' : 'border-[var(--border-color)] bg-[var(--bg-elevated)] hover:border-[var(--text-muted)] text-[var(--text-main)]'}" data-db="generic">
+                    <span class="text-xl">⚙️</span>
+                    <span class="text-xs">Andere</span>
+                    <span class="text-[9px] font-mono text-[var(--text-subtle)]">Custom URL</span>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Eingabefelder passend zum Typ -->
+              ${dbType === 'sqlite' ? `
+                <div class="space-y-1">
+                  <label class="text-[11px] font-bold text-[var(--text-muted)]">Lokaler SQLite Dateipfad</label>
+                  <input id="wizard-input-file" type="text" value="${escapeHtml(filePath)}" placeholder="/absolute/pfad/zu/deiner.db oder ./data.sqlite" class="w-full bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-lg px-3 py-2 text-xs text-[var(--text-main)] focus:outline-none focus:border-amber-500 font-mono" />
+                </div>
+              ` : `
+                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+                  <div class="space-y-1">
+                    <label class="text-[11px] font-bold text-[var(--text-muted)]">Server Host / IP</label>
+                    <input id="wizard-input-host" type="text" value="${escapeHtml(host)}" placeholder="localhost oder 192.168.1.10" class="w-full bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-lg px-3 py-2 text-xs text-[var(--text-main)] focus:outline-none focus:border-amber-500 font-mono" />
+                  </div>
+
+                  <div class="space-y-1">
+                    <label class="text-[11px] font-bold text-[var(--text-muted)]">Port</label>
+                    <input id="wizard-input-port" type="text" value="${escapeHtml(port)}" placeholder="5432" class="w-full bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-lg px-3 py-2 text-xs text-[var(--text-main)] focus:outline-none focus:border-amber-500 font-mono" />
+                  </div>
+
+                  <div class="space-y-1">
+                    <label class="text-[11px] font-bold text-[var(--text-muted)]">${dbType === 'oracle' ? 'SID / Service Name' : 'Datenbankname / Schema'}</label>
+                    <input id="${dbType === 'oracle' ? 'wizard-input-sid' : 'wizard-input-db'}" type="text" value="${escapeHtml(dbType === 'oracle' ? oracleSid : database)}" placeholder="${dbType === 'oracle' ? 'XE oder ORCL' : 'shop_db oder testdaten'}" class="w-full bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-lg px-3 py-2 text-xs text-[var(--text-main)] focus:outline-none focus:border-amber-500 font-mono" />
+                  </div>
+
+                  <div class="space-y-1">
+                    <label class="text-[11px] font-bold text-[var(--text-muted)]">Benutzername</label>
+                    <input id="wizard-input-user" type="text" value="${escapeHtml(user)}" placeholder="postgres" class="w-full bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-lg px-3 py-2 text-xs text-[var(--text-main)] focus:outline-none focus:border-amber-500 font-mono" />
+                  </div>
+
+                  <div class="space-y-1 sm:col-span-2 md:col-span-4">
+                    <label class="text-[11px] font-bold text-[var(--text-muted)]">Passwort</label>
+                    <div class="relative">
+                      <input id="wizard-input-pass" type="password" value="${escapeHtml(password)}" placeholder="Passwort der Quell-Datenbank" class="w-full bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-lg px-3 py-2 text-xs text-[var(--text-main)] focus:outline-none focus:border-amber-500 font-mono pr-10" />
+                      <button id="btn-wizard-toggle-pass" type="button" class="absolute right-2.5 top-2 text-[var(--text-muted)] hover:text-[var(--text-main)]" title="Passwort einblenden">
+                        <i data-lucide="eye" class="w-4 h-4"></i>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              `}
+
+              <!-- Live-Zusammengesetzter Connect-String -->
+              <div class="p-3.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] space-y-2">
+                <div class="flex items-center justify-between text-[11px]">
+                  <span class="font-bold text-[var(--text-muted)] flex items-center space-x-1.5">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-400"></i>
+                    <span>Automatisch generierter SQLAlchemy Connect-String:</span>
+                  </span>
+                  <button id="btn-wizard-test-conn" class="px-3 py-1 rounded bg-amber-500 hover:bg-amber-400 text-black font-semibold text-xs flex items-center space-x-1.5 transition-colors shadow-sm ${isTesting ? 'opacity-50 pointer-events-none' : ''}">
+                    <i data-lucide="${isTesting ? 'refresh-cw' : 'zap'}" class="w-3.5 h-3.5 ${isTesting ? 'animate-spin' : ''}"></i>
+                    <span>Verbindung jetzt testen</span>
+                  </button>
+                </div>
+
+                <div class="p-2.5 rounded bg-[var(--bg-surface)] border border-[var(--border-color)] font-mono text-xs text-amber-300 break-all select-all flex items-center justify-between">
+                  <span>${escapeHtml(liveUrl)}</span>
+                  <button id="btn-wizard-copy-url" class="p-1 text-[var(--text-muted)] hover:text-white shrink-0 ml-2" title="URL kopieren">
+                    <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
+
+                <!-- Test-Rückmeldung -->
+                ${testResult ? `
+                  <div class="p-2.5 rounded text-xs font-mono flex items-center space-x-2 ${testResult.status === 'CONNECTED' ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-400' : 'bg-rose-500/10 border border-rose-500/30 text-rose-400'}">
+                    <i data-lucide="${testResult.status === 'CONNECTED' ? 'check-circle' : 'alert-circle'}" class="w-4 h-4 shrink-0"></i>
+                    <span>${escapeHtml(testResult.message)} ${testResult.latency_ms ? `(Latenz: ${testResult.latency_ms}ms)` : ''}</span>
+                  </div>
+                ` : ''}
+
+                <!-- Profil-Speichern Option -->
+                <div class="flex items-center space-x-2 pt-1 border-t border-[var(--border-color)]/60 text-xs text-[var(--text-muted)]">
+                  <label class="flex items-center space-x-1.5 cursor-pointer">
+                    <input id="wizard-checkbox-save-profile" type="checkbox" ${saveProfile ? 'checked' : ''} class="rounded text-amber-500" />
+                    <span>Als Profil für zukünftige Abfragen sichern</span>
+                  </label>
+                  ${saveProfile ? `
+                    <input id="wizard-input-profile-name" type="text" value="${escapeHtml(profileName)}" placeholder="Name des Profils (z. B. Staging Shop)" class="flex-1 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded px-2 py-0.5 text-xs text-[var(--text-main)] font-mono ml-2 focus:outline-none focus:border-amber-500" />
+                  ` : ''}
+                </div>
+              </div>
+            </div>
+          ` : connMode === 'saved' ? `
+            <!-- Modus B: Gespeichertes Profil wählen -->
+            <div class="space-y-3">
+              <div class="space-y-1">
+                <label class="text-[11px] font-bold text-[var(--text-muted)]">Wähle eine gespeicherte Verbindung:</label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+                  ${connections.length === 0 ? `
+                    <div class="col-span-full p-4 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] text-center text-[var(--text-muted)] italic text-xs">
+                      Noch keine Profile gespeichert. Nutze den <strong>Connect-Assistenten</strong>, um Verbindungen zu testen und zu sichern.
+                    </div>
+                  ` : connections.map(c => `
+                    <div class="btn-pick-saved-conn p-3 rounded-lg border cursor-pointer transition-all flex flex-col justify-between ${String(c.id) === String(selectedConnectionId) ? 'border-amber-500 bg-amber-500/10' : 'border-[var(--border-color)] bg-[var(--bg-elevated)] hover:border-amber-500/40'}" data-id="${escapeHtml(c.id)}">
+                      <div class="flex items-center justify-between">
+                        <span class="font-bold text-xs text-[var(--text-main)]">${escapeHtml(c.name)}</span>
+                        <span class="px-1.5 py-0.2 rounded bg-indigo-500/10 text-indigo-400 border border-indigo-500/30 text-[9px] font-mono uppercase">${escapeHtml(c.db_type)}</span>
+                      </div>
+                      <div class="font-mono text-[10px] text-[var(--text-muted)] truncate mt-2">${escapeHtml(c.connection_url)}</div>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+
+              <!-- Ausgewählte URL & Test -->
+              <div class="p-3 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] flex items-center justify-between text-xs font-mono">
+                <span class="text-amber-300 truncate pr-2">${escapeHtml(liveUrl || 'Kein Profil ausgewählt')}</span>
+                <button id="btn-wizard-test-conn" class="px-3 py-1 rounded bg-amber-500 hover:bg-amber-400 text-black font-semibold text-xs flex items-center space-x-1 shrink-0 ${isTesting ? 'opacity-50 pointer-events-none' : ''}">
+                  <i data-lucide="${isTesting ? 'refresh-cw' : 'zap'}" class="w-3.5 h-3.5 ${isTesting ? 'animate-spin' : ''}"></i>
+                  <span>Testen</span>
+                </button>
+              </div>
+
+              ${testResult ? `
+                <div class="p-2.5 rounded text-xs font-mono flex items-center space-x-2 ${testResult.status === 'CONNECTED' ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-400' : 'bg-rose-500/10 border border-rose-500/30 text-rose-400'}">
+                  <i data-lucide="${testResult.status === 'CONNECTED' ? 'check-circle' : 'alert-circle'}" class="w-4 h-4 shrink-0"></i>
+                  <span>${escapeHtml(testResult.message)} ${testResult.latency_ms ? `(${testResult.latency_ms}ms)` : ''}</span>
+                </div>
+              ` : ''}
+            </div>
+          ` : `
+            <!-- Modus C: Freier String -->
+            <div class="space-y-3">
+              <div class="space-y-1">
+                <label class="text-[11px] font-bold text-[var(--text-muted)]">Freier SQLAlchemy Connect-String</label>
+                <div class="flex items-center space-x-2">
+                  <input id="wizard-input-custom-url" type="text" value="${escapeHtml(customUrl)}" placeholder="postgresql://user:pass@host:5432/dbname" class="flex-1 bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-lg px-3 py-2 text-xs text-[var(--text-main)] focus:outline-none focus:border-amber-500 font-mono" />
+                  <button id="btn-wizard-test-conn" class="px-3 py-2 rounded bg-amber-500 hover:bg-amber-400 text-black font-semibold text-xs flex items-center space-x-1 shrink-0 ${isTesting ? 'opacity-50 pointer-events-none' : ''}">
+                    <i data-lucide="${isTesting ? 'refresh-cw' : 'zap'}" class="w-3.5 h-3.5 ${isTesting ? 'animate-spin' : ''}"></i>
+                    <span>Testen</span>
+                  </button>
+                </div>
+              </div>
+
+              ${testResult ? `
+                <div class="p-2.5 rounded text-xs font-mono flex items-center space-x-2 ${testResult.status === 'CONNECTED' ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-400' : 'bg-rose-500/10 border border-rose-500/30 text-rose-400'}">
+                  <i data-lucide="${testResult.status === 'CONNECTED' ? 'check-circle' : 'alert-circle'}" class="w-4 h-4 shrink-0"></i>
+                  <span>${escapeHtml(testResult.message)} ${testResult.latency_ms ? `(${testResult.latency_ms}ms)` : ''}</span>
+                </div>
+              ` : ''}
+            </div>
+          `}
+        </div>
+
+        <!-- ========================================================= -->
+        <!-- SCHRITT 2: SQL-ABFRAGE & LIVE-VORSCHAU                     -->
+        <!-- ========================================================= -->
+        <div class="bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl p-5 shadow-sm space-y-4">
+          <div class="flex items-center justify-between border-b border-[var(--border-color)] pb-3">
+            <div class="flex items-center space-x-2">
+              <span class="w-6 h-6 rounded-full bg-amber-500/20 text-amber-400 font-bold text-xs flex items-center justify-center border border-amber-500/30 font-mono">2</span>
+              <h3 class="text-sm font-bold text-[var(--text-main)]">SQL-Abfrage formulieren & Live-Vorschau prüfen</h3>
+            </div>
+
+            <!-- Vorschau Button -->
+            <button id="btn-wizard-run-preview" class="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs flex items-center space-x-1.5 shadow transition-colors ${isPreviewLoading ? 'opacity-50 pointer-events-none' : ''}">
+              <i data-lucide="${isPreviewLoading ? 'refresh-cw' : 'play'}" class="w-3.5 h-3.5 ${isPreviewLoading ? 'animate-spin' : ''}"></i>
+              <span>▶ Vorschau ausführen (20 Zeilen)</span>
+            </button>
+          </div>
+
+          <!-- Query Editor -->
+          <div class="space-y-2">
+            <textarea 
+              id="wizard-textarea-sql-query" 
+              rows="6" 
+              class="w-full bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-lg p-3.5 text-xs text-amber-300 font-mono focus:outline-none focus:border-amber-500 leading-relaxed resize-y shadow-inner"
+              placeholder="SELECT customer_id, email, status, balance FROM customers WHERE active = true LIMIT 5000;"
+            >${escapeHtml(defaultQuery)}</textarea>
+
+            <div class="flex items-center justify-between text-[11px] text-[var(--text-muted)] font-mono">
+              <span>Hinweis: Verwenden Sie <code>LIMIT</code> oder <code>WHERE</code> für kontrollierte Lasttest-Datenmengen.</span>
+              <span class="text-[var(--text-subtle)]">Max. 50.000 Zeilen pro Import</span>
+            </div>
+          </div>
+
+          <!-- Vorschau Tabelle -->
+          <div id="wizard-preview-container" class="pt-2">
+            ${previewData ? renderSqlPreviewTable(previewData) : `
+              <div class="p-8 rounded-lg border border-dashed border-[var(--border-color)] bg-[var(--bg-elevated)] text-center text-[var(--text-muted)] space-y-2">
+                <i data-lucide="table" class="w-8 h-8 mx-auto text-[var(--text-subtle)]"></i>
+                <div class="font-medium text-xs text-[var(--text-main)]">Noch keine Datenvorschau geladen</div>
+                <p class="text-[11px] text-[var(--text-muted)] max-w-sm mx-auto">
+                  Klicken Sie auf <strong>"▶ Vorschau ausführen"</strong>, um die Spaltenstruktur und die ersten 20 Datensätze aus der Datenbank zu überprüfen.
+                </p>
+              </div>
+            `}
+          </div>
+        </div>
+
+        <!-- ========================================================= -->
+        <!-- SCHRITT 3: ZIEL-TABELLE & IMPORT IN REDIS                 -->
+        <!-- ========================================================= -->
+        <div class="bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl p-5 shadow-sm space-y-4">
+          <div class="flex items-center justify-between border-b border-[var(--border-color)] pb-3">
+            <div class="flex items-center space-x-2">
+              <span class="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 font-bold text-xs flex items-center justify-center border border-emerald-500/30 font-mono">3</span>
+              <h3 class="text-sm font-bold text-[var(--text-main)]">Ziel-Tabelle wählen & Daten in Redis übernehmen</h3>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <!-- Option 1: Bestehende Tabelle -->
+            <label class="p-3.5 rounded-lg border cursor-pointer transition-all space-y-2 ${targetMode === 'current' ? 'border-emerald-500 bg-emerald-500/10' : 'border-[var(--border-color)] bg-[var(--bg-elevated)] hover:border-emerald-500/40'} ${!pool ? 'opacity-50 pointer-events-none' : ''}">
+              <div class="flex items-center space-x-2">
+                <input type="radio" name="wizard_target_mode" value="current" ${targetMode === 'current' && pool ? 'checked' : ''} class="text-emerald-500" />
+                <span class="font-bold text-xs text-[var(--text-main)]">In aktuelle Tabelle importieren</span>
+              </div>
+              <div class="pl-5 text-xs text-[var(--text-muted)] font-mono">
+                Tabelle: <strong>${escapeHtml(pool ? pool.name : 'Keine ausgewählt')}</strong>
+              </div>
+              <div class="pl-5 flex items-center space-x-4 pt-1 text-[11px] text-[var(--text-muted)]">
+                <label class="flex items-center space-x-1 cursor-pointer">
+                  <input type="radio" name="wizard_write_mode" value="append" ${writeMode === 'append' ? 'checked' : ''} />
+                  <span>Anfügen (Append)</span>
+                </label>
+                <label class="flex items-center space-x-1 cursor-pointer">
+                  <input type="radio" name="wizard_write_mode" value="drop" ${writeMode === 'drop' ? 'checked' : ''} />
+                  <span>Bestehende Daten ersetzen (Drop)</span>
+                </label>
+              </div>
+            </label>
+
+            <!-- Option 2: Neue Tabelle -->
+            <label class="p-3.5 rounded-lg border cursor-pointer transition-all space-y-2 ${targetMode === 'new' ? 'border-emerald-500 bg-emerald-500/10' : 'border-[var(--border-color)] bg-[var(--bg-elevated)] hover:border-emerald-500/40'}">
+              <div class="flex items-center space-x-2">
+                <input type="radio" name="wizard_target_mode" value="new" ${targetMode === 'new' || !pool ? 'checked' : ''} class="text-emerald-500" />
+                <span class="font-bold text-xs text-[var(--text-main)]">Als neue Tabelle anlegen</span>
+              </div>
+              <div class="pl-5 space-y-1">
+                <input 
+                  id="wizard-input-new-pool-name" 
+                  type="text" 
+                  value="${escapeHtml(newPoolName)}" 
+                  placeholder="z. B. customer_orders_sql" 
+                  class="w-full bg-[var(--bg-surface)] border border-[var(--border-color)] rounded px-2.5 py-1.5 text-xs text-[var(--text-main)] font-mono focus:outline-none focus:border-emerald-500"
+                />
+              </div>
+            </label>
+          </div>
+
+          <!-- Abschluss-Aktion -->
+          <div class="pt-3 border-t border-[var(--border-color)] flex items-center justify-between">
+            <div class="text-[11px] text-[var(--text-muted)] font-mono">
+              Sichert SQL-Query & Verbindung synchron in <code>metadata_json</code>
+            </div>
+
+            <button id="btn-wizard-execute-import" class="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center space-x-2 shadow-lg transition-colors ${isImporting ? 'opacity-50 pointer-events-none' : ''}">
+              <i data-lucide="${isImporting ? 'refresh-cw' : 'check-circle'}" class="w-4 h-4 ${isImporting ? 'animate-spin' : ''}"></i>
+              <span>💾 Query in Metadaten sichern & nach Redis übernehmen</span>
+            </button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  `;
+}
+
 
 

@@ -18,7 +18,11 @@ import {
   renderImportCsvModalTemplate,
   renderTestLogicalRowModalTemplate,
   renderCodeSnippetModalTemplate,
-  renderK6SnippetModalTemplate
+  renderK6SnippetModalTemplate,
+  renderRenamePoolModalTemplate,
+  renderDbConnectionsModalTemplate,
+  renderSqlQueryModalTemplate,
+  renderDatapoolsSqlWizardTemplate
 } from './datapools_view.template.js';
 
 export class DatapoolsView {
@@ -46,6 +50,36 @@ export class DatapoolsView {
 
     this.isLoading = false;
     this.currentUser = null;
+
+    // In-Place View State (Modalfrei)
+    this.activeMainView = 'grid'; // 'grid' oder 'sql_wizard'
+    this.isEditingName = false;
+
+    // DB Verbindungen & SQL Wizard State
+    this.dbConnections = [];
+    this.wizardState = {
+      connMode: 'wizard', // 'wizard', 'saved', 'custom'
+      dbType: 'postgres', // 'postgres', 'mysql', 'sqlite', 'oracle', 'mssql', 'generic'
+      host: 'localhost',
+      port: '5432',
+      database: '',
+      user: 'postgres',
+      password: '',
+      oracleSid: 'XE',
+      filePath: './data.sqlite',
+      customUrl: '',
+      saveProfile: false,
+      profileName: '',
+      testResult: null,
+      isTesting: false,
+      sqlQuery: '',
+      previewData: null,
+      isPreviewLoading: false,
+      targetMode: 'current',
+      writeMode: 'append',
+      newPoolName: '',
+      isImporting: false
+    };
   }
 
   mount(mainContainer, sidebarContainer) {
@@ -148,16 +182,22 @@ export class DatapoolsView {
     if (!this.mainContainer) return;
     const currentPool = this.pools.find(p => String(p.id) === String(this.selectedPoolId)) || null;
 
+    if (this.activeMainView === 'sql_wizard') {
+      this.renderSqlWizard(currentPool);
+      return;
+    }
+
     this.mainContainer.innerHTML = renderDatapoolsMainTemplate({
       pool: currentPool,
       gridData: this.gridData,
       isLoading: this.isLoading,
       isInspectorOpen: this.isInspectorOpen,
       inspectorWidth: this.inspectorWidth,
-      activeColumnName: this.activeColumnName
+      activeColumnName: this.activeColumnName,
+      isEditingName: this.isEditingName
     });
 
-    this._bindMainEvents();
+    this._bindMainEvents(currentPool);
   }
 
   refreshIcons() {
@@ -221,6 +261,32 @@ export class DatapoolsView {
       });
     }
 
+    // Tree Pool Umbenennen Button
+    this.sidebarContainer.querySelectorAll('.btn-tree-rename-pool').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const poolId = btn.getAttribute('data-pool-id');
+        this.openRenamePoolModal(poolId);
+      });
+    });
+
+    // Button: SQL Import (In-Place Wizard)
+    const sqlImportBtn = this.sidebarContainer.querySelector('#btn-open-sql-import-modal');
+    if (sqlImportBtn) {
+      sqlImportBtn.addEventListener('click', () => this.openSqlWizard());
+    }
+
+    // Button: DB-Verbindungen (Connect Strings im Wizard)
+    const connBtn = this.sidebarContainer.querySelector('#btn-open-connections-modal');
+    if (connBtn) {
+      connBtn.addEventListener('click', async () => {
+        await this.openSqlWizard();
+        this.wizardState.connMode = 'saved';
+        const currentPool = this.pools.find(p => String(p.id) === String(this.selectedPoolId)) || null;
+        this.renderSqlWizard(currentPool);
+      });
+    }
+
     // Button: Full Backup
     const backupBtn = this.sidebarContainer.querySelector('#btn-export-full-backup');
     if (backupBtn) {
@@ -253,8 +319,74 @@ export class DatapoolsView {
     }
   }
 
-  _bindMainEvents() {
+  _bindMainEvents(currentPool = null) {
     if (!this.mainContainer) return;
+
+    // Header: Tabelle inline umbenennen
+    const renameHeaderBtn = this.mainContainer.querySelector('#btn-rename-pool-header');
+    if (renameHeaderBtn) {
+      renameHeaderBtn.addEventListener('click', () => {
+        this.isEditingName = true;
+        this.renderMain();
+      });
+    }
+
+    const saveInlineRenameBtn = this.mainContainer.querySelector('#btn-save-inline-pool-name');
+    const inputInlineRename = this.mainContainer.querySelector('#input-inline-pool-name');
+    const cancelInlineRenameBtn = this.mainContainer.querySelector('#btn-cancel-inline-pool-name');
+
+    if (inputInlineRename) {
+      inputInlineRename.focus();
+      inputInlineRename.select();
+      inputInlineRename.addEventListener('keydown', async (e) => {
+        if (e.key === 'Enter') {
+          await this.submitInlineRenamePool(currentPool?.id, inputInlineRename.value);
+        } else if (e.key === 'Escape') {
+          this.isEditingName = false;
+          this.renderMain();
+        }
+      });
+    }
+
+    if (saveInlineRenameBtn && inputInlineRename) {
+      saveInlineRenameBtn.addEventListener('click', async () => {
+        await this.submitInlineRenamePool(currentPool?.id, inputInlineRename.value);
+      });
+    }
+
+    if (cancelInlineRenameBtn) {
+      cancelInlineRenameBtn.addEventListener('click', () => {
+        this.isEditingName = false;
+        this.renderMain();
+      });
+    }
+
+    // Header: SQL Import-Assistent öffnen (In-Place)
+    const sqlWizardBtn = this.mainContainer.querySelector('#btn-open-sql-wizard');
+    if (sqlWizardBtn) {
+      sqlWizardBtn.addEventListener('click', () => {
+        const poolId = sqlWizardBtn.getAttribute('data-pool-id');
+        this.openSqlWizard(poolId);
+      });
+    }
+
+    // Header: SQL Query / Import Modal öffnen (Kompatibilität)
+    const sqlQueryBtn = this.mainContainer.querySelector('#btn-open-sql-query-modal');
+    if (sqlQueryBtn) {
+      sqlQueryBtn.addEventListener('click', () => {
+        const poolId = sqlQueryBtn.getAttribute('data-pool-id');
+        this.openSqlWizard(poolId);
+      });
+    }
+
+    // Header: SQL Refresh (Query erneut ausführen)
+    const sqlRefreshBtn = this.mainContainer.querySelector('#btn-sql-refresh');
+    if (sqlRefreshBtn) {
+      sqlRefreshBtn.addEventListener('click', () => {
+        const poolId = sqlRefreshBtn.getAttribute('data-pool-id');
+        this.refreshPoolFromSql(poolId);
+      });
+    }
 
     // Auf Prod replizieren
     const replBtn = this.mainContainer.querySelector('#btn-replicate-to-prod');
@@ -262,15 +394,6 @@ export class DatapoolsView {
       replBtn.addEventListener('click', () => {
         const poolId = replBtn.getAttribute('data-pool-id');
         this.replicatePool(poolId);
-      });
-    }
-
-    // Prod leeren
-    const purgeBtn = this.mainContainer.querySelector('#btn-purge-prod');
-    if (purgeBtn) {
-      purgeBtn.addEventListener('click', () => {
-        const poolId = purgeBtn.getAttribute('data-pool-id');
-        this.purgeProdPool(poolId);
       });
     }
 
@@ -885,21 +1008,6 @@ export class DatapoolsView {
     }
   }
 
-  async purgeProdPool(poolId) {
-    if (!confirm('Soll die Prod-Testdatenbank für diesen Pool wirklich geleert werden?\n(Der Master-Urbestand bleibt unberührt!)')) {
-      return;
-    }
-    try {
-      const res = await fetch(`/api/v1/tdm/pools/${poolId}/purge-prod`, { method: 'POST' });
-      if (res.ok) {
-        alert('Prod-Testdatenbank erfolgreich bereinigt.');
-        await this.loadData();
-      }
-    } catch (err) {
-      alert(`Fehler: ${err.message}`);
-    }
-  }
-
   async deletePool(poolId) {
     const pool = this.pools.find(p => String(p.id) === String(poolId));
     if (!confirm(`Tabelle "${pool ? pool.name : ''}" und alle zugehörigen Daten wirklich unwiderruflich löschen?`)) {
@@ -1180,13 +1288,15 @@ export class DatapoolsView {
     this._bindModalCloseEvents();
   }
 
-  openTestFeedModal(poolId) {
+  openTestFeedModal(poolId, resultRows = [], exhausted = false, exhaustedColumn = null) {
     const pool = this.pools.find(p => String(p.id) === String(poolId));
     if (!pool) return;
 
     this.modalContainer.innerHTML = renderTestLogicalRowModalTemplate({
       pool: pool,
-      resultRows: [],
+      resultRows: resultRows,
+      exhausted: exhausted,
+      exhaustedColumn: exhaustedColumn,
       isLoading: false
     });
     this.refreshIcons();
@@ -1215,15 +1325,7 @@ export class DatapoolsView {
 
           if (res.ok) {
             const data = await res.json();
-            this.modalContainer.innerHTML = renderTestLogicalRowModalTemplate({
-              pool: pool,
-              resultRows: data.rows,
-              exhausted: data.exhausted,
-              exhaustedColumn: data.exhausted_column,
-              isLoading: false
-            });
-            this.refreshIcons();
-            this.openTestFeedModal(poolId); // Re-bind
+            this.openTestFeedModal(poolId, data.rows || [], data.exhausted, data.exhausted_column);
           } else {
             const err = await res.json();
             alert(`Feed Fehler: ${err.detail || 'Unbekannt'}`);
@@ -1282,6 +1384,901 @@ export class DatapoolsView {
     this.modalContainer.querySelectorAll('.btn-close-modal').forEach(btn => {
       btn.addEventListener('click', () => this.closeModal());
     });
+  }
+
+  // ==========================================
+  // TABELLE UMBENENNEN (RENAME POOL)
+  // ==========================================
+
+  openRenamePoolModal(poolId) {
+    const pool = this.pools.find(p => String(p.id) === String(poolId));
+    if (!pool) return;
+
+    this.modalContainer.innerHTML = renderRenamePoolModalTemplate({ pool });
+    this.refreshIcons();
+
+    const inputName = this.modalContainer.querySelector('#input-rename-pool-name');
+    const submitBtn = this.modalContainer.querySelector('#btn-submit-rename-pool');
+
+    if (inputName) {
+      inputName.focus();
+      inputName.select();
+      inputName.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          this.submitRenamePool(pool.id, inputName.value);
+        }
+      });
+    }
+
+    if (submitBtn) {
+      submitBtn.addEventListener('click', () => {
+        this.submitRenamePool(pool.id, inputName ? inputName.value : '');
+      });
+    }
+
+    this._bindModalCloseEvents();
+  }
+
+  async submitRenamePool(poolId, newName) {
+    const cleanName = (newName || '').trim();
+    if (!cleanName) {
+      alert('Bitte geben Sie einen gültigen Tabellennamen an.');
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/v1/tdm/pools/${poolId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: cleanName })
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || 'Fehler beim Umbenennen');
+      }
+
+      this.closeModal();
+      await this.loadData();
+    } catch (err) {
+      alert(`Fehler: ${err.message}`);
+    }
+  }
+
+  async submitInlineRenamePool(poolId, newName) {
+    const cleanName = (newName || '').trim();
+    if (!cleanName) {
+      alert('Bitte geben Sie einen gültigen Tabellennamen an.');
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/v1/tdm/pools/${poolId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: cleanName })
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || 'Fehler beim Umbenennen');
+      }
+
+      this.isEditingName = false;
+      await this.loadData();
+    } catch (err) {
+      alert(`Fehler: ${err.message}`);
+    }
+  }
+
+  // ==========================================
+  // DATENBANK-VERBINDUNGEN (CONNECT STRINGS)
+  // ==========================================
+
+  async loadDbConnections() {
+    try {
+      const res = await fetch('/api/v1/tdm/connections');
+      if (res.ok) {
+        this.dbConnections = await res.json();
+      }
+    } catch (err) {
+      console.warn('DB-Verbindungen konnten nicht geladen werden:', err);
+    }
+  }
+
+  async openDbConnectionsModal() {
+    await this.loadDbConnections();
+    this.modalContainer.innerHTML = renderDbConnectionsModalTemplate({
+      connections: this.dbConnections
+    });
+    this.refreshIcons();
+
+    // Verbindung testen (aus Liste)
+    this.modalContainer.querySelectorAll('.btn-test-conn-item').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const url = btn.getAttribute('data-url');
+        btn.disabled = true;
+        btn.innerHTML = '<i data-lucide="refresh-cw" class="w-3 h-3 animate-spin"></i><span>Prüfe...</span>';
+        this.refreshIcons();
+
+        const testRes = await this.testDbConnection(url);
+        btn.disabled = false;
+        if (testRes.status === 'CONNECTED') {
+          btn.className = 'btn-test-conn-item px-2 py-1 rounded bg-emerald-600/20 text-emerald-400 border border-emerald-500/40 text-[11px] flex items-center space-x-1';
+          btn.innerHTML = `<i data-lucide="check" class="w-3 h-3"></i><span>OK (${testRes.latency_ms}ms)</span>`;
+        } else {
+          btn.className = 'btn-test-conn-item px-2 py-1 rounded bg-rose-600/20 text-rose-400 border border-rose-500/40 text-[11px] flex items-center space-x-1';
+          btn.innerHTML = '<i data-lucide="alert-circle" class="w-3 h-3"></i><span>Fehler</span>';
+          alert(`Verbindung fehlgeschlagen:\n${testRes.message}`);
+        }
+        this.refreshIcons();
+      });
+    });
+
+    // Verbindung löschen
+    this.modalContainer.querySelectorAll('.btn-delete-conn-item').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const connId = btn.getAttribute('data-conn-id');
+        if (confirm('Soll dieses Datenbank-Verbindungsprofil wirklich gelöscht werden?')) {
+          await this.deleteDbConnection(connId);
+          await this.openDbConnectionsModal();
+        }
+      });
+    });
+
+    // Neue Verbindung testen
+    const testNewBtn = this.modalContainer.querySelector('#btn-test-new-conn');
+    const inputUrl = this.modalContainer.querySelector('#input-new-conn-url');
+    const resultBox = this.modalContainer.querySelector('#conn-test-result-box');
+
+    if (testNewBtn && inputUrl && resultBox) {
+      testNewBtn.addEventListener('click', async () => {
+        const url = inputUrl.value.trim();
+        if (!url) {
+          alert('Bitte geben Sie einen Connection-String an.');
+          return;
+        }
+        testNewBtn.disabled = true;
+        testNewBtn.innerHTML = '<i data-lucide="refresh-cw" class="w-3.5 h-3.5 animate-spin"></i><span>Prüfe...</span>';
+        this.refreshIcons();
+
+        const testRes = await this.testDbConnection(url);
+        testNewBtn.disabled = false;
+        testNewBtn.innerHTML = '<i data-lucide="zap" class="w-3.5 h-3.5"></i><span>Verbindung testen</span>';
+        resultBox.classList.remove('hidden');
+
+        if (testRes.status === 'CONNECTED') {
+          resultBox.className = 'p-2.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-mono text-xs flex items-center space-x-2';
+          resultBox.innerHTML = `<i data-lucide="check-circle" class="w-4 h-4 shrink-0"></i><span>${testRes.message} (Latenz: ${testRes.latency_ms}ms)</span>`;
+        } else {
+          resultBox.className = 'p-2.5 rounded bg-rose-500/10 border border-rose-500/30 text-rose-400 font-mono text-xs flex items-start space-x-2';
+          resultBox.innerHTML = `<i data-lucide="alert-circle" class="w-4 h-4 shrink-0 mt-0.5"></i><span class="break-all">${testRes.message}</span>`;
+        }
+        this.refreshIcons();
+      });
+    }
+
+    // Neue Verbindung speichern
+    const saveNewBtn = this.modalContainer.querySelector('#btn-save-new-conn');
+    const inputName = this.modalContainer.querySelector('#input-new-conn-name');
+    const selectType = this.modalContainer.querySelector('#select-new-conn-type');
+    const inputDesc = this.modalContainer.querySelector('#input-new-conn-desc');
+
+    if (saveNewBtn && inputName && inputUrl) {
+      saveNewBtn.addEventListener('click', async () => {
+        const name = inputName.value.trim();
+        const url = inputUrl.value.trim();
+        const dbType = selectType ? selectType.value : 'postgres';
+        const desc = inputDesc ? inputDesc.value.trim() : '';
+
+        if (!name || !url) {
+          alert('Bitte Name und Connection-String angeben.');
+          return;
+        }
+
+        try {
+          const res = await fetch('/api/v1/tdm/connections', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name, connection_url: url, db_type: dbType, description: desc })
+          });
+          if (!res.ok) {
+            const err = await res.json();
+            throw new Error(err.detail || 'Fehler beim Speichern');
+          }
+          await this.openDbConnectionsModal();
+        } catch (err) {
+          alert(`Fehler: ${err.message}`);
+        }
+      });
+    }
+
+    this._bindModalCloseEvents();
+  }
+
+  async testDbConnection(url) {
+    try {
+      const res = await fetch('/api/v1/tdm/connections/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ connection_url: url })
+      });
+      return await res.json();
+    } catch (err) {
+      return { status: 'ERROR', message: err.message };
+    }
+  }
+
+  async deleteDbConnection(connId) {
+    try {
+      await fetch(`/api/v1/tdm/connections/${connId}`, { method: 'DELETE' });
+    } catch (err) {
+      alert(`Fehler beim Löschen: ${err.message}`);
+    }
+  }
+
+  // ==========================================
+  // SQL QUERY & DATEN-IMPORT MODAL
+  // ==========================================
+
+  async openSqlQueryModal(poolId = null) {
+    await this.loadDbConnections();
+    const targetPool = poolId 
+      ? this.pools.find(p => String(p.id) === String(poolId)) 
+      : (this.pools.find(p => String(p.id) === String(this.selectedPoolId)) || null);
+
+    this.sqlPreviewData = null;
+
+    this.modalContainer.innerHTML = renderSqlQueryModalTemplate({
+      pool: targetPool,
+      pools: this.pools,
+      connections: this.dbConnections,
+      previewData: this.sqlPreviewData,
+      selectedConnectionId: this.dbConnections[0] ? this.dbConnections[0].id : null,
+      connectionUrl: this.dbConnections[0] ? this.dbConnections[0].connection_url : '',
+      sqlQuery: targetPool?.metadata_json?.sql_query || ''
+    });
+    this.refreshIcons();
+
+    const connSelect = this.modalContainer.querySelector('#select-sql-connection');
+    const inputUrl = this.modalContainer.querySelector('#input-sql-connection-url');
+    const testBtn = this.modalContainer.querySelector('#btn-sql-test-conn');
+    const statusPill = this.modalContainer.querySelector('#sql-conn-status-pill');
+    const previewBtn = this.modalContainer.querySelector('#btn-sql-preview');
+    const queryTextarea = this.modalContainer.querySelector('#textarea-sql-query');
+    const previewContainer = this.modalContainer.querySelector('#sql-preview-container');
+    const executeBtn = this.modalContainer.querySelector('#btn-sql-import-execute');
+
+    // Connection Dropdown Änderung
+    if (connSelect && inputUrl) {
+      connSelect.addEventListener('change', () => {
+        const opt = connSelect.options[connSelect.selectedIndex];
+        const url = opt.getAttribute('data-url');
+        if (url) {
+          inputUrl.value = url;
+        } else if (connSelect.value === 'custom') {
+          inputUrl.value = '';
+          inputUrl.focus();
+        }
+      });
+    }
+
+    // Verbindung testen
+    if (testBtn && inputUrl && statusPill) {
+      testBtn.addEventListener('click', async () => {
+        const url = inputUrl.value.trim();
+        if (!url) {
+          alert('Bitte geben Sie einen Connect String an.');
+          return;
+        }
+        testBtn.innerHTML = '<i data-lucide="refresh-cw" class="w-3 h-3 animate-spin"></i><span>Prüfe...</span>';
+        this.refreshIcons();
+
+        const testRes = await this.testDbConnection(url);
+        testBtn.innerHTML = '<i data-lucide="zap" class="w-3 h-3"></i><span>Verbindung testen</span>';
+        statusPill.classList.remove('hidden');
+
+        if (testRes.status === 'CONNECTED') {
+          statusPill.className = 'md:col-span-3 text-emerald-400 font-mono text-[11px] flex items-center space-x-1.5';
+          statusPill.innerHTML = `<i data-lucide="check-circle" class="w-3.5 h-3.5"></i><span>${testRes.message} (${testRes.latency_ms}ms)</span>`;
+        } else {
+          statusPill.className = 'md:col-span-3 text-rose-400 font-mono text-[11px] flex items-start space-x-1.5';
+          statusPill.innerHTML = `<i data-lucide="alert-circle" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i><span class="break-all">${testRes.message}</span>`;
+        }
+        this.refreshIcons();
+      });
+    }
+
+    // Vorschau ausführen
+    if (previewBtn && queryTextarea && inputUrl) {
+      previewBtn.addEventListener('click', async () => {
+        const query = queryTextarea.value.trim();
+        const url = inputUrl.value.trim();
+        if (!url || !query) {
+          alert('Bitte Connect String und SQL-Abfrage angeben.');
+          return;
+        }
+
+        previewBtn.disabled = true;
+        previewBtn.innerHTML = '<i data-lucide="refresh-cw" class="w-3.5 h-3.5 animate-spin"></i><span>Lade Vorschau...</span>';
+        this.refreshIcons();
+
+        try {
+          const res = await fetch('/api/v1/tdm/sql/preview', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ connection_url: url, sql_query: query, limit: 20 })
+          });
+          if (!res.ok) {
+            const err = await res.json();
+            throw new Error(err.detail || 'Fehler bei der SQL-Vorschau');
+          }
+          this.sqlPreviewData = await res.json();
+
+          // Vorschau neu rendern
+          const tempDiv = document.createElement('div');
+          tempDiv.innerHTML = renderSqlQueryModalTemplate({
+            pool: targetPool,
+            pools: this.pools,
+            connections: this.dbConnections,
+            previewData: this.sqlPreviewData,
+            selectedConnectionId: connSelect ? connSelect.value : null,
+            connectionUrl: url,
+            sqlQuery: query
+          });
+          const newPreview = tempDiv.querySelector('#sql-preview-container');
+          if (newPreview && previewContainer) {
+            previewContainer.innerHTML = newPreview.innerHTML;
+          }
+        } catch (err) {
+          alert(`SQL-Fehler: ${err.message}`);
+        } finally {
+          previewBtn.disabled = false;
+          previewBtn.innerHTML = '<i data-lucide="play" class="w-3.5 h-3.5"></i><span>▶ Vorschau ausführen (20 Zeilen)</span>';
+          this.refreshIcons();
+        }
+      });
+    }
+
+    // Importieren & Query in Metadaten sichern
+    if (executeBtn && queryTextarea && inputUrl) {
+      executeBtn.addEventListener('click', async () => {
+        const query = queryTextarea.value.trim();
+        const url = inputUrl.value.trim();
+        if (!url || !query) {
+          alert('Bitte Connect String und SQL-Abfrage angeben.');
+          return;
+        }
+
+        const targetMode = this.modalContainer.querySelector('input[name="sql_target_mode"]:checked')?.value || 'current';
+        const writeMode = this.modalContainer.querySelector('input[name="sql_write_mode"]:checked')?.value || 'append';
+        const newPoolInput = this.modalContainer.querySelector('#input-sql-new-pool-name');
+        const newPoolName = newPoolInput ? newPoolInput.value.trim() : '';
+
+        if (targetMode === 'new' && !newPoolName) {
+          alert('Bitte einen Tabellennamen für die neue Tabelle angeben.');
+          return;
+        }
+
+        const connOpt = connSelect ? connSelect.options[connSelect.selectedIndex] : null;
+        const connName = connOpt && connSelect.value !== 'custom' ? connOpt.text : 'Direkter Connect-String';
+
+        executeBtn.disabled = true;
+        executeBtn.innerHTML = '<i data-lucide="refresh-cw" class="w-3.5 h-3.5 animate-spin"></i><span>Importiere & sichere in Redis...</span>';
+        this.refreshIcons();
+
+        try {
+          const payload = {
+            db_connection_url: url,
+            connection_name: connName,
+            sql_query: query,
+            mode: writeMode,
+            max_rows: 50000
+          };
+
+          if (targetMode === 'new') {
+            payload.new_pool_name = newPoolName;
+          } else if (targetPool) {
+            payload.pool_id = targetPool.id;
+          }
+
+          const res = await fetch('/api/v1/tdm/sql/import', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (!res.ok) {
+            const err = await res.json();
+            throw new Error(err.detail || 'Fehler beim SQL-Import');
+          }
+
+          const data = await res.json();
+          alert(`Erfolg: ${data.total_rows || 0} Zeilen für Tabelle "${data.pool_name}" importiert und Query gesichert.`);
+
+          this.closeModal();
+          this.selectedPoolId = data.pool_id;
+          await this.loadData();
+        } catch (err) {
+          alert(`Import fehlgeschlagen: ${err.message}`);
+          executeBtn.disabled = false;
+          executeBtn.innerHTML = '<i data-lucide="check-circle" class="w-3.5 h-3.5"></i><span>💾 Query sichern & in Redis übernehmen</span>';
+          this.refreshIcons();
+        }
+      });
+    }
+
+    this._bindModalCloseEvents();
+  }
+
+  // ==========================================
+  // SQL REFRESH (Daten neu ziehen)
+  // ==========================================
+
+  async refreshPoolFromSql(poolId) {
+    const pool = this.pools.find(p => String(p.id) === String(poolId));
+    if (!pool || !pool.metadata_json || !pool.metadata_json.sql_query) {
+      alert('Diese Tabelle besitzt keine hinterlegte SQL-Abfrage.');
+      return;
+    }
+
+    const meta = pool.metadata_json;
+    if (!confirm(`Möchten Sie die Daten für Tabelle "${pool.name}" jetzt erneut aus der SQL-Quelle abfragen?\n\nQuery: ${meta.sql_query}`)) {
+      return;
+    }
+
+    this.isLoading = true;
+    this.renderMain();
+
+    try {
+      const res = await fetch('/api/v1/tdm/sql/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          pool_id: pool.id,
+          db_connection_url: meta.connection_url,
+          connection_id: meta.connection_id,
+          connection_name: meta.connection_name,
+          sql_query: meta.sql_query,
+          mode: 'drop', // Frische Daten übernehmen
+          max_rows: 50000
+        })
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || 'SQL-Sync fehlgeschlagen');
+      }
+
+      await this.loadData();
+    } catch (err) {
+      alert(`Fehler beim Aktualisieren: ${err.message}`);
+    } finally {
+      this.isLoading = false;
+      this.render();
+    }
+  }
+
+  // ==========================================
+  // IN-PLACE SQL IMPORT ASSISTENT (WIZARD)
+  // ==========================================
+
+  async openSqlWizard(poolId = null) {
+    if (poolId) {
+      this.selectedPoolId = poolId;
+    }
+    await this.loadDbConnections();
+    const currentPool = this.pools.find(p => String(p.id) === String(this.selectedPoolId)) || null;
+
+    if (currentPool && currentPool.metadata_json) {
+      if (currentPool.metadata_json.sql_query) {
+        this.wizardState.sqlQuery = currentPool.metadata_json.sql_query;
+      }
+      if (currentPool.metadata_json.connection_url) {
+        this.wizardState.customUrl = currentPool.metadata_json.connection_url;
+      }
+    }
+
+    this.activeMainView = 'sql_wizard';
+    this.renderMain();
+  }
+
+  getLiveWizardUrl() {
+    const s = this.wizardState;
+    if (s.connMode === 'saved') {
+      const saved = this.dbConnections.find(c => String(c.id) === String(s.selectedConnectionId));
+      return saved ? saved.connection_url : (this.dbConnections[0]?.connection_url || '');
+    } else if (s.connMode === 'custom') {
+      return s.customUrl;
+    } else {
+      const cleanHost = s.host || 'localhost';
+      const cleanUser = s.user || '';
+      const cleanPass = s.password ? encodeURIComponent(s.password) : '';
+      const authPart = cleanUser ? (cleanPass ? `${cleanUser}:${cleanPass}@` : `${cleanUser}@`) : '';
+
+      if (s.dbType === 'postgres') {
+        return `postgresql://${authPart}${cleanHost}:${s.port || '5432'}/${s.database || 'mydb'}`;
+      } else if (s.dbType === 'mysql') {
+        return `mysql+pymysql://${authPart}${cleanHost}:${s.port || '3306'}/${s.database || 'mydb'}`;
+      } else if (s.dbType === 'sqlite') {
+        return `sqlite:///${s.filePath || './data.sqlite'}`;
+      } else if (s.dbType === 'oracle') {
+        return `oracle+cx_oracle://${authPart}${cleanHost}:${s.port || '1521'}/?service_name=${s.oracleSid || 'XE'}`;
+      } else if (s.dbType === 'mssql') {
+        return `mssql+pyodbc://${authPart}${cleanHost}:${s.port || '1433'}/${s.database || 'mydb'}?driver=ODBC+Driver+17+for+SQL+Server`;
+      } else {
+        return s.customUrl || 'postgresql://user:pass@localhost:5432/mydb';
+      }
+    }
+  }
+
+  renderSqlWizard(currentPool) {
+    if (!this.mainContainer) return;
+
+    this.mainContainer.innerHTML = renderDatapoolsSqlWizardTemplate({
+      pool: currentPool,
+      pools: this.pools,
+      connections: this.dbConnections,
+      selectedConnectionId: this.wizardState.selectedConnectionId || (this.dbConnections[0]?.id || null),
+      connMode: this.wizardState.connMode,
+      dbType: this.wizardState.dbType,
+      host: this.wizardState.host,
+      port: this.wizardState.port,
+      database: this.wizardState.database,
+      user: this.wizardState.user,
+      password: this.wizardState.password,
+      oracleSid: this.wizardState.oracleSid,
+      filePath: this.wizardState.filePath,
+      customUrl: this.wizardState.customUrl,
+      saveProfile: this.wizardState.saveProfile,
+      profileName: this.wizardState.profileName,
+      testResult: this.wizardState.testResult,
+      isTesting: this.wizardState.isTesting,
+      sqlQuery: this.wizardState.sqlQuery || (currentPool?.metadata_json?.sql_query || ''),
+      previewData: this.wizardState.previewData,
+      isPreviewLoading: this.wizardState.isPreviewLoading,
+      targetMode: this.wizardState.targetMode,
+      writeMode: this.wizardState.writeMode,
+      newPoolName: this.wizardState.newPoolName,
+      isImporting: this.wizardState.isImporting
+    });
+
+    this.refreshIcons();
+    this._bindSqlWizardEvents(currentPool);
+  }
+
+  _bindSqlWizardEvents(currentPool) {
+    if (!this.mainContainer) return;
+
+    // Zurück zur Grid-Ansicht
+    const backBtn = this.mainContainer.querySelector('#btn-wizard-back-to-grid');
+    if (backBtn) {
+      backBtn.addEventListener('click', () => {
+        this.activeMainView = 'grid';
+        this.renderMain();
+      });
+    }
+
+    // Verbindungsmodus wechseln (Wizard, Saved, Custom)
+    this.mainContainer.querySelectorAll('.btn-conn-mode').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.wizardState.connMode = btn.getAttribute('data-mode');
+        this.wizardState.testResult = null;
+        this.renderSqlWizard(currentPool);
+      });
+    });
+
+    // DB-Typ wählen (PostgreSQL, MySQL, SQLite, Oracle, MSSQL, Andere)
+    this.mainContainer.querySelectorAll('.btn-select-db-type').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const db = btn.getAttribute('data-db');
+        this.wizardState.dbType = db;
+        if (db === 'postgres') {
+          this.wizardState.port = '5432';
+          if (!this.wizardState.user) this.wizardState.user = 'postgres';
+        } else if (db === 'mysql') {
+          this.wizardState.port = '3306';
+          if (!this.wizardState.user) this.wizardState.user = 'root';
+        } else if (db === 'oracle') {
+          this.wizardState.port = '1521';
+          if (!this.wizardState.oracleSid) this.wizardState.oracleSid = 'XE';
+        } else if (db === 'mssql') {
+          this.wizardState.port = '1433';
+          if (!this.wizardState.user) this.wizardState.user = 'sa';
+        }
+        this.wizardState.testResult = null;
+        this.renderSqlWizard(currentPool);
+      });
+    });
+
+    // Input-Felder binden & Live Connect-String sofort aktualisieren
+    const updateLiveDisplay = () => {
+      const liveEl = this.mainContainer.querySelector('.select-all');
+      if (liveEl && liveEl.firstElementChild) {
+        liveEl.firstElementChild.textContent = this.getLiveWizardUrl();
+      }
+    };
+
+    const hostInput = this.mainContainer.querySelector('#wizard-input-host');
+    if (hostInput) {
+      hostInput.addEventListener('input', (e) => {
+        this.wizardState.host = e.target.value;
+        updateLiveDisplay();
+      });
+    }
+
+    const portInput = this.mainContainer.querySelector('#wizard-input-port');
+    if (portInput) {
+      portInput.addEventListener('input', (e) => {
+        this.wizardState.port = e.target.value;
+        updateLiveDisplay();
+      });
+    }
+
+    const dbInput = this.mainContainer.querySelector('#wizard-input-db');
+    if (dbInput) {
+      dbInput.addEventListener('input', (e) => {
+        this.wizardState.database = e.target.value;
+        updateLiveDisplay();
+      });
+    }
+
+    const sidInput = this.mainContainer.querySelector('#wizard-input-sid');
+    if (sidInput) {
+      sidInput.addEventListener('input', (e) => {
+        this.wizardState.oracleSid = e.target.value;
+        updateLiveDisplay();
+      });
+    }
+
+    const userInput = this.mainContainer.querySelector('#wizard-input-user');
+    if (userInput) {
+      userInput.addEventListener('input', (e) => {
+        this.wizardState.user = e.target.value;
+        updateLiveDisplay();
+      });
+    }
+
+    const passInput = this.mainContainer.querySelector('#wizard-input-pass');
+    if (passInput) {
+      passInput.addEventListener('input', (e) => {
+        this.wizardState.password = e.target.value;
+        updateLiveDisplay();
+      });
+    }
+
+    const fileInput = this.mainContainer.querySelector('#wizard-input-file');
+    if (fileInput) {
+      fileInput.addEventListener('input', (e) => {
+        this.wizardState.filePath = e.target.value;
+        updateLiveDisplay();
+      });
+    }
+
+    const customUrlInput = this.mainContainer.querySelector('#wizard-input-custom-url');
+    if (customUrlInput) {
+      customUrlInput.addEventListener('input', (e) => {
+        this.wizardState.customUrl = e.target.value;
+      });
+    }
+
+    // Passwort Ein-/Ausblenden
+    const togglePassBtn = this.mainContainer.querySelector('#btn-wizard-toggle-pass');
+    if (togglePassBtn && passInput) {
+      togglePassBtn.addEventListener('click', () => {
+        passInput.type = passInput.type === 'password' ? 'text' : 'password';
+      });
+    }
+
+    // URL Kopieren
+    const copyUrlBtn = this.mainContainer.querySelector('#btn-wizard-copy-url');
+    if (copyUrlBtn) {
+      copyUrlBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(this.getLiveWizardUrl());
+          copyUrlBtn.innerHTML = '<i data-lucide="check" class="w-3.5 h-3.5 text-emerald-400"></i>';
+          this.refreshIcons();
+          setTimeout(() => {
+            copyUrlBtn.innerHTML = '<i data-lucide="copy" class="w-3.5 h-3.5"></i>';
+            this.refreshIcons();
+          }, 1500);
+        } catch (e) {
+          alert('Kopieren fehlgeschlagen.');
+        }
+      });
+    }
+
+    // Gespeichertes Profil auswählen
+    this.mainContainer.querySelectorAll('.btn-pick-saved-conn').forEach(card => {
+      card.addEventListener('click', () => {
+        const id = card.getAttribute('data-id');
+        this.wizardState.selectedConnectionId = id;
+        this.wizardState.testResult = null;
+        this.renderSqlWizard(currentPool);
+      });
+    });
+
+    // Profil Speichern Checkbox & Name
+    const saveProfileCheckbox = this.mainContainer.querySelector('#wizard-checkbox-save-profile');
+    if (saveProfileCheckbox) {
+      saveProfileCheckbox.addEventListener('change', (e) => {
+        this.wizardState.saveProfile = e.target.checked;
+        this.renderSqlWizard(currentPool);
+      });
+    }
+
+    const profileNameInput = this.mainContainer.querySelector('#wizard-input-profile-name');
+    if (profileNameInput) {
+      profileNameInput.addEventListener('input', (e) => {
+        this.wizardState.profileName = e.target.value;
+      });
+    }
+
+    // Query Textarea
+    const queryTextarea = this.mainContainer.querySelector('#wizard-textarea-sql-query');
+    if (queryTextarea) {
+      queryTextarea.addEventListener('input', (e) => {
+        this.wizardState.sqlQuery = e.target.value;
+      });
+    }
+
+    // Radio: Target Mode & Write Mode
+    this.mainContainer.querySelectorAll('input[name="wizard_target_mode"]').forEach(r => {
+      r.addEventListener('change', (e) => {
+        this.wizardState.targetMode = e.target.value;
+      });
+    });
+
+    this.mainContainer.querySelectorAll('input[name="wizard_write_mode"]').forEach(r => {
+      r.addEventListener('change', (e) => {
+        this.wizardState.writeMode = e.target.value;
+      });
+    });
+
+    const newPoolInput = this.mainContainer.querySelector('#wizard-input-new-pool-name');
+    if (newPoolInput) {
+      newPoolInput.addEventListener('input', (e) => {
+        this.wizardState.newPoolName = e.target.value;
+      });
+    }
+
+    // Verbindung testen
+    const testBtn = this.mainContainer.querySelector('#btn-wizard-test-conn');
+    if (testBtn) {
+      testBtn.addEventListener('click', async () => {
+        const url = this.getLiveWizardUrl();
+        if (!url) {
+          alert('Bitte geben Sie die Verbindungsdaten an.');
+          return;
+        }
+
+        this.wizardState.isTesting = true;
+        this.renderSqlWizard(currentPool);
+
+        const res = await this.testDbConnection(url);
+        this.wizardState.isTesting = false;
+        this.wizardState.testResult = res;
+        this.renderSqlWizard(currentPool);
+      });
+    }
+
+    // Vorschau ausführen
+    const previewBtn = this.mainContainer.querySelector('#btn-wizard-run-preview');
+    if (previewBtn) {
+      previewBtn.addEventListener('click', async () => {
+        const url = this.getLiveWizardUrl();
+        const query = this.wizardState.sqlQuery || (currentPool?.metadata_json?.sql_query || '');
+
+        if (!url || !query.trim()) {
+          alert('Bitte Connect-String und SQL-Abfrage angeben.');
+          return;
+        }
+
+        this.wizardState.isPreviewLoading = true;
+        this.renderSqlWizard(currentPool);
+
+        try {
+          const res = await fetch('/api/v1/tdm/sql/preview', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ connection_url: url, sql_query: query.trim(), limit: 20 })
+          });
+
+          if (!res.ok) {
+            const err = await res.json();
+            throw new Error(err.detail || 'Fehler bei der SQL-Vorschau');
+          }
+
+          this.wizardState.previewData = await res.json();
+        } catch (err) {
+          alert(`SQL-Fehler: ${err.message}`);
+        } finally {
+          this.wizardState.isPreviewLoading = false;
+          this.renderSqlWizard(currentPool);
+        }
+      });
+    }
+
+    // Import ausführen & in Redis / Metadaten sichern
+    const executeBtn = this.mainContainer.querySelector('#btn-wizard-execute-import');
+    if (executeBtn) {
+      executeBtn.addEventListener('click', async () => {
+        const url = this.getLiveWizardUrl();
+        const query = this.wizardState.sqlQuery || (currentPool?.metadata_json?.sql_query || '');
+
+        if (!url || !query.trim()) {
+          alert('Bitte Connect-String und SQL-Abfrage angeben.');
+          return;
+        }
+
+        if (this.wizardState.targetMode === 'new' && !this.wizardState.newPoolName.trim()) {
+          alert('Bitte einen Tabellennamen für die neu anzulegende Tabelle eingeben.');
+          return;
+        }
+
+        this.wizardState.isImporting = true;
+        this.renderSqlWizard(currentPool);
+
+        try {
+          // Profil speichern falls gewünscht
+          if (this.wizardState.connMode === 'wizard' && this.wizardState.saveProfile && this.wizardState.profileName.trim()) {
+            try {
+              await fetch('/api/v1/tdm/connections', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  name: this.wizardState.profileName.trim(),
+                  connection_url: url,
+                  db_type: this.wizardState.dbType,
+                  description: 'Vom SQL-Assistenten angelegt'
+                })
+              });
+              await this.loadDbConnections();
+            } catch (e) {
+              console.warn('Profil konnte nicht automatisch gesichert werden:', e);
+            }
+          }
+
+          const connName = this.wizardState.connMode === 'saved'
+            ? (this.dbConnections.find(c => String(c.id) === String(this.wizardState.selectedConnectionId))?.name || 'Gespeichertes Profil')
+            : (this.wizardState.profileName.trim() || `${this.wizardState.dbType.toUpperCase()} Verbindung`);
+
+          const payload = {
+            db_connection_url: url,
+            connection_name: connName,
+            sql_query: query.trim(),
+            mode: this.wizardState.writeMode,
+            max_rows: 50000
+          };
+
+          if (this.wizardState.targetMode === 'new') {
+            payload.new_pool_name = this.wizardState.newPoolName.trim();
+          } else if (currentPool) {
+            payload.pool_id = currentPool.id;
+          }
+
+          const res = await fetch('/api/v1/tdm/sql/import', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+
+          if (!res.ok) {
+            const err = await res.json();
+            throw new Error(err.detail || 'Fehler beim SQL-Import');
+          }
+
+          const data = await res.json();
+          alert(`Erfolg: ${data.total_rows || 0} Zeilen für Tabelle "${data.pool_name}" importiert und SQL-Query gesichert.`);
+
+          this.selectedPoolId = data.pool_id;
+          this.activeMainView = 'grid';
+          this.wizardState.previewData = null;
+          this.wizardState.isImporting = false;
+          await this.loadData();
+        } catch (err) {
+          alert(`Import fehlgeschlagen: ${err.message}`);
+          this.wizardState.isImporting = false;
+          this.renderSqlWizard(currentPool);
+        }
+      });
+    }
   }
 
   closeModal() {

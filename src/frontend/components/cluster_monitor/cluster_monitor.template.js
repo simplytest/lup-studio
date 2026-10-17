@@ -387,7 +387,7 @@ export function renderClusterMonitorTemplate({
   return `
     <div class="h-full w-full flex flex-col bg-[var(--bg-app)] text-[var(--text-main)] overflow-hidden select-none">
       <!-- 1. Header Toolbar -->
-      <div class="shrink-0 px-5 py-3 border-b border-[var(--border-color)] bg-[var(--bg-surface)] flex flex-wrap items-center justify-between gap-3">
+      <div id="cluster-monitor-header" class="shrink-0 px-5 py-3 border-b border-[var(--border-color)] flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center space-x-3">
           <div class="w-8 h-8 rounded-lg bg-indigo-600/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400">
             <i data-lucide="server" class="w-4 h-4"></i>

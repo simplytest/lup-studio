@@ -12,6 +12,7 @@ import { BacklogView } from './components/backlog/backlog_view.js';
 import { BacklogSidebar } from './components/backlog/backlog_sidebar.js';
 import { ClusterMonitor } from './components/cluster_monitor/cluster_monitor.js';
 import { DatapoolsView } from './components/datapools/datapools_view.js';
+import { LoadtestControllerView } from './components/controller/loadtest_controller_view.js';
 import { themeService } from './services/theme_service.js';
 
 class App {
@@ -26,6 +27,7 @@ class App {
     this.backlogContainer = document.getElementById('backlog-mount');
     this.clusterMonitorContainer = document.getElementById('cluster-monitor-mount');
     this.datapoolsContainer = document.getElementById('datapools-mount');
+    this.controllerContainer = document.getElementById('controller-mount');
     this.outputPanelContainer = document.getElementById('output-panel-mount');
     this.statusBarContainer = document.getElementById('status-bar-mount');
 
@@ -66,19 +68,22 @@ class App {
     );
     this.activityBar.render(this.activityBarContainer);
 
-    // 4. Sidebar Wrapper initialisieren (für Explorer, Backlog und Cluster-Sidebar)
+    // 4. Sidebar Wrapper initialisieren (für Explorer, Backlog, Cluster, Datapools und Controller-Sidebar)
     this.sidebarContainer.innerHTML = `
       <div id="explorer-sidebar-view" class="h-full"></div>
       <div id="backlog-sidebar-view" class="h-full hidden"></div>
       <div id="cluster-sidebar-view" class="h-full hidden"></div>
       <div id="datapools-sidebar-view" class="h-full hidden"></div>
+      <div id="controller-sidebar-view" class="h-full hidden"></div>
     `;
     this.explorerSidebarContainer = document.getElementById('explorer-sidebar-view');
     this.backlogSidebarContainer = document.getElementById('backlog-sidebar-view');
     this.clusterSidebarContainer = document.getElementById('cluster-sidebar-view');
     this.datapoolsSidebarContainer = document.getElementById('datapools-sidebar-view');
+    this.controllerSidebarContainer = document.getElementById('controller-sidebar-view');
 
     this.datapoolsView = new DatapoolsView();
+    this.loadtestControllerView = new LoadtestControllerView();
 
     // 4a. Projekt-Explorer initialisieren
     this.explorer = new Explorer(
@@ -923,6 +928,11 @@ class App {
       return;
     }
 
+    if (viewId === 'controller') {
+      this.openControllerView();
+      return;
+    }
+
     if (viewId === 'explorer') {
       this.openExplorerView();
       return;
@@ -938,10 +948,12 @@ class App {
     if (this.backlogSidebarContainer) this.backlogSidebarContainer.classList.add('hidden');
     if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.add('hidden');
     if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
+    if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
 
     if (this.backlogContainer) this.backlogContainer.classList.add('hidden');
     if (this.clusterMonitorContainer) this.clusterMonitorContainer.classList.add('hidden');
     if (this.datapoolsContainer) this.datapoolsContainer.classList.add('hidden');
+    if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
     if (this.clusterMonitor) this.clusterMonitor.destroy();
 
     const activeTab = this.tabBar.getActiveTab();
@@ -960,6 +972,7 @@ class App {
     if (this.explorerSidebarContainer) this.explorerSidebarContainer.classList.add('hidden');
     if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.add('hidden');
     if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
+    if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
     if (this.backlogSidebarContainer) {
       this.backlogSidebarContainer.classList.remove('hidden');
       if (this.backlogSidebar) {
@@ -973,6 +986,7 @@ class App {
     if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
     if (this.clusterMonitorContainer) this.clusterMonitorContainer.classList.add('hidden');
     if (this.datapoolsContainer) this.datapoolsContainer.classList.add('hidden');
+    if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
     if (this.clusterMonitor) this.clusterMonitor.destroy();
 
     if (this.backlogContainer) {
@@ -993,6 +1007,7 @@ class App {
     if (this.explorerSidebarContainer) this.explorerSidebarContainer.classList.add('hidden');
     if (this.backlogSidebarContainer) this.backlogSidebarContainer.classList.add('hidden');
     if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
+    if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
     if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.remove('hidden');
 
     if (this.editorContainer) this.editorContainer.classList.add('hidden');
@@ -1000,6 +1015,7 @@ class App {
     if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
     if (this.backlogContainer) this.backlogContainer.classList.add('hidden');
     if (this.datapoolsContainer) this.datapoolsContainer.classList.add('hidden');
+    if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
 
     if (this.clusterMonitorContainer) {
       this.clusterMonitorContainer.classList.remove('hidden');
@@ -1020,6 +1036,7 @@ class App {
     if (this.explorerSidebarContainer) this.explorerSidebarContainer.classList.add('hidden');
     if (this.backlogSidebarContainer) this.backlogSidebarContainer.classList.add('hidden');
     if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.add('hidden');
+    if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
     if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.remove('hidden');
 
     if (this.editorContainer) this.editorContainer.classList.add('hidden');
@@ -1027,6 +1044,7 @@ class App {
     if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
     if (this.backlogContainer) this.backlogContainer.classList.add('hidden');
     if (this.clusterMonitorContainer) this.clusterMonitorContainer.classList.add('hidden');
+    if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
 
     if (this.datapoolsContainer) {
       this.datapoolsContainer.classList.remove('hidden');
@@ -1037,6 +1055,36 @@ class App {
     }
     if (this.statusBar) {
       this.statusBar.setActiveFile('Testdaten-Pools (Redis)');
+    }
+  }
+
+  openControllerView() {
+    this.sidebarContainer.classList.remove('hidden');
+    if (this.explorerSidebarContainer) this.explorerSidebarContainer.classList.add('hidden');
+    if (this.backlogSidebarContainer) this.backlogSidebarContainer.classList.add('hidden');
+    if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.add('hidden');
+    if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
+    if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.remove('hidden');
+
+    if (this.editorContainer) this.editorContainer.classList.add('hidden');
+    if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
+    if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
+    if (this.backlogContainer) this.backlogContainer.classList.add('hidden');
+    if (this.clusterMonitorContainer) this.clusterMonitorContainer.classList.add('hidden');
+    if (this.datapoolsContainer) this.datapoolsContainer.classList.add('hidden');
+    if (this.clusterMonitor) this.clusterMonitor.destroy();
+
+    if (this.controllerContainer) {
+      this.controllerContainer.classList.remove('hidden');
+      if (this.loadtestControllerView) {
+        const project = this.activeProject || this.explorer?.activeProject || (this.explorer?.projects && this.explorer.projects[0]) || null;
+        this.loadtestControllerView.setCurrentUser(this.authModal?.currentUser);
+        this.loadtestControllerView.setProject(project);
+        this.loadtestControllerView.mount(this.controllerContainer, this.controllerSidebarContainer);
+      }
+    }
+    if (this.statusBar) {
+      this.statusBar.setActiveFile('Lasttest-Controller (Szenario Studio)');
     }
   }
 }

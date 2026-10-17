@@ -155,12 +155,25 @@ class DataPool(Base):
     description = Column(Text, nullable=True)
     total_records = Column(Integer, default=0, nullable=False)
     file_path = Column(String(1024), nullable=True)
+    metadata_json = Column(JSONB, default=dict, nullable=False)
     created_at = Column(DateTime(timezone=True), default=utc_now)
     updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
 
     project = relationship("Project", back_populates="data_pools")
     instance = relationship("RedisInstance", back_populates="data_pools")
     columns = relationship("DataPoolColumn", back_populates="pool", cascade="all, delete-orphan")
+
+
+class DatabaseConnection(Base):
+    __tablename__ = "database_connections"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(255), nullable=False)
+    db_type = Column(String(32), default="postgres", nullable=False)  # 'postgres', 'mysql', 'sqlite', 'oracle', 'mssql', 'generic'
+    connection_url = Column(String(1024), nullable=False)
+    description = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
 
 
 class DataPoolColumn(Base):
@@ -289,4 +302,28 @@ class AgentBooking(Base):
     __table_args__ = (
         Index("idx_agent_booking_collision", "agent_id", "start_time", "end_time", "status"),
     )
+
+
+class LoadtestScenario(Base):
+    __tablename__ = "loadtest_scenarios"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(255), nullable=False)
+    description = Column(Text, nullable=True)
+    test_type = Column(String(32), default="baseline", nullable=False)  # smoke, baseline, stress, spike, soak, arrival_rate, custom
+    workload_type = Column(String(32), default="vus", nullable=False)   # vus, arrival_rate
+    target_vus = Column(Integer, default=100, nullable=False)
+    target_tps = Column(Integer, nullable=True)
+    duration_minutes = Column(Integer, default=15, nullable=False)
+    stages_json = Column(JSONB, default=list, nullable=False)            # [{"duration": "5m", "target": 1000}, ...]
+    scripts_distribution_json = Column(JSONB, default=list, nullable=False) # [{"script_id": "...", "script_name": "...", "engine": "k6", "weight": 70, "agent_id": null}]
+    sla_class_ids = Column(JSONB, default=list, nullable=False)          # list of UUID strings
+    agent_allocation_mode = Column(String(32), default="auto", nullable=False) # auto, manual, local
+    circuit_breaker_json = Column(JSONB, default=lambda: {"max_error_rate_pct": 10, "abort_on_exhausted": True}, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+
+    project = relationship("Project")
+
 

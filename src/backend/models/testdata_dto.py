@@ -69,7 +69,7 @@ class DataPoolDTO(BaseModel):
     columns: List[DataPoolColumnDTO] = Field(default_factory=list)
     master_online: bool = True
     prod_online: bool = True
-    prod_items_count: Optional[int] = 0
+    metadata_json: Optional[Dict[str, Any]] = Field(default_factory=dict)
     created_at: datetime
     updated_at: Optional[datetime] = None
 
@@ -144,13 +144,62 @@ class ImportCsvRequest(BaseModel):
     column_types: Optional[Dict[str, str]] = Field(default_factory=dict)
 
 
+class DatabaseConnectionDTO(BaseModel):
+    id: uuid.UUID
+    name: str
+    db_type: str = "postgres"
+    connection_url: str
+    description: Optional[str] = None
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+    class Config:
+        from_attributes = True
+
+
+class CreateDatabaseConnectionRequest(BaseModel):
+    name: str
+    db_type: Optional[str] = "postgres"
+    connection_url: str
+    description: Optional[str] = None
+
+
+class TestDatabaseConnectionRequest(BaseModel):
+    connection_url: str
+
+
+class TestDatabaseConnectionResponse(BaseModel):
+    status: str  # "CONNECTED" oder "ERROR"
+    message: str
+    latency_ms: Optional[float] = None
+    server_version: Optional[str] = None
+
+
+class PreviewSqlQueryRequest(BaseModel):
+    connection_url: Optional[str] = None
+    connection_id: Optional[uuid.UUID] = None
+    sql_query: str
+    limit: Optional[int] = 20
+
+
+class PreviewSqlQueryResponse(BaseModel):
+    columns: List[str]
+    rows: List[Dict[str, Any]]
+    total_preview_count: int
+    execution_time_ms: float
+
+
 class ImportSqlQueryRequest(BaseModel):
-    db_connection_url: str  # z. B. postgresql://..., mysql://..., sqlite://...
-    sql_query: str          # SELECT username, account_no FROM users LIMIT 1000
-    mode: Optional[str] = "append"
+    db_connection_url: Optional[str] = None
+    connection_id: Optional[uuid.UUID] = None
+    connection_name: Optional[str] = None
+    sql_query: str
+    mode: Optional[str] = "append"  # 'append' oder 'drop'
+    pool_id: Optional[uuid.UUID] = None
     new_pool_name: Optional[str] = None
     scope: Optional[str] = "shared"
     column_types: Optional[Dict[str, str]] = Field(default_factory=dict)
+    max_rows: Optional[int] = 50000
 
 
 class ReplicatePoolRequest(BaseModel):

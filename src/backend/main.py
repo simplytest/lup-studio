@@ -57,6 +57,7 @@ from src.backend.api.sla_router import router as sla_router
 from src.backend.api.agent_cluster_router import router as cluster_router
 from src.backend.api.ci_router import router as ci_router
 from src.backend.api.testdata_router import router as testdata_router
+from src.backend.api.loadtest_router import router as loadtest_router
 app.include_router(auth_router)
 app.include_router(project_router)
 app.include_router(settings_router)
@@ -69,12 +70,17 @@ app.include_router(sla_router)
 app.include_router(cluster_router)
 app.include_router(ci_router)
 app.include_router(testdata_router)
+app.include_router(loadtest_router)
 
-# Neue Tabellen (z.B. sla_classes) automatisch anlegen
+# Neue Tabellen und Spalten automatisch anlegen
 try:
+    from sqlalchemy import text
     from src.backend.db.connection import Base
     import src.backend.db.models
     Base.metadata.create_all(bind=engine)
+    with engine.connect() as conn:
+        conn.execute(text("ALTER TABLE data_pools ADD COLUMN IF NOT EXISTS metadata_json JSONB DEFAULT '{}'"))
+        conn.commit()
 except Exception as e:
     print(f"[DB Init Notice] {e}")
 
