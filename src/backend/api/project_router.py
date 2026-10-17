@@ -1552,4 +1552,563 @@ def reload_script_from_disk(
     }
 
 
+# ==============================================================================
+# PROJEKTWEITE SUCHE (VS CODE STYLE: INCLUDE / EXCLUDE, REGEX, WHOLE WORD, CASE)
+# ==============================================================================
+
+class SearchMatchItem(BaseModel):
+    line_number: int
+    column: int
+    match_length: int
+    line_content: str
+    match_start: int
+    match_end: int
+    field_name: Optional[str] = "code"
+
+
+class SearchFileResult(BaseModel):
+    script_id: Optional[str] = None
+    entity_id: Optional[str] = None
+    entity_type: str = "script"  # 'script', 'testdata', 'scenario', 'sla', 'backlog'
+    file_name: str
+    folder_path: str
+    relative_path: str
+    match_count: int
+    matches: List[SearchMatchItem]
+
+
+class ProjectSearchRequest(BaseModel):
+    query: str
+    is_regex: bool = False
+    case_sensitive: bool = False
+    whole_word: bool = False
+    include_pattern: Optional[str] = None
+    exclude_pattern: Optional[str] = None
+    scope_scripts: bool = True
+    scope_testdata: bool = True
+    scope_scenarios: bool = True
+    scope_sla: bool = True
+    max_results: int = 1000
+
+
+class ProjectSearchResponse(BaseModel):
+    query: str
+    total_matches: int
+    file_count: int
+    duration_ms: float
+    results: List[SearchFileResult]
+
+
+@router.post("/{project_id}/search", response_model=ProjectSearchResponse)
+def search_project(
+    project_id: uuid.UUID,
+    req: ProjectSearchRequest,
+    db: Session = Depends(get_db)
+):
+    """
+    Durchsucht ein Projekt bereichsübergreifend (analog VS Code mit Bereichs-Scopes):
+    1. Skripte (Code, JMX, k6, HAR-Rezepte)
+    2. Testdaten (Pools, Tabellen, Redis-Keys, SQL-Queries)
+    3. Lasttest-Szenarien (Lastprofile, Workload, Stages, Gewichte)
+    4. SLAs & Backlog (SLA-Klassen, Testkriterien, Kanban-Tasks)
+    """
+    import fnmatch
+    import re
+    import time
+    from src.backend.db.models import Project, DataPool, DatabaseConnection, LoadtestScenario, SlaClass
+
+    start_t = time.perf_counter()
+    q = (req.query or "").strip()
+    if not q:
+        return ProjectSearchResponse(
+            query="",
+            total_matches=0,
+            file_count=0,
+            duration_ms=0.0,
+            results=[]
+        )
+
+    # 1. Regex kompilieren
+    try:
+        if req.is_regex:
+            raw_pattern = q
+            if req.whole_word:
+                raw_pattern = rf"\b(?:{raw_pattern})\b"
+        else:
+            escaped = re.escape(q)
+            if req.whole_word:
+                raw_pattern = rf"\b{escaped}\b"
+            else:
+                raw_pattern = escaped
+
+        flags = 0 if req.case_sensitive else re.IGNORECASE
+        compiled_re = re.compile(raw_pattern, flags)
+    except Exception as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Ungültiger regulärer Ausdruck: {str(e)}"
+        )
+
+    # 2. Include / Exclude Filter parsen
+    include_patterns = [p.strip().lower() for p in (req.include_pattern or "").split(",") if p.strip()]
+    exclude_patterns = [p.strip().lower() for p in (req.exclude_pattern or "").split(",") if p.strip()]
+    default_excludes = ["*.pyc", ".git*", "node_modules*", "__pycache__*", ".venv*", "*.sqlite*", ".ds_store"]
+    exclude_patterns.extend(default_excludes)
+
+    # Scopes über Filter-Keywords beeinflussen
+    scope_scripts = req.scope_scripts
+    scope_testdata = req.scope_testdata
+    scope_scenarios = req.scope_scenarios
+    scope_sla = req.scope_sla
+
+    if any(k in exclude_patterns for k in ("skripte", "skript", "scripts", "script")):
+        scope_scripts = False
+    if any(k in exclude_patterns for k in ("testdaten", "testdata", "datapools", "pools")):
+        scope_testdata = False
+    if any(k in exclude_patterns for k in ("lasttest", "lasttests", "scenarios", "szenarien", "scenario")):
+        scope_scenarios = False
+    if any(k in exclude_patterns for k in ("sla", "slas", "backlog", "anforderungen")):
+        scope_sla = False
+
+    # Falls der Benutzer gezielt 'skripte' oder 'testdaten' in include_patterns geschrieben hat
+    has_scope_includes = any(k in include_patterns for k in ("skripte", "scripts", "testdaten", "testdata", "lasttest", "scenarios", "sla", "backlog"))
+    if has_scope_includes:
+        if not any(k in include_patterns for k in ("skripte", "scripts")):
+            scope_scripts = False
+        if not any(k in include_patterns for k in ("testdaten", "testdata")):
+            scope_testdata = False
+        if not any(k in include_patterns for k in ("lasttest", "scenarios", "szenarien")):
+            scope_scenarios = False
+        if not any(k in include_patterns for k in ("sla", "backlog")):
+            scope_sla = False
+
+    # Dateifilter bereinigen (Scope-Keywords entfernen)
+    scope_keywords = {"skripte", "skript", "scripts", "script", "testdaten", "testdata", "datapools", "pools", "lasttest", "lasttests", "scenarios", "szenarien", "scenario", "sla", "slas", "backlog", "anforderungen"}
+    file_include_patterns = [p for p in include_patterns if p not in scope_keywords]
+    file_exclude_patterns = [p for p in exclude_patterns if p not in scope_keywords]
+
+    def matches_glob(path_str: str, globs: List[str]) -> bool:
+        norm = path_str.replace("\\", "/").lower()
+        name = os.path.basename(norm).lower()
+        for g in globs:
+            if fnmatch.fnmatch(norm, g) or fnmatch.fnmatch(name, g) or fnmatch.fnmatch(f"*/{name}", g):
+                return True
+        return False
+
+    def is_file_eligible(filename: str, rel_path: str) -> bool:
+        if matches_glob(rel_path, file_exclude_patterns) or matches_glob(filename, file_exclude_patterns):
+            return False
+        if file_include_patterns:
+            return matches_glob(rel_path, file_include_patterns) or matches_glob(filename, file_include_patterns)
+        return True
+
+    results: List[SearchFileResult] = []
+    total_matches_count = 0
+    scanned_filenames = set()
+
+    # --------------------------------------------------------------------------
+    # BEREICH 1: SKRIPTE (Datenbank & lokaler Workspace)
+    # --------------------------------------------------------------------------
+    if scope_scripts:
+        script_repo = ScriptRepository(db)
+        scripts = script_repo.list_scripts(project_id)
+
+        for s in scripts:
+            folder_name = s.folder.name if getattr(s, "folder", None) else ""
+            rel_path = f"{folder_name}/{s.name}" if folder_name else s.name
+            if not is_file_eligible(s.name, rel_path):
+                continue
+
+            scanned_filenames.add(rel_path.lower())
+            file_matches: List[SearchMatchItem] = []
+            content = s.content or ""
+
+            for line_idx, line in enumerate(content.splitlines(), start=1):
+                if total_matches_count >= req.max_results:
+                    break
+                for m in compiled_re.finditer(line):
+                    col = m.start() + 1
+                    length = m.end() - m.start()
+                    file_matches.append(SearchMatchItem(
+                        line_number=line_idx,
+                        column=col,
+                        match_length=length,
+                        line_content=line[:250],
+                        match_start=m.start(),
+                        match_end=m.end(),
+                        field_name="code"
+                    ))
+                    total_matches_count += 1
+                    if total_matches_count >= req.max_results:
+                        break
+
+            if file_matches:
+                results.append(SearchFileResult(
+                    script_id=str(s.id),
+                    entity_id=str(s.id),
+                    entity_type="script",
+                    file_name=s.name,
+                    folder_path=f"/{folder_name}" if folder_name else "/",
+                    relative_path=rel_path,
+                    match_count=len(file_matches),
+                    matches=file_matches
+                ))
+
+        # Lokale Workspace-Dateien auf Festplatte
+        project = db.query(Project).filter(Project.id == project_id).first()
+        local_path = (project.config_json or {}).get("local_path") if project else None
+        if local_path and total_matches_count < req.max_results:
+            disk_path = Path(local_path).resolve()
+            if disk_path.exists() and disk_path.is_dir():
+                try:
+                    for root, dirs, files in os.walk(disk_path):
+                        dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ("node_modules", ".git", "__pycache__", ".venv")]
+                        for fname in files:
+                            if total_matches_count >= req.max_results:
+                                break
+                            full_f = Path(root) / fname
+                            try:
+                                rel_p = str(full_f.relative_to(disk_path)).replace("\\", "/")
+                            except Exception:
+                                rel_p = fname
+
+                            if rel_p.lower() in scanned_filenames or not is_file_eligible(fname, rel_p):
+                                continue
+
+                            try:
+                                if full_f.stat().st_size > 2 * 1024 * 1024:
+                                    continue
+                                file_text = full_f.read_text(encoding="utf-8", errors="ignore")
+                            except Exception:
+                                continue
+
+                            disk_matches: List[SearchMatchItem] = []
+                            for line_idx, line in enumerate(file_text.splitlines(), start=1):
+                                if total_matches_count >= req.max_results:
+                                    break
+                                for m in compiled_re.finditer(line):
+                                    col = m.start() + 1
+                                    length = m.end() - m.start()
+                                    disk_matches.append(SearchMatchItem(
+                                        line_number=line_idx,
+                                        column=col,
+                                        match_length=length,
+                                        line_content=line[:250],
+                                        match_start=m.start(),
+                                        match_end=m.end(),
+                                        field_name="code"
+                                    ))
+                                    total_matches_count += 1
+                                    if total_matches_count >= req.max_results:
+                                        break
+
+                            if disk_matches:
+                                sub_dir = str(Path(rel_p).parent).replace("\\", "/")
+                                sub_dir = "/" if sub_dir == "." else f"/{sub_dir}"
+                                results.append(SearchFileResult(
+                                    script_id=None,
+                                    entity_id=None,
+                                    entity_type="script",
+                                    file_name=fname,
+                                    folder_path=sub_dir,
+                                    relative_path=rel_p,
+                                    match_count=len(disk_matches),
+                                    matches=disk_matches
+                                ))
+                except Exception as e:
+                    logger.warning(f"Fehler bei Festplatten-Suche: {e}")
+    else:
+        project = db.query(Project).filter(Project.id == project_id).first()
+
+    # --------------------------------------------------------------------------
+    # BEREICH 2: TESTDATEN (DataPools, Tabellenspalten, Redis-Keys, SQL Queries)
+    # --------------------------------------------------------------------------
+    if scope_testdata and total_matches_count < req.max_results:
+        pools = db.query(DataPool).filter(
+            (DataPool.project_id == project_id) | (DataPool.project_id == None)
+        ).all()
+        for pool in pools:
+            pool_matches: List[SearchMatchItem] = []
+            texts_to_check = [
+                ("Name", pool.name or ""),
+                ("Beschreibung", pool.description or ""),
+                ("Ziel-Skript", pool.target_script_name or ""),
+                ("Format", pool.format or "")
+            ]
+            for col in (pool.columns or []):
+                texts_to_check.append((f"Spalte: {col.column_name}", f"{col.column_name} ({col.data_type}, Generator: {col.generator_type})"))
+            if pool.metadata_json:
+                if "query" in pool.metadata_json:
+                    texts_to_check.append(("SQL Query", str(pool.metadata_json["query"])))
+                if "connection_url" in pool.metadata_json:
+                    texts_to_check.append(("DB Connection", str(pool.metadata_json["connection_url"])))
+                if "redis_key" in pool.metadata_json:
+                    texts_to_check.append(("Redis Key", str(pool.metadata_json["redis_key"])))
+
+            for field_title, val_str in texts_to_check:
+                if not val_str:
+                    continue
+                for line_idx, line in enumerate(val_str.splitlines(), start=1):
+                    for m in compiled_re.finditer(line):
+                        pool_matches.append(SearchMatchItem(
+                            line_number=line_idx,
+                            column=m.start() + 1,
+                            match_length=m.end() - m.start(),
+                            line_content=f"[{field_title}] {line[:220]}",
+                            match_start=m.start() + len(field_title) + 3,
+                            match_end=m.end() + len(field_title) + 3,
+                            field_name=field_title
+                        ))
+                        total_matches_count += 1
+                        if total_matches_count >= req.max_results:
+                            break
+                    if total_matches_count >= req.max_results:
+                        break
+
+            if pool_matches:
+                results.append(SearchFileResult(
+                    script_id=None,
+                    entity_id=str(pool.id),
+                    entity_type="testdata",
+                    file_name=f"Pool: {pool.name}",
+                    folder_path="/Testdaten-Pools (Redis)",
+                    relative_path=f"datapools/{pool.name}",
+                    match_count=len(pool_matches),
+                    matches=pool_matches
+                ))
+
+        # Gespeicherte DB-Verbindungen & Connect-Strings
+        for conn in db.query(DatabaseConnection).all():
+            conn_matches: List[SearchMatchItem] = []
+            c_texts = [
+                ("DB-Name", conn.name or ""),
+                ("Connect-String", conn.connection_url or ""),
+                ("DB-Typ", conn.db_type or ""),
+                ("Beschreibung", conn.description or "")
+            ]
+            for field_title, val_str in c_texts:
+                if not val_str:
+                    continue
+                for line_idx, line in enumerate(val_str.splitlines(), start=1):
+                    for m in compiled_re.finditer(line):
+                        conn_matches.append(SearchMatchItem(
+                            line_number=line_idx,
+                            column=m.start() + 1,
+                            match_length=m.end() - m.start(),
+                            line_content=f"[{field_title}] {line[:220]}",
+                            match_start=m.start() + len(field_title) + 3,
+                            match_end=m.end() + len(field_title) + 3,
+                            field_name=field_title
+                        ))
+                        total_matches_count += 1
+                        if total_matches_count >= req.max_results:
+                            break
+                    if total_matches_count >= req.max_results:
+                        break
+
+            if conn_matches:
+                results.append(SearchFileResult(
+                    script_id=None,
+                    entity_id=str(conn.id),
+                    entity_type="testdata",
+                    file_name=f"Connect: {conn.name}",
+                    folder_path="/Testdaten (DB-Verbindungen)",
+                    relative_path=f"datapools/connections/{conn.name}",
+                    match_count=len(conn_matches),
+                    matches=conn_matches
+                ))
+
+    # --------------------------------------------------------------------------
+    # BEREICH 3: LASTTEST-SZENARIEN (Controller, Lastkurven, Staging, Gewichte)
+    # --------------------------------------------------------------------------
+    if scope_scenarios and total_matches_count < req.max_results:
+        scenarios = db.query(LoadtestScenario).filter(
+            LoadtestScenario.project_id == project_id
+        ).all()
+        for scen in scenarios:
+            scen_matches: List[SearchMatchItem] = []
+            texts = [
+                ("Szenario-Name", scen.name or ""),
+                ("Beschreibung", scen.description or ""),
+                ("Test-Typ", scen.test_type or ""),
+                ("Workload", f"{scen.workload_type} (Ziel: {scen.target_vus} VUs / {scen.target_tps or 0} TPS, Dauer: {scen.duration_minutes}m)")
+            ]
+            for s_dist in (scen.scripts_distribution_json or []):
+                s_name = s_dist.get("script_name") or s_dist.get("script_id") or ""
+                weight = s_dist.get("weight", 0)
+                engine = s_dist.get("engine", "k6")
+                texts.append((f"Skript: {s_name}", f"{s_name} ({engine}, {weight}%)"))
+            for idx, stage in enumerate(scen.stages_json or [], start=1):
+                texts.append((f"Stage {idx}", f"Dauer: {stage.get('duration')}, Ziel: {stage.get('target')} VUs"))
+
+            for field_title, val_str in texts:
+                if not val_str:
+                    continue
+                for line_idx, line in enumerate(val_str.splitlines(), start=1):
+                    for m in compiled_re.finditer(line):
+                        scen_matches.append(SearchMatchItem(
+                            line_number=line_idx,
+                            column=m.start() + 1,
+                            match_length=m.end() - m.start(),
+                            line_content=f"[{field_title}] {line[:220]}",
+                            match_start=m.start() + len(field_title) + 3,
+                            match_end=m.end() + len(field_title) + 3,
+                            field_name=field_title
+                        ))
+                        total_matches_count += 1
+                        if total_matches_count >= req.max_results:
+                            break
+                    if total_matches_count >= req.max_results:
+                        break
+
+            if scen_matches:
+                results.append(SearchFileResult(
+                    script_id=None,
+                    entity_id=str(scen.id),
+                    entity_type="scenario",
+                    file_name=f"Szenario: {scen.name}",
+                    folder_path="/Lasttest-Controller (Szenarien)",
+                    relative_path=f"scenarios/{scen.name}",
+                    match_count=len(scen_matches),
+                    matches=scen_matches
+                ))
+
+    # --------------------------------------------------------------------------
+    # BEREICH 4: SLAs & BACKLOG (SLA-Klassen, Metriken, Testkriterien, Tasks)
+    # --------------------------------------------------------------------------
+    if scope_sla and total_matches_count < req.max_results:
+        slas = db.query(SlaClass).filter(
+            (SlaClass.project_id == project_id) | (SlaClass.is_global == True)
+        ).all()
+        for sla in slas:
+            sla_matches: List[SearchMatchItem] = []
+            texts = [
+                ("SLA-Name", sla.name or ""),
+                ("Beschreibung", sla.description or ""),
+                ("Metriken", json.dumps(sla.metrics_json or {})),
+                ("Toleranz", json.dumps(sla.tolerance_json or {}))
+            ]
+            for field_title, val_str in texts:
+                if not val_str:
+                    continue
+                for line_idx, line in enumerate(val_str.splitlines(), start=1):
+                    for m in compiled_re.finditer(line):
+                        sla_matches.append(SearchMatchItem(
+                            line_number=line_idx,
+                            column=m.start() + 1,
+                            match_length=m.end() - m.start(),
+                            line_content=f"[{field_title}] {line[:220]}",
+                            match_start=m.start() + len(field_title) + 3,
+                            match_end=m.end() + len(field_title) + 3,
+                            field_name=field_title
+                        ))
+                        total_matches_count += 1
+                        if total_matches_count >= req.max_results:
+                            break
+                    if total_matches_count >= req.max_results:
+                        break
+
+            if sla_matches:
+                results.append(SearchFileResult(
+                    script_id=None,
+                    entity_id=str(sla.id),
+                    entity_type="sla",
+                    file_name=f"SLA: {sla.name}",
+                    folder_path="/Backlog & SLAs (Qualitätsziele)",
+                    relative_path=f"sla/{sla.name}",
+                    match_count=len(sla_matches),
+                    matches=sla_matches
+                ))
+
+        # Backlog Testkriterien & Tasks aus project.config_json
+        if project and project.config_json:
+            for crit in (project.config_json.get("test_criteria") or []):
+                c_title = crit.get("title") or crit.get("name") or "Kriterium"
+                c_matches: List[SearchMatchItem] = []
+                texts = [
+                    ("Testziel", c_title),
+                    ("Beschreibung", crit.get("description") or ""),
+                    ("Zielwert", str(crit.get("target_value") or ""))
+                ]
+                for field_title, val_str in texts:
+                    if not val_str:
+                        continue
+                    for line_idx, line in enumerate(val_str.splitlines(), start=1):
+                        for m in compiled_re.finditer(line):
+                            c_matches.append(SearchMatchItem(
+                                line_number=line_idx,
+                                column=m.start() + 1,
+                                match_length=m.end() - m.start(),
+                                line_content=f"[{field_title}] {line[:220]}",
+                                match_start=m.start() + len(field_title) + 3,
+                                match_end=m.end() + len(field_title) + 3,
+                                field_name=field_title
+                            ))
+                            total_matches_count += 1
+                            if total_matches_count >= req.max_results:
+                                break
+                        if total_matches_count >= req.max_results:
+                            break
+                if c_matches:
+                    results.append(SearchFileResult(
+                        script_id=None,
+                        entity_id=str(crit.get("id") or ""),
+                        entity_type="backlog",
+                        file_name=f"Ziel: {c_title}",
+                        folder_path="/Backlog (Testziele)",
+                        relative_path=f"backlog/criteria/{c_title}",
+                        match_count=len(c_matches),
+                        matches=c_matches
+                    ))
+
+            for task in (project.config_json.get("tasks") or []):
+                t_title = task.get("title") or "Aufgabe"
+                t_matches: List[SearchMatchItem] = []
+                texts = [
+                    ("Task", t_title),
+                    ("Beschreibung", task.get("description") or ""),
+                    ("Status", task.get("status") or "")
+                ]
+                for field_title, val_str in texts:
+                    if not val_str:
+                        continue
+                    for line_idx, line in enumerate(val_str.splitlines(), start=1):
+                        for m in compiled_re.finditer(line):
+                            t_matches.append(SearchMatchItem(
+                                line_number=line_idx,
+                                column=m.start() + 1,
+                                match_length=m.end() - m.start(),
+                                line_content=f"[{field_title}] {line[:220]}",
+                                match_start=m.start() + len(field_title) + 3,
+                                match_end=m.end() + len(field_title) + 3,
+                                field_name=field_title
+                            ))
+                            total_matches_count += 1
+                            if total_matches_count >= req.max_results:
+                                break
+                        if total_matches_count >= req.max_results:
+                            break
+                if t_matches:
+                    results.append(SearchFileResult(
+                        script_id=None,
+                        entity_id=str(task.get("id") or ""),
+                        entity_type="backlog",
+                        file_name=f"Task: {t_title}",
+                        folder_path="/Backlog (Kanban)",
+                        relative_path=f"backlog/tasks/{t_title}",
+                        match_count=len(t_matches),
+                        matches=t_matches
+                    ))
+
+    elapsed_ms = round((time.perf_counter() - start_t) * 1000, 2)
+    return ProjectSearchResponse(
+        query=q,
+        total_matches=total_matches_count,
+        file_count=len(results),
+        duration_ms=elapsed_ms,
+        results=results
+    )
+
+
+
 

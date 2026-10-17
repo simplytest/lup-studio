@@ -13,6 +13,7 @@ import { BacklogSidebar } from './components/backlog/backlog_sidebar.js';
 import { ClusterMonitor } from './components/cluster_monitor/cluster_monitor.js';
 import { DatapoolsView } from './components/datapools/datapools_view.js';
 import { LoadtestControllerView } from './components/controller/loadtest_controller_view.js';
+import { SearchView } from './components/search/search_view.js';
 import { themeService } from './services/theme_service.js';
 
 class App {
@@ -68,15 +69,17 @@ class App {
     );
     this.activityBar.render(this.activityBarContainer);
 
-    // 4. Sidebar Wrapper initialisieren (für Explorer, Backlog, Cluster, Datapools und Controller-Sidebar)
+    // 4. Sidebar Wrapper initialisieren (für Explorer, Search, Backlog, Cluster, Datapools und Controller-Sidebar)
     this.sidebarContainer.innerHTML = `
       <div id="explorer-sidebar-view" class="h-full"></div>
+      <div id="search-sidebar-view" class="h-full hidden"></div>
       <div id="backlog-sidebar-view" class="h-full hidden"></div>
       <div id="cluster-sidebar-view" class="h-full hidden"></div>
       <div id="datapools-sidebar-view" class="h-full hidden"></div>
       <div id="controller-sidebar-view" class="h-full hidden"></div>
     `;
     this.explorerSidebarContainer = document.getElementById('explorer-sidebar-view');
+    this.searchSidebarContainer = document.getElementById('search-sidebar-view');
     this.backlogSidebarContainer = document.getElementById('backlog-sidebar-view');
     this.clusterSidebarContainer = document.getElementById('cluster-sidebar-view');
     this.datapoolsSidebarContainer = document.getElementById('datapools-sidebar-view');
@@ -84,6 +87,9 @@ class App {
 
     this.datapoolsView = new DatapoolsView();
     this.loadtestControllerView = new LoadtestControllerView();
+    this.searchView = new SearchView({
+      onSelectMatch: (matchInfo) => this.handleSearchMatchSelect(matchInfo)
+    });
 
     // 4a. Projekt-Explorer initialisieren
     this.explorer = new Explorer(
@@ -933,6 +939,11 @@ class App {
       return;
     }
 
+    if (viewId === 'search') {
+      this.openSearchView();
+      return;
+    }
+
     if (viewId === 'explorer') {
       this.openExplorerView();
       return;
@@ -949,6 +960,7 @@ class App {
     if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.add('hidden');
     if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
     if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
+    if (this.searchSidebarContainer) this.searchSidebarContainer.classList.add('hidden');
 
     if (this.backlogContainer) this.backlogContainer.classList.add('hidden');
     if (this.clusterMonitorContainer) this.clusterMonitorContainer.classList.add('hidden');
@@ -973,6 +985,7 @@ class App {
     if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.add('hidden');
     if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
     if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
+    if (this.searchSidebarContainer) this.searchSidebarContainer.classList.add('hidden');
     if (this.backlogSidebarContainer) {
       this.backlogSidebarContainer.classList.remove('hidden');
       if (this.backlogSidebar) {
@@ -1008,6 +1021,7 @@ class App {
     if (this.backlogSidebarContainer) this.backlogSidebarContainer.classList.add('hidden');
     if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
     if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
+    if (this.searchSidebarContainer) this.searchSidebarContainer.classList.add('hidden');
     if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.remove('hidden');
 
     if (this.editorContainer) this.editorContainer.classList.add('hidden');
@@ -1037,6 +1051,7 @@ class App {
     if (this.backlogSidebarContainer) this.backlogSidebarContainer.classList.add('hidden');
     if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.add('hidden');
     if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
+    if (this.searchSidebarContainer) this.searchSidebarContainer.classList.add('hidden');
     if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.remove('hidden');
 
     if (this.editorContainer) this.editorContainer.classList.add('hidden');
@@ -1064,6 +1079,7 @@ class App {
     if (this.backlogSidebarContainer) this.backlogSidebarContainer.classList.add('hidden');
     if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.add('hidden');
     if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
+    if (this.searchSidebarContainer) this.searchSidebarContainer.classList.add('hidden');
     if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.remove('hidden');
 
     if (this.editorContainer) this.editorContainer.classList.add('hidden');
@@ -1085,6 +1101,128 @@ class App {
     }
     if (this.statusBar) {
       this.statusBar.setActiveFile('Lasttest-Controller (Szenario Studio)');
+    }
+  }
+
+  openSearchView() {
+    this.sidebarContainer.classList.remove('hidden');
+    if (this.explorerSidebarContainer) this.explorerSidebarContainer.classList.add('hidden');
+    if (this.backlogSidebarContainer) this.backlogSidebarContainer.classList.add('hidden');
+    if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.add('hidden');
+    if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
+    if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
+    if (this.searchSidebarContainer) this.searchSidebarContainer.classList.remove('hidden');
+
+    // In VS Code bleibt der zentrale Editor geöffnet
+    if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
+    if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
+    if (this.backlogContainer) this.backlogContainer.classList.add('hidden');
+    if (this.clusterMonitorContainer) this.clusterMonitorContainer.classList.add('hidden');
+    if (this.datapoolsContainer) this.datapoolsContainer.classList.add('hidden');
+    if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
+    if (this.clusterMonitor) this.clusterMonitor.destroy();
+
+    const activeTab = this.tabBar.getActiveTab();
+    if (activeTab) {
+      this.handleTabChange(activeTab);
+    } else if (this.editorContainer) {
+      this.editorContainer.classList.remove('hidden');
+    }
+
+    if (this.searchView) {
+      const project = this.activeProject || this.explorer?.activeProject || (this.explorer?.projects && this.explorer.projects[0]) || null;
+      this.searchView.setProject(project);
+      this.searchView.mount(this.searchSidebarContainer);
+    }
+
+    if (this.statusBar) {
+      this.statusBar.setActiveFile('Projektweite Suche');
+    }
+  }
+
+  async handleSearchMatchSelect({ scriptId, entityId, entityType = 'script', fileName, relativePath, lineNumber, column, matchLength, project }) {
+    const proj = project || this.activeProject || this.explorer?.activeProject || (this.explorer?.projects && this.explorer.projects[0]);
+
+    // 1. Navigation zu Testdaten
+    if (entityType === 'testdata') {
+      if (this.activityBar) {
+        this.activityBar.setActive('datapools', this.activityBarContainer);
+      }
+      return;
+    }
+
+    // 2. Navigation zu Lasttest-Szenarien
+    if (entityType === 'scenario') {
+      if (this.activityBar) {
+        this.activityBar.setActive('controller', this.activityBarContainer);
+      }
+      return;
+    }
+
+    // 3. Navigation zu SLAs & Backlog
+    if (entityType === 'sla' || entityType === 'backlog') {
+      if (this.activityBar) {
+        this.activityBar.setActive('backlog', this.activityBarContainer);
+      }
+      return;
+    }
+
+    // 4. Skript im Monaco Editor öffnen und zur Zeile navigieren
+    let script = null;
+
+    if (proj) {
+      if (scriptId) {
+        // Skript aus Projekt suchen oder laden
+        const findInList = (list) => (list || []).find(s => s.id === scriptId);
+        script = findInList(proj.scripts);
+        if (!script && proj.folders) {
+          const searchFolders = (folders) => {
+            for (const f of (folders || [])) {
+              const found = findInList(f.scripts);
+              if (found) return found;
+              const sub = searchFolders(f.subfolders);
+              if (sub) return sub;
+            }
+            return null;
+          };
+          script = searchFolders(proj.folders);
+        }
+
+        if (!script) {
+          try {
+            const token = localStorage.getItem('luprunner_token');
+            const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
+            const res = await fetch(`/api/v1/projects/${proj.id}/scripts/${scriptId}`, { headers });
+            if (res.ok) {
+              script = await res.json();
+            }
+          } catch (e) {
+            console.error('[Search] Fehler beim Nachladen des Skripts:', e);
+          }
+        }
+      } else if (fileName) {
+        script = (proj.scripts || []).find(s => s.name === fileName);
+      }
+    }
+
+    if (script) {
+      this.handleScriptSelect(script, proj);
+
+      // Zentralen Editor anzeigen
+      if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
+      if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
+      if (this.backlogContainer) this.backlogContainer.classList.add('hidden');
+      if (this.clusterMonitorContainer) this.clusterMonitorContainer.classList.add('hidden');
+      if (this.datapoolsContainer) this.datapoolsContainer.classList.add('hidden');
+      if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
+      if (this.editorContainer) this.editorContainer.classList.remove('hidden');
+
+      // Nach kurzer Render-Pause zu Zeile springen und Treffer markieren
+      setTimeout(() => {
+        if (this.editor) {
+          this.editor.goToLine(lineNumber, column, matchLength);
+        }
+      }, 80);
     }
   }
 }

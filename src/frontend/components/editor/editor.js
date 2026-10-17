@@ -1449,6 +1449,32 @@ ${thresholdLines.join(',\n')}
   }
 
   /**
+   * Navigiert den Monaco Editor zu einer bestimmten Zeile und Spalte und markiert den Treffer
+   */
+  goToLine(lineNumber, column = 1, length = 0) {
+    if (!lineNumber) return;
+    const isJmx = (this.currentFilename || '').endsWith('.jmx');
+    if (isJmx && this.jmeterViewMode === 'tree') {
+      this.jmeterViewMode = 'code';
+      this.updateViewModes();
+    }
+    if (this.monacoInstance) {
+      this.monacoInstance.revealLineInCenter(lineNumber);
+      if (length > 0) {
+        this.monacoInstance.setSelection({
+          startLineNumber: lineNumber,
+          startColumn: column,
+          endLineNumber: lineNumber,
+          endColumn: column + length
+        });
+      } else {
+        this.monacoInstance.setPosition({ lineNumber, column });
+      }
+      this.monacoInstance.focus();
+    }
+  }
+
+  /**
    * Öffnet das Kontext-Modal zum Ersetzen des markierten Werts mit TDM-Testdaten
    */
   async openReplaceWithTestdataModal(selectedText, selection) {

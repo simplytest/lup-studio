@@ -846,6 +846,7 @@ html.light .app-header {
 #datapools-inspector-container > div > div:first-child,
 #backlog-sidebar-view > div > div:first-child,
 #backlog-sidebar-wrap > div:first-of-type,
+#search-sidebar-view > div > div:first-child,
 #explorer-sidebar-view .explorer-header {
   border-top: none !important;
   background-color: var(--header-neutral-bg, var(--panel-header-bg)) !important;
@@ -870,6 +871,7 @@ html.light #datapools-wizard-header,
 html.light #datapools-inspector-container > div > div:first-child,
 html.light #backlog-sidebar-view > div > div:first-child,
 html.light #backlog-sidebar-wrap > div:first-of-type,
+html.light #search-sidebar-view > div > div:first-child,
 html.light #explorer-sidebar-view .explorer-header {
   border-top: none !important;
   background-color: var(--header-neutral-bg, #e5e7eb) !important;
