@@ -16,6 +16,7 @@ export class Editor {
     this.onSaveShortcut = onSaveShortcut;
     this.onSaveAsShortcut = onSaveAsShortcut;
     this.monacoInstance = null;
+    this.diffEditorInstance = null;
     this.currentCode = '';
     this.currentFilename = 'main.js';
     this.isSilentUpdate = false;
@@ -1314,6 +1315,7 @@ ${thresholdLines.join(',\n')}
   }
 
   setContent(code = '', filename = 'script.js') {
+    this.hideDiff();
     this.currentCode = code;
     this.currentFilename = filename;
 
@@ -1446,6 +1448,60 @@ ${thresholdLines.join(',\n')}
         if (this.monacoInstance) this.monacoInstance.layout();
       });
     }
+    if (this.diffEditorInstance) {
+      this.diffEditorInstance.layout();
+    }
+  }
+
+  showDiff(filePath, oldContent = '', newContent = '', isStaged = false) {
+    if (!this.container) return;
+    const monacoHost = this.container.querySelector('#monaco-host');
+    const diffHost = this.container.querySelector('#monaco-diff-host');
+    const visualHost = this.container.querySelector('#jmeter-visual-host');
+    const codeToolbarHost = this.container.querySelector('#jmeter-code-toolbar-host');
+
+    if (monacoHost) monacoHost.classList.add('hidden');
+    if (visualHost) visualHost.classList.add('hidden');
+    if (codeToolbarHost) codeToolbarHost.classList.add('hidden');
+    if (diffHost) diffHost.classList.remove('hidden');
+
+    if (!this.diffEditorInstance && window.monaco) {
+      const isLight = document.documentElement.classList.contains('light');
+      this.diffEditorInstance = window.monaco.editor.createDiffEditor(diffHost, {
+        theme: isLight ? 'vs' : 'vs-dark',
+        automaticLayout: true,
+        fontSize: 13,
+        fontFamily: "Menlo, Monaco, 'Courier New', monospace",
+        readOnly: true,
+        renderSideBySide: true,
+        scrollBeyondLastLine: false
+      });
+
+      window.addEventListener('theme-changed', (e) => {
+        if (this.diffEditorInstance && window.monaco) {
+          window.monaco.editor.setTheme(e.detail.theme === 'light' ? 'vs' : 'vs-dark');
+        }
+      });
+    }
+
+    if (this.diffEditorInstance && window.monaco) {
+      const lang = this.detectLanguage(filePath);
+      const originalModel = window.monaco.editor.createModel(oldContent, lang);
+      const modifiedModel = window.monaco.editor.createModel(newContent, lang);
+      this.diffEditorInstance.setModel({
+        original: originalModel,
+        modified: modifiedModel
+      });
+      this.diffEditorInstance.layout();
+    }
+  }
+
+  hideDiff() {
+    if (!this.container) return;
+    const diffHost = this.container.querySelector('#monaco-diff-host');
+    if (diffHost) diffHost.classList.add('hidden');
+    this.updateViewModes();
+    if (this.monacoInstance) this.monacoInstance.layout();
   }
 
   /**

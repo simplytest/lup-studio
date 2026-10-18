@@ -219,7 +219,9 @@ export function renderLoadtestControllerSidebarTemplate({
   scenarios = [],
   selectedScenarioId = null,
   searchQuery = '',
-  activeProject = null
+  activeProject = null,
+  presetsExpanded = true,
+  scenariosExpanded = true
 }) {
   const filtered = scenarios.filter(s => {
     if (!searchQuery) return true;
@@ -228,20 +230,22 @@ export function renderLoadtestControllerSidebarTemplate({
   });
 
   return `
-    <div class="h-full flex flex-col bg-[var(--bg-main)] select-none">
-      <!-- 1. Header (Dunkler, neutral User Rule 4) -->
-      <div class="h-10 px-3 bg-[#121216] dark:bg-[#121216] light:bg-[#e5e7eb] border-b border-[var(--border-color)] flex items-center justify-between shrink-0">
+    <div id="loadtest-sidebar-root" class="h-full flex flex-col bg-[var(--bg-main)] select-none relative" style="width: 100%;">
+      <!-- 1. Header (Dunkler, neutral User Rule 4 via main.css) -->
+      <div id="loadtest-sidebar-header" class="h-10 px-3 border-b border-[var(--border-color)] flex items-center justify-between shrink-0">
         <div class="flex items-center gap-2">
-          <i data-lucide="crosshair" class="w-4 h-4 text-red-400"></i>
+          <i data-lucide="crosshair" class="w-4 h-4 text-sky-400"></i>
           <span class="text-xs font-bold tracking-wider text-[var(--text-main)] uppercase">Szenarien</span>
           <span class="text-[10px] bg-[var(--bg-card)] px-1.5 py-0.2 rounded border border-[var(--border-color)] text-[var(--text-muted)] font-mono">
             ${scenarios.length}
           </span>
         </div>
-        <button id="btn-new-scenario" class="p-1 hover:bg-[var(--bg-card)] rounded text-xs text-sky-400 hover:text-sky-300 transition-colors flex items-center gap-1 font-medium" title="Neues Lasttest-Szenario anlegen">
-          <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-          <span>Neu</span>
-        </button>
+        <div class="flex items-center gap-1">
+          <button id="btn-new-scenario" class="px-2 py-0.5 bg-sky-600/20 hover:bg-sky-600/30 text-sky-400 border border-sky-500/30 rounded text-xs font-medium flex items-center gap-1 transition-colors" title="Neues Lasttest-Szenario anlegen">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            <span>Neu</span>
+          </button>
+        </div>
       </div>
 
       <!-- 2. Suche / Filter -->
@@ -263,63 +267,132 @@ export function renderLoadtestControllerSidebarTemplate({
         </div>
       </div>
 
-      <!-- 3. Szenario Liste -->
-      <div class="flex-1 overflow-y-auto p-2 space-y-1.5">
-        ${filtered.length === 0 ? `
-          <div class="text-center py-8 text-[var(--text-muted)] text-xs">
-            <i data-lucide="inbox" class="w-8 h-8 mx-auto mb-2 opacity-30"></i>
-            <p>${searchQuery ? 'Keine Szenarien gefunden' : 'Noch keine Szenarien angelegt'}</p>
-            <button id="btn-new-scenario-empty" class="mt-3 px-3 py-1 bg-sky-600/20 text-sky-400 hover:bg-sky-600/30 rounded border border-sky-500/30 text-xs transition-colors">
-              + Erstes Szenario erstellen
-            </button>
+      <!-- 3. Tree View Navigation (User Rule 4) -->
+      <div class="flex-1 overflow-y-auto p-2 space-y-2.5 font-sans text-xs">
+        
+        <!-- Ast 1: Lasttest-Profile / Vorlagen -->
+        <div class="tree-section space-y-1">
+          <div 
+            class="tree-node-group flex items-center justify-between px-1.5 py-1 rounded hover:bg-[var(--bg-card)] cursor-pointer text-[var(--text-muted)] hover:text-[var(--text-main)] select-none transition-colors" 
+            id="btn-toggle-presets-tree"
+            title="Klicken zum Ein-/Ausklappen der Profile"
+          >
+            <div class="flex items-center gap-1.5 font-semibold text-[11px] uppercase tracking-wider">
+              <i data-lucide="${presetsExpanded ? 'chevron-down' : 'chevron-right'}" class="w-3.5 h-3.5 text-[var(--text-subtle)]"></i>
+              <i data-lucide="layers" class="w-3.5 h-3.5 text-indigo-400"></i>
+              <span>Profile & Vorlagen</span>
+            </div>
+            <span class="text-[10px] bg-[var(--bg-card)] px-1.5 rounded border border-[var(--border-color)] text-[var(--text-muted)] font-mono">
+              ${PRESET_CONFIGS.length}
+            </span>
           </div>
-        ` : filtered.map(s => {
-          const isSelected = s.id === selectedScenarioId;
-          const scriptsCount = (s.scripts_distribution || []).length;
-          return `
-            <div 
-              class="scenario-tree-item p-2.5 rounded-md border cursor-pointer transition-all flex flex-col gap-1.5 group ${
-                isSelected 
-                  ? 'bg-sky-500/10 border-sky-500/50 text-[var(--text-main)] shadow-sm' 
-                  : 'bg-[var(--bg-card)]/60 border-[var(--border-color)] hover:border-[var(--border-color)]/80 hover:bg-[var(--bg-card)] text-[var(--text-muted)] hover:text-[var(--text-main)]'
-              }"
-              data-scenario-id="${s.id}"
-            >
-              <div class="flex items-start justify-between gap-2">
-                <span class="font-semibold text-xs truncate text-[var(--text-main)]" title="${escapeHtml(s.name)}">
-                  ${escapeHtml(s.name)}
-                </span>
-                <div class="flex items-center gap-1 shrink-0">
-                  ${getPresetBadge(s.test_type)}
+
+          ${presetsExpanded ? `
+            <div class="pl-3.5 space-y-0.5 border-l border-[var(--border-color)]/60 ml-2">
+              ${PRESET_CONFIGS.map(p => `
+                <div 
+                  class="preset-tree-item flex items-center justify-between px-2 py-1.5 rounded hover:bg-[var(--bg-card)] cursor-pointer text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors group"
+                  data-preset-type="${p.type}"
+                  title="${escapeHtml(p.desc)}"
+                >
+                  <div class="flex items-center gap-2 min-w-0">
+                    <i data-lucide="${p.icon}" class="w-3.5 h-3.5 text-${p.color}-400 shrink-0"></i>
+                    <div class="truncate flex flex-col">
+                      <span class="text-xs text-[var(--text-main)] group-hover:text-sky-300">${escapeHtml(p.title)}</span>
+                      <span class="text-[10px] text-[var(--text-subtle)] font-mono">${escapeHtml(p.subtitle)}</span>
+                    </div>
+                  </div>
                   <button 
-                    class="btn-delete-scenario opacity-0 group-hover:opacity-100 p-0.5 hover:text-red-400 transition-opacity" 
-                    data-scenario-id="${s.id}" 
-                    title="Szenario löschen"
+                    class="btn-create-from-preset opacity-0 group-hover:opacity-100 p-1 hover:bg-sky-500/20 text-sky-400 rounded transition-opacity" 
+                    data-preset-type="${p.type}" 
+                    title="Neues Szenario mit Profil '${escapeHtml(p.title)}' erstellen"
                   >
-                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    <i data-lucide="plus" class="w-3 h-3"></i>
                   </button>
                 </div>
-              </div>
-
-              <div class="flex items-center gap-2 text-[11px] text-[var(--text-muted)] font-mono">
-                <span class="flex items-center gap-1 text-sky-400">
-                  <i data-lucide="users" class="w-3 h-3"></i>
-                  ${s.target_vus || 0} ${s.workload_type === 'tps' ? 'TPS' : 'VUs'}
-                </span>
-                <span>•</span>
-                <span class="flex items-center gap-1">
-                  <i data-lucide="clock" class="w-3 h-3"></i>
-                  ${s.duration_minutes || 0}m
-                </span>
-                <span>•</span>
-                <span class="flex items-center gap-1">
-                  <i data-lucide="file-code" class="w-3 h-3"></i>
-                  ${scriptsCount} Skripte
-                </span>
-              </div>
+              `).join('')}
             </div>
-          `;
-        }).join('')}
+          ` : ''}
+        </div>
+
+        <!-- Ast 2: Projekt-Szenarien -->
+        <div class="tree-section space-y-1">
+          <div 
+            class="tree-node-group flex items-center justify-between px-1.5 py-1 rounded hover:bg-[var(--bg-card)] cursor-pointer text-[var(--text-muted)] hover:text-[var(--text-main)] select-none transition-colors" 
+            id="btn-toggle-scenarios-tree"
+            title="Klicken zum Ein-/Ausklappen der Projekt-Szenarien"
+          >
+            <div class="flex items-center gap-1.5 font-semibold text-[11px] uppercase tracking-wider">
+              <i data-lucide="${scenariosExpanded ? 'chevron-down' : 'chevron-right'}" class="w-3.5 h-3.5 text-[var(--text-subtle)]"></i>
+              <i data-lucide="folder" class="w-3.5 h-3.5 text-amber-400"></i>
+              <span>${escapeHtml(activeProject?.name || 'Szenarien')}</span>
+            </div>
+            <span class="text-[10px] bg-[var(--bg-card)] px-1.5 rounded border border-[var(--border-color)] text-[var(--text-muted)] font-mono">
+              ${filtered.length}
+            </span>
+          </div>
+
+          ${scenariosExpanded ? `
+            <div class="pl-2 space-y-1 border-l border-[var(--border-color)]/60 ml-2">
+              ${filtered.length === 0 ? `
+                <div class="text-center py-4 text-[var(--text-muted)] text-[11px]">
+                  <p>${searchQuery ? 'Keine Szenarien gefunden' : 'Noch keine Szenarien angelegt'}</p>
+                  <button id="btn-new-scenario-empty" class="mt-2 px-2.5 py-1 bg-sky-600/20 text-sky-400 hover:bg-sky-600/30 rounded border border-sky-500/30 text-[11px] transition-colors">
+                    + Erstes Szenario anlegen
+                  </button>
+                </div>
+              ` : filtered.map(s => {
+                const isSelected = s.id === selectedScenarioId;
+                const scriptsCount = (s.scripts_distribution || []).length;
+                const pConfig = PRESET_CONFIGS.find(x => x.type === s.test_type) || PRESET_CONFIGS[6];
+                return `
+                  <div 
+                    class="scenario-tree-item p-2 rounded border cursor-pointer transition-all flex flex-col gap-1 group ${
+                      isSelected 
+                        ? 'bg-sky-500/15 border-sky-500/50 text-[var(--text-main)] shadow-sm' 
+                        : 'bg-[var(--bg-card)]/50 border-[var(--border-color)] hover:border-[var(--border-color)]/80 hover:bg-[var(--bg-card)] text-[var(--text-muted)] hover:text-[var(--text-main)]'
+                    }"
+                    data-scenario-id="${s.id}"
+                  >
+                    <div class="flex items-center justify-between gap-1">
+                      <div class="flex items-center gap-1.5 truncate">
+                        <i data-lucide="${pConfig.icon}" class="w-3.5 h-3.5 text-${pConfig.color}-400 shrink-0"></i>
+                        <span class="font-medium text-xs truncate ${isSelected ? 'text-[var(--text-main)] font-semibold' : ''}" title="${escapeHtml(s.name)}">
+                          ${escapeHtml(s.name)}
+                        </span>
+                      </div>
+                      <div class="flex items-center gap-0.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <button 
+                          class="btn-clone-scenario p-0.5 hover:text-sky-400 transition-colors" 
+                          data-scenario-id="${s.id}" 
+                          title="Szenario duplizieren"
+                        >
+                          <i data-lucide="copy" class="w-3 h-3"></i>
+                        </button>
+                        <button 
+                          class="btn-delete-scenario p-0.5 hover:text-rose-400 transition-colors" 
+                          data-scenario-id="${s.id}" 
+                          title="Szenario löschen"
+                        >
+                          <i data-lucide="trash-2" class="w-3 h-3"></i>
+                        </button>
+                      </div>
+                    </div>
+
+                    <div class="flex items-center gap-1.5 text-[10px] text-[var(--text-muted)] font-mono pl-5">
+                      <span class="text-sky-400 font-semibold">${s.target_vus || 0} ${s.workload_type === 'tps' ? 'TPS' : 'VUs'}</span>
+                      <span>•</span>
+                      <span>${s.duration_minutes || 0}m</span>
+                      <span>•</span>
+                      <span>${scriptsCount} Skripte</span>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : ''}
+        </div>
+
       </div>
 
       <!-- 4. Footer Info -->
@@ -344,6 +417,8 @@ export function renderLoadtestControllerMainTemplate({
   scripts = [],
   agents = [],
   slas = [],
+  releases = [],
+  selectedReleaseId = null,
   activeProject = null,
   isSaving = false,
   isRunning = false,
@@ -380,14 +455,22 @@ export function renderLoadtestControllerMainTemplate({
     abort_on_agent_failure: true
   };
 
+  // Strikt auf ausführbare Lasttestskripte filtern (.js, .ts, .jmx), niemals HARs
+  const cleanScripts = (scripts || []).filter(sc => {
+    const name = (sc.name || '').toLowerCase();
+    const isExecutable = name.endsWith('.js') || name.endsWith('.ts') || name.endsWith('.jmx');
+    const isCompanion = name.endsWith('.har') || name.endsWith('.recipe.json') || name.endsWith('.events.json') || name.endsWith('.manifest.json');
+    return isExecutable && !isCompanion;
+  });
+
   // Sum of weights
   const totalWeight = scriptsDist.reduce((acc, s) => acc + (parseFloat(s.weight_percent) || 0), 0);
   const isWeightValid = Math.abs(totalWeight - 100) < 0.1 || scriptsDist.length === 0;
 
   return `
     <div class="h-full flex flex-col bg-[var(--bg-main)] overflow-hidden">
-      <!-- 1. Header Toolbar (Dunkler, neutral User Rule 4) -->
-      <div class="h-12 px-4 bg-[#121216] dark:bg-[#121216] light:bg-[#e5e7eb] border-b border-[var(--border-color)] flex items-center justify-between shrink-0 gap-3">
+      <!-- 1. Header Toolbar (Dunkler, neutral User Rule 4 via main.css) -->
+      <div id="loadtest-main-header" class="h-12 px-4 border-b border-[var(--border-color)] flex items-center justify-between shrink-0 gap-3">
         <div class="flex items-center gap-3 min-w-0">
           <div class="flex items-center gap-2">
             <i data-lucide="target" class="w-4 h-4 text-red-400 shrink-0"></i>
@@ -606,7 +689,7 @@ export function renderLoadtestControllerMainTemplate({
 
           <!-- Stufen-Tabelle & Phasen-Editor -->
           <div class="bg-[var(--bg-card)] rounded-lg border border-[var(--border-color)] overflow-hidden shadow-sm">
-            <div class="h-10 px-4 bg-[#121216] dark:bg-[#121216] light:bg-[#e5e7eb] border-b border-[var(--border-color)] flex items-center justify-between">
+            <div class="h-10 px-4 bg-[var(--bg-elevated)] border-b border-[var(--border-color)] flex items-center justify-between">
               <span class="text-xs font-bold text-[var(--text-main)] flex items-center gap-1.5">
                 <i data-lucide="layers" class="w-4 h-4 text-sky-400"></i>
                 Stufen-Definition (Stages Timeline)
@@ -693,6 +776,51 @@ export function renderLoadtestControllerMainTemplate({
         <!-- TAB 3: WORKLOAD & SKRIPT-MIX (MULTI-SKRIPT-VERTEILUNG) -->
         <!-- ============================================================== -->
         <div id="tab-content-scripts" class="${activeTab === 'scripts' ? 'block' : 'hidden'} space-y-6">
+          <!-- Release Snapshot Header / Selector -->
+          <div class="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] shadow-sm">
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded-lg bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400 shrink-0">
+                <i data-lucide="tag" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <div class="text-xs font-bold text-[var(--text-main)] flex items-center gap-2">
+                  <span>Freigegebener Release-Stand (SPoT)</span>
+                  ${releases && releases.length > 0 ? `
+                    <span class="text-[10px] px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-mono font-semibold">
+                      VERIFIZIERT
+                    </span>
+                  ` : `
+                    <span class="text-[10px] px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30 font-mono font-semibold">
+                      KEIN RELEASE
+                    </span>
+                  `}
+                </div>
+                <p class="text-[11px] text-[var(--text-muted)] mt-0.5">
+                  Für Lasttests werden ausschließlich fertige, über "In DB freigeben" gesicherte Skripte aus PostgreSQL verwendet.
+                </p>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2.5">
+              ${releases && releases.length > 0 ? `
+                <div class="flex items-center gap-1.5">
+                  <span class="text-[11px] text-[var(--text-muted)] font-medium">Version:</span>
+                  <select id="select-controller-release" class="bg-[var(--bg-main)] border border-[var(--border-color)] text-xs text-[var(--text-main)] rounded px-2.5 py-1.5 font-mono focus:outline-none focus:border-sky-500">
+                    ${releases.map(r => `
+                      <option value="${r.id}" ${r.id === selectedReleaseId ? 'selected' : ''}>
+                        ${escapeHtml(r.version)} (${r.git_commit_hash ? r.git_commit_hash.substring(0, 7) : 'n/a'}) • ${r.scripts_count} Skripte
+                      </option>
+                    `).join('')}
+                  </select>
+                </div>
+              ` : ''}
+              <button id="btn-release-new-version" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-xs font-semibold shadow-sm flex items-center gap-1.5 transition-colors" title="Neuen Stand in PostgreSQL freigeben">
+                <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i>
+                <span>Stand freigeben (Release)</span>
+              </button>
+            </div>
+          </div>
+
           <div class="flex items-center justify-between">
             <div>
               <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1.5">
@@ -741,16 +869,24 @@ export function renderLoadtestControllerMainTemplate({
                 </tr>
               </thead>
               <tbody class="divide-y divide-[var(--border-color)]">
-                ${scripts.length === 0 ? `
+                ${cleanScripts.length === 0 ? `
                   <tr>
-                    <td colspan="6" class="py-6 text-center text-xs text-[var(--text-muted)]">
-                      Keine Skripte im Projekt vorhanden. Erstellen oder importieren Sie zuerst ein Skript im Explorer.
+                    <td colspan="6" class="py-10 text-center text-xs text-[var(--text-muted)]">
+                      <div class="max-w-md mx-auto space-y-2">
+                        <i data-lucide="shield-alert" class="w-8 h-8 text-amber-400 mx-auto opacity-70"></i>
+                        <p class="font-semibold text-[var(--text-main)] text-sm">
+                          Keine lauffähigen Skripte verfügbar
+                        </p>
+                        <p class="text-xs text-[var(--text-muted)]">
+                          HAR-Dateien und Aufnahmen sind keine ausführbaren Lasttests. Erstellen Sie zuerst im Explorer oder HAR Studio ein fertiges Skript (.js, .jmx).
+                        </p>
+                      </div>
                     </td>
                   </tr>
-                ` : scripts.map(sc => {
-                  const distItem = scriptsDist.find(d => d.script_id === sc.id);
-                  const isChecked = !!distItem;
-                  const weight = distItem ? distItem.weight_percent : 0;
+                ` : cleanScripts.map(sc => {
+                    const distItem = scriptsDist.find(d => d.script_id === sc.id);
+                    const isChecked = !!distItem;
+                    const weight = distItem ? distItem.weight_percent : 0;
                   const isJmeter = (sc.name || '').endsWith('.jmx');
                   const scriptVus = Math.round((scenario.target_vus || 100) * (weight / 100));
 
@@ -1068,15 +1204,20 @@ export function renderLoadtestControllerInspectorTemplate({
 
   return `
     <div class="h-full flex flex-col bg-[var(--bg-main)] select-none overflow-hidden">
-      <!-- 1. Header (Dunkler, neutral User Rule 4) -->
-      <div class="h-10 px-3 bg-[#121216] dark:bg-[#121216] light:bg-[#e5e7eb] border-b border-[var(--border-color)] flex items-center justify-between shrink-0">
+      <!-- 1. Header (Dunkler, neutral User Rule 4 via main.css) -->
+      <div id="loadtest-inspector-header" class="h-10 px-3 border-b border-[var(--border-color)] flex items-center justify-between shrink-0">
         <div class="flex items-center gap-2">
           <i data-lucide="cpu" class="w-4 h-4 text-indigo-400"></i>
           <span class="text-xs font-bold tracking-wider text-[var(--text-main)] uppercase">Kapazitäts-Rechner</span>
         </div>
-        <button id="btn-recalculate-capacity" class="p-1 hover:bg-[var(--bg-card)] rounded text-[var(--text-muted)] hover:text-sky-400 transition-colors" title="Neu berechnen">
-          <i data-lucide="${isLoading ? 'loader-2' : 'refresh-cw'}" class="w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}"></i>
-        </button>
+        <div class="flex items-center gap-1">
+          <button id="btn-recalculate-capacity" class="p-1 hover:bg-[var(--bg-card)] rounded text-[var(--text-muted)] hover:text-sky-400 transition-colors" title="Neu berechnen">
+            <i data-lucide="${isLoading ? 'loader-2' : 'refresh-cw'}" class="w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}"></i>
+          </button>
+          <button id="btn-close-inspector" class="p-1 hover:bg-[var(--bg-card)] rounded text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors" title="Inspector schließen">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
       </div>
 
       <!-- 2. Inhalt -->

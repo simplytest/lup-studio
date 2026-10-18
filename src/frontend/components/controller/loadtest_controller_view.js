@@ -31,16 +31,46 @@ export class LoadtestControllerView {
     this.scripts = [];
     this.agents = [];
     this.slas = [];
+    this.releases = [];
+    this.selectedReleaseId = null;
 
     // UI & Splitter State
     this.searchQuery = '';
-    this.sidebarWidth = 280;
-    this.inspectorWidth = 320;
+    this.sidebarWidth = parseInt(localStorage.getItem('luprunner_controller_sidebar_width') || '280', 10);
+    this.inspectorWidth = parseInt(localStorage.getItem('luprunner_controller_inspector_width') || '320', 10);
     this.isInspectorOpen = true;
+    this.presetsExpanded = true;
+    this.scenariosExpanded = true;
     this.isSaving = false;
     this.isRunning = false;
     this.isLoadingCapacity = false;
     this.isLoading = false;
+
+    // Automatische Synchronisation mit Projekt & Explorer
+    window.addEventListener('luprunner:script_created', () => this.loadData());
+    window.addEventListener('luprunner:script_deleted', (e) => {
+      const deletedId = e.detail?.scriptId;
+      if (deletedId) {
+        this.scenarios.forEach(scen => {
+          if (scen.scripts_distribution && Array.isArray(scen.scripts_distribution)) {
+            scen.scripts_distribution = scen.scripts_distribution.filter(d => d.script_id !== deletedId);
+          }
+        });
+      }
+      this.loadData();
+    });
+    window.addEventListener('luprunner:scripts_updated', () => this.loadData());
+    window.addEventListener('luprunner:release_created', (e) => {
+      if (e.detail?.release) {
+        this.selectedReleaseId = e.detail.release.id;
+      }
+      this.loadData();
+    });
+    window.addEventListener('luprunner:project_changed', (e) => {
+      if (e.detail?.project) {
+        this.setProject(e.detail.project);
+      }
+    });
   }
 
   mount(mainContainer, sidebarContainer) {
@@ -50,7 +80,13 @@ export class LoadtestControllerView {
   }
 
   setProject(project) {
+    const isDifferent = !this.activeProject || !project || this.activeProject.id !== project.id;
     this.activeProject = project;
+    if (isDifferent) {
+      this.scenarios = [];
+      this.selectedScenarioId = null;
+      this.activeScenario = null;
+    }
     if (this.mainContainer && this.sidebarContainer) {
       this.loadData();
     }
@@ -91,6 +127,7 @@ export class LoadtestControllerView {
       const scenUrl = projId ? `/api/v1/loadtest/projects/${projId}/scenarios` : `/api/v1/loadtest/scenarios`;
       const projUrl = projId ? `/api/v1/projects/${projId}` : null;
       const slasUrl = projId ? `/api/v1/projects/${projId}/slas` : `/api/v1/slas`;
+      const releasesUrl = projId ? `/api/v1/projects/${projId}/releases` : null;
 
       const fetches = [
         fetch(scenUrl, { headers: this._getHeaders() }),
@@ -100,29 +137,109 @@ export class LoadtestControllerView {
       if (projUrl) {
         fetches.push(fetch(projUrl, { headers: this._getHeaders() }));
       }
+      if (releasesUrl) {
+        fetches.push(fetch(releasesUrl, { headers: this._getHeaders() }));
+      }
 
       const results = await Promise.all(fetches);
       const scenRes = results[0];
       const agentsRes = results[1];
       const slasRes = results[2];
       const scriptsRes = projUrl ? results[3] : null;
+      const releasesRes = releasesUrl ? results[results.length - 1] : null;
 
       if (scenRes.ok) {
         this.scenarios = await scenRes.json();
       }
 
-      if (scriptsRes && scriptsRes.ok) {
+      if (releasesRes && releasesRes.ok) {
+        this.releases = await releasesRes.json();
+      } else {
+        this.releases = [];
+      }
+
+      // SPoT (Single Point of Truth):
+      // Falls Release-Snapshots existieren: Ausschließlich freigegebene Skripte aus dem gewählten Release
+      if (this.releases && this.releases.length > 0) {
+        if (!this.selectedReleaseId || !this.releases.some(r => r.id === this.selectedReleaseId)) {
+          this.selectedReleaseId = this.releases[0].id;
+        }
+        this._syncScriptsFromRelease();
+      } else if (scriptsRes && scriptsRes.ok) {
+        // Fallback: Entwurfsmodus aus dem Projekt (STRIKT gefiltert, dedupliziert, keine HARs)
+        this.selectedReleaseId = null;
         const pData = await scriptsRes.json();
-        // Alle Skripte flach sammeln (Root + Subfolders)
-        const flatScripts = [...(pData.scripts || [])];
-        const collectFromFolders = (folders) => {
+        const folderMap = new Map();
+        const mapFolders = (folders) => {
           (folders || []).forEach(f => {
-            flatScripts.push(...(f.scripts || []));
-            collectFromFolders(f.subfolders);
+            folderMap.set(f.id, f);
+            mapFolders(f.subfolders);
           });
         };
-        collectFromFolders(pData.folders);
-        this.scripts = flatScripts;
+        mapFolders(pData.folders);
+
+        const seenIds = new Set();
+        const candidateScripts = [];
+
+        // 1. Root & Projekt-Skripte
+        (pData.scripts || []).forEach(sc => {
+          if (!seenIds.has(sc.id)) {
+            seenIds.add(sc.id);
+            candidateScripts.push(sc);
+          }
+        });
+
+        // 2. Skripte aus Ordnern (dedupliziert)
+        const scanFolderScripts = (folders) => {
+          (folders || []).forEach(f => {
+            (f.scripts || []).forEach(sc => {
+              if (!seenIds.has(sc.id)) {
+                seenIds.add(sc.id);
+                candidateScripts.push(sc);
+              }
+            });
+            scanFolderScripts(f.subfolders);
+          });
+        };
+        scanFolderScripts(pData.folders);
+
+        // 3. Strikt filtern: Nur lauffähige Skripte (.js, .ts, .jmx), absolut keine HARs, keine recordings
+        this.scripts = candidateScripts.filter(sc => {
+          const name = (sc.name || '').toLowerCase();
+          const isExecutable = name.endsWith('.js') || name.endsWith('.ts') || name.endsWith('.jmx');
+          const isCompanion = name.endsWith('.har') || name.endsWith('.recipe.json') || name.endsWith('.events.json') || name.endsWith('.manifest.json');
+          if (!isExecutable || isCompanion) return false;
+
+          // Ordner prüfen: Liegt das Skript im recordings-Ordner?
+          if (sc.folder_id && folderMap.has(sc.folder_id)) {
+            const folder = folderMap.get(sc.folder_id);
+            if ((folder.name || '').toLowerCase() === 'recordings') {
+              return false;
+            }
+          }
+          return true;
+        }).map(sc => {
+          let folderName = 'Skripte';
+          if (sc.folder_id && folderMap.has(sc.folder_id)) {
+            folderName = folderMap.get(sc.folder_id).name;
+          }
+          return {
+            ...sc,
+            folder_name: folderName,
+            subfolder: sc.subfolder || (sc.folder_id ? folderName : 'Skripte')
+          };
+        });
+
+        // Szenarien von verwaisten/gelöschten Skript-Referenzen bereinigen
+        const validScriptIds = new Set(this.scripts.map(s => s.id));
+        this.scenarios.forEach(scen => {
+          if (scen.scripts_distribution && Array.isArray(scen.scripts_distribution)) {
+            scen.scripts_distribution = scen.scripts_distribution.filter(d => validScriptIds.has(d.script_id));
+          }
+        });
+      } else {
+        this.selectedReleaseId = null;
+        this.scripts = [];
       }
 
       if (agentsRes.ok) {
@@ -209,19 +326,71 @@ export class LoadtestControllerView {
     }
   }
 
-  async createNewScenario() {
+  async createNewScenario(presetType = 'baseline') {
     try {
       const count = this.scenarios.length + 1;
+      let targetVus = 100;
+      let durationMin = 15;
+      let workloadType = 'vus';
+      let title = `Neues Szenario ${count}`;
+
+      if (presetType === 'smoke') {
+        targetVus = 5;
+        durationMin = 2;
+        title = `Smoke Test ${count}`;
+      } else if (presetType === 'stress') {
+        targetVus = 500;
+        durationMin = 30;
+        title = `Stress Test ${count}`;
+      } else if (presetType === 'spike') {
+        targetVus = 1000;
+        durationMin = 10;
+        title = `Spike Test ${count}`;
+      } else if (presetType === 'soak') {
+        targetVus = 200;
+        durationMin = 60;
+        title = `Soak Test ${count}`;
+      } else if (presetType === 'tps') {
+        targetVus = 500;
+        durationMin = 15;
+        workloadType = 'tps';
+        title = `Arrival Rate TPS ${count}`;
+      } else if (presetType === 'custom') {
+        targetVus = 50;
+        durationMin = 10;
+        title = `Custom Szenario ${count}`;
+      } else {
+        title = `Baseline Benchmark ${count}`;
+      }
+
+      // Vorkonfigurierte Stufen vom Backend abrufen
+      let defaultStages = [];
+      try {
+        const presRes = await fetch(`/api/v1/loadtest/presets/${presetType}?target_vus=${targetVus}&duration_minutes=${durationMin}`);
+        if (presRes.ok) {
+          const presData = await presRes.json();
+          defaultStages = presData.stages || [];
+        }
+      } catch (err) {
+        console.warn('[Controller] Preset API nicht erreichbar, nutze Fallback', err);
+      }
+
       const payload = {
-        name: `Neues Szenario ${count}`,
-        description: 'Benutzerdefiniertes Lasttest-Szenario',
-        test_type: 'baseline',
-        workload_type: 'vus',
-        target_vus: 100,
-        target_tps: 50,
-        duration_minutes: 15,
-        scripts_distribution: [],
-        sla_class_ids: [],
+        name: title,
+        description: `Vorkonfiguriertes Profil: ${presetType.toUpperCase()}`,
+        test_type: presetType,
+        workload_type: workloadType,
+        target_vus: targetVus,
+        target_tps: workloadType === 'tps' ? targetVus : 50,
+        duration_minutes: durationMin,
+        stages: defaultStages,
+        scripts_distribution: this.scripts.length > 0 ? [{
+          script_id: this.scripts[0].id,
+          script_name: this.scripts[0].name,
+          weight_percent: 100,
+          pacing_seconds: '1s'
+        }] : [],
+        sla_class_ids: this.slas.map(s => s.id),
         agent_allocation_mode: 'auto',
         circuit_breaker: {
           max_error_rate_pct: 10,
@@ -236,11 +405,20 @@ export class LoadtestControllerView {
         ? `/api/v1/loadtest/projects/${projId}/scenarios` 
         : `/api/v1/loadtest/scenarios`;
 
-      const res = await fetch(url, {
+      let res = await fetch(url, {
         method: 'POST',
         headers: this._getHeaders(),
         body: JSON.stringify(payload)
       });
+
+      // Fallback falls URL mit projId fehlgeschlagen ist
+      if (!res.ok && projId) {
+        res = await fetch('/api/v1/loadtest/scenarios', {
+          method: 'POST',
+          headers: this._getHeaders(),
+          body: JSON.stringify(payload)
+        });
+      }
 
       if (res.ok) {
         const created = await res.json();
@@ -253,6 +431,60 @@ export class LoadtestControllerView {
       }
     } catch (e) {
       console.error('[Controller] Fehler beim Erstellen des Szenarios:', e);
+    }
+  }
+
+  async duplicateScenario(scenarioId) {
+    if (!scenarioId) return;
+    const scen = this.scenarios.find(s => s.id === scenarioId);
+    if (!scen) return;
+
+    try {
+      const payload = {
+        name: `${scen.name} (Kopie)`,
+        description: scen.description || '',
+        test_type: scen.test_type,
+        workload_type: scen.workload_type,
+        target_vus: scen.target_vus,
+        target_tps: scen.target_tps,
+        duration_minutes: scen.duration_minutes,
+        stages: scen.stages || [],
+        scripts_distribution: scen.scripts_distribution || [],
+        sla_class_ids: scen.sla_class_ids || [],
+        agent_allocation_mode: scen.agent_allocation_mode || 'auto',
+        circuit_breaker: scen.circuit_breaker || {}
+      };
+
+      const projId = this.activeProject?.id;
+      const url = projId 
+        ? `/api/v1/loadtest/projects/${projId}/scenarios` 
+        : `/api/v1/loadtest/scenarios`;
+
+      let res = await fetch(url, {
+        method: 'POST',
+        headers: this._getHeaders(),
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok && projId) {
+        res = await fetch('/api/v1/loadtest/scenarios', {
+          method: 'POST',
+          headers: this._getHeaders(),
+          body: JSON.stringify(payload)
+        });
+      }
+
+      if (res.ok) {
+        const created = await res.json();
+        this.scenarios.unshift(created);
+        this.selectScenario(created.id, true);
+        await this.fetchCapacityPreview();
+      } else {
+        const err = await res.text();
+        console.error('[Controller] Fehler beim Duplizieren des Szenarios:', res.status, err);
+      }
+    } catch (e) {
+      console.error('[Controller] Fehler beim Duplizieren des Szenarios:', e);
     }
   }
 
@@ -573,12 +805,7 @@ export class LoadtestControllerView {
   }
 
   updateInspectorDom() {
-    const insp = this.mainContainer?.querySelector('#loadtest-inspector-container');
-    if (insp) {
-      const { renderLoadtestControllerInspectorTemplate } = require('./loadtest_controller_view.template.js') || {};
-      // Da wir in ES6 Modulen sind, render() aufrufen oder DOM belassen
-      this.render();
-    }
+    this.render();
   }
 
   render() {
@@ -589,7 +816,9 @@ export class LoadtestControllerView {
         scenarios: this.scenarios,
         selectedScenarioId: this.selectedScenarioId,
         searchQuery: this.searchQuery,
-        activeProject: this.activeProject
+        activeProject: this.activeProject,
+        presetsExpanded: this.presetsExpanded,
+        scenariosExpanded: this.scenariosExpanded
       });
       this.attachSidebarEvents();
     }
@@ -602,6 +831,8 @@ export class LoadtestControllerView {
         scripts: this.scripts,
         agents: this.agents,
         slas: this.slas,
+        releases: this.releases,
+        selectedReleaseId: this.selectedReleaseId,
         activeProject: this.activeProject,
         isSaving: this.isSaving,
         isRunning: this.isRunning,
@@ -620,13 +851,51 @@ export class LoadtestControllerView {
   attachSidebarEvents() {
     if (!this.sidebarContainer) return;
 
+    // Tree Node Toggle: Presets
+    const togglePresets = this.sidebarContainer.querySelector('#btn-toggle-presets-tree');
+    if (togglePresets) {
+      togglePresets.addEventListener('click', () => {
+        this.presetsExpanded = !this.presetsExpanded;
+        this.render();
+      });
+    }
+
+    // Tree Node Toggle: Scenarios
+    const toggleScenarios = this.sidebarContainer.querySelector('#btn-toggle-scenarios-tree');
+    if (toggleScenarios) {
+      toggleScenarios.addEventListener('click', () => {
+        this.scenariosExpanded = !this.scenariosExpanded;
+        this.render();
+      });
+    }
+
+    // Preset Klick & Quick-Create
+    this.sidebarContainer.querySelectorAll('.preset-tree-item, .btn-create-from-preset').forEach(el => {
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const type = el.getAttribute('data-preset-type');
+        if (type) {
+          this.createNewScenario(type);
+        }
+      });
+    });
+
     // Szenario Klick
     this.sidebarContainer.querySelectorAll('.scenario-tree-item').forEach(el => {
       el.addEventListener('click', (e) => {
-        if (e.target.closest('.btn-delete-scenario')) return;
+        if (e.target.closest('.btn-delete-scenario') || e.target.closest('.btn-clone-scenario')) return;
         const id = el.getAttribute('data-scenario-id');
         this.selectScenario(id);
         this.fetchCapacityPreview();
+      });
+    });
+
+    // Szenario Klonen / Duplizieren
+    this.sidebarContainer.querySelectorAll('.btn-clone-scenario').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = btn.getAttribute('data-scenario-id');
+        this.duplicateScenario(id);
       });
     });
 
@@ -646,12 +915,18 @@ export class LoadtestControllerView {
     const emptyNewBtn = this.sidebarContainer.querySelector('#btn-new-scenario-empty');
     if (emptyNewBtn) emptyNewBtn.addEventListener('click', () => this.createNewScenario());
 
-    // Suche
+    // Suche mit Beibehaltung des Focus und Cursors
     const searchInput = this.sidebarContainer.querySelector('#input-scenario-search');
     if (searchInput) {
       searchInput.addEventListener('input', (e) => {
         this.searchQuery = e.target.value;
+        const cursor = e.target.selectionStart;
         this.render();
+        const newInp = this.sidebarContainer.querySelector('#input-scenario-search');
+        if (newInp) {
+          newInp.focus();
+          newInp.setSelectionRange(cursor, cursor);
+        }
       });
     }
 
@@ -670,6 +945,7 @@ export class LoadtestControllerView {
         e.preventDefault();
         const startX = e.clientX;
         const startWidth = this.sidebarWidth;
+        splitter.classList.add('dragging');
 
         const onMouseMove = (moveEv) => {
           const newWidth = Math.max(220, Math.min(600, startWidth + (moveEv.clientX - startX)));
@@ -678,6 +954,8 @@ export class LoadtestControllerView {
         };
 
         const onMouseUp = () => {
+          splitter.classList.remove('dragging');
+          localStorage.setItem('luprunner_controller_sidebar_width', this.sidebarWidth);
           document.removeEventListener('mousemove', onMouseMove);
           document.removeEventListener('mouseup', onMouseUp);
         };
@@ -916,9 +1194,33 @@ export class LoadtestControllerView {
       });
     }
 
-    // INSPECTOR RECALCULATE
+    // RELEASE SELECTOR
+    const releaseSelect = this.mainContainer.querySelector('#select-controller-release');
+    if (releaseSelect) {
+      releaseSelect.addEventListener('change', (e) => {
+        this.selectedReleaseId = e.target.value;
+        this._syncScriptsFromRelease();
+        this.render();
+      });
+    }
+
+    // RELEASE BUTTON (IN TAB 3)
+    const releaseNewBtn = this.mainContainer.querySelector('#btn-release-new-version');
+    if (releaseNewBtn) {
+      releaseNewBtn.addEventListener('click', () => this.promptCreateRelease());
+    }
+
+    // INSPECTOR RECALCULATE & CLOSE
     const recalcBtn = this.mainContainer.querySelector('#btn-recalculate-capacity');
     if (recalcBtn) recalcBtn.addEventListener('click', () => this.fetchCapacityPreview());
+
+    const closeInspBtn = this.mainContainer.querySelector('#btn-close-inspector');
+    if (closeInspBtn) {
+      closeInspBtn.addEventListener('click', () => {
+        this.isInspectorOpen = false;
+        this.render();
+      });
+    }
 
     // INSPECTOR SPLITTER DRAG (User Rule 4)
     const inspSplitter = this.mainContainer.querySelector('#loadtest-inspector-splitter');
@@ -928,6 +1230,7 @@ export class LoadtestControllerView {
         e.preventDefault();
         const startX = e.clientX;
         const startWidth = this.inspectorWidth;
+        inspSplitter.classList.add('dragging');
 
         const onMouseMove = (moveEv) => {
           // Drag nach links vergrößert Inspector
@@ -938,6 +1241,8 @@ export class LoadtestControllerView {
         };
 
         const onMouseUp = () => {
+          inspSplitter.classList.remove('dragging');
+          localStorage.setItem('luprunner_controller_inspector_width', this.inspectorWidth);
           document.removeEventListener('mousemove', onMouseMove);
           document.removeEventListener('mouseup', onMouseUp);
         };
@@ -947,4 +1252,72 @@ export class LoadtestControllerView {
       });
     }
   }
+
+  _syncScriptsFromRelease() {
+    const activeRelease = (this.releases || []).find(r => r.id === this.selectedReleaseId) || this.releases[0];
+    if (!activeRelease) {
+      this.scripts = [];
+      return;
+    }
+    this.selectedReleaseId = activeRelease.id;
+    const snapScripts = activeRelease.snapshot_json?.scripts || [];
+    this.scripts = snapScripts.map(sc => ({
+      id: sc.id,
+      name: sc.name,
+      folder_id: sc.folder_id,
+      folder_name: sc.folder_name || 'Skripte',
+      subfolder: sc.folder_name || 'Skripte',
+      version: sc.version || 1,
+      content: sc.content,
+      script_options_json: sc.script_options_json || {}
+    }));
+
+    // Szenarien von verwaisten/gelöschten Skript-Referenzen bereinigen
+    const validScriptIds = new Set(this.scripts.map(s => s.id));
+    this.scenarios.forEach(scen => {
+      if (scen.scripts_distribution && Array.isArray(scen.scripts_distribution)) {
+        scen.scripts_distribution = scen.scripts_distribution.filter(d => validScriptIds.has(d.script_id));
+      }
+    });
+  }
+
+  async promptCreateRelease() {
+    if (!this.activeProject) return;
+    const nextVer = this.releases && this.releases.length > 0 ? `v1.${this.releases.length}.0` : 'v1.0.0';
+    const version = prompt(`Release-Version für '${this.activeProject.name}' eingeben (z. B. ${nextVer}):`, nextVer);
+    if (!version || version.trim() === '') return;
+    const notes = prompt(`Optional: Release-Notizen für ${version.trim()}:`, 'Produktionsfreigabe Lasttest');
+
+    const token = localStorage.getItem('luprunner_token');
+    try {
+      const res = await fetch(`/api/v1/projects/${this.activeProject.id}/releases`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          version: version.trim(),
+          release_notes: notes ? notes.trim() : null
+        })
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `HTTP ${res.status}`);
+      }
+
+      const release = await res.json();
+      window.dispatchEvent(new CustomEvent('luprunner:release_created', {
+        detail: { release, projectId: this.activeProject.id }
+      }));
+      this.selectedReleaseId = release.id;
+      await this.loadData();
+      alert(`✅ Release '${release.version}' erfolgreich in PostgreSQL freigegeben!\n${release.scripts_count} fertige Skripte stehen jetzt für Lasttests zur Verfügung.`);
+    } catch (err) {
+      console.error('Fehler beim Erstellen des Releases:', err);
+      alert(`❌ Fehler bei der Freigabe: ${err.message}`);
+    }
+  }
 }
+

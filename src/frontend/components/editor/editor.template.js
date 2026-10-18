@@ -198,6 +198,9 @@ export function renderEditorTemplate({
 
         <!-- 1c. MONACO CODE EDITOR HOST -->
         <div id="monaco-host" class="w-full flex-1 h-full min-h-0 bg-[#18181b] relative overflow-hidden ${isJmx && jmeterViewMode === 'tree' ? 'hidden' : 'block'}"></div>
+
+        <!-- 1d. MONACO DIFF VIEWER HOST (GIT DIFF) -->
+        <div id="monaco-diff-host" class="w-full flex-1 h-full min-h-0 bg-[#18181b] relative overflow-hidden hidden"></div>
       </div>
 
       <!-- 2. VERTIKALER SPLITTER (RESIZER) - NUR WENN AUSGEKLAPPT -->

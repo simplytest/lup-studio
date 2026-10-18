@@ -14,6 +14,7 @@ import { ClusterMonitor } from './components/cluster_monitor/cluster_monitor.js'
 import { DatapoolsView } from './components/datapools/datapools_view.js';
 import { LoadtestControllerView } from './components/controller/loadtest_controller_view.js';
 import { SearchView } from './components/search/search_view.js';
+import { GitSidebar } from './components/git/git_sidebar.js';
 import { themeService } from './services/theme_service.js';
 
 class App {
@@ -69,10 +70,11 @@ class App {
     );
     this.activityBar.render(this.activityBarContainer);
 
-    // 4. Sidebar Wrapper initialisieren (für Explorer, Search, Backlog, Cluster, Datapools und Controller-Sidebar)
+    // 4. Sidebar Wrapper initialisieren (für Explorer, Search, Git, Backlog, Cluster, Datapools und Controller-Sidebar)
     this.sidebarContainer.innerHTML = `
       <div id="explorer-sidebar-view" class="h-full"></div>
       <div id="search-sidebar-view" class="h-full hidden"></div>
+      <div id="git-sidebar-view" class="h-full hidden"></div>
       <div id="backlog-sidebar-view" class="h-full hidden"></div>
       <div id="cluster-sidebar-view" class="h-full hidden"></div>
       <div id="datapools-sidebar-view" class="h-full hidden"></div>
@@ -80,6 +82,7 @@ class App {
     `;
     this.explorerSidebarContainer = document.getElementById('explorer-sidebar-view');
     this.searchSidebarContainer = document.getElementById('search-sidebar-view');
+    this.gitSidebarContainer = document.getElementById('git-sidebar-view');
     this.backlogSidebarContainer = document.getElementById('backlog-sidebar-view');
     this.clusterSidebarContainer = document.getElementById('cluster-sidebar-view');
     this.datapoolsSidebarContainer = document.getElementById('datapools-sidebar-view');
@@ -90,6 +93,23 @@ class App {
     this.searchView = new SearchView({
       onSelectMatch: (matchInfo) => this.handleSearchMatchSelect(matchInfo)
     });
+    this.gitSidebar = new GitSidebar({
+      onSelectDiff: (info) => this.handleGitDiffSelect(info),
+      onOpenGitLog: () => this.handleOpenGitLog(),
+      onBranchChanged: (branch) => {
+        if (this.outputPanel && typeof this.outputPanel.setGitCurrentBranch === 'function') {
+          this.outputPanel.setGitCurrentBranch(branch);
+        }
+      },
+      onStatusChanged: (status) => {
+        if (this.activityBar) {
+          this.activityBar.setBadge('git', status.totalCount);
+        }
+      }
+    });
+    if (this.gitSidebarContainer) {
+      this.gitSidebar.mount(this.gitSidebarContainer);
+    }
 
     // 4a. Projekt-Explorer initialisieren
     this.explorer = new Explorer(
@@ -171,6 +191,31 @@ class App {
     // 7. Output Panel initialisieren
     this.outputPanel = new OutputPanel();
     this.outputPanel.render(this.outputPanelContainer);
+
+    // Event-Listener für Lasttest-Ausführung aus dem Controller
+    window.addEventListener('loadtest:start-execution', (e) => {
+      const scenario = e.detail?.scenario;
+      if (scenario) {
+        if (this.appHeader) {
+          this.appHeader.showMessage(`Lasttest gestartet: ${scenario.name} (${scenario.target_vus} ${scenario.workload_type === 'tps' ? 'TPS' : 'VUs'})`, 'info');
+        }
+        if (this.outputPanel) {
+          this.outputPanel.isCollapsed = false;
+          this.outputPanel.activeTab = '1vu';
+          this.outputPanel.handleStreamEvent({
+            type: 'start',
+            script: scenario.name,
+            testrun_dir: `runs/cluster/${scenario.id}`
+          });
+          this.outputPanel.handleStreamEvent({
+            type: 'log',
+            text: `[CONTROLLER] Starte Lasttest auf dem Cluster... Szenario: "${scenario.name}", Profil: ${scenario.test_type.toUpperCase()}, Dauer: ${scenario.duration_minutes}m, Ziel: ${scenario.target_vus} ${scenario.workload_type === 'tps' ? 'TPS' : 'VUs'}\n`,
+            is_stderr: false
+          });
+          this.outputPanel.render();
+        }
+      }
+    });
 
     // Klick auf Skript-Statuspunkt (grau/rot/grün) öffnet das Protokoll / Werte des letzten Testlaufs
     this.explorer.onShowScriptTestrun = async (script, project) => {
@@ -384,8 +429,11 @@ class App {
     if (this.appHeader) this.appHeader.setProject(project);
     if (this.statusBar) this.statusBar.setProject(project);
     if (this.outputPanel) this.outputPanel.setActiveProject(project);
+    if (this.gitSidebar) this.gitSidebar.setProject(project);
+    if (this.searchView) this.searchView.setProject(project);
     if (this.backlogView) this.backlogView.setProject(project);
     if (this.backlogSidebar) this.backlogSidebar.setProject(project);
+    if (this.loadtestControllerView) this.loadtestControllerView.setProject(project);
     if (this.editor) {
       this.editor.loadProjectSlas(project);
       if (this.backlogView?.tasks) {
@@ -423,6 +471,18 @@ class App {
       if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
       if (this.editor) this.editor.setActiveScript(null);
       this.editor.setContent('// Kein Skript geöffnet', 'readme.txt');
+      return;
+    }
+
+    if (tab.type === 'diff') {
+      this.activeScript = null;
+      if (this.statusBar) this.statusBar.setActiveFile(tab.name);
+      if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
+      if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
+      if (this.editorContainer) this.editorContainer.classList.remove('hidden');
+      if (this.editor) {
+        this.editor.showDiff(tab.filePath, tab.oldContent, tab.newContent, tab.staged);
+      }
       return;
     }
 
@@ -537,9 +597,14 @@ class App {
         this.tabBar.markDirty(tab.id, false);
         this.explorer.render();
         if (this.appHeader) {
-          this.appHeader.showMessage(`Skript '${tab.name}' gespeichert (v${updated.version})`, 'success');
+          this.appHeader.showMessage(`Skript '${tab.name}' gespeichert`, 'success');
         }
-        console.log(`💾 Skript ${tab.name} erfolgreich gespeichert (v${updated.version}).`);
+        console.log(`💾 Skript ${tab.name} erfolgreich gespeichert.`);
+
+        // Sofort Git Quellkontrolle & Activity Bar Badge synchronisieren
+        if (this.gitSidebar) {
+          this.gitSidebar.refreshStatus();
+        }
       }
     } catch (e) {
       console.error('Fehler beim Speichern:', e);
@@ -944,6 +1009,11 @@ class App {
       return;
     }
 
+    if (viewId === 'git') {
+      this.openGitView();
+      return;
+    }
+
     if (viewId === 'explorer') {
       this.openExplorerView();
       return;
@@ -961,6 +1031,7 @@ class App {
     if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
     if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
     if (this.searchSidebarContainer) this.searchSidebarContainer.classList.add('hidden');
+    if (this.gitSidebarContainer) this.gitSidebarContainer.classList.add('hidden');
 
     if (this.backlogContainer) this.backlogContainer.classList.add('hidden');
     if (this.clusterMonitorContainer) this.clusterMonitorContainer.classList.add('hidden');
@@ -986,6 +1057,7 @@ class App {
     if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
     if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
     if (this.searchSidebarContainer) this.searchSidebarContainer.classList.add('hidden');
+    if (this.gitSidebarContainer) this.gitSidebarContainer.classList.add('hidden');
     if (this.backlogSidebarContainer) {
       this.backlogSidebarContainer.classList.remove('hidden');
       if (this.backlogSidebar) {
@@ -1022,6 +1094,7 @@ class App {
     if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
     if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
     if (this.searchSidebarContainer) this.searchSidebarContainer.classList.add('hidden');
+    if (this.gitSidebarContainer) this.gitSidebarContainer.classList.add('hidden');
     if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.remove('hidden');
 
     if (this.editorContainer) this.editorContainer.classList.add('hidden');
@@ -1052,6 +1125,7 @@ class App {
     if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.add('hidden');
     if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
     if (this.searchSidebarContainer) this.searchSidebarContainer.classList.add('hidden');
+    if (this.gitSidebarContainer) this.gitSidebarContainer.classList.add('hidden');
     if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.remove('hidden');
 
     if (this.editorContainer) this.editorContainer.classList.add('hidden');
@@ -1080,6 +1154,7 @@ class App {
     if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.add('hidden');
     if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
     if (this.searchSidebarContainer) this.searchSidebarContainer.classList.add('hidden');
+    if (this.gitSidebarContainer) this.gitSidebarContainer.classList.add('hidden');
     if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.remove('hidden');
 
     if (this.editorContainer) this.editorContainer.classList.add('hidden');
@@ -1111,6 +1186,7 @@ class App {
     if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.add('hidden');
     if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
     if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
+    if (this.gitSidebarContainer) this.gitSidebarContainer.classList.add('hidden');
     if (this.searchSidebarContainer) this.searchSidebarContainer.classList.remove('hidden');
 
     // In VS Code bleibt der zentrale Editor geöffnet
@@ -1137,6 +1213,69 @@ class App {
 
     if (this.statusBar) {
       this.statusBar.setActiveFile('Projektweite Suche');
+    }
+  }
+
+  openGitView() {
+    this.sidebarContainer.classList.remove('hidden');
+    if (this.explorerSidebarContainer) this.explorerSidebarContainer.classList.add('hidden');
+    if (this.searchSidebarContainer) this.searchSidebarContainer.classList.add('hidden');
+    if (this.backlogSidebarContainer) this.backlogSidebarContainer.classList.add('hidden');
+    if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.add('hidden');
+    if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
+    if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
+    if (this.gitSidebarContainer) this.gitSidebarContainer.classList.remove('hidden');
+
+    if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
+    if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
+    if (this.backlogContainer) this.backlogContainer.classList.add('hidden');
+    if (this.clusterMonitorContainer) this.clusterMonitorContainer.classList.add('hidden');
+    if (this.datapoolsContainer) this.datapoolsContainer.classList.add('hidden');
+    if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
+    if (this.clusterMonitor) this.clusterMonitor.destroy();
+
+    const activeTab = this.tabBar.getActiveTab();
+    if (activeTab) {
+      this.handleTabChange(activeTab);
+    } else if (this.editorContainer) {
+      this.editorContainer.classList.remove('hidden');
+    }
+
+    if (this.gitSidebar) {
+      const project = this.activeProject || this.explorer?.activeProject || (this.explorer?.projects && this.explorer.projects[0]) || null;
+      this.gitSidebar.setProject(project);
+      this.gitSidebar.mount(this.gitSidebarContainer);
+    }
+
+    if (this.statusBar) {
+      this.statusBar.setActiveFile(`Git Quellkontrolle (${this.gitSidebar?.branch || 'main'})`);
+    }
+  }
+
+  async handleGitDiffSelect({ path, staged }) {
+    const project = this.activeProject || this.explorer?.activeProject || (this.explorer?.projects && this.explorer.projects[0]);
+    if (!project || !path) return;
+
+    try {
+      const token = localStorage.getItem('luprunner_token');
+      const url = `/api/v1/projects/${project.id}/git/diff?path=${encodeURIComponent(path)}&staged=${staged ? 'true' : 'false'}`;
+      const res = await fetch(url, {
+        headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+      });
+      if (res.ok) {
+        const data = await res.json();
+        this.tabBar.openDiffTab(path, staged, data.old_content, data.new_content);
+      }
+    } catch (e) {
+      console.error('Fehler beim Abrufen des Diffs:', e);
+    }
+  }
+
+  handleOpenGitLog() {
+    if (this.outputPanel) {
+      const project = this.activeProject || this.explorer?.activeProject || (this.explorer?.projects && this.explorer.projects[0]) || null;
+      if (project) this.outputPanel.setActiveProject(project);
+      this.outputPanel.openGitTab();
     }
   }
 

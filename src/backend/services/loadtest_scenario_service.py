@@ -3,7 +3,7 @@ from typing import List, Dict, Any, Optional
 from sqlalchemy.orm import Session
 from datetime import datetime, timezone
 
-from src.backend.db.models import LoadtestScenario, RegisteredAgent, DataPool, ProjectScript, Project
+from src.backend.db.models import LoadtestScenario, RegisteredAgent, DataPool, ProjectScript, Project, User
 from src.backend.models.loadtest_dto import (
     LoadtestScenarioDTO,
     CreateLoadtestScenarioRequest,
@@ -35,19 +35,31 @@ class LoadtestScenarioService:
 
     @classmethod
     def create_scenario(cls, db: Session, project_id: Optional[uuid.UUID], req: CreateLoadtestScenarioRequest) -> LoadtestScenarioDTO:
-        if not project_id:
-            first_p = db.query(Project).first()
-            if first_p:
-                project_id = first_p.id
-            else:
-                new_p = Project(name="Standard Lasttest-Projekt")
-                db.add(new_p)
+        target_project = None
+        if project_id:
+            target_project = db.query(Project).filter(Project.id == project_id).first()
+        
+        if not target_project:
+            target_project = db.query(Project).first()
+            if not target_project:
+                first_u = db.query(User).first()
+                if not first_u:
+                    first_u = User(
+                        email="admin@luprunner.local",
+                        password_hash="disabled",
+                        name="Administrator",
+                        local_workspace_path="/tmp"
+                    )
+                    db.add(first_u)
+                    db.commit()
+                    db.refresh(first_u)
+                target_project = Project(name="Standard Lasttest-Projekt", owner_id=first_u.id)
+                db.add(target_project)
                 db.commit()
-                db.refresh(new_p)
-                project_id = new_p.id
+                db.refresh(target_project)
 
         scenario = LoadtestScenario(
-            project_id=project_id,
+            project_id=target_project.id,
             name=req.name.strip(),
             description=req.description,
             test_type=req.test_type,
@@ -180,7 +192,10 @@ class LoadtestScenarioService:
         des Executor-Typs (k6 vs JMeter) und gleicht ihn mit den Cluster-Agenten ab.
         Prüft gleichzeitig das Testdaten-Budget (Unique Values).
         """
-        scripts = req.scripts_distribution or []
+        scripts = [
+            s for s in (req.scripts_distribution or [])
+            if not (s.get("script_name") or "").lower().endswith((".har", ".recipe.json", ".events.json", ".manifest.json"))
+        ]
         total_vus = req.target_vus
         duration_sec = req.duration_minutes * 60
 
@@ -293,6 +308,10 @@ class LoadtestScenarioService:
 
     @classmethod
     def _to_dto(cls, s: LoadtestScenario) -> LoadtestScenarioDTO:
+        clean_dist = [
+            item for item in (s.scripts_distribution_json or [])
+            if not (item.get("script_name") or "").lower().endswith((".har", ".recipe.json", ".events.json", ".manifest.json"))
+        ]
         return LoadtestScenarioDTO(
             id=s.id,
             project_id=s.project_id,
@@ -304,7 +323,7 @@ class LoadtestScenarioService:
             target_tps=s.target_tps,
             duration_minutes=s.duration_minutes,
             stages=s.stages_json or [],
-            scripts_distribution=s.scripts_distribution_json or [],
+            scripts_distribution=clean_dist,
             sla_class_ids=s.sla_class_ids or [],
             agent_allocation_mode=s.agent_allocation_mode or "auto",
             circuit_breaker=s.circuit_breaker_json or {},

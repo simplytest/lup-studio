@@ -180,6 +180,36 @@ export class TabBar {
     if (this.onTabChange) this.onTabChange(tab);
   }
 
+  openDiffTab(filePath, staged, oldContent, newContent) {
+    const tabId = `diff_${staged ? 'staged' : 'working'}_${filePath}`;
+    const filename = filePath.split('/').pop();
+    const tabName = `Diff: ${filename} (${staged ? 'Index' : 'Working Tree'})`;
+    let tab = this.tabs.find(t => String(t.id) === String(tabId));
+    if (!tab) {
+      tab = {
+        id: tabId,
+        name: tabName,
+        type: 'diff',
+        filePath,
+        staged,
+        oldContent,
+        newContent,
+        isDirty: false,
+        active: true
+      };
+      this.tabs.forEach(t => t.active = false);
+      this.tabs.push(tab);
+    } else {
+      this.tabs.forEach(t => t.active = false);
+      tab.active = true;
+      tab.oldContent = oldContent;
+      tab.newContent = newContent;
+    }
+
+    this.render();
+    if (this.onTabChange) this.onTabChange(tab);
+  }
+
   openRecorderTab(project, folderId = null) {
     const tabId = 'recorder_tab';
     let tab = this.tabs.find(t => String(t.id) === String(tabId));

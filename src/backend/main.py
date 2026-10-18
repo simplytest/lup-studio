@@ -31,6 +31,12 @@ app.add_middleware(
 async def add_private_network_access_header(request, call_next):
     response = await call_next(request)
     response.headers["Access-Control-Allow-Private-Network"] = "true"
+    # Verhindert aggressives Browser-Caching von Frontend-Modulen im Entwicklungsmodus
+    path = request.url.path
+    if any(path.endswith(ext) for ext in (".js", ".html", ".css", ".json")):
+        response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
     return response
 
 # Healthcheck & Favicon
@@ -58,6 +64,8 @@ from src.backend.api.agent_cluster_router import router as cluster_router
 from src.backend.api.ci_router import router as ci_router
 from src.backend.api.testdata_router import router as testdata_router
 from src.backend.api.loadtest_router import router as loadtest_router
+from src.backend.api.git_router import router as git_router
+from src.backend.api.release_router import router as release_router
 app.include_router(auth_router)
 app.include_router(project_router)
 app.include_router(settings_router)
@@ -71,6 +79,8 @@ app.include_router(cluster_router)
 app.include_router(ci_router)
 app.include_router(testdata_router)
 app.include_router(loadtest_router)
+app.include_router(git_router)
+app.include_router(release_router)
 
 # Neue Tabellen und Spalten automatisch anlegen
 try:

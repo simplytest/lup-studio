@@ -179,10 +179,14 @@ class GitWorkspaceService:
         script_name: str,
         content: str,
         subfolder: str = None,
-        commit_msg: str = None
+        commit_msg: str = None,
+        auto_commit: bool = False
     ) -> bool:
         """
-        Speichert ein Skript im physischen Projektordner (oder Unterordner) und erzeugt einen Git-Commit.
+        Speichert ein Skript im physischen Projektordner (oder Unterordner).
+        Erzeugt NUR dann einen Git-Commit, wenn auto_commit=True explizit übergeben wird.
+        Im normalen Editor-Betrieb bleibt die Änderung uncommitted im Workspace,
+        damit der Entwickler sie in der Git-Sidebar (Source Control) sehen, stagen und committen kann.
         """
         if not local_disk_path:
             return False
@@ -194,14 +198,14 @@ class GitWorkspaceService:
 
         file_path = target_dir / script_name
         file_path.write_text(content, encoding="utf-8")
-        try:
-            subprocess.run(["git", "add", "-A"], cwd=str(p), check=True, capture_output=True)
-            msg = commit_msg or f"Update script {script_name}"
-            subprocess.run(["git", "commit", "-m", msg], cwd=str(p), check=True, capture_output=True)
-            return True
-        except Exception as e:
-            print(f"[GitWorkspaceService] Git commit notice: {e}")
-            return True
+        if auto_commit:
+            try:
+                subprocess.run(["git", "add", "-A"], cwd=str(p), check=True, capture_output=True)
+                msg = commit_msg or f"Update script {script_name}"
+                subprocess.run(["git", "commit", "-m", msg], cwd=str(p), check=True, capture_output=True)
+            except Exception as e:
+                print(f"[GitWorkspaceService] Git commit notice: {e}")
+        return True
 
     @classmethod
     def save_workspace_manifest(
@@ -210,13 +214,14 @@ class GitWorkspaceService:
         project,
         scripts: list,
         folders: list,
-        commit_msg: str = None
+        commit_msg: str = None,
+        auto_commit: bool = False
     ) -> bool:
         """
         Sichert den gesamten Workspace-Zustand (Ordner, Skripte, Metadaten, Rezepte)
         in einer hierarchischen, top-down gegliederten workspace.json im Projekt-Root
-        (workspace -> folders -> scripts -> properties) und committet in Git.
-        Entfernt alte, redundante .meta.json und .har.recipe.json Dateien.
+        (workspace -> folders -> scripts -> properties).
+        Committet NUR in Git, wenn auto_commit=True explizit gesetzt ist.
         """
         if not local_disk_path:
             return False
@@ -372,13 +377,15 @@ class GitWorkspaceService:
             except Exception:
                 pass
 
-        try:
-            subprocess.run(["git", "add", "-A"], cwd=str(p), check=True, capture_output=True)
-            msg = commit_msg or f"Update workspace manifest: {proj_name}"
-            subprocess.run(["git", "commit", "-m", msg], cwd=str(p), check=True, capture_output=True)
-            return True
-        except Exception as e:
-            return True
+        if auto_commit:
+            try:
+                subprocess.run(["git", "add", "-A"], cwd=str(p), check=True, capture_output=True)
+                msg = commit_msg or f"Update workspace manifest: {proj_name}"
+                subprocess.run(["git", "commit", "-m", msg], cwd=str(p), check=True, capture_output=True)
+                return True
+            except Exception as e:
+                return True
+        return True
 
     @classmethod
     def extract_manifest_entities(cls, manifest: Optional[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:

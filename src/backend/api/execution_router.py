@@ -49,6 +49,12 @@ async def run_script_stream(
 
     script_content = (body.content if body and body.content is not None else script.content) or ""
 
+    if script.name.lower().endswith((".har", ".recipe.json", ".events.json", ".manifest.json")):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="HAR-Aufnahmen und Metadateien können nicht direkt als Lasttest ausgeführt werden. Bitte konvertieren Sie die Aufnahme im HAR Studio zuerst in ein k6- oder JMeter-Skript."
+        )
+
     if script.name.lower().endswith(".jmx"):
         generator = ExecutionService.run_jmeter_stream(
             project_disk_path=project_disk_path,

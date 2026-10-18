@@ -36,6 +36,9 @@ export function renderActivityBarTemplate({
                data-view="${item.id}" 
                title="${escapeHtml(item.title)}">
             <i data-lucide="${item.icon}" class="w-5 h-5"></i>
+            ${item.badge && item.badge > 0 ? `
+              <span class="activity-badge">${item.badge}</span>
+            ` : ''}
           </div>
         `).join('')}
       </div>

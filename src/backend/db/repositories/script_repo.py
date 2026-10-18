@@ -121,14 +121,16 @@ class ScriptRepository:
         content: Optional[str] = None,
         name: Optional[str] = None,
         folder_id: Optional[uuid.UUID] = None,
-        script_options_json: Optional[Dict[str, Any]] = None
+        script_options_json: Optional[Dict[str, Any]] = None,
+        increment_version: bool = False
     ) -> Optional[ProjectScript]:
         script = self.get_script(script_id, project_id)
         if not script:
             return None
         if content is not None:
             script.content = content
-            script.version += 1
+            if increment_version:
+                script.version += 1
         if name is not None:
             script.name = name
         if folder_id is not None:

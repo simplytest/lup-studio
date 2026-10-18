@@ -143,6 +143,9 @@ export class Explorer {
     }
 
     this.render();
+    window.dispatchEvent(new CustomEvent('luprunner:scripts_updated', {
+      detail: { project: this.activeProject }
+    }));
   }
 
   escape(str) {
@@ -533,7 +536,6 @@ export class Explorer {
                 HAR
               </span>
             ` : '')}
-            <span class="badge badge-slate font-mono">v${script.version}</span>
           </div>
         </div>
       </div>
@@ -1895,11 +1897,40 @@ export class Explorer {
     this.projectModal.open({ mode: 'edit', project: this.activeProject });
   }
 
-  releaseActiveProject() {
+  async releaseActiveProject() {
     if (!this.activeProject) return;
-    const version = prompt(`Release-Version für '${this.activeProject.name}' eingeben:`, 'v1.0.0');
+    const version = prompt(`Release-Version für '${this.activeProject.name}' eingeben (z. B. v1.0.0):`, 'v1.0.0');
     if (!version || version.trim() === '') return;
-    alert(`Projekt '${this.activeProject.name}' als Release '${version.trim()}' in PostgreSQL gespeichert.\n(Single Point of Truth für 50k Cluster-Ausführung)`);
+    const notes = prompt(`Optional: Release-Notizen für ${version.trim()}:`, 'Produktionsfreigabe Lasttest');
+
+    const token = localStorage.getItem('luprunner_token');
+    try {
+      const res = await fetch(`/api/v1/projects/${this.activeProject.id}/releases`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          version: version.trim(),
+          release_notes: notes ? notes.trim() : null
+        })
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || `HTTP ${res.status}`);
+      }
+
+      const release = await res.json();
+      window.dispatchEvent(new CustomEvent('luprunner:release_created', {
+        detail: { release, projectId: this.activeProject.id }
+      }));
+      alert(`✅ Release '${release.version}' erfolgreich in PostgreSQL freigegeben!\nCommit: ${release.git_commit_hash ? release.git_commit_hash.substring(0, 7) : 'n/a'}\nEnthaltene fertige Skripte: ${release.scripts_count}`);
+    } catch (err) {
+      console.error('Fehler beim Erstellen des Releases:', err);
+      alert(`❌ Fehler bei der Freigabe: ${err.message}`);
+    }
   }
 
   handleProjectUpdated(updatedProject) {

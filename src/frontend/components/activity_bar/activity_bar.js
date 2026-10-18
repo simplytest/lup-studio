@@ -77,4 +77,27 @@ export class ActivityBar {
     }
     this.onViewChange(viewId, false);
   }
+
+  setBadge(viewId, count) {
+    const item = this.items.find(i => i.id === viewId);
+    if (!item) return;
+    const num = typeof count === 'number' ? count : (parseInt(count, 10) || 0);
+    item.badge = num > 0 ? num : 0;
+    if (this.container) {
+      const btn = this.container.querySelector(`.activity-icon-btn[data-view="${viewId}"]`);
+      if (btn) {
+        let badgeEl = btn.querySelector('.activity-badge');
+        if (item.badge > 0) {
+          if (!badgeEl) {
+            badgeEl = document.createElement('span');
+            badgeEl.className = 'activity-badge';
+            btn.appendChild(badgeEl);
+          }
+          badgeEl.textContent = item.badge > 99 ? '99+' : String(item.badge);
+        } else if (badgeEl) {
+          badgeEl.remove();
+        }
+      }
+    }
+  }
 }

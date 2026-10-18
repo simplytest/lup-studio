@@ -24,16 +24,25 @@ export function renderTabBarTemplate({
   const tabsHtml = tabs.map(tab => {
     const isRecorder = tab.type === 'recorder';
     const isFile = tab.type === 'file';
+    const isDiff = tab.type === 'diff';
     const safeName = escapeHtml(tab.name || '');
-    const safeTitle = isRecorder ? 'User Flow Recorder (Browser-Aufzeichnung)' : isFile ? `${safeName} (Testrun-Datei, schreibgeschützt)` : safeName;
+    const safeTitle = isRecorder 
+      ? 'User Flow Recorder (Browser-Aufzeichnung)' 
+      : isDiff 
+        ? `${safeName} (Git Versionsvergleich)`
+        : isFile 
+          ? `${safeName} (Testrun-Datei, schreibgeschützt)` 
+          : safeName;
     const iconName = tab.type === 'har_studio'
       ? 'sliders'
-      : (isRecorder ? 'video' : isFile ? 'file-text' : ((tab.name || '').endsWith('.jmx') ? 'file-type-xml' : 'file-code'));
+      : (isRecorder ? 'video' : isDiff ? 'git-compare' : isFile ? 'file-text' : ((tab.name || '').endsWith('.jmx') ? 'file-type-xml' : 'file-code'));
     const iconClass = isRecorder
       ? 'text-rose-400'
-      : isFile
-        ? (tab.active ? 'text-emerald-400' : 'text-slate-500')
-        : (tab.active ? 'text-indigo-400' : 'text-slate-500');
+      : isDiff
+        ? 'text-amber-400'
+        : isFile
+          ? (tab.active ? 'text-emerald-400' : 'text-slate-500')
+          : (tab.active ? 'text-indigo-400' : 'text-slate-500');
 
     return `
       <div class="tab editor-tab ${isRecorder ? 'editor-tab-recorder' : ''} ${tab.active ? 'is-active' : ''} group" 

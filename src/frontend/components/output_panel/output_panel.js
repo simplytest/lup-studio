@@ -8,6 +8,7 @@
 import { logService } from '../../services/log_service.js';
 import { renderLogsTabTemplate } from './logs_tab.template.js';
 import { renderOutputPanelTemplate } from './output_panel.template.js';
+import { renderGitLogTemplate } from '../git/git_log.template.js';
 import {
   escapeHtml,
   sanitizeBodyText,
@@ -38,6 +39,15 @@ export class OutputPanel {
     // Logs & Meldungen State
     this.logsFilterLevel = 'all';
     this.logsSearchQuery = '';
+
+    // Git Log State
+    this.gitCommits = [];
+    this.gitLogSearchQuery = '';
+    this.gitLogSelectedHash = null;
+    this.gitLogLoading = false;
+    this.gitLogError = null;
+    this.gitCurrentBranch = 'main';
+    this.gitSearchDebounce = null;
 
     // 1-VU Execution & Testrun State
     this.is1VuRunning = false;
@@ -369,13 +379,72 @@ export class OutputPanel {
       `;
     }
 
-    // Git / Telemetry Standard-Fallback
+    if (this.activeTab === 'git') {
+      return this.renderGitLogTab();
+    }
+
+    // Telemetry Standard-Fallback
     return `
       <div id="terminal-scroll-area" class="flex-1 overflow-y-auto p-3 space-y-0.5 text-[var(--text-main)] font-mono text-[11px] bg-[var(--bg-app)]">
         <div class="text-[var(--text-muted)]">// luprunner Systemkonsole initialisiert...</div>
-        <div class="text-[var(--text-subtle)]">${this.activeTab === 'git' ? 'Git Workspace bereit auf branch main.' : 'Cluster-Telemetrie aktiv.'}</div>
+        <div class="text-[var(--text-subtle)]">Cluster-Telemetrie aktiv.</div>
       </div>
     `;
+  }
+
+  openGitTab() {
+    this.isCollapsed = false;
+    this.activeTab = 'git';
+    this.loadGitLog();
+    this.render();
+  }
+
+  setGitCurrentBranch(branch) {
+    this.gitCurrentBranch = branch || 'main';
+    if (this.activeTab === 'git') {
+      this.render();
+    }
+  }
+
+  async loadGitLog(search = null) {
+    if (!this.activeProject) return;
+    this.gitLogLoading = true;
+    this.gitLogError = null;
+    if (search !== null) {
+      this.gitLogSearchQuery = search;
+    }
+    this.render();
+
+    const token = localStorage.getItem('luprunner_token');
+    try {
+      const q = encodeURIComponent(this.gitLogSearchQuery || '');
+      const url = `/api/v1/projects/${this.activeProject.id}/git/log?limit=100${q ? `&search=${q}` : ''}`;
+      const res = await fetch(url, {
+        headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({ detail: `HTTP ${res.status}` }));
+        this.gitLogError = err.detail || 'Fehler beim Laden des Git Logs.';
+      } else {
+        this.gitCommits = await res.json();
+      }
+    } catch (e) {
+      this.gitLogError = e.message;
+    } finally {
+      this.gitLogLoading = false;
+      this.render();
+    }
+  }
+
+  renderGitLogTab() {
+    return renderGitLogTemplate({
+      commits: this.gitCommits,
+      searchQuery: this.gitLogSearchQuery,
+      currentBranch: this.gitCurrentBranch,
+      isLoading: this.gitLogLoading,
+      selectedCommitHash: this.gitLogSelectedHash,
+      error: this.gitLogError
+    });
   }
 
   renderLogsTab() {
@@ -805,7 +874,11 @@ export class OutputPanel {
     this.container.querySelectorAll('[data-tab]').forEach(btn => {
       btn.addEventListener('click', (e) => {
         if (e.target.closest('.btn-close-term')) return;
-        this.activeTab = btn.getAttribute('data-tab');
+        const tab = btn.getAttribute('data-tab');
+        this.activeTab = tab;
+        if (tab === 'git') {
+          this.loadGitLog();
+        }
         this.render();
       });
     });
@@ -1184,6 +1257,53 @@ export class OutputPanel {
     if (stopInlineBtn) {
       stopInlineBtn.addEventListener('click', () => {
         this.stop1VuRun();
+      });
+    }
+
+    // 12. Git Log Tab Events
+    if (this.activeTab === 'git') {
+      const gitSearchInput = this.container.querySelector('#git-log-search-input');
+      if (gitSearchInput) {
+        gitSearchInput.addEventListener('input', () => {
+          this.gitLogSearchQuery = gitSearchInput.value;
+          clearTimeout(this.gitSearchDebounce);
+          this.gitSearchDebounce = setTimeout(() => {
+            this.loadGitLog(this.gitLogSearchQuery);
+          }, 350);
+        });
+      }
+
+      this.container.querySelector('#btn-clear-git-log-search')?.addEventListener('click', () => {
+        this.gitLogSearchQuery = '';
+        this.loadGitLog('');
+      });
+
+      this.container.querySelector('#btn-git-log-refresh')?.addEventListener('click', () => {
+        this.loadGitLog();
+      });
+
+      // Commit-Auswahl
+      this.container.querySelectorAll('.git-log-row').forEach(row => {
+        row.addEventListener('click', (e) => {
+          if (e.target.closest('.btn-copy-hash')) return;
+          const hash = row.getAttribute('data-commit-hash');
+          this.gitLogSelectedHash = this.gitLogSelectedHash === hash ? null : hash;
+          this.render();
+        });
+      });
+
+      // Hash kopieren
+      this.container.querySelectorAll('.btn-copy-hash').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const hash = btn.getAttribute('data-hash');
+          if (hash) {
+            navigator.clipboard.writeText(hash);
+            if (window.luprunnerNotify) {
+              window.luprunnerNotify(`Commit-Hash ${hash.substring(0, 7)} kopiert`, 'info', 1500);
+            }
+          }
+        });
       });
     }
   }

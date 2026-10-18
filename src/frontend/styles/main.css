@@ -597,6 +597,25 @@ html.light .git-path-display {
   transform: scale(1.05);
 }
 
+.activity-badge {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 9999px;
+  background-color: #6366f1;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 9px;
+  line-height: 15px;
+  text-align: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+  z-index: 10;
+}
+
 /* Pastellfarben für JEDEN Button im Dark Mode (9 komplett verschiedene Farbnuancen) */
 .activity-icon-btn[data-view="explorer"] {
   background-color: rgba(99, 102, 241, 0.22) !important;
@@ -847,6 +866,12 @@ html.light .app-header {
 #backlog-sidebar-view > div > div:first-child,
 #backlog-sidebar-wrap > div:first-of-type,
 #search-sidebar-view > div > div:first-child,
+#git-sidebar-view > div > div:first-child,
+#controller-sidebar-view > div > div:first-child,
+#loadtest-sidebar-root > div:first-child,
+#loadtest-main-header,
+#loadtest-inspector-header,
+#loadtest-inspector-container > div > div:first-child,
 #explorer-sidebar-view .explorer-header {
   border-top: none !important;
   background-color: var(--header-neutral-bg, var(--panel-header-bg)) !important;
@@ -872,6 +897,12 @@ html.light #datapools-inspector-container > div > div:first-child,
 html.light #backlog-sidebar-view > div > div:first-child,
 html.light #backlog-sidebar-wrap > div:first-of-type,
 html.light #search-sidebar-view > div > div:first-child,
+html.light #git-sidebar-view > div > div:first-child,
+html.light #controller-sidebar-view > div > div:first-child,
+html.light #loadtest-sidebar-root > div:first-child,
+html.light #loadtest-main-header,
+html.light #loadtest-inspector-header,
+html.light #loadtest-inspector-container > div > div:first-child,
 html.light #explorer-sidebar-view .explorer-header {
   border-top: none !important;
   background-color: var(--header-neutral-bg, #e5e7eb) !important;
@@ -879,13 +910,15 @@ html.light #explorer-sidebar-view .explorer-header {
 }
 
 /* Splitter / Resizers */
-#sidebar-splitter, #panel-splitter, #proto-col-splitter, #editor-helper-splitter {
+#sidebar-splitter, #panel-splitter, #proto-col-splitter, #editor-helper-splitter, #search-sidebar-splitter, #git-sidebar-splitter, #loadtest-sidebar-splitter, #loadtest-inspector-splitter {
   transition: background-color 0.15s ease;
 }
 #sidebar-splitter:hover, #sidebar-splitter.dragging,
 #panel-splitter:hover, #panel-splitter.dragging,
 #proto-col-splitter:hover, #proto-col-splitter.dragging,
-#editor-helper-splitter:hover, #editor-helper-splitter.dragging {
+#editor-helper-splitter:hover, #editor-helper-splitter.dragging,
+#loadtest-sidebar-splitter:hover, #loadtest-sidebar-splitter.dragging,
+#loadtest-inspector-splitter:hover, #loadtest-inspector-splitter.dragging {
   background-color: var(--color-primary) !important;
 }
 
