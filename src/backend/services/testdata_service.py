@@ -1,5 +1,6 @@
 import io
 import csv
+import time
 import uuid
 import random
 import string
@@ -11,7 +12,13 @@ import redis
 from sqlalchemy.orm import Session
 from sqlalchemy import create_engine as create_sql_engine, text
 
-from src.backend.db.models import RedisInstance, DataPool, DataPoolColumn, DatabaseConnection
+def _build_sql_engine(url: str, **kwargs):
+    clean_url = url.strip()
+    if clean_url.startswith("postgresql://") and not clean_url.startswith("postgresql+"):
+        clean_url = "postgresql+psycopg2://" + clean_url[len("postgresql://"):]
+    return create_sql_engine(clean_url, **kwargs)
+
+from src.backend.db.models import RedisInstance, DataPool, DataPoolColumn, DatabaseConnection, LuaScriptFunction
 from src.backend.models.testdata_dto import (
     RedisInstanceDTO,
     DataPoolDTO,
@@ -28,7 +35,12 @@ from src.backend.models.testdata_dto import (
     CreateDatabaseConnectionRequest,
     TestDatabaseConnectionResponse,
     PreviewSqlQueryRequest,
-    PreviewSqlQueryResponse
+    PreviewSqlQueryResponse,
+    LuaScriptFunctionDTO,
+    CreateLuaScriptRequest,
+    UpdateLuaScriptRequest,
+    TestLuaScriptRequest,
+    TestLuaScriptResponse
 )
 
 logger = logging.getLogger("luprunner.tdm")
@@ -121,11 +133,13 @@ class TestdataService:
     # ==========================================
 
     @classmethod
-    def list_pools(cls, db: Session, project_id: Optional[uuid.UUID] = None) -> List[DataPoolDTO]:
+    def list_pools(cls, db: Session, project_id: Optional[uuid.UUID] = None, include_deleted: bool = False) -> List[DataPoolDTO]:
         query = db.query(DataPool)
         if project_id:
             query = query.filter((DataPool.project_id == project_id) | (DataPool.scope == "shared"))
         pools = query.order_by(DataPool.scope.desc(), DataPool.name).all()
+        if not include_deleted:
+            pools = [p for p in pools if not (p.metadata_json or {}).get("is_deleted")]
 
         dtos = []
         for p in pools:
@@ -157,6 +171,10 @@ class TestdataService:
             except Exception:
                 pass
 
+            meta = dict(p.metadata_json or {})
+            steps = cls._ensure_recipe_steps(p, db=db)
+            meta["recipe_steps"] = steps
+
             dtos.append(
                 DataPoolDTO(
                     id=p.id,
@@ -171,12 +189,105 @@ class TestdataService:
                     total_records=sum(c.total_items for c in p.columns),
                     columns=cols_dto,
                     prod_items_count=prod_count,
-                    metadata_json=p.metadata_json or {},
+                    metadata_json=meta,
                     created_at=p.created_at,
                     updated_at=p.updated_at
                 )
             )
         return dtos
+
+    @classmethod
+    def _dedup_recipe_steps(cls, steps: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+        """Entfernt identische Schritte aus dem Rezept, um Verdoppelungen zu verhindern."""
+        seen = set()
+        deduped = []
+        for s in steps:
+            stype = s.get("type")
+            sparams = s.get("params") or {}
+            if stype == "sql_query":
+                cid = str(sparams.get("connection_id") or sparams.get("connection_name") or "").strip()
+                sql = (sparams.get("sql_query") or s.get("description") or "").strip()
+                key = (stype, cid, sql)
+            elif stype == "csv_import":
+                src = str(sparams.get("source_file") or s.get("title") or "").strip()
+                hdrs = tuple(sorted(sparams.get("headers") or []))
+                key = (stype, src, hdrs)
+            elif stype == "lua_generator":
+                col = str(sparams.get("column_name") or "").strip()
+                gen = str(sparams.get("generator_type") or "").strip()
+                key = (stype, col, gen)
+            else:
+                key = (stype, str(s.get("title") or s.get("id") or "").strip())
+
+            if key not in seen:
+                seen.add(key)
+                deduped.append(s)
+        return deduped
+
+    @classmethod
+    def _ensure_recipe_steps(cls, p: DataPool, db: Optional[Session] = None) -> List[Dict[str, Any]]:
+        """Liefert oder rekonstruiert die sequentiellen Bauplan-Schritte (Recipe Steps) für eine Tabelle."""
+        meta = p.metadata_json or {}
+        steps = list(meta.get("recipe_steps") or [])
+        if steps:
+            deduped = cls._dedup_recipe_steps(steps)
+            if len(deduped) != len(steps):
+                meta_dict = dict(p.metadata_json or {})
+                meta_dict["recipe_steps"] = deduped
+                p.metadata_json = meta_dict
+                if db:
+                    try:
+                        db.commit()
+                    except Exception:
+                        pass
+            return deduped
+
+        synthesized = []
+        # SQL-Import Schritt
+        if meta.get("sql_query"):
+            synthesized.append({
+                "id": "step_sql_init",
+                "type": "sql_query",
+                "title": f"SQL: {meta.get('connection_name') or 'Datenbank'} ({meta.get('last_imported_rows') or p.total_records} Zeilen)",
+                "description": (meta.get("sql_query") or "").strip()[:100],
+                "timestamp": meta.get("last_sql_sync") or (p.created_at.isoformat() if p.created_at else ""),
+                "params": {
+                    "connection_id": meta.get("connection_id"),
+                    "connection_name": meta.get("connection_name"),
+                    "sql_query": meta.get("sql_query"),
+                    "mode": "append",
+                    "rows_count": meta.get("last_imported_rows") or p.total_records
+                }
+            })
+        elif meta.get("source_file"):
+            synthesized.append({
+                "id": "step_csv_init",
+                "type": "csv_import",
+                "title": f"Datei: {meta.get('source_file')}",
+                "description": f"{len(p.columns)} Spalten",
+                "timestamp": meta.get("last_file_sync") or (p.created_at.isoformat() if p.created_at else ""),
+                "params": {
+                    "source_file": meta.get("source_file"),
+                    "headers": [c.column_name for c in p.columns]
+                }
+            })
+
+        for c in p.columns:
+            if c.generator_type and c.generator_type != "none":
+                synthesized.append({
+                    "id": f"step_gen_{c.column_name}",
+                    "type": "lua_generator",
+                    "title": f"Lua: {c.column_name} ({c.generator_type})",
+                    "description": f"Generator für Spalte {c.column_name}",
+                    "timestamp": c.created_at.isoformat() if c.created_at else "",
+                    "params": {
+                        "column_name": c.column_name,
+                        "generator_type": c.generator_type,
+                        "generator_config": c.generator_config_json or {}
+                    }
+                })
+
+        return synthesized
 
     @classmethod
     def get_pool(cls, db: Session, pool_id: uuid.UUID) -> DataPoolDTO:
@@ -196,6 +307,9 @@ class TestdataService:
             )
             for c in sorted(p.columns, key=lambda x: x.column_name)
         ]
+        meta = dict(p.metadata_json or {})
+        meta["recipe_steps"] = cls._ensure_recipe_steps(p, db=db)
+
         return DataPoolDTO(
             id=p.id,
             project_id=p.project_id,
@@ -208,7 +322,7 @@ class TestdataService:
             description=p.description,
             total_records=sum(c.total_items for c in p.columns),
             columns=cols_dto,
-            metadata_json=p.metadata_json or {},
+            metadata_json=meta,
             created_at=p.created_at,
             updated_at=p.updated_at
         )
@@ -306,7 +420,7 @@ class TestdataService:
         return cls.get_pool(db, pool.id)
 
     @classmethod
-    def delete_pool(cls, db: Session, pool_id: uuid.UUID) -> bool:
+    def delete_pool(cls, db: Session, pool_id: uuid.UUID, permanent: bool = False) -> bool:
         pool = db.query(DataPool).filter(DataPool.id == pool_id).first()
         if not pool:
             return False
@@ -323,9 +437,226 @@ class TestdataService:
         except Exception as e:
             logger.warning(f"Konnte Redis-Keys für Pool {pool.name} nicht löschen: {e}")
 
-        db.delete(pool)
+        if permanent:
+            db.delete(pool)
+            db.commit()
+            return True
+
+        # Soft-Delete / Bauplan in Historie archivieren für Rebuild:
+        meta = dict(pool.metadata_json or {})
+        meta["is_deleted"] = True
+        meta["deleted_at"] = datetime.now(timezone.utc).isoformat()
+        pool.metadata_json = meta
+        pool.total_records = 0
+        pool.updated_at = datetime.now(timezone.utc)
         db.commit()
         return True
+
+    @classmethod
+    def list_recipes(cls, db: Session, project_id: Optional[uuid.UUID] = None) -> List[DataPoolDTO]:
+        """Liefert archivierte / gelöschte Tabellen-Baupläne zur Historienansicht und zum Rebuilden."""
+        query = db.query(DataPool)
+        if project_id:
+            query = query.filter((DataPool.project_id == project_id) | (DataPool.scope == "shared"))
+        pools = query.order_by(DataPool.updated_at.desc()).all()
+        deleted_pools = [p for p in pools if (p.metadata_json or {}).get("is_deleted")]
+        
+        dtos = []
+        for p in deleted_pools:
+            meta = dict(p.metadata_json or {})
+            meta["recipe_steps"] = cls._ensure_recipe_steps(p, db=db)
+
+            dtos.append(
+                DataPoolDTO(
+                    id=p.id,
+                    project_id=p.project_id,
+                    instance_id=p.instance_id,
+                    instance_name=p.instance.name if p.instance else "Default Instance",
+                    name=p.name,
+                    format=p.format,
+                    scope=p.scope,
+                    target_script_name=p.target_script_name,
+                    description=p.description,
+                    total_records=p.total_records,
+                    columns=[
+                        DataPoolColumnDTO(
+                            id=c.id,
+                            pool_id=c.pool_id,
+                            column_name=c.column_name,
+                            data_type=c.data_type,
+                            generator_type=c.generator_type,
+                            generator_config=c.generator_config_json or {},
+                            total_items=c.total_items,
+                            created_at=c.created_at
+                        )
+                        for c in sorted(p.columns, key=lambda x: x.column_name)
+                    ],
+                    prod_items_count=0,
+                    metadata_json=meta,
+                    created_at=p.created_at,
+                    updated_at=p.updated_at
+                )
+            )
+        return dtos
+
+    @classmethod
+    def rebuild_pool(cls, db: Session, pool_id: uuid.UUID) -> Dict[str, Any]:
+        """
+        Baut einen Datenpool basierend auf seiner Rezept-Historie (recipe_steps) in Redis vollständig neu auf.
+        Setzt is_deleted = False zurück.
+        """
+        pool = db.query(DataPool).filter(DataPool.id == pool_id).first()
+        if not pool:
+            raise ValueError("Datenpool-Rezept nicht gefunden.")
+
+        meta = dict(pool.metadata_json or {})
+        steps = cls._dedup_recipe_steps(list(meta.get("recipe_steps") or []))
+        if not steps:
+            steps = cls._ensure_recipe_steps(pool, db=db)
+        meta["recipe_steps"] = steps
+        
+        # 1. Pool wieder als aktiv markieren
+        meta["is_deleted"] = False
+        if "deleted_at" in meta:
+            del meta["deleted_at"]
+        meta["last_rebuild_at"] = datetime.now(timezone.utc).isoformat()
+        pool.metadata_json = meta
+        db.commit()
+
+        # 2. Schritte sequentiell ausführen
+        executed_steps = []
+        for step in steps:
+            stype = step.get("type")
+            sparams = step.get("params") or {}
+            
+            if stype == "sql_query":
+                conn_id = sparams.get("connection_id")
+                sql = sparams.get("sql_query")
+                mode = sparams.get("mode") or "append"
+                max_rows = sparams.get("max_rows") or 50000
+                if conn_id and sql:
+                    try:
+                        res = cls.import_sql_query(
+                            db,
+                            sql_query=sql,
+                            pool_id=pool.id,
+                            connection_id=uuid.UUID(conn_id) if isinstance(conn_id, str) else conn_id,
+                            mode=mode,
+                            max_rows=max_rows,
+                            record_step=False
+                        )
+                        executed_steps.append({"step_id": step.get("id"), "status": "ok", "total_rows": res.get("total_rows")})
+                    except Exception as e:
+                        logger.error(f"Rebuild SQL Step failed: {e}")
+                        executed_steps.append({"step_id": step.get("id"), "status": "error", "error": str(e)})
+
+            elif stype == "lua_generator":
+                col_name = sparams.get("column_name")
+                gen_type = sparams.get("generator_type") or "none"
+                gen_cfg = sparams.get("generator_config") or {}
+                if col_name:
+                    col = db.query(DataPoolColumn).filter(
+                        DataPoolColumn.pool_id == pool.id,
+                        DataPoolColumn.column_name == col_name
+                    ).first()
+                    if not col:
+                        col = DataPoolColumn(
+                            pool_id=pool.id,
+                            column_name=col_name,
+                            data_type="virtual",
+                            generator_type=gen_type,
+                            generator_config_json=gen_cfg,
+                            total_items=0
+                        )
+                        db.add(col)
+                    else:
+                        col.data_type = "virtual"
+                        col.generator_type = gen_type
+                        col.generator_config_json = gen_cfg
+                    db.commit()
+                    executed_steps.append({"step_id": step.get("id"), "status": "ok", "column": col_name})
+
+            elif stype == "csv_import":
+                headers = sparams.get("headers") or []
+                for h in headers:
+                    c = db.query(DataPoolColumn).filter(
+                        DataPoolColumn.pool_id == pool.id,
+                        DataPoolColumn.column_name == h
+                    ).first()
+                    if not c:
+                        c = DataPoolColumn(
+                            pool_id=pool.id,
+                            column_name=h,
+                            data_type="reusable",
+                            total_items=0
+                        )
+                        db.add(c)
+                db.commit()
+                executed_steps.append({"step_id": step.get("id"), "status": "rebuilt_structure", "headers": headers})
+
+        # Recalculate total records
+        pool.total_records = sum(c.total_items for c in pool.columns)
+        m = dict(pool.metadata_json or {})
+        m["recipe_steps"] = steps
+        pool.metadata_json = m
+        db.commit()
+
+        return {
+            "status": "ok",
+            "pool_id": str(pool.id),
+            "pool_name": pool.name,
+            "executed_steps": executed_steps,
+            "total_records": pool.total_records
+        }
+
+    @classmethod
+    def run_recipe_step(cls, db: Session, pool_id: uuid.UUID, step_id: str) -> Dict[str, Any]:
+        """Führt einen einzelnen Schritt aus der Rezept-Historie gezielt erneut aus."""
+        pool = db.query(DataPool).filter(DataPool.id == pool_id).first()
+        if not pool:
+            raise ValueError("Datenpool nicht gefunden.")
+        steps = (pool.metadata_json or {}).get("recipe_steps") or []
+        step = next((s for s in steps if s.get("id") == step_id), None)
+        if not step:
+            raise ValueError(f"Schritt '{step_id}' nicht im Rezept gefunden.")
+
+        stype = step.get("type")
+        sparams = step.get("params") or {}
+        if stype == "sql_query":
+            conn_id = sparams.get("connection_id")
+            sql = sparams.get("sql_query")
+            mode = sparams.get("mode") or "append"
+            max_rows = sparams.get("max_rows") or 50000
+            res = cls.import_sql_query(
+                db,
+                sql_query=sql,
+                pool_id=pool.id,
+                connection_id=uuid.UUID(conn_id) if isinstance(conn_id, str) else conn_id,
+                mode=mode,
+                max_rows=max_rows,
+                record_step=False
+            )
+            return {"status": "ok", "step_id": step_id, "result": res}
+        return {"status": "ok", "step_id": step_id, "message": "Schritt überprüft"}
+
+    @classmethod
+    def clear_recipe_history(cls, db: Session, project_id: Optional[uuid.UUID] = None) -> int:
+        """Löscht alle archivierten / gelöschten Rezepte endgültig aus der Datenbank."""
+        query = db.query(DataPool)
+        if project_id:
+            query = query.filter((DataPool.project_id == project_id) | (DataPool.scope == "shared"))
+        pools = query.all()
+        deleted_pools = [p for p in pools if (p.metadata_json or {}).get("is_deleted")]
+        count = len(deleted_pools)
+        for p in deleted_pools:
+            db.delete(p)
+        db.commit()
+        return count
+
+    @classmethod
+    def delete_recipe_permanent(cls, db: Session, pool_id: uuid.UUID) -> bool:
+        """Löscht ein bestimmtes archiviertes Rezept endgültig."""
+        return cls.delete_pool(db, pool_id, permanent=True)
 
     # ==========================================
     # 4. SPALTEN CRUD & DATEN-ABFRAGE
@@ -359,6 +690,97 @@ class TestdataService:
             r_master, _ = cls.get_redis_clients(db, pool.instance_id)
             key = f"pool:{pool.name}:col:{col.column_name}:{col.data_type}"
             r_master.rpush(key, *req.initial_values)
+
+        meta = dict(pool.metadata_json or {})
+        recipe_steps = list(meta.get("recipe_steps") or [])
+        if req.generator_type and req.generator_type != "none":
+            recipe_steps.append({
+                "id": f"step_lua_{uuid.uuid4().hex[:8]}",
+                "type": "lua_generator",
+                "title": f"Lua: {col_name} ({req.generator_type})",
+                "description": f"Generator für Spalte {col_name}",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "params": {
+                    "column_name": col_name,
+                    "generator_type": req.generator_type,
+                    "generator_config": req.generator_config or {}
+                }
+            })
+            meta["recipe_steps"] = recipe_steps
+            pool.metadata_json = meta
+        elif req.initial_values:
+            recipe_steps.append({
+                "id": f"step_manual_{uuid.uuid4().hex[:8]}",
+                "type": "manual_data",
+                "title": f"Manuell: {col_name} ({len(req.initial_values)} Werte)",
+                "description": f"Manuelle Spalte {col_name}",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "params": {
+                    "column_name": col_name,
+                    "data_type": req.data_type,
+                    "count": len(req.initial_values)
+                }
+            })
+            meta["recipe_steps"] = recipe_steps
+            pool.metadata_json = meta
+
+        db.commit()
+        db.refresh(col)
+        return col
+
+    @classmethod
+    def update_column_generator(
+        cls,
+        db: Session,
+        pool_id: uuid.UUID,
+        column_name: str,
+        generator_type: str,
+        generator_config: Dict[str, Any]
+    ) -> DataPoolColumn:
+        """Aktualisiert den Generator oder das Lua-Skript einer bestehenden virtuellen Spalte."""
+        pool = db.query(DataPool).filter(DataPool.id == pool_id).first()
+        if not pool:
+            raise ValueError("Pool nicht gefunden.")
+        col = db.query(DataPoolColumn).filter(
+            DataPoolColumn.pool_id == pool.id,
+            DataPoolColumn.column_name == column_name
+        ).first()
+        if not col:
+            raise ValueError(f"Spalte '{column_name}' nicht gefunden.")
+        col.data_type = "virtual"
+        col.generator_type = generator_type
+        col.generator_config_json = generator_config
+
+        meta = dict(pool.metadata_json or {})
+        recipe_steps = list(meta.get("recipe_steps") or [])
+        found = False
+        for s in recipe_steps:
+            if s.get("type") == "lua_generator" and (s.get("params") or {}).get("column_name") == column_name:
+                s["title"] = f"Lua: {column_name} ({generator_type})"
+                s["description"] = f"Generator für Spalte {column_name}"
+                s["params"] = {
+                    "column_name": column_name,
+                    "generator_type": generator_type,
+                    "generator_config": generator_config or {}
+                }
+                s["timestamp"] = datetime.now(timezone.utc).isoformat()
+                found = True
+                break
+        if not found:
+            recipe_steps.append({
+                "id": f"step_lua_{uuid.uuid4().hex[:8]}",
+                "type": "lua_generator",
+                "title": f"Lua: {column_name} ({generator_type})",
+                "description": f"Generator für Spalte {column_name}",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "params": {
+                    "column_name": column_name,
+                    "generator_type": generator_type,
+                    "generator_config": generator_config or {}
+                }
+            })
+        meta["recipe_steps"] = recipe_steps
+        pool.metadata_json = meta
 
         db.commit()
         db.refresh(col)
@@ -606,6 +1028,41 @@ class TestdataService:
                     if latest_val is None:
                         cfg = c.generator_config_json or {}
                         latest_val = f"{cfg.get('prefix', '')}{cfg.get('start', 1)}"
+                elif c.generator_type == "lua_lib":
+                    cfg = c.generator_config_json or {}
+                    script_id = cfg.get("script_id")
+                    script_name = cfg.get("script_name")
+                    lua_fn = None
+                    if script_id:
+                        try:
+                            lua_fn = db.query(LuaScriptFunction).filter(LuaScriptFunction.id == uuid.UUID(str(script_id))).first()
+                        except Exception:
+                            pass
+                    if not lua_fn and script_name:
+                        lua_fn = db.query(LuaScriptFunction).filter(LuaScriptFunction.name == script_name).first()
+                    if lua_fn:
+                        keys = [str(k).replace("{pool}", pool.name).replace("{col}", c.column_name) for k in cfg.get("keys", [])]
+                        argv = [str(a).replace("{pool}", pool.name).replace("{col}", c.column_name) for a in cfg.get("argv", [])]
+                        try:
+                            res = r_master.eval(lua_fn.script_code, len(keys), *(keys + argv))
+                            latest_val = str(res)
+                        except Exception as e:
+                            latest_val = f"ERR_LUA: {e}"
+                    else:
+                        latest_val = "ERR_LUA_NOT_FOUND"
+                elif c.generator_type in ("lua", "custom_lua") or (c.generator_config_json and (c.generator_config_json.get("lua_script") or c.generator_config_json.get("script_code"))):
+                    cfg = c.generator_config_json or {}
+                    code = cfg.get("lua_script") or cfg.get("script_code") or ""
+                    keys = [str(k).replace("{pool}", pool.name).replace("{col}", c.column_name) for k in cfg.get("keys", [])]
+                    argv = [str(a).replace("{pool}", pool.name).replace("{col}", c.column_name) for a in cfg.get("argv", [])]
+                    if code:
+                        try:
+                            res = r_master.eval(code, len(keys), *(keys + argv))
+                            latest_val = str(res)
+                        except Exception as e:
+                            latest_val = f"ERR_LUA: {e}"
+                    else:
+                        latest_val = "ERR_LUA_EMPTY"
                 else:
                     latest_val = str(cls.generate_virtual_value(c.generator_type, c.generator_config_json or {}))
                 
@@ -681,7 +1138,9 @@ class TestdataService:
         new_pool_name: Optional[str] = None,
         scope: str = "shared",
         target_script_name: Optional[str] = None,
-        column_types: Optional[Dict[str, str]] = None
+        column_types: Optional[Dict[str, str]] = None,
+        source_file: Optional[str] = None,
+        record_step: bool = True
     ) -> Dict[str, Any]:
         """
         Importiert CSV/TSV-Daten:
@@ -786,6 +1245,33 @@ class TestdataService:
                 "type": col.data_type
             }
 
+        meta = dict(pool.metadata_json or {})
+        if source_file:
+            meta["source_type"] = "file"
+            meta["source_file"] = source_file
+            meta["last_file_sync"] = datetime.now(timezone.utc).isoformat()
+            meta["imported_rows"] = len(data_rows)
+
+        if record_step:
+            recipe_steps = list(meta.get("recipe_steps") or [])
+            recipe_steps.append({
+                "id": f"step_csv_{uuid.uuid4().hex[:8]}",
+                "type": "csv_import",
+                "title": f"Datei: {source_file or 'CSV/TSV Import'} ({len(data_rows)} Zeilen)",
+                "description": f"{len(headers)} Spalten: {', '.join(headers[:4])}{'...' if len(headers) > 4 else ''}",
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "params": {
+                    "source_file": source_file,
+                    "delimiter": delimiter,
+                    "has_header": has_header,
+                    "headers": headers,
+                    "mode": mode,
+                    "rows_count": len(data_rows)
+                }
+            })
+            meta["recipe_steps"] = cls._dedup_recipe_steps(recipe_steps)
+        pool.metadata_json = meta
+
         pool.updated_at = datetime.now(timezone.utc)
         db.commit()
 
@@ -874,6 +1360,18 @@ class TestdataService:
     @classmethod
     def list_db_connections(cls, db: Session) -> List[DatabaseConnectionDTO]:
         conns = db.query(DatabaseConnection).order_by(DatabaseConnection.name).all()
+        if not conns:
+            # Standard-Verbindung für lokale PostgreSQL anlegen
+            def_conn = DatabaseConnection(
+                name="Lokale PostgreSQL (Studio)",
+                db_type="postgres",
+                connection_url="postgresql+psycopg2://luprunner:luprunner_secret@localhost:5434/luprunner",
+                description="Automatisch konfigurierte lokale Entwicklungs- und Testdatenbank"
+            )
+            db.add(def_conn)
+            db.commit()
+            db.refresh(def_conn)
+            conns = [def_conn]
         return [DatabaseConnectionDTO.model_validate(c) for c in conns]
 
     @classmethod
@@ -906,7 +1404,7 @@ class TestdataService:
         import time
         start = time.perf_counter()
         try:
-            engine = create_sql_engine(connection_url.strip(), pool_pre_ping=True)
+            engine = _build_sql_engine(connection_url, pool_pre_ping=True)
             with engine.connect() as conn:
                 try:
                     conn.execute(text("SELECT 1")).scalar()
@@ -947,7 +1445,7 @@ class TestdataService:
             raise ValueError("Kein Connection-String angegeben.")
 
         start = time.perf_counter()
-        engine = create_sql_engine(target_url.strip())
+        engine = _build_sql_engine(target_url)
         with engine.connect() as conn:
             result = conn.execute(text(sql_query.strip()))
             headers = list(result.keys())
@@ -970,6 +1468,75 @@ class TestdataService:
         )
 
     @classmethod
+    def get_connection_schema(
+        cls,
+        db: Session,
+        connection_url: Optional[str] = None,
+        connection_id: Optional[uuid.UUID] = None
+    ) -> Dict[str, Any]:
+        """Ermittelt Tabellen und Views einer DB-Verbindung für den Schema-Tree."""
+        target_url = connection_url
+        if connection_id:
+            c = db.query(DatabaseConnection).filter(DatabaseConnection.id == connection_id).first()
+            if not c:
+                raise ValueError("DB-Verbindung nicht gefunden.")
+            target_url = c.connection_url
+        if not target_url:
+            raise ValueError("Kein Connection-String angegeben.")
+
+        from sqlalchemy import inspect
+        engine = _build_sql_engine(target_url, pool_pre_ping=True)
+        insp = inspect(engine)
+        tables = []
+        views = []
+        table_columns = {}
+        try:
+            tables = sorted(insp.get_table_names())
+            for t in tables:
+                try:
+                    pk_info = insp.get_pk_constraint(t) or {}
+                    pk_cols = set(pk_info.get("constrained_columns", []))
+                    cols = insp.get_columns(t)
+                    table_columns[t] = [
+                        {
+                            "name": c["name"],
+                            "type": str(c["type"]),
+                            "primary_key": c["name"] in pk_cols,
+                            "nullable": bool(c.get("nullable", True))
+                        }
+                        for c in cols
+                    ]
+                except Exception:
+                    table_columns[t] = []
+        except Exception:
+            pass
+        try:
+            views = sorted(insp.get_view_names())
+            for v in views:
+                try:
+                    cols = insp.get_columns(v)
+                    table_columns[v] = [
+                        {
+                            "name": c["name"],
+                            "type": str(c["type"]),
+                            "primary_key": False,
+                            "nullable": True
+                        }
+                        for c in cols
+                    ]
+                except Exception:
+                    table_columns[v] = []
+        except Exception:
+            pass
+
+        return {
+            "tables": tables,
+            "views": views,
+            "table_columns": table_columns,
+            "dialect": engine.dialect.name
+        }
+
+    @classmethod
     def import_sql_query(
         cls,
         db: Session,
@@ -981,7 +1548,8 @@ class TestdataService:
         connection_name: Optional[str] = None,
         mode: str = "append",
         column_types: Optional[Dict[str, str]] = None,
-        max_rows: Optional[int] = 50000
+        max_rows: Optional[int] = 50000,
+        record_step: bool = True
     ) -> Dict[str, Any]:
         """Führt eine SQL-Abfrage auf einer externen Datenbank aus, sichert die Query in den Metadaten und importiert das Resultat nach Redis."""
         target_url = db_connection_url
@@ -1012,7 +1580,7 @@ class TestdataService:
 
         column_types = column_types or {}
 
-        engine = create_sql_engine(target_url.strip())
+        engine = _build_sql_engine(target_url)
         with engine.connect() as conn:
             result = conn.execute(text(sql_query.strip()))
             headers = list(result.keys())
@@ -1077,6 +1645,27 @@ class TestdataService:
             "last_sql_sync": datetime.now(timezone.utc).isoformat(),
             "last_imported_rows": len(rows)
         })
+
+        if record_step:
+            recipe_steps = list(meta.get("recipe_steps") or [])
+            recipe_steps.append({
+                "id": f"step_sql_{uuid.uuid4().hex[:8]}",
+                "type": "sql_query",
+                "title": f"SQL: {conn_title or 'Datenbank'} ({len(rows)} Zeilen)",
+                "description": sql_query.strip()[:100],
+                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "params": {
+                    "connection_id": str(connection_id) if connection_id else None,
+                    "connection_name": conn_title or "Benutzerdefiniert",
+                    "sql_query": sql_query.strip(),
+                    "mode": mode,
+                    "max_rows": max_rows,
+                    "headers": headers,
+                    "rows_count": len(rows)
+                }
+            })
+            meta["recipe_steps"] = cls._dedup_recipe_steps(recipe_steps)
+
         pool.metadata_json = meta
         pool.updated_at = datetime.now(timezone.utc)
         db.commit()
@@ -1292,12 +1881,44 @@ class TestdataService:
                 r_master.set(seq_key, start - step)
             new_num = r_master.incrby(seq_key, step)
             val = f"{prefix}{new_num}"
-        elif cfg.get("lua_script"):
-            try:
-                res = r_master.eval(cfg["lua_script"], 0)
-                val = str(res)
-            except Exception as e:
-                val = f"ERR_LUA: {e}"
+        elif col.generator_type == "lua_lib":
+            script_id = cfg.get("script_id")
+            script_name = cfg.get("script_name")
+            lua_fn = None
+            if script_id:
+                try:
+                    lua_fn = db.query(LuaScriptFunction).filter(LuaScriptFunction.id == uuid.UUID(str(script_id))).first()
+                except Exception:
+                    pass
+            if not lua_fn and script_name:
+                lua_fn = db.query(LuaScriptFunction).filter(LuaScriptFunction.name == script_name).first()
+
+            if lua_fn:
+                keys = list(cfg.get("keys", []))
+                argv = list(cfg.get("argv", []))
+                resolved_keys = [str(k).replace("{pool}", pool.name).replace("{col}", col.column_name) for k in keys]
+                resolved_argv = [str(a).replace("{pool}", pool.name).replace("{col}", col.column_name) for a in argv]
+                try:
+                    res = r_master.eval(lua_fn.script_code, len(resolved_keys), *(resolved_keys + resolved_argv))
+                    val = str(res)
+                except Exception as e:
+                    val = f"ERR_LUA: {e}"
+            else:
+                val = "ERR_LUA_SCRIPT_NOT_FOUND"
+        elif cfg.get("lua_script") or cfg.get("script_code") or col.generator_type in ("lua", "custom_lua"):
+            code = cfg.get("lua_script") or cfg.get("script_code") or ""
+            keys = list(cfg.get("keys", []))
+            argv = list(cfg.get("argv", []))
+            resolved_keys = [str(k).replace("{pool}", pool.name).replace("{col}", col.column_name) for k in keys]
+            resolved_argv = [str(a).replace("{pool}", pool.name).replace("{col}", col.column_name) for a in argv]
+            if code:
+                try:
+                    res = r_master.eval(code, len(resolved_keys), *(resolved_keys + resolved_argv))
+                    val = str(res)
+                except Exception as e:
+                    val = f"ERR_LUA: {e}"
+            else:
+                val = "ERR_LUA_EMPTY"
         else:
             val = str(cls.generate_virtual_value(col.generator_type, cfg))
 
@@ -1377,6 +1998,41 @@ class TestdataService:
                         prefix = cfg.get("prefix", "")
                         new_val = r_prod.incrby(seq_key, step)
                         row_data[col_name] = f"{prefix}{new_val}"
+                    elif c.generator_type == "lua_lib":
+                        cfg = c.generator_config_json or {}
+                        script_id = cfg.get("script_id")
+                        script_name = cfg.get("script_name")
+                        lua_fn = None
+                        if script_id:
+                            try:
+                                lua_fn = db.query(LuaScriptFunction).filter(LuaScriptFunction.id == uuid.UUID(str(script_id))).first()
+                            except Exception:
+                                pass
+                        if not lua_fn and script_name:
+                            lua_fn = db.query(LuaScriptFunction).filter(LuaScriptFunction.name == script_name).first()
+                        if lua_fn:
+                            keys = [str(k).replace("{pool}", pool.name).replace("{col}", c.column_name) for k in cfg.get("keys", [])]
+                            argv = [str(a).replace("{pool}", pool.name).replace("{col}", c.column_name) for a in cfg.get("argv", [])]
+                            try:
+                                res = r_prod.eval(lua_fn.script_code, len(keys), *(keys + argv))
+                                row_data[col_name] = str(res)
+                            except Exception as e:
+                                row_data[col_name] = f"ERR_LUA: {e}"
+                        else:
+                            row_data[col_name] = "ERR_LUA_NOT_FOUND"
+                    elif c.generator_type in ("lua", "custom_lua") or (c.generator_config_json and (c.generator_config_json.get("lua_script") or c.generator_config_json.get("script_code"))):
+                        cfg = c.generator_config_json or {}
+                        code = cfg.get("lua_script") or cfg.get("script_code") or ""
+                        keys = [str(k).replace("{pool}", pool.name).replace("{col}", c.column_name) for k in cfg.get("keys", [])]
+                        argv = [str(a).replace("{pool}", pool.name).replace("{col}", c.column_name) for a in cfg.get("argv", [])]
+                        if code:
+                            try:
+                                res = r_prod.eval(code, len(keys), *(keys + argv))
+                                row_data[col_name] = str(res)
+                            except Exception as e:
+                                row_data[col_name] = f"ERR_LUA: {e}"
+                        else:
+                            row_data[col_name] = "ERR_LUA_EMPTY"
                     else:
                         row_data[col_name] = cls.generate_virtual_value(c.generator_type, c.generator_config_json or {})
 
@@ -1392,3 +2048,372 @@ class TestdataService:
             exhausted=exhausted,
             exhausted_column=exhausted_col
         )
+
+    # ==========================================
+    # 7. LUA SCRIPT LIBRARY MANAGEMENT
+    # ==========================================
+
+    @classmethod
+    def seed_builtin_lua_scripts(cls, db: Session):
+        """Initialisiert Standard-Lua-Generatoren in der Datenbank, falls noch nicht vorhanden."""
+        count = db.query(LuaScriptFunction).count()
+        if count > 0:
+            return
+
+        defaults = [
+            {
+                "name": "atomic_counter",
+                "display_name": "Atomarer Zähler (Redis INCRBY)",
+                "category": "Zähler & Sequenzen",
+                "description": "Erzeugt fortlaufende Zahlen atomar und threadsicher direkt in Redis mit konfigurierbarem Präfix und Schrittweite.",
+                "sample_params_json": {
+                    "keys": ["tdm:seq:counter"],
+                    "argv": ["CUST-", "1"]
+                },
+                "script_code": """-- Atomarer Zähler mit konfigurierbarem Präfix und Schrittweite
+-- KEYS[1]: Redis Key für den Zähler (z.B. tdm:seq:user_id)
+-- ARGV[1]: Präfix (z.B. "USR-")
+-- ARGV[2]: Schrittweite (z.B. 1)
+
+local key = KEYS[1]
+if not key or key == "" then
+    key = "tdm:lua:default_counter"
+end
+
+local prefix = ARGV[1] or ""
+local step = tonumber(ARGV[2] or 1)
+
+local next_val = redis.call("INCRBY", key, step)
+return prefix .. tostring(next_val)"""
+            },
+            {
+                "name": "luhn_credit_card",
+                "display_name": "Kreditkartennummer (Luhn-Algorithmus)",
+                "category": "Generatoren",
+                "description": "Generiert valide 16-stellige Kreditkartennummern mit mathematisch korrekter Prüfziffer (Luhn-Algorithmus).",
+                "sample_params_json": {
+                    "keys": [],
+                    "argv": ["4532"]
+                },
+                "script_code": """-- Generiert eine gültige 16-stellige Kreditkartennummer mit Luhn-Prüfziffer
+-- KEYS: keine benötigt
+-- ARGV[1]: Kartentyp oder Präfix (z.B. "4" für Visa, "51" für Mastercard, Standard: "4532")
+
+local pfx = ARGV[1] or "4532"
+local len = 16
+
+local time = redis.call("TIME")
+local seed = tonumber(time[2])
+math.randomseed(seed)
+
+local digits = {}
+for i = 1, #pfx do
+    table.insert(digits, tonumber(string.sub(pfx, i, i)))
+end
+
+while #digits < (len - 1) do
+    table.insert(digits, math.random(0, 9))
+end
+
+-- Luhn Checksumme berechnen
+local sum = 0
+local alt = true
+for i = #digits, 1, -1 do
+    local d = digits[i]
+    if alt then
+        d = d * 2
+        if d > 9 then d = d - 9 end
+    end
+    sum = sum + d
+    alt = not alt
+end
+
+local check_digit = (10 - (sum % 10)) % 10
+table.insert(digits, check_digit)
+
+local res = ""
+for i = 1, #digits do
+    res = res .. tostring(digits[i])
+end
+return res"""
+            },
+            {
+                "name": "german_iban",
+                "display_name": "Synthetische IBAN (Deutschland MOD 97)",
+                "category": "Generatoren",
+                "description": "Erzeugt eine gültige deutsche IBAN mit realistischer Bankleitzahl und berechneter MOD 97-10 Prüfziffer.",
+                "sample_params_json": {
+                    "keys": [],
+                    "argv": ["37050198"]
+                },
+                "script_code": """-- Generiert eine synthetische deutsche IBAN mit gültiger Prüfziffer (MOD 97)
+-- KEYS: keine
+-- ARGV[1]: Bankleitzahl (BLZ, 8-stellig, Standard: 37050198)
+
+local blz = ARGV[1] or "37050198"
+local time = redis.call("TIME")
+math.randomseed(tonumber(time[2]))
+
+-- 10-stellige Kontonummer generieren
+local knt = ""
+for i = 1, 10 do
+    knt = knt .. tostring(math.random(0, 9))
+end
+
+-- Prüfzifferberechnung für DE: Länderkennung DE = 1314, gefolgt von 00
+local num_str = blz .. knt .. "131400"
+
+local remainder = 0
+for i = 1, #num_str do
+    local digit = tonumber(string.sub(num_str, i, i))
+    remainder = (remainder * 10 + digit) % 97
+end
+
+local check = 98 - remainder
+local check_str = string.format("%02d", check)
+
+return "DE" .. check_str .. blz .. knt"""
+            },
+            {
+                "name": "token_hasher",
+                "display_name": "Sitzungs-Token & Hash (SHA1)",
+                "category": "Sicherheit & Hashing",
+                "description": "Generiert hochgradig eindeutige Tokens oder Session-IDs aus Redis-Zeitstempel und Entitäts-Schlüssel.",
+                "sample_params_json": {
+                    "keys": ["user_session"],
+                    "argv": ["tok_"]
+                },
+                "script_code": """-- Generiert einen sicheren Test-Token / Hash aus Timestamp und Key
+-- KEYS[1]: Optionaler Identifier oder Session Key
+-- ARGV[1]: Präfix (z.B. "jwt_" oder "tok_")
+
+local id = KEYS[1] or "sess"
+local pfx = ARGV[1] or "tok_"
+local time = redis.call("TIME")
+local seed = tostring(time[1]) .. "_" .. tostring(time[2]) .. "_" .. tostring(math.random(1000, 9999))
+local sha = redis.sha1hex(seed .. id)
+
+return pfx .. string.sub(sha, 1, 24)"""
+            },
+            {
+                "name": "weighted_picker",
+                "display_name": "Zufallsauswahl aus Werteliste",
+                "category": "Transformationen",
+                "description": "Wählt bei jedem Aufruf dynamisch ein Element aus einer Komma-separierten Liste aus.",
+                "sample_params_json": {
+                    "keys": [],
+                    "argv": ["STANDARD,PREMIUM,VIP,ENTERPRISE"]
+                },
+                "script_code": """-- Wählt einen Wert basierend auf konfigurierbaren Elementen
+-- ARGV[1]: Komma-separierte Liste (z.B. "STANDARD,PREMIUM,VIP")
+
+local items_str = ARGV[1] or "STANDARD,PREMIUM,VIP"
+local items = {}
+for item in string.gmatch(items_str, "([^,]+)") do
+    table.insert(items, item)
+end
+
+if #items == 0 then return "NONE" end
+
+local time = redis.call("TIME")
+math.randomseed(tonumber(time[2]))
+local idx = math.random(1, #items)
+
+return items[idx]"""
+            }
+        ]
+
+        for d in defaults:
+            fn = LuaScriptFunction(
+                name=d["name"],
+                display_name=d["display_name"],
+                category=d["category"],
+                description=d["description"],
+                sample_params_json=d["sample_params_json"],
+                script_code=d["script_code"],
+                is_builtin=True
+            )
+            db.add(fn)
+        db.commit()
+
+    @classmethod
+    def list_lua_scripts(cls, db: Session, category: Optional[str] = None) -> List[LuaScriptFunctionDTO]:
+        """Liefert alle registrierten Lua-Skripte der Bibliothek."""
+        cls.seed_builtin_lua_scripts(db)
+        q = db.query(LuaScriptFunction)
+        if category:
+            q = q.filter(LuaScriptFunction.category == category)
+        scripts = q.order_by(LuaScriptFunction.category.asc(), LuaScriptFunction.display_name.asc()).all()
+        return [
+            LuaScriptFunctionDTO(
+                id=s.id,
+                name=s.name,
+                display_name=s.display_name,
+                description=s.description,
+                category=s.category,
+                script_code=s.script_code,
+                sample_params=s.sample_params_json or {"keys": [], "argv": []},
+                is_builtin=s.is_builtin,
+                created_at=s.created_at,
+                updated_at=s.updated_at
+            )
+            for s in scripts
+        ]
+
+    @classmethod
+    def get_lua_script(cls, db: Session, script_id: uuid.UUID) -> LuaScriptFunctionDTO:
+        """Ruft ein bestimmtes Lua-Skript ab."""
+        s = db.query(LuaScriptFunction).filter(LuaScriptFunction.id == script_id).first()
+        if not s:
+            raise ValueError("Lua-Skript nicht gefunden.")
+        return LuaScriptFunctionDTO(
+            id=s.id,
+            name=s.name,
+            display_name=s.display_name,
+            description=s.description,
+            category=s.category,
+            script_code=s.script_code,
+            sample_params=s.sample_params_json or {"keys": [], "argv": []},
+            is_builtin=s.is_builtin,
+            created_at=s.created_at,
+            updated_at=s.updated_at
+        )
+
+    @classmethod
+    def create_lua_script(cls, db: Session, req: CreateLuaScriptRequest) -> LuaScriptFunctionDTO:
+        """Erstellt eine neue Lua-Funktion in der Bibliothek."""
+        clean_name = req.name.strip().lower().replace(" ", "_")
+        existing = db.query(LuaScriptFunction).filter(LuaScriptFunction.name == clean_name).first()
+        if existing:
+            raise ValueError(f"Ein Skript mit dem Bezeichner '{clean_name}' existiert bereits.")
+
+        fn = LuaScriptFunction(
+            name=clean_name,
+            display_name=req.display_name.strip() or clean_name,
+            category=req.category.strip() if req.category else "Generatoren",
+            description=req.description,
+            script_code=req.script_code,
+            sample_params_json=req.sample_params or {"keys": [], "argv": []},
+            is_builtin=False
+        )
+        db.add(fn)
+        db.commit()
+        db.refresh(fn)
+        return LuaScriptFunctionDTO(
+            id=fn.id,
+            name=fn.name,
+            display_name=fn.display_name,
+            description=fn.description,
+            category=fn.category,
+            script_code=fn.script_code,
+            sample_params=fn.sample_params_json or {"keys": [], "argv": []},
+            is_builtin=fn.is_builtin,
+            created_at=fn.created_at,
+            updated_at=fn.updated_at
+        )
+
+    @classmethod
+    def update_lua_script(cls, db: Session, script_id: uuid.UUID, req: UpdateLuaScriptRequest) -> LuaScriptFunctionDTO:
+        """Aktualisiert ein bestehendes Lua-Skript."""
+        s = db.query(LuaScriptFunction).filter(LuaScriptFunction.id == script_id).first()
+        if not s:
+            raise ValueError("Lua-Skript nicht gefunden.")
+
+        if req.name is not None and not s.is_builtin:
+            clean_name = req.name.strip().lower().replace(" ", "_")
+            if clean_name != s.name:
+                existing = db.query(LuaScriptFunction).filter(LuaScriptFunction.name == clean_name).first()
+                if existing:
+                    raise ValueError(f"Ein Skript mit dem Bezeichner '{clean_name}' existiert bereits.")
+                s.name = clean_name
+
+        if req.display_name is not None:
+            s.display_name = req.display_name.strip()
+        if req.description is not None:
+            s.description = req.description
+        if req.category is not None:
+            s.category = req.category.strip()
+        if req.script_code is not None:
+            s.script_code = req.script_code
+        if req.sample_params is not None:
+            s.sample_params_json = req.sample_params
+
+        db.commit()
+        db.refresh(s)
+        return LuaScriptFunctionDTO(
+            id=s.id,
+            name=s.name,
+            display_name=s.display_name,
+            description=s.description,
+            category=s.category,
+            script_code=s.script_code,
+            sample_params=s.sample_params_json or {"keys": [], "argv": []},
+            is_builtin=s.is_builtin,
+            created_at=s.created_at,
+            updated_at=s.updated_at
+        )
+
+    @classmethod
+    def delete_lua_script(cls, db: Session, script_id: uuid.UUID) -> bool:
+        """Löscht ein benutzerdefiniertes Lua-Skript."""
+        s = db.query(LuaScriptFunction).filter(LuaScriptFunction.id == script_id).first()
+        if not s:
+            raise ValueError("Lua-Skript nicht gefunden.")
+        if s.is_builtin:
+            raise ValueError("Standard-Bibliotheksskripte können nicht gelöscht werden.")
+
+        db.delete(s)
+        db.commit()
+        return True
+
+    @classmethod
+    def test_lua_script(cls, db: Session, req: TestLuaScriptRequest) -> TestLuaScriptResponse:
+        """Führt ein Lua-Skript interaktiv auf dem Redis Master aus und misst die Laufzeit."""
+        script_code = req.script_code
+        if not script_code and req.script_id:
+            s = db.query(LuaScriptFunction).filter(LuaScriptFunction.id == req.script_id).first()
+            if s:
+                script_code = s.script_code
+
+        if not script_code or not script_code.strip():
+            return TestLuaScriptResponse(
+                success=False,
+                result=None,
+                execution_time_ms=0.0,
+                error="Kein Lua-Skriptcode übergeben."
+            )
+
+        keys = [str(k) for k in (req.keys or [])]
+        argv = [str(a) for a in (req.argv or [])]
+
+        r_master, _ = cls.get_redis_clients(db, req.instance_id)
+
+        start_t = time.perf_counter()
+        try:
+            res = r_master.eval(script_code, len(keys), *(keys + argv))
+            elapsed_ms = round((time.perf_counter() - start_t) * 1000.0, 3)
+
+            def _clean_val(v):
+                if isinstance(v, bytes):
+                    return v.decode("utf-8", errors="replace")
+                elif isinstance(v, list):
+                    return [_clean_val(item) for item in v]
+                elif isinstance(v, dict):
+                    return {(_clean_val(k)): _clean_val(val) for k, val in v.items()}
+                return v
+
+            cleaned_res = _clean_val(res)
+            return TestLuaScriptResponse(
+                success=True,
+                result=cleaned_res,
+                execution_time_ms=elapsed_ms,
+                error=None
+            )
+        except Exception as e:
+            elapsed_ms = round((time.perf_counter() - start_t) * 1000.0, 3)
+            return TestLuaScriptResponse(
+                success=False,
+                result=None,
+                execution_time_ms=elapsed_ms,
+                error=str(e)
+            )

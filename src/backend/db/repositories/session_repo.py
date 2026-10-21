@@ -9,6 +9,12 @@ class SessionRepository:
     def __init__(self, session: Session):
         self.session = session
 
+    def cleanup_expired_sessions(self, max_idle_hours: float = 10.0) -> int:
+        cutoff = utc_now() - timedelta(hours=max_idle_hours)
+        count = self.session.query(UserSession).filter(UserSession.last_activity_at < cutoff).delete()
+        self.session.commit()
+        return count
+
     def create_session(
         self,
         user_id: uuid.UUID,
@@ -16,6 +22,13 @@ class SessionRepository:
         machine_info: str,
         expires_at: Optional[datetime] = None
     ) -> UserSession:
+        self.cleanup_expired_sessions()
+        # Veraltete Sitzungen desselben Geräts bereinigen
+        self.session.query(UserSession).filter(
+            UserSession.user_id == user_id,
+            UserSession.machine_info == machine_info.strip()
+        ).delete()
+
         now = utc_now()
         user_session = UserSession(
             id=uuid.uuid4(),

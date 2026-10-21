@@ -49,10 +49,10 @@ export class BacklogSidebar {
   getDefaultCriteria() {
     return [
       { id: 'crit_load', name: 'Standard Lasttest', type: 'load', target_vus: 500, ramp_up: '2m', duration: '15m', target_rps: 1200, max_error_pct: 0.5, p95_limit_ms: 800, description: 'Repräsentative Maximallast unter Normalbetrieb.' },
-      { id: 'crit_stress', name: 'Stresstest (Peak)', type: 'stress', target_vus: 2500, ramp_up: '5m', duration: '30m', target_rps: 3500, max_error_pct: 2.0, p95_limit_ms: 1500, description: 'Ermittlung des Brechpunkts und Systemverhaltens bei Überlast.' },
-      { id: 'crit_spike', name: 'Spike Test (Burst)', type: 'spike', target_vus: 5000, ramp_up: '15s', duration: '3m', target_rps: 6000, max_error_pct: 5.0, p95_limit_ms: 2500, description: 'Plötzlicher extremer Lastanstieg (z. B. Push-Notification).' },
-      { id: 'crit_soak', name: 'Dauertest (Soak)', type: 'soak', target_vus: 200, ramp_up: '1m', duration: '4h', target_rps: 400, max_error_pct: 0.1, p95_limit_ms: 600, description: 'Langzeit-Stabilität, Memory-Leaks und Connection-Pools.' },
-      { id: 'crit_scalability', name: 'Skalierbarkeit (Step)', type: 'scalability', target_vus: 3000, ramp_up: 'Stufen', duration: '45m', target_rps: 4000, max_error_pct: 1.0, p95_limit_ms: 1000, description: 'Stufenweiser Lastaufbau zur Validierung von Auto-Scaling.' }
+      { id: 'crit_stress', name: 'Stresstest (Peak)', type: 'stress', target_vus: 2500, ramp_up: '5m', duration: '30m', target_rps: 3500, max_error_pct: 2.0, p95_limit_ms: null, description: 'Ermittlung des Brechpunkts und Systemverhaltens bei Überlast.' },
+      { id: 'crit_spike', name: 'Spike Test (Burst)', type: 'spike', target_vus: 5000, ramp_up: '15s', duration: '3m', target_rps: 6000, max_error_pct: 5.0, p95_limit_ms: null, description: 'Plötzlicher extremer Lastanstieg (z. B. Push-Notification).' },
+      { id: 'crit_soak', name: 'Dauertest (Soak)', type: 'soak', target_vus: 200, ramp_up: '1m', duration: '4h', target_rps: 400, max_error_pct: 0.1, p95_limit_ms: null, description: 'Langzeit-Stabilität, Memory-Leaks und Connection-Pools.' },
+      { id: 'crit_scalability', name: 'Skalierbarkeit (Step)', type: 'scalability', target_vus: 3000, ramp_up: 'Stufen', duration: '45m', target_rps: 4000, max_error_pct: 1.0, p95_limit_ms: null, description: 'Stufenweiser Lastaufbau zur Validierung von Auto-Scaling.' }
     ];
   }
 

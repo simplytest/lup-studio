@@ -3,7 +3,7 @@ from typing import List, Dict, Any, Optional
 from sqlalchemy.orm import Session
 from datetime import datetime, timezone
 
-from src.backend.db.models import LoadtestScenario, RegisteredAgent, DataPool, ProjectScript, Project, User
+from src.backend.db.models import LoadtestScenario, RegisteredAgent, DataPool, ProjectScript, Project, User, UserSettings
 from src.backend.models.loadtest_dto import (
     LoadtestScenarioDTO,
     CreateLoadtestScenarioRequest,
@@ -58,6 +58,12 @@ class LoadtestScenarioService:
                 db.commit()
                 db.refresh(target_project)
 
+        cb = req.circuit_breaker or {"max_error_rate_pct": 10, "abort_on_exhausted": True}
+        if req.startup_duration:
+            cb["startup_duration"] = req.startup_duration
+        if req.teardown_duration:
+            cb["teardown_duration"] = req.teardown_duration
+
         scenario = LoadtestScenario(
             project_id=target_project.id,
             name=req.name.strip(),
@@ -71,7 +77,7 @@ class LoadtestScenarioService:
             scripts_distribution_json=req.scripts_distribution or [],
             sla_class_ids=req.sla_class_ids or [],
             agent_allocation_mode=req.agent_allocation_mode or "auto",
-            circuit_breaker_json=req.circuit_breaker or {"max_error_rate_pct": 10, "abort_on_exhausted": True}
+            circuit_breaker_json=cb
         )
         db.add(scenario)
         db.commit()
@@ -111,6 +117,13 @@ class LoadtestScenarioService:
             scenario.agent_allocation_mode = req.agent_allocation_mode
         if req.circuit_breaker is not None:
             scenario.circuit_breaker_json = req.circuit_breaker
+        if req.startup_duration is not None or req.teardown_duration is not None:
+            current_cb = dict(scenario.circuit_breaker_json or {})
+            if req.startup_duration is not None:
+                current_cb["startup_duration"] = req.startup_duration
+            if req.teardown_duration is not None:
+                current_cb["teardown_duration"] = req.teardown_duration
+            scenario.circuit_breaker_json = current_cb
 
         scenario.updated_at = datetime.now(timezone.utc)
         db.commit()
@@ -184,14 +197,41 @@ class LoadtestScenarioService:
             ]
 
     @classmethod
+    def _get_resource_weighting_config(cls, db: Session) -> Dict[str, Any]:
+        """Liest die dynamische Ressourcen-Gewichtung aus den gespeicherten Benutzereinstellungen aus."""
+        cfg = {}
+        try:
+            settings_obj = db.query(UserSettings).first()
+            if settings_obj and settings_obj.settings_json:
+                cfg = settings_obj.settings_json.get("resource_weighting", {})
+        except Exception as e:
+            print("[LoadtestScenarioService] Konnte Ressourcen-Gewichtung nicht aus DB laden:", e)
+
+        return {
+            "k6_ram_per_vu_mb": float(cfg.get("k6_ram_per_vu_mb", 3.0)),
+            "k6_base_ram_mb": float(cfg.get("k6_base_ram_mb", 64.0)),
+            "k6_cpu_per_vu": float(cfg.get("k6_cpu_per_vu", 0.001)),
+            "k6_base_cpu": float(cfg.get("k6_base_cpu", 0.1)),
+            "jmeter_ram_per_vu_mb": float(cfg.get("jmeter_ram_per_vu_mb", 25.0)),
+            "jmeter_base_ram_mb": float(cfg.get("jmeter_base_ram_mb", 512.0)),
+            "jmeter_cpu_per_vu": float(cfg.get("jmeter_cpu_per_vu", 0.005)),
+            "jmeter_base_cpu": float(cfg.get("jmeter_base_cpu", 0.5)),
+            "tdm_pacing_seconds": float(cfg.get("tdm_pacing_seconds", 5.0)),
+            "tdm_pacing_factor": float(cfg.get("tdm_pacing_factor", 0.5)),
+            "default_agent_capacity_vus": int(cfg.get("default_agent_capacity_vus", 5000))
+        }
+
+    @classmethod
     def calculate_capacity_preview(
         cls, db: Session, project_id: uuid.UUID, req: ScenarioCapacityPreviewRequest
     ) -> ScenarioCapacityPreviewResponse:
         """
         Berechnet den geschätzten Ressourcenbedarf (RAM, CPU) unter Berücksichtigung
-        des Executor-Typs (k6 vs JMeter) und gleicht ihn mit den Cluster-Agenten ab.
+        der konfigurierten Executor-Gewichtung (k6 vs JMeter) und gleicht ihn mit den Cluster-Agenten ab.
         Prüft gleichzeitig das Testdaten-Budget (Unique Values).
         """
+        rw = cls._get_resource_weighting_config(db)
+
         scripts = [
             s for s in (req.scripts_distribution or [])
             if not (s.get("script_name") or "").lower().endswith((".har", ".recipe.json", ".events.json", ".manifest.json"))
@@ -206,7 +246,7 @@ class LoadtestScenarioService:
 
         warnings: List[str] = []
 
-        # 1. Scripts analysieren & Ressourcen gewichten
+        # 1. Scripts analysieren & Ressourcen gewichten anhand Konfiguration
         total_weight = sum(int(s.get("weight", 100)) for s in scripts) or 100
 
         for s in scripts:
@@ -217,14 +257,14 @@ class LoadtestScenarioService:
 
             if "jmeter" in engine or s.get("script_name", "").endswith(".jmx"):
                 jmeter_count += 1
-                # JMeter: ca. 25 MB RAM pro Thread, 0.005 Cores
-                weighted_ram_mb += script_vus * 25.0 + 512.0  # +512 MB JVM Base
-                weighted_cpu_cores += script_vus * 0.005 + 0.5
+                # JMeter: Konfigurierbare Werte pro Thread und JVM Base
+                weighted_ram_mb += script_vus * rw["jmeter_ram_per_vu_mb"] + rw["jmeter_base_ram_mb"]
+                weighted_cpu_cores += script_vus * rw["jmeter_cpu_per_vu"] + rw["jmeter_base_cpu"]
             else:
                 k6_count += 1
-                # k6: ca. 3 MB RAM pro VU, 0.001 Cores
-                weighted_ram_mb += script_vus * 3.0 + 64.0   # +64 MB Go Base
-                weighted_cpu_cores += script_vus * 0.001 + 0.1
+                # k6: Konfigurierbare Werte pro VU und Go Base
+                weighted_ram_mb += script_vus * rw["k6_ram_per_vu_mb"] + rw["k6_base_ram_mb"]
+                weighted_cpu_cores += script_vus * rw["k6_cpu_per_vu"] + rw["k6_base_cpu"]
 
         # 2. Verfügbare Agenten laden
         agents = (
@@ -243,8 +283,8 @@ class LoadtestScenarioService:
                 node_vus = vus_per_agent + (1 if idx < remainder else 0)
                 node_ram_needed = int((weighted_ram_mb / total_vus) * node_vus) if total_vus > 0 else 0
 
-                # Check gegen Agent-Kapazität
-                cap = a.capacity_vus or 5000
+                # Check gegen Agent-Kapazität aus Konfiguration
+                cap = a.capacity_vus or rw["default_agent_capacity_vus"]
                 if node_vus > cap:
                     warnings.append(f"Agent '{a.name or a.id[:8]}' überschreitet mit {node_vus} VUs die Kapazität ({cap} VUs).")
 
@@ -276,8 +316,8 @@ class LoadtestScenarioService:
                 if unique_cols:
                     for uc in unique_cols:
                         items = uc.total_items or 0
-                        # Annahme: Pacing ~5s pro Iteration
-                        est_needed = int(total_vus * (duration_sec / 5.0) * 0.5)
+                        # Konfigurierbares Pacing und Faktor
+                        est_needed = int(total_vus * (duration_sec / max(0.1, rw["tdm_pacing_seconds"])) * rw["tdm_pacing_factor"])
                         is_sufficient = items >= est_needed
                         data_pools_budget.append({
                             "pool_name": p.name,
@@ -312,6 +352,7 @@ class LoadtestScenarioService:
             item for item in (s.scripts_distribution_json or [])
             if not (item.get("script_name") or "").lower().endswith((".har", ".recipe.json", ".events.json", ".manifest.json"))
         ]
+        cb = s.circuit_breaker_json or {}
         return LoadtestScenarioDTO(
             id=s.id,
             project_id=s.project_id,
@@ -322,11 +363,13 @@ class LoadtestScenarioService:
             target_vus=s.target_vus,
             target_tps=s.target_tps,
             duration_minutes=s.duration_minutes,
+            startup_duration=cb.get("startup_duration", "2m") if isinstance(cb, dict) else "2m",
+            teardown_duration=cb.get("teardown_duration", "2m") if isinstance(cb, dict) else "2m",
             stages=s.stages_json or [],
             scripts_distribution=clean_dist,
             sla_class_ids=s.sla_class_ids or [],
             agent_allocation_mode=s.agent_allocation_mode or "auto",
-            circuit_breaker=s.circuit_breaker_json or {},
+            circuit_breaker=cb,
             created_at=s.created_at,
             updated_at=s.updated_at
         )

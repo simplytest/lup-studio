@@ -1,0 +1,1081 @@
+/**
+ * settings_view.template.js
+ * Pure HTML Templates für den Konfigurationsbereich (SettingsView).
+ * Strikte Clean-Code-Trennung: Reines Markup mit escapeHtml, keinerlei DOM-Zugriff oder Event-Listener.
+ */
+
+export function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#039;');
+}
+
+/**
+ * Linker Sidebar Tree View für Kategorien
+ */
+export function renderSettingsSidebarTemplate({ activeCategory, userCount, sessionCount, collapsedCategories = {} }) {
+  const isSecurityCollapsed = !!collapsedCategories['security'];
+  const isSystemCollapsed = !!collapsedCategories['system'];
+  const isInfraCollapsed = !!collapsedCategories['infra'];
+
+  return `
+    <div class="h-full flex flex-col bg-[var(--bg-subtle)] select-none text-xs border-r border-[var(--border-color)]">
+      <!-- SIDEBAR HEADER (farblich neutral, etwas dunkler gemäß AGENTS.md Rule 4.1) -->
+      <div class="h-9 px-3.5 flex items-center justify-between border-b border-[var(--border-color)] bg-[var(--bg-darkest)] shrink-0">
+        <div class="flex items-center space-x-2">
+          <i data-lucide="settings" class="w-4 h-4 text-slate-400"></i>
+          <span class="font-bold text-[var(--text-main)] uppercase tracking-wider text-[11px]">Einstellungen</span>
+        </div>
+        <button id="btn-settings-refresh-sidebar" class="btn btn-icon p-1 hover:text-[var(--text-main)] text-[var(--text-muted)]" title="Neu laden">
+          <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+
+      <!-- KATEGORIEN-BAUM -->
+      <div class="flex-1 overflow-y-auto p-2 space-y-3">
+        <!-- 1. GRUPPE: BENUTZER & KONTEN -->
+        <div class="tree-group">
+          <div class="flex items-center justify-between px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer tree-group-toggle" data-group="security">
+            <span class="flex items-center gap-1.5">
+              <i data-lucide="${isSecurityCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-3 h-3"></i>
+              Benutzer &amp; Konten
+            </span>
+          </div>
+
+          <div class="space-y-0.5 mt-0.5 pl-1 ${isSecurityCollapsed ? 'hidden' : ''}">
+            <button class="settings-nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition ${activeCategory === 'users' ? 'bg-indigo-500/15 text-indigo-400 font-semibold' : 'text-[var(--text-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]'}" data-category="users">
+              <div class="flex items-center space-x-2 truncate">
+                <i data-lucide="users" class="w-3.5 h-3.5 shrink-0 ${activeCategory === 'users' ? 'text-indigo-400' : 'text-slate-400'}"></i>
+                <span class="truncate">Benutzerverwaltung</span>
+              </div>
+              ${userCount !== undefined ? `<span class="badge badge-indigo text-[10px] px-1.5 py-0 rounded-full font-mono shrink-0">${userCount}</span>` : ''}
+            </button>
+
+            <button class="settings-nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition ${activeCategory === 'profile' ? 'bg-indigo-500/15 text-indigo-400 font-semibold' : 'text-[var(--text-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]'}" data-category="profile">
+              <div class="flex items-center space-x-2 truncate">
+                <i data-lucide="user-check" class="w-3.5 h-3.5 shrink-0 ${activeCategory === 'profile' ? 'text-indigo-400' : 'text-slate-400'}"></i>
+                <span class="truncate">Mein Profil &amp; Konto</span>
+              </div>
+            </button>
+
+            <button class="settings-nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition ${activeCategory === 'sessions' ? 'bg-indigo-500/15 text-indigo-400 font-semibold' : 'text-[var(--text-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]'}" data-category="sessions">
+              <div class="flex items-center space-x-2 truncate">
+                <i data-lucide="shield-check" class="w-3.5 h-3.5 shrink-0 ${activeCategory === 'sessions' ? 'text-indigo-400' : 'text-slate-400'}"></i>
+                <span class="truncate">Aktive Sitzungen</span>
+              </div>
+              ${sessionCount !== undefined ? `<span class="badge badge-slate text-[10px] px-1.5 py-0 rounded-full font-mono shrink-0">${sessionCount}</span>` : ''}
+            </button>
+          </div>
+        </div>
+
+        <!-- 2. GRUPPE: SYSTEM & STUDIO -->
+        <div class="tree-group">
+          <div class="flex items-center justify-between px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer tree-group-toggle" data-group="system">
+            <span class="flex items-center gap-1.5">
+              <i data-lucide="${isSystemCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-3 h-3"></i>
+              System &amp; Studio
+            </span>
+          </div>
+
+          <div class="space-y-0.5 mt-0.5 pl-1 ${isSystemCollapsed ? 'hidden' : ''}">
+            <button class="settings-nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition ${activeCategory === 'appearance' ? 'bg-indigo-500/15 text-indigo-400 font-semibold' : 'text-[var(--text-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]'}" data-category="appearance">
+              <div class="flex items-center space-x-2 truncate">
+                <i data-lucide="palette" class="w-3.5 h-3.5 shrink-0 ${activeCategory === 'appearance' ? 'text-indigo-400' : 'text-slate-400'}"></i>
+                <span class="truncate">Design &amp; Theme</span>
+              </div>
+            </button>
+
+            <button class="settings-nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition ${activeCategory === 'engines' ? 'bg-indigo-500/15 text-indigo-400 font-semibold' : 'text-[var(--text-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]'}" data-category="engines">
+              <div class="flex items-center space-x-2 truncate">
+                <i data-lucide="cpu" class="w-3.5 h-3.5 shrink-0 ${activeCategory === 'engines' ? 'text-indigo-400' : 'text-slate-400'}"></i>
+                <span class="truncate">Lasttest-Engines</span>
+              </div>
+            </button>
+
+            <button class="settings-nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition ${activeCategory === 'recording' ? 'bg-indigo-500/15 text-indigo-400 font-semibold' : 'text-[var(--text-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]'}" data-category="recording">
+              <div class="flex items-center space-x-2 truncate">
+                <i data-lucide="video" class="w-3.5 h-3.5 shrink-0 ${activeCategory === 'recording' ? 'text-indigo-400' : 'text-slate-400'}"></i>
+                <span class="truncate">HAR &amp; Aufzeichnung</span>
+              </div>
+            </button>
+          </div>
+        </div>
+
+        <!-- 3. GRUPPE: INFRASTRUKTUR & DIENSTE -->
+        <div class="tree-group">
+          <div class="flex items-center justify-between px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer tree-group-toggle" data-group="infra">
+            <span class="flex items-center gap-1.5">
+              <i data-lucide="${isInfraCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-3 h-3"></i>
+              Infrastruktur &amp; Cluster
+            </span>
+          </div>
+
+          <div class="space-y-0.5 mt-0.5 pl-1 ${isInfraCollapsed ? 'hidden' : ''}">
+            <button class="settings-nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition ${activeCategory === 'infrastructure' ? 'bg-indigo-500/15 text-indigo-400 font-semibold' : 'text-[var(--text-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]'}" data-category="infrastructure">
+              <div class="flex items-center space-x-2 truncate">
+                <i data-lucide="server" class="w-3.5 h-3.5 shrink-0 ${activeCategory === 'infrastructure' ? 'text-indigo-400' : 'text-slate-400'}"></i>
+                <span class="truncate">Dienste &amp; Cluster</span>
+              </div>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- FOOTER INFO -->
+      <div class="p-3 border-t border-[var(--border-color)] text-[10px] text-[var(--text-muted)] bg-[var(--bg-darkest)]">
+        <div class="flex items-center justify-between">
+          <span>luprunner Studio</span>
+          <span class="font-mono">v2.0.0</span>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * Haupt-Arbeitsbereich (Mitte) mit Editor für die jeweils ausgewählte Kategorie
+ */
+export function renderSettingsMainTemplate({ activeCategory, state, currentUser }) {
+  const titles = {
+    users: 'Benutzerverwaltung (User Management)',
+    profile: 'Mein Benutzerprofil & Konto',
+    sessions: 'Aktive Anmeldungen & Sitzungen',
+    appearance: 'Erscheinungsbild & Theme',
+    engines: 'Lasttest-Engines (k6 & Apache JMeter)',
+    recording: 'Browser-Aufzeichnung & HAR Studio',
+    infrastructure: 'Infrastruktur & Cluster-Dienste'
+  };
+
+  const breadcrumbs = {
+    users: 'Benutzer &amp; Konten &gt; Benutzerverwaltung',
+    profile: 'Benutzer &amp; Konten &gt; Mein Profil',
+    sessions: 'Benutzer &amp; Konten &gt; Aktive Sitzungen',
+    appearance: 'System &amp; Studio &gt; Design &amp; Theme',
+    engines: 'System &amp; Studio &gt; Lasttest-Engines',
+    recording: 'System &amp; Studio &gt; HAR &amp; Aufzeichnung',
+    infrastructure: 'Infrastruktur &amp; Cluster &gt; Dienste'
+  };
+
+  return `
+    <div class="h-full flex flex-col bg-[var(--bg-main)] text-[var(--text-main)] select-none overflow-hidden">
+      <!-- HEADER MITTE (Farblich neutral, etwas dunkler gemäß AGENTS.md Rule 4.1) -->
+      <div class="h-10 px-4 flex items-center justify-between border-b border-[var(--border-color)] bg-[var(--bg-darkest)] shrink-0">
+        <div class="flex items-center space-x-3">
+          <div class="text-[10px] text-[var(--text-muted)] uppercase tracking-wider font-semibold">
+            ${breadcrumbs[activeCategory] || 'Einstellungen'}
+          </div>
+          <span class="text-slate-600">/</span>
+          <h2 class="text-xs font-bold text-[var(--text-main)]">${escapeHtml(titles[activeCategory] || 'Konfiguration')}</h2>
+        </div>
+
+        <div class="flex items-center space-x-2">
+          ${activeCategory === 'users' ? `
+            <button id="btn-create-user-open" class="btn btn-primary btn-sm flex items-center space-x-1.5 py-1 px-2.5">
+              <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+              <span>Benutzer anlegen</span>
+            </button>
+          ` : ''}
+
+          <button id="btn-toggle-settings-inspector" class="btn btn-icon p-1 hover:text-[var(--text-main)] text-[var(--text-muted)]" title="Details / Hilfe ein-/ausklappen">
+            <i data-lucide="${state.isInspectorOpen ? 'panel-right-close' : 'panel-right-open'}" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- NOTIFICATION / STATUS BANNER -->
+      ${state.notification ? `
+        <div class="shrink-0 mx-4 mt-3 p-2.5 rounded border text-xs flex items-center justify-between ${
+          state.notification.type === 'success' 
+            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' 
+            : 'bg-rose-500/10 border-rose-500/30 text-rose-400'
+        }">
+          <div class="flex items-center space-x-2">
+            <i data-lucide="${state.notification.type === 'success' ? 'check-circle' : 'alert-triangle'}" class="w-4 h-4"></i>
+            <span>${escapeHtml(state.notification.text)}</span>
+          </div>
+          <button id="btn-dismiss-settings-notice" class="btn btn-icon p-0.5 hover:opacity-100 opacity-60">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      ` : ''}
+
+      <!-- EDITOR-INHALT -->
+      <div class="flex-1 overflow-y-auto p-4">
+        ${renderCategoryEditor(activeCategory, state, currentUser)}
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * Verteiler für den jeweiligen Editor
+ */
+function renderCategoryEditor(category, state, currentUser) {
+  switch (category) {
+    case 'users':
+      return renderUsersEditor(state);
+    case 'profile':
+      return renderProfileEditor(state, currentUser);
+    case 'sessions':
+      return renderSessionsEditor(state);
+    case 'appearance':
+      return renderAppearanceEditor(state);
+    case 'engines':
+      return renderEnginesEditor(state);
+    case 'recording':
+      return renderRecordingEditor(state);
+    case 'infrastructure':
+      return renderInfrastructureEditor(state);
+    default:
+      return renderUsersEditor(state);
+  }
+}
+
+/**
+ * 1. BENUTZERVERWALTUNG (USER MANAGEMENT) EDITOR
+ */
+export function renderUsersEditor(state) {
+  const users = state.users || [];
+  const searchQuery = (state.searchQuery || '').toLowerCase().trim();
+  const filteredUsers = users.filter(u => 
+    !searchQuery || 
+    (u.name && u.name.toLowerCase().includes(searchQuery)) || 
+    (u.email && u.email.toLowerCase().includes(searchQuery))
+  );
+
+  return `
+    <div class="space-y-4 max-w-5xl">
+      <!-- BENUTZER-FORMULAR (Inline zum Erstellen oder Bearbeiten) -->
+      ${state.isCreatingUser || state.editingUser ? renderUserForm(state) : ''}
+
+      <!-- TOP TOOLBAR & FILTER -->
+      <div class="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)]">
+        <div class="relative flex-1 min-w-[240px]">
+          <i data-lucide="search" class="w-3.5 h-3.5 absolute left-3 top-2.5 text-[var(--text-muted)]"></i>
+          <input 
+            type="text" 
+            id="input-user-search" 
+            placeholder="Benutzer nach Name oder E-Mail filtern..." 
+            value="${escapeHtml(state.searchQuery || '')}" 
+            class="field pl-8 text-xs w-full"
+          >
+        </div>
+
+        <div class="flex items-center space-x-2">
+          <span class="text-xs text-[var(--text-muted)] font-mono">${filteredUsers.length} von ${users.length} Benutzer(n)</span>
+          <button id="btn-refresh-users-list" class="btn btn-secondary btn-sm flex items-center space-x-1.5 py-1 px-2.5" title="Liste aktualisieren">
+            <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
+            <span>Neu laden</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- BENUTZER-TABELLE -->
+      <div class="rounded-lg border border-[var(--border-color)] overflow-hidden bg-[var(--bg-card)] shadow-sm">
+        <table class="w-full text-left text-xs border-collapse">
+          <thead>
+            <tr class="border-b border-[var(--border-color)] bg-[var(--bg-darkest)] text-[11px] font-bold text-[var(--text-muted)] uppercase tracking-wider">
+              <th class="py-2.5 px-3.5">Benutzer</th>
+              <th class="py-2.5 px-3.5">E-Mail</th>
+              <th class="py-2.5 px-3.5">Lokaler Workspace</th>
+              <th class="py-2.5 px-3.5 text-center">Sitzungen</th>
+              <th class="py-2.5 px-3.5 text-center">Projekte</th>
+              <th class="py-2.5 px-3.5">Erstellt am</th>
+              <th class="py-2.5 px-3.5 text-right">Aktionen</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-[var(--border-color)]">
+            ${filteredUsers.length === 0 ? `
+              <tr>
+                <td colspan="7" class="py-8 text-center text-[var(--text-muted)]">
+                  <div class="flex flex-col items-center justify-center space-y-2">
+                    <i data-lucide="users" class="w-8 h-8 opacity-40"></i>
+                    <span>Keine Benutzer gefunden.</span>
+                  </div>
+                </td>
+              </tr>
+            ` : filteredUsers.map(user => {
+              const initials = (user.name || 'User')
+                .split(' ')
+                .map(n => n[0])
+                .slice(0, 2)
+                .join('')
+                .toUpperCase();
+              
+              const isCurrentUser = state.currentUser && state.currentUser.id === user.id;
+
+              return `
+                <tr class="hover:bg-[var(--bg-hover)] transition group">
+                  <td class="py-2.5 px-3.5">
+                    <div class="flex items-center space-x-2.5">
+                      <div class="w-7 h-7 rounded-full bg-indigo-500/20 text-indigo-400 flex items-center justify-center font-bold text-[11px] border border-indigo-500/30 shrink-0">
+                        ${escapeHtml(initials)}
+                      </div>
+                      <div class="min-w-0">
+                        <div class="font-semibold text-[var(--text-main)] flex items-center gap-1.5">
+                          <span class="truncate">${escapeHtml(user.name)}</span>
+                          ${isCurrentUser ? '<span class="badge badge-indigo text-[9px] py-0 px-1 font-mono">Ich</span>' : ''}
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                  <td class="py-2.5 px-3.5 text-[var(--text-subtle)] font-mono text-[11px]">
+                    ${escapeHtml(user.email)}
+                  </td>
+                  <td class="py-2.5 px-3.5 font-mono text-[11px] text-[var(--text-subtle)] truncate max-w-[220px]" title="${escapeHtml(user.local_workspace_path)}">
+                    ${escapeHtml(user.local_workspace_path || '-')}
+                  </td>
+                  <td class="py-2.5 px-3.5 text-center">
+                    <span class="badge ${user.session_count > 0 ? 'badge-emerald' : 'badge-slate'} text-[10px] font-mono px-1.5 py-0">
+                      ${user.session_count}
+                    </span>
+                  </td>
+                  <td class="py-2.5 px-3.5 text-center font-mono text-[11px]">
+                    ${user.project_count || 0}
+                  </td>
+                  <td class="py-2.5 px-3.5 text-[var(--text-muted)] text-[11px]">
+                    ${user.created_at ? new Date(user.created_at).toLocaleDateString('de-DE') : '-'}
+                  </td>
+                  <td class="py-2.5 px-3.5 text-right">
+                    <div class="flex items-center justify-end space-x-1">
+                      <button class="btn btn-icon p-1 hover:text-indigo-400 btn-edit-user" data-user-id="${escapeHtml(user.id)}" title="Benutzer bearbeiten">
+                        <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
+                      </button>
+                      <button class="btn btn-icon p-1 hover:text-amber-400 btn-reset-password" data-user-id="${escapeHtml(user.id)}" title="Passwort neu setzen">
+                        <i data-lucide="key" class="w-3.5 h-3.5"></i>
+                      </button>
+                      <button class="btn btn-icon p-1 hover:text-rose-400 btn-delete-user" data-user-id="${escapeHtml(user.id)}" data-user-name="${escapeHtml(user.name)}" ${isCurrentUser ? 'disabled opacity-30 cursor-not-allowed' : ''} title="${isCurrentUser ? 'Eigenes Konto kann nicht gelöscht werden' : 'Benutzer löschen'}">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * Inline-Formular zum Erstellen oder Bearbeiten eines Benutzers
+ */
+function renderUserForm(state) {
+  const isEdit = !!state.editingUser;
+  const formData = state.userFormData || {};
+
+  return `
+    <div class="p-4 rounded-lg border border-indigo-500/30 bg-indigo-500/5 space-y-4 mb-4">
+      <div class="flex items-center justify-between border-b border-indigo-500/20 pb-2">
+        <div class="flex items-center space-x-2">
+          <i data-lucide="${isEdit ? 'user-cog' : 'user-plus'}" class="w-4 h-4 text-indigo-400"></i>
+          <span class="font-bold text-xs text-[var(--text-main)]">
+            ${isEdit ? `Benutzer bearbeiten: ${escapeHtml(state.editingUser.name)}` : 'Neuen Benutzer anlegen'}
+          </span>
+        </div>
+        <button id="btn-cancel-user-form" class="btn btn-icon p-1 hover:text-[var(--text-main)] text-[var(--text-muted)]" title="Abbrechen">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+        <div>
+          <label class="block mb-1 font-medium text-[var(--text-subtle)]">Vollständiger Name *</label>
+          <input type="text" id="input-form-name" value="${escapeHtml(formData.name || '')}" placeholder="z. B. Alexey Ziganow" class="field w-full">
+        </div>
+
+        <div>
+          <label class="block mb-1 font-medium text-[var(--text-subtle)]">E-Mail-Adresse *</label>
+          <input type="email" id="input-form-email" value="${escapeHtml(formData.email || '')}" placeholder="z. B. alexey@beispiel.de" class="field w-full">
+        </div>
+
+        <div>
+          <label class="block mb-1 font-medium text-[var(--text-subtle)]">
+            ${isEdit ? 'Neues Passwort (leer lassen für unverändert)' : 'Passwort * (mindestens 6 Zeichen)'}
+          </label>
+          <input type="password" id="input-form-password" value="${escapeHtml(formData.password || '')}" placeholder="••••••••" class="field w-full">
+        </div>
+
+        <div>
+          <label class="block mb-1 font-medium text-[var(--text-subtle)]">Lokaler Workspace-Basispfad</label>
+          <input type="text" id="input-form-workspace" value="${escapeHtml(formData.local_workspace_path || '')}" placeholder="Standard: ~/.luprunner/workspaces" class="field font-mono text-[11px] w-full">
+          <span class="text-[10px] text-[var(--text-muted)] block mt-0.5">Verzeichnis für lokale Git-Repositories des Benutzers.</span>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-end space-x-2 pt-2 border-t border-indigo-500/20">
+        <button id="btn-cancel-user-form-bottom" class="btn btn-secondary btn-sm py-1.5 px-3">
+          Abbrechen
+        </button>
+        <button id="btn-save-user-form" class="btn btn-primary btn-sm py-1.5 px-4 flex items-center space-x-1.5">
+          <i data-lucide="check" class="w-3.5 h-3.5"></i>
+          <span>${isEdit ? 'Änderungen speichern' : 'Benutzer erstellen'}</span>
+        </button>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * 2. PROFIL-EDITOR
+ */
+export function renderProfileEditor(state, currentUser) {
+  const p = state.profileFormData || {
+    name: currentUser?.name || '',
+    email: currentUser?.email || '',
+    local_workspace_path: currentUser?.local_workspace_path || '~/.luprunner/workspaces'
+  };
+
+  return `
+    <div class="max-w-2xl space-y-6">
+      <div class="panel p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-4">
+        <div class="flex items-center space-x-2 border-b border-[var(--border-color)] pb-3">
+          <i data-lucide="user" class="w-4 h-4 text-indigo-400"></i>
+          <h3 class="font-bold text-xs text-[var(--text-main)]">Persönliche Stammdaten</h3>
+        </div>
+
+        <div class="space-y-3 text-xs">
+          <div>
+            <label class="block mb-1 font-medium text-[var(--text-subtle)]">Benutzername</label>
+            <input type="text" id="input-profile-name" value="${escapeHtml(p.name)}" class="field w-full">
+          </div>
+
+          <div>
+            <label class="block mb-1 font-medium text-[var(--text-subtle)]">E-Mail-Adresse</label>
+            <input type="email" id="input-profile-email" value="${escapeHtml(p.email)}" class="field w-full" disabled title="E-Mail-Adresse kann in der Benutzerverwaltung geändert werden">
+          </div>
+
+          <div>
+            <label class="block mb-1 font-medium text-[var(--text-subtle)]">Standard Workspace-Pfad</label>
+            <input type="text" id="input-profile-workspace" value="${escapeHtml(p.local_workspace_path)}" class="field font-mono text-[11px] w-full">
+            <span class="text-[10px] text-[var(--text-muted)] block mt-0.5">Speicherort für Ihre geklonten Git-Repositories auf diesem Rechner.</span>
+          </div>
+
+          <div class="pt-2">
+            <button id="btn-save-profile-data" class="btn btn-primary btn-sm py-1.5 px-3 flex items-center space-x-1.5">
+              <i data-lucide="save" class="w-3.5 h-3.5"></i>
+              <span>Profil speichern</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- PASSWORT ÄNDERN -->
+      <div class="panel p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-4">
+        <div class="flex items-center space-x-2 border-b border-[var(--border-color)] pb-3">
+          <i data-lucide="key" class="w-4 h-4 text-amber-400"></i>
+          <h3 class="font-bold text-xs text-[var(--text-main)]">Passwort ändern</h3>
+        </div>
+
+        <div class="space-y-3 text-xs">
+          <div>
+            <label class="block mb-1 font-medium text-[var(--text-subtle)]">Neues Passwort (mindestens 6 Zeichen)</label>
+            <input type="password" id="input-profile-new-password" placeholder="••••••••" class="field w-full">
+          </div>
+
+          <div>
+            <label class="block mb-1 font-medium text-[var(--text-subtle)]">Neues Passwort wiederholen</label>
+            <input type="password" id="input-profile-confirm-password" placeholder="••••••••" class="field w-full">
+          </div>
+
+          <div class="pt-2">
+            <button id="btn-save-profile-password" class="btn btn-secondary btn-sm py-1.5 px-3 flex items-center space-x-1.5">
+              <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+              <span>Neues Passwort setzen</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * 3. AKTIVE SITZUNGEN (SESSIONS) EDITOR
+ */
+export function renderSessionsEditor(state) {
+  const sessions = state.sessions || [];
+
+  return `
+    <div class="max-w-4xl space-y-4">
+      <div class="flex items-center justify-between p-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)]">
+        <div>
+          <h3 class="font-bold text-xs text-[var(--text-main)]">Verbundene Sitzungen</h3>
+          <span class="text-[11px] text-[var(--text-muted)]">Hier sehen Sie alle aktuell aktiven Anmeldungen und Rechner im Cluster.</span>
+        </div>
+        <button id="btn-refresh-sessions" class="btn btn-secondary btn-sm flex items-center space-x-1.5 py-1 px-2.5">
+          <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
+          <span>Aktualisieren</span>
+        </button>
+      </div>
+
+      <div class="rounded-lg border border-[var(--border-color)] overflow-hidden bg-[var(--bg-card)] shadow-sm">
+        <table class="w-full text-left text-xs border-collapse">
+          <thead>
+            <tr class="border-b border-[var(--border-color)] bg-[var(--bg-darkest)] text-[11px] font-bold text-[var(--text-muted)] uppercase tracking-wider">
+              <th class="py-2.5 px-3.5">Benutzer</th>
+              <th class="py-2.5 px-3.5">Gerät / Browser / IP</th>
+              <th class="py-2.5 px-3.5">Angemeldet am</th>
+              <th class="py-2.5 px-3.5">Letzte Aktivität</th>
+              <th class="py-2.5 px-3.5 text-right">Aktion</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-[var(--border-color)]">
+            ${sessions.length === 0 ? `
+              <tr>
+                <td colspan="5" class="py-8 text-center text-[var(--text-muted)]">
+                  Keine aktiven Sitzungen registriert.
+                </td>
+              </tr>
+            ` : sessions.map(s => `
+              <tr class="hover:bg-[var(--bg-hover)] transition">
+                <td class="py-2.5 px-3.5">
+                  <div class="font-semibold text-[var(--text-main)]">${escapeHtml(s.user_name || 'Unbekannt')}</div>
+                  <div class="text-[10px] text-[var(--text-muted)] font-mono">${escapeHtml(s.user_email || '')}</div>
+                </td>
+                <td class="py-2.5 px-3.5 font-mono text-[11px] text-[var(--text-subtle)] truncate max-w-[280px]" title="${escapeHtml(s.machine_info)}">
+                  ${escapeHtml(s.machine_info || '127.0.0.1')}
+                </td>
+                <td class="py-2.5 px-3.5 text-[var(--text-subtle)] text-[11px]">
+                  ${s.created_at ? new Date(s.created_at).toLocaleString('de-DE') : '-'}
+                </td>
+                <td class="py-2.5 px-3.5 text-[var(--text-subtle)] text-[11px]">
+                  ${s.last_activity_at ? new Date(s.last_activity_at).toLocaleString('de-DE') : '-'}
+                </td>
+                <td class="py-2.5 px-3.5 text-right">
+                  <button class="btn btn-danger btn-sm py-1 px-2.5 btn-terminate-session text-[11px]" data-session-id="${escapeHtml(s.id)}" title="Sitzung abmelden">
+                    Sitzung beenden
+                  </button>
+                </td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * 4. DESIGN & APPEARANCE EDITOR
+ */
+export function renderAppearanceEditor(state) {
+  const isDark = document.documentElement.classList.contains('dark');
+
+  return `
+    <div class="max-w-2xl space-y-6">
+      <div class="panel p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-4">
+        <div class="flex items-center space-x-2 border-b border-[var(--border-color)] pb-3">
+          <i data-lucide="palette" class="w-4 h-4 text-indigo-400"></i>
+          <h3 class="font-bold text-xs text-[var(--text-main)]">Farbschema &amp; Benutzeroberfläche</h3>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <!-- DARK THEME CARD -->
+          <div id="card-theme-dark" class="theme-card p-4 rounded-lg border-2 cursor-pointer transition flex flex-col justify-between ${
+            isDark ? 'border-indigo-500 bg-indigo-500/10' : 'border-[var(--border-color)] hover:border-indigo-400/40 bg-[var(--bg-darkest)]'
+          }">
+            <div class="space-y-3">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-2">
+                  <i data-lucide="moon" class="w-5 h-5 text-indigo-400"></i>
+                  <span class="font-bold text-xs">Dunkel (Dark Mode)</span>
+                </div>
+                ${isDark ? '<span class="badge badge-indigo text-[10px] px-1.5 py-0 font-mono">Aktiv</span>' : ''}
+              </div>
+              <p class="text-[11px] text-[var(--text-muted)]">
+                Augenschonend, reduzierter Blendeffekt und optimiert für professionelle Studio-Arbeitsplätze.
+              </p>
+            </div>
+            <div class="mt-4 pt-3 border-t border-[var(--border-color)] flex justify-end">
+              <button class="btn ${isDark ? 'btn-primary' : 'btn-secondary'} btn-sm py-1 px-3 w-full" id="btn-select-theme-dark">
+                ${isDark ? 'Bereits aktiv' : 'Dunkel aktivieren'}
+              </button>
+            </div>
+          </div>
+
+          <!-- LIGHT THEME CARD -->
+          <div id="card-theme-light" class="theme-card p-4 rounded-lg border-2 cursor-pointer transition flex flex-col justify-between ${
+            !isDark ? 'border-indigo-500 bg-indigo-500/10' : 'border-[var(--border-color)] hover:border-indigo-400/40 bg-[var(--bg-subtle)]'
+          }">
+            <div class="space-y-3">
+              <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-2">
+                  <i data-lucide="sun" class="w-5 h-5 text-amber-500"></i>
+                  <span class="font-bold text-xs">Hell (Light Mode)</span>
+                </div>
+                ${!isDark ? '<span class="badge badge-indigo text-[10px] px-1.5 py-0 font-mono">Aktiv</span>' : ''}
+              </div>
+              <p class="text-[11px] text-[var(--text-muted)]">
+                Hoher Kontrast, ideal für helle Umgebungen und Präsentationen auf Beamern.
+              </p>
+            </div>
+            <div class="mt-4 pt-3 border-t border-[var(--border-color)] flex justify-end">
+              <button class="btn ${!isDark ? 'btn-primary' : 'btn-secondary'} btn-sm py-1 px-3 w-full" id="btn-select-theme-light">
+                ${!isDark ? 'Bereits aktiv' : 'Hell aktivieren'}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- CODE-EDITOR SCHRIFTART & DYNAMISCHE SPLITTER -->
+      <div class="panel p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-3">
+        <div class="flex items-center space-x-2 border-b border-[var(--border-color)] pb-3">
+          <i data-lucide="layout" class="w-4 h-4 text-slate-400"></i>
+          <h3 class="font-bold text-xs text-[var(--text-main)]">Layout &amp; Stil-Richtlinien (AGENTS.md)</h3>
+        </div>
+        <ul class="text-[11px] text-[var(--text-subtle)] space-y-1.5 list-disc list-inside">
+          <li><strong>Pastellfarbene Schnelltasten:</strong> Jede Ansicht hat eine eigene harmonische Pastellfarbe.</li>
+          <li><strong>Oberster Header:</strong> Nur der oberste Header färbt sich entsprechend der aktiven Ansicht ein.</li>
+          <li><strong>Dynamische Splitter:</strong> Alle Bereiche (Sidebar links, Editor Mitte, Inspector rechts, Log unten) lassen sich per Drag &amp; Drop in der Breite und Höhe anpassen.</li>
+          <li><strong>Minimalismus:</strong> Keine überflüssigen UI-Elemente, sodass Lasttest-Daten sofort im Fokus stehen.</li>
+        </ul>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * 5. ENGINES EDITOR
+ */
+export function renderEnginesEditor(state) {
+  const infra = state.infraStatus || {};
+  const k6 = infra.k6 || {};
+  const jmeter = infra.jmeter || {};
+  const engineSettings = state.engineSettings || { defaultEngine: 'k6', defaultVus: 10 };
+
+  return `
+    <div class="max-w-3xl space-y-6">
+      <!-- ENGINE STATUS KARTEN -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- k6 Card -->
+        <div class="panel p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center space-x-2">
+              <i data-lucide="zap" class="w-4 h-4 text-purple-400"></i>
+              <h4 class="font-bold text-xs text-[var(--text-main)]">Grafana k6 Engine</h4>
+            </div>
+            <span class="badge ${k6.installed ? 'badge-emerald' : 'badge-amber'} text-[10px] font-mono px-2 py-0.5">
+              ${k6.installed ? 'Bereit' : 'Nicht gefunden'}
+            </span>
+          </div>
+          <div class="text-[11px] space-y-1.5 text-[var(--text-subtle)]">
+            <div><span class="text-[var(--text-muted)]">Version:</span> <span class="font-mono text-[var(--text-main)]">${escapeHtml(k6.version || 'k6 v0.50+')}</span></div>
+            <div><span class="text-[var(--text-muted)]">Pfad:</span> <span class="font-mono text-[10px] text-[var(--text-main)]">${escapeHtml(k6.path || 'bin/k6')}</span></div>
+            <p class="text-[10px] text-[var(--text-muted)] mt-1">Ermöglicht bis zu 50.000 VUs im dezentralen Cluster mit ultra-geringem Speicherbedarf.</p>
+          </div>
+        </div>
+
+        <!-- JMeter Card -->
+        <div class="panel p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center space-x-2">
+              <i data-lucide="cpu" class="w-4 h-4 text-red-400"></i>
+              <h4 class="font-bold text-xs text-[var(--text-main)]">Apache JMeter Engine</h4>
+            </div>
+            <span class="badge ${jmeter.installed ? 'badge-emerald' : 'badge-amber'} text-[10px] font-mono px-2 py-0.5">
+              ${jmeter.installed ? 'Bereit' : 'Nicht gefunden'}
+            </span>
+          </div>
+          <div class="text-[11px] space-y-1.5 text-[var(--text-subtle)]">
+            <div><span class="text-[var(--text-muted)]">Version:</span> <span class="font-mono text-[var(--text-main)]">${escapeHtml(jmeter.version || '5.6.3')}</span></div>
+            <div><span class="text-[var(--text-muted)]">Pfad:</span> <span class="font-mono text-[10px] text-[var(--text-main)]">${escapeHtml(jmeter.path || 'bin/jmeter')}</span></div>
+            <p class="text-[10px] text-[var(--text-muted)] mt-1">Unterstützt komplexe JMX-Prüfpläne, XPath/JSON-Extractors und Java-Plugins.</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- ENGINE KONFIGURATION -->
+      <div class="panel p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-4">
+        <div class="flex items-center space-x-2 border-b border-[var(--border-color)] pb-3">
+          <i data-lucide="sliders" class="w-4 h-4 text-indigo-400"></i>
+          <h3 class="font-bold text-xs text-[var(--text-main)]">Standardwerte für neue Projekte &amp; Testläufe</h3>
+        </div>
+
+        <div class="space-y-4 text-xs">
+          <div>
+            <label class="block mb-1.5 font-medium text-[var(--text-subtle)]">Bevorzugte Engine für neue Skripte</label>
+            <select id="select-engine-type" class="field w-full cursor-pointer">
+              <option value="k6" ${engineSettings.defaultEngine === 'k6' ? 'selected' : ''}>Grafana k6 (Modernes JavaScript, Multi-VU)</option>
+              <option value="jmeter" ${engineSettings.defaultEngine === 'jmeter' ? 'selected' : ''}>Apache JMeter (Enterprise JMX Testpläne)</option>
+            </select>
+          </div>
+
+          <div>
+            <label class="block mb-1.5 font-medium text-[var(--text-subtle)]">Standard Virtuelle Benutzer (VUs) für Probeläufe</label>
+            <input type="number" id="input-engine-default-vus" min="1" max="1000" value="${engineSettings.defaultVus || 10}" class="field w-32 font-mono">
+            <span class="text-[10px] text-[var(--text-muted)] block mt-0.5">Anzahl virtueller Benutzer bei schnellen Testausführungen im Studio.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- RESSOURCEN-GEWICHTUNG & KAPAZITÄTSKALKULATION -->
+      <div class="panel p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-4">
+        <div class="flex items-center space-x-2 border-b border-[var(--border-color)] pb-3">
+          <i data-lucide="scale" class="w-4 h-4 text-emerald-400"></i>
+          <div>
+            <h3 class="font-bold text-xs text-[var(--text-main)]">Ressourcen-Gewichtung &amp; Kapazitätskalkulation</h3>
+            <p class="text-[10px] text-[var(--text-muted)]">Konfigurierbare Parameter zur Berechnung von RAM/CPU-Bedarf und Testdaten-Pacing im Lasttest-Szenario.</p>
+          </div>
+        </div>
+
+        <div class="space-y-4 text-xs">
+          <!-- k6 Gewichtung -->
+          <div class="p-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] space-y-2.5">
+            <div class="flex items-center space-x-2">
+              <i data-lucide="zap" class="w-3.5 h-3.5 text-purple-400"></i>
+              <span class="font-bold text-[11px] text-[var(--text-main)]">k6 Engine Ressourcen-Gewichtung</span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div>
+                <label class="block text-[10px] text-[var(--text-muted)] mb-1">RAM pro VU (MB)</label>
+                <input type="number" step="0.1" id="input-rw-k6-ram" value="${(engineSettings.resource_weighting || {}).k6_ram_per_vu_mb ?? 3.0}" class="field w-full font-mono text-xs">
+              </div>
+              <div>
+                <label class="block text-[10px] text-[var(--text-muted)] mb-1">Basis RAM (MB)</label>
+                <input type="number" step="1" id="input-rw-k6-base-ram" value="${(engineSettings.resource_weighting || {}).k6_base_ram_mb ?? 64.0}" class="field w-full font-mono text-xs">
+              </div>
+              <div>
+                <label class="block text-[10px] text-[var(--text-muted)] mb-1">CPU Cores pro VU</label>
+                <input type="number" step="0.0001" id="input-rw-k6-cpu" value="${(engineSettings.resource_weighting || {}).k6_cpu_per_vu ?? 0.001}" class="field w-full font-mono text-xs">
+              </div>
+              <div>
+                <label class="block text-[10px] text-[var(--text-muted)] mb-1">Basis CPU Cores</label>
+                <input type="number" step="0.05" id="input-rw-k6-base-cpu" value="${(engineSettings.resource_weighting || {}).k6_base_cpu ?? 0.1}" class="field w-full font-mono text-xs">
+              </div>
+            </div>
+          </div>
+
+          <!-- JMeter Gewichtung -->
+          <div class="p-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] space-y-2.5">
+            <div class="flex items-center space-x-2">
+              <i data-lucide="cpu" class="w-3.5 h-3.5 text-red-400"></i>
+              <span class="font-bold text-[11px] text-[var(--text-main)]">JMeter Engine Ressourcen-Gewichtung</span>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div>
+                <label class="block text-[10px] text-[var(--text-muted)] mb-1">RAM pro Thread (MB)</label>
+                <input type="number" step="0.5" id="input-rw-jmeter-ram" value="${(engineSettings.resource_weighting || {}).jmeter_ram_per_vu_mb ?? 25.0}" class="field w-full font-mono text-xs">
+              </div>
+              <div>
+                <label class="block text-[10px] text-[var(--text-muted)] mb-1">Basis JVM RAM (MB)</label>
+                <input type="number" step="16" id="input-rw-jmeter-base-ram" value="${(engineSettings.resource_weighting || {}).jmeter_base_ram_mb ?? 512.0}" class="field w-full font-mono text-xs">
+              </div>
+              <div>
+                <label class="block text-[10px] text-[var(--text-muted)] mb-1">CPU Cores pro Thread</label>
+                <input type="number" step="0.001" id="input-rw-jmeter-cpu" value="${(engineSettings.resource_weighting || {}).jmeter_cpu_per_vu ?? 0.005}" class="field w-full font-mono text-xs">
+              </div>
+              <div>
+                <label class="block text-[10px] text-[var(--text-muted)] mb-1">Basis JVM CPU Cores</label>
+                <input type="number" step="0.1" id="input-rw-jmeter-base-cpu" value="${(engineSettings.resource_weighting || {}).jmeter_base_cpu ?? 0.5}" class="field w-full font-mono text-xs">
+              </div>
+            </div>
+          </div>
+
+          <!-- TDM Budget & Agent Kapazität -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label class="block mb-1 font-medium text-[var(--text-subtle)]">TDM Pacing (Sek./Iteration)</label>
+              <input type="number" step="0.5" id="input-rw-tdm-pacing" value="${(engineSettings.resource_weighting || {}).tdm_pacing_seconds ?? 5.0}" class="field w-full font-mono text-xs">
+              <span class="text-[9px] text-[var(--text-muted)] block mt-0.5">Angenommenes Pacing für Testdaten-Budget.</span>
+            </div>
+            <div>
+              <label class="block mb-1 font-medium text-[var(--text-subtle)]">TDM Pacing Faktor</label>
+              <input type="number" step="0.05" id="input-rw-tdm-factor" value="${(engineSettings.resource_weighting || {}).tdm_pacing_factor ?? 0.5}" class="field w-full font-mono text-xs">
+              <span class="text-[9px] text-[var(--text-muted)] block mt-0.5">Multiplikator für geschätzte Testdaten-Menge.</span>
+            </div>
+            <div>
+              <label class="block mb-1 font-medium text-[var(--text-subtle)]">Standard Agent Kapazität (VUs)</label>
+              <input type="number" step="100" id="input-rw-default-capacity" value="${(engineSettings.resource_weighting || {}).default_agent_capacity_vus ?? 5000}" class="field w-full font-mono text-xs">
+              <span class="text-[9px] text-[var(--text-muted)] block mt-0.5">Fallback-Kapazität falls Agent keine meldet.</span>
+            </div>
+          </div>
+
+          <div class="pt-2 border-t border-[var(--border-color)] flex justify-end">
+            <button id="btn-save-engine-settings" class="btn btn-primary btn-sm py-1.5 px-3 flex items-center space-x-1.5 shadow-sm">
+              <i data-lucide="save" class="w-3.5 h-3.5"></i>
+              <span>Einstellungen &amp; Gewichtung speichern</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * 6. RECORDING & HAR STUDIO EDITOR
+ */
+export function renderRecordingEditor(state) {
+  const rec = state.recordingSettings || { showHarGuide: true, autoSave: true, cdpPort: 8888 };
+
+  return `
+    <div class="max-w-2xl space-y-6">
+      <div class="panel p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-4">
+        <div class="flex items-center space-x-2 border-b border-[var(--border-color)] pb-3">
+          <i data-lucide="video" class="w-4 h-4 text-indigo-400"></i>
+          <h3 class="font-bold text-xs text-[var(--text-main)]">Aufzeichnung &amp; Proxy-Einstellungen</h3>
+        </div>
+
+        <div class="space-y-4 text-xs">
+          <label class="flex items-start space-x-3 cursor-pointer p-3 rounded border border-[var(--border-color)] hover:bg-[var(--bg-hover)] transition">
+            <input type="checkbox" id="check-show-har-guide" ${rec.showHarGuide ? 'checked' : ''} class="mt-0.5 rounded text-indigo-600 focus:ring-0">
+            <div>
+              <span class="font-semibold block text-[var(--text-main)]">HAR-Leitfaden im Aufzeichnungsfenster anzeigen</span>
+              <span class="text-[11px] text-[var(--text-muted)] block mt-0.5">Erklärt Einsteigern die Chrome/Edge F12 Netzwerk-Aufzeichnung und den HAR-Export.</span>
+            </div>
+          </label>
+
+          <label class="flex items-start space-x-3 cursor-pointer p-3 rounded border border-[var(--border-color)] hover:bg-[var(--bg-hover)] transition">
+            <input type="checkbox" id="check-auto-save" ${rec.autoSave ? 'checked' : ''} class="mt-0.5 rounded text-indigo-600 focus:ring-0">
+            <div>
+              <span class="font-semibold block text-[var(--text-main)]">Automatisches Speichern vor Probelauf</span>
+              <span class="text-[11px] text-[var(--text-muted)] block mt-0.5">Speichert offene Änderungen im Monaco Editor automatisch vor dem Starten eines k6/JMeter Laufs.</span>
+            </div>
+          </label>
+
+          <div>
+            <label class="block mb-1 font-medium text-[var(--text-subtle)]">Standard Aufnahme-Port (CDP / Proxy)</label>
+            <input type="number" id="input-cdp-port" value="${rec.cdpPort || 8888}" class="field w-32 font-mono">
+            <span class="text-[10px] text-[var(--text-muted)] block mt-0.5">Port für die LuP Browser Studio Aufzeichnung.</span>
+          </div>
+
+          <div class="pt-2">
+            <button id="btn-save-recording-settings" class="btn btn-primary btn-sm py-1.5 px-3 flex items-center space-x-1.5">
+              <i data-lucide="save" class="w-3.5 h-3.5"></i>
+              <span>Einstellungen speichern</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * 7. INFRASTRUKTUR & CLUSTER EDITOR
+ */
+export function renderInfrastructureEditor(state) {
+  const infra = state.infraStatus || {};
+  const pg = infra.postgres || { connected: false, latency_ms: 0, target: 'PostgreSQL (localhost:5434)' };
+  const redis = infra.redis || { connected: false, latency_ms: 0, target: 'Redis (localhost:6379)' };
+
+  return `
+    <div class="max-w-3xl space-y-6">
+      <div class="flex items-center justify-between p-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)]">
+        <div>
+          <h3 class="font-bold text-xs text-[var(--text-main)]">Dienste &amp; Infrastruktur Status</h3>
+          <span class="text-[11px] text-[var(--text-muted)]">Live-Verbindungsstatus zu PostgreSQL, Redis und Lasttest-Engines.</span>
+        </div>
+        <button id="btn-refresh-infra-status" class="btn btn-secondary btn-sm flex items-center space-x-1.5 py-1 px-2.5">
+          <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
+          <span>Status neu prüfen</span>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- PostgreSQL Status -->
+        <div class="p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center space-x-2">
+              <i data-lucide="database" class="w-4 h-4 text-blue-400"></i>
+              <span class="font-bold text-xs text-[var(--text-main)]">PostgreSQL (Single Point of Truth)</span>
+            </div>
+            <span class="badge ${pg.connected ? 'badge-emerald' : 'badge-rose'} text-[10px] font-mono px-2 py-0.5">
+              ${pg.connected ? 'Verbunden' : 'Nicht erreichbar'}
+            </span>
+          </div>
+          <div class="text-[11px] space-y-1 text-[var(--text-subtle)] font-mono">
+            <div>Ziel: ${escapeHtml(pg.target)}</div>
+            ${pg.connected ? `
+              <div class="text-emerald-400 flex items-center gap-1">
+                <i data-lucide="check" class="w-3 h-3"></i> Latenz: ${pg.latency_ms} ms
+              </div>
+            ` : `
+              <div class="text-rose-400 text-[10px] mt-1">
+                Fehler: ${escapeHtml(pg.error || 'Port 5434 Connection refused. Bitte Docker/OrbStack starten: docker compose up -d')}
+              </div>
+            `}
+          </div>
+        </div>
+
+        <!-- Redis Master Status (:6382) -->
+        <div class="p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center space-x-2">
+              <i data-lucide="server" class="w-4 h-4 text-rose-400"></i>
+              <span class="font-bold text-xs text-[var(--text-main)]">Redis Master (:6382 AOF)</span>
+            </div>
+            <span class="badge ${(infra.redis_master?.connected ?? redis.connected) ? 'badge-emerald' : 'badge-rose'} text-[10px] font-mono px-2 py-0.5">
+              ${(infra.redis_master?.connected ?? redis.connected) ? 'Verbunden' : 'Offline'}
+            </span>
+          </div>
+          <div class="text-[11px] space-y-1 text-[var(--text-subtle)] font-mono">
+            <div>Ziel: ${escapeHtml(infra.redis_master?.target || 'Redis Master (:6382 AOF)')}</div>
+            ${(infra.redis_master?.connected ?? redis.connected) ? `
+              <div class="text-emerald-400 flex items-center gap-1">
+                <i data-lucide="check" class="w-3 h-3"></i> Latenz: ${infra.redis_master?.latency_ms ?? redis.latency_ms} ms
+              </div>
+            ` : `
+              <div class="text-rose-400 text-[10px] mt-1">
+                ${escapeHtml(infra.redis_master?.error || 'Port 6382 nicht erreichbar.')}
+              </div>
+            `}
+          </div>
+        </div>
+
+        <!-- Redis Prod / Runtime Status (:6380) -->
+        <div class="p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center space-x-2">
+              <i data-lucide="database" class="w-4 h-4 text-amber-400"></i>
+              <span class="font-bold text-xs text-[var(--text-main)]">Redis Prod (:6380 Runtime)</span>
+            </div>
+            <span class="badge ${(infra.redis_prod?.connected ?? redis.connected) ? 'badge-emerald' : 'badge-rose'} text-[10px] font-mono px-2 py-0.5">
+              ${(infra.redis_prod?.connected ?? redis.connected) ? 'Verbunden' : 'Offline'}
+            </span>
+          </div>
+          <div class="text-[11px] space-y-1 text-[var(--text-subtle)] font-mono">
+            <div>Ziel: ${escapeHtml(infra.redis_prod?.target || 'Redis Prod (:6380 Runtime)')}</div>
+            ${(infra.redis_prod?.connected ?? redis.connected) ? `
+              <div class="text-emerald-400 flex items-center gap-1">
+                <i data-lucide="check" class="w-3 h-3"></i> Latenz: ${infra.redis_prod?.latency_ms ?? redis.latency_ms} ms
+              </div>
+            ` : `
+              <div class="text-rose-400 text-[10px] mt-1">
+                ${escapeHtml(infra.redis_prod?.error || 'Port 6380 nicht erreichbar.')}
+              </div>
+            `}
+          </div>
+        </div>
+      </div>
+
+      <!-- DOCKER START HILFE -->
+      <div class="p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-darkest)] space-y-2">
+        <div class="flex items-center space-x-2 text-indigo-400 text-xs font-bold">
+          <i data-lucide="terminal" class="w-4 h-4"></i>
+          <span>Container-Infrastruktur starten</span>
+        </div>
+        <p class="text-[11px] text-[var(--text-muted)]">
+          Falls PostgreSQL oder Redis als offline angezeigt werden, starten Sie OrbStack / Docker und führen Sie folgenden Befehl im Projektverzeichnis aus:
+        </p>
+        <pre class="p-2 rounded bg-black/40 text-[11px] font-mono text-emerald-400 select-all">docker compose up -d</pre>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * Rechter Inspector / Details-Bereich (optional ein-/ausklappbar)
+ */
+export function renderSettingsInspectorTemplate({ activeCategory, state }) {
+  const docInfo = {
+    users: {
+      title: 'Benutzerverwaltung Hilfe',
+      icon: 'users',
+      items: [
+        'Jeder Benutzer hat ein eigenes lokales Git-Workspace-Verzeichnis.',
+        'Administratoren können Passwörter neu vergeben und Konten verwalten.',
+        'Das eigene aktive Benutzerkonto kann nicht gelöscht werden.',
+        'Der letzte verbleibende Benutzer im System ist gegen versehentliches Löschen geschützt.'
+      ]
+    },
+    profile: {
+      title: 'Profil & Konto',
+      icon: 'user-check',
+      items: [
+        'Ihr Name wird in Git-Commits und Lasttest-Releases vermerkt.',
+        'Passwortänderungen greifen sofort für zukünftige Anmeldungen.',
+        'Der Workspace-Pfad bestimmt, wo neue Git-Repositories auf der Festplatte abgelegt werden.'
+      ]
+    },
+    sessions: {
+      title: 'Sicherheit & Sitzungen',
+      icon: 'shield-check',
+      items: [
+        'Sitzungen laufen nach 10 Stunden Inaktivität automatisch ab.',
+        'Sie können verdächtige oder alte Sitzungen jederzeit per Klick beenden.',
+        'Beendete Sitzungen erzwingen beim nächsten Aufruf ein erneutes Login.'
+      ]
+    },
+    appearance: {
+      title: 'Design-Richtlinien',
+      icon: 'palette',
+      items: [
+        'Das gewählte Theme wird in der PostgreSQL-Datenbank und im LocalStorage gesichert.',
+        'Pastellfarbene Schnelltasten kennzeichnen jeden Funktionsbereich im Studio eindeutig.',
+        'Der oberste Header spiegelt dezent die Farbe der aktuellen Arbeitsansicht wider.'
+      ]
+    },
+    engines: {
+      title: 'Engines & Performance',
+      icon: 'cpu',
+      items: [
+        'Grafana k6: Empfohlen für bis zu 50.000 gleichzeitige virtuelle Benutzer.',
+        'Apache JMeter: Unterstützt umfangreiche Enterprise-JMX-Prüfpläne.',
+        'Über scripts/setup_binaries.sh können beide Engines autark installiert werden.'
+      ]
+    },
+    recording: {
+      title: 'HAR & Recording',
+      icon: 'video',
+      items: [
+        'Aufgezeichnete HAR-Dateien werden vollautomatisch in sauberen k6-Code umgewandelt.',
+        'Kochrezepte (HAR-Filter) werden beim Speichern unter ("Save As") immer mitkopiert.',
+        'Der CDP-Recorder erfasst alle Requests ab Millisekunde 0.'
+      ]
+    },
+    infrastructure: {
+      title: 'Cluster Infrastruktur',
+      icon: 'server',
+      items: [
+        'PostgreSQL: Port 5434 (Standard-Port für luprunner Studio).',
+        'Redis: Port 6379/6380 für Testdaten-Pools.',
+        'InfluxDB: Port 8086 für Live-Telemetrie bei 50.000 VUs.'
+      ]
+    }
+  };
+
+  const currentDoc = docInfo[activeCategory] || docInfo.users;
+
+  return `
+    <div class="h-full flex flex-col bg-[var(--bg-subtle)] text-[var(--text-main)] select-none text-xs border-l border-[var(--border-color)]">
+      <!-- HEADER RECHTS (farblich neutral, etwas dunkler gemäß AGENTS.md Rule 4.1) -->
+      <div class="h-9 px-3.5 flex items-center justify-between border-b border-[var(--border-color)] bg-[var(--bg-darkest)] shrink-0">
+        <div class="flex items-center space-x-2">
+          <i data-lucide="${currentDoc.icon}" class="w-3.5 h-3.5 text-indigo-400"></i>
+          <span class="font-bold text-[var(--text-main)] uppercase tracking-wider text-[11px]">${escapeHtml(currentDoc.title)}</span>
+        </div>
+      </div>
+
+      <!-- BODY RECHTS -->
+      <div class="flex-1 overflow-y-auto p-4 space-y-4">
+        <div class="p-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-2">
+          <h4 class="font-semibold text-xs text-[var(--text-main)] flex items-center gap-1.5">
+            <i data-lucide="info" class="w-3.5 h-3.5 text-indigo-400"></i>
+            Wichtige Hinweise
+          </h4>
+          <ul class="text-[11px] text-[var(--text-subtle)] space-y-2 list-disc list-inside">
+            ${currentDoc.items.map(it => `<li>${escapeHtml(it)}</li>`).join('')}
+          </ul>
+        </div>
+
+        <div class="p-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-1.5">
+          <span class="text-[10px] text-[var(--text-muted)] uppercase tracking-wider font-bold">Schnellaktionen</span>
+          <div class="space-y-1 pt-1">
+            <button class="btn btn-secondary btn-sm w-full justify-start text-[11px] py-1" id="btn-inspector-action-refresh">
+              <i data-lucide="rotate-cw" class="w-3 h-3 mr-1.5"></i> Ansicht aktualisieren
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}

@@ -80,3 +80,8 @@ Für alle Ansichten, Komponenten und Layout-Entwicklungen in luprunner gelten ve
 8. **Strikte Trennung von Code und HTML:**
    - Controller (`<component>.js`) für Logik, State, Events und API-Calls.
    - Templates (`<component>.template.js`) für reines Markup, abgesichert per `escapeHtml`.
+
+9. **Kompaktheit, Verzicht auf Modale & Bevorzugung von Inline-Editoren:**
+   - **Verzicht auf unnötige modale Dialoge:** Wo immer möglich, Eingaben und Zuweisungen direkt im Kontext der Arbeitsfläche vornehmen, anstatt den Arbeitsfluss durch Modale zu blockieren.
+   - **Kompakte Darstellung ("Dense Layout"):** Schlanke Zeilenhöhen, minimiertes Padding und platzsparende Badges, damit auch bei vielen Elementen maximale Übersicht ohne ständiges Scrollen herrscht.
+   - **Inline-Editoren & Zeilen-Aktionen:** Eigenschaften (wie Gruppen, Netzanbindung, Notizen, Backlog-Tasks) direkt inline in Tabellenzeilen/Listen editierbar machen (z. B. Inline-Dropdowns, Click-to-Edit, Aktions-Dropdown). Dadurch kann der rechte Detail-Inspector standardmäßig geschlossen bleiben und die gesamte Bildschirmbreite steht zur Verfügung.

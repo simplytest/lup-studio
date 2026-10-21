@@ -1,6 +1,9 @@
 import os
 import shutil
 import logging
+import collections
+import time
+import asyncio
 from pathlib import Path
 from typing import Dict, Any, Optional
 from contextlib import asynccontextmanager
@@ -17,7 +20,23 @@ from src.agent.executors.k6_executor import K6Executor
 from src.agent.executors.jmeter_executor import JMeterExecutor
 from src.agent.executors.base_executor import BaseExecutor
 
+class InMemoryLogHandler(logging.Handler):
+    def __init__(self, max_records=1000):
+        super().__init__()
+        self.records = collections.deque(maxlen=max_records)
+
+    def emit(self, record):
+        try:
+            msg = self.format(record)
+            self.records.append(msg)
+        except Exception:
+            pass
+
+agent_log_handler = InMemoryLogHandler()
+agent_log_handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(name)s: %(message)s"))
+
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
+logging.getLogger().addHandler(agent_log_handler)
 logger = logging.getLogger("luprunner.agent")
 
 # Aktiver Ausführungsstatus
@@ -239,6 +258,84 @@ def get_run_logs(run_id: str, lines: int = 100):
     with open(log_file, "r", encoding="utf-8", errors="replace") as f:
         all_lines = f.readlines()
         return {"run_id": run_id, "logs": "".join(all_lines[-lines:])}
+
+
+class ExecCommandRequest(BaseModel):
+    command: str
+    cwd: Optional[str] = None
+    timeout_seconds: int = 30
+
+
+@app.post("/api/v1/agent/exec")
+async def execute_agent_command(req: ExecCommandRequest):
+    """Führt einen Shell-Befehl auf dem Agenten aus (z.B. mkdir, ls, k6, etc.)."""
+    start_time = time.time()
+    cwd_path = Path(req.cwd) if req.cwd else (AgentConfig.BASE_DIR / "workspace")
+    if not cwd_path.exists():
+        try:
+            cwd_path.mkdir(parents=True, exist_ok=True)
+        except Exception:
+            cwd_path = AgentConfig.BASE_DIR
+
+    logger.info(f"Führe Terminal-Befehl aus: '{req.command}' in '{cwd_path}'")
+    try:
+        proc = await asyncio.create_subprocess_shell(
+            req.command,
+            cwd=str(cwd_path),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE
+        )
+        try:
+            stdout_data, stderr_data = await asyncio.wait_for(proc.communicate(), timeout=req.timeout_seconds)
+            exit_code = proc.returncode
+        except asyncio.TimeoutError:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+            stdout_data = b""
+            stderr_data = f"Befehl nach Zeitüberschreitung ({req.timeout_seconds}s) abgebrochen.".encode("utf-8")
+            exit_code = 124
+
+        stdout_text = stdout_data.decode("utf-8", errors="replace")
+        stderr_text = stderr_data.decode("utf-8", errors="replace")
+        duration_ms = int((time.time() - start_time) * 1000)
+
+        return {
+            "status": "ok",
+            "command": req.command,
+            "stdout": stdout_text,
+            "stderr": stderr_text,
+            "exit_code": exit_code,
+            "cwd": str(cwd_path),
+            "duration_ms": duration_ms
+        }
+    except Exception as e:
+        logger.error(f"Fehler bei Ausführung von '{req.command}': {e}")
+        return {
+            "status": "error",
+            "command": req.command,
+            "stdout": "",
+            "stderr": str(e),
+            "exit_code": -1,
+            "cwd": str(cwd_path),
+            "duration_ms": int((time.time() - start_time) * 1000)
+        }
+
+
+@app.get("/api/v1/agent/logs")
+def get_agent_daemon_logs(lines: int = 150):
+    """Liefert die neuesten Log-Einträge des Agenten-Daemons."""
+    all_lines = list(agent_log_handler.records)
+    selected = all_lines[-lines:] if lines > 0 else all_lines
+    return {
+        "status": "ok",
+        "agent_id": AgentConfig.AGENT_ID,
+        "hostname": AgentConfig.HOSTNAME,
+        "total_lines": len(all_lines),
+        "lines": selected,
+        "raw_logs": "\n".join(selected)
+    }
 
 
 if __name__ == "__main__":

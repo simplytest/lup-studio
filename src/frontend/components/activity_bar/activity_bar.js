@@ -21,6 +21,7 @@ export class ActivityBar {
       { id: 'backlog', icon: 'check-square', title: 'Backlog & Anforderungen' },
       { id: 'runs', icon: 'line-chart', title: 'Testläufe & Historie' },
       { id: 'agents', icon: 'server', title: 'Lasttest-Cluster & Agenten (50.000 VUs)' },
+      { id: 'calendar', icon: 'calendar', title: 'Ressourcen- & Reservierungskalender (SUT, Agenten, Tester)' },
       { id: 'settings', icon: 'settings', title: 'Globale Einstellungen' }
     ];
   }

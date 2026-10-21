@@ -19,6 +19,25 @@ services:
       timeout: 5s
       retries: 5
 
+  luprunner-test-postgres:
+    image: postgres:16-alpine
+    container_name: luprunner-test-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: testdb
+      POSTGRES_USER: testuser
+      POSTGRES_PASSWORD: testsecret
+    ports:
+      - "5435:5432"
+    volumes:
+      - test_postgres_data:/var/lib/postgresql/data
+      - ./docker/test-postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U testuser -d testdb"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
   luprunner-redis:
     image: redis:7-alpine
     container_name: luprunner-redis
@@ -119,6 +138,7 @@ services:
 
 volumes:
   postgres_data:
+  test_postgres_data:
   redis_data:
   redis_master_data:
   influxdb_data:

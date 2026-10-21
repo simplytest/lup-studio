@@ -33,16 +33,26 @@ export function renderTabBarTemplate({
         : isFile 
           ? `${safeName} (Testrun-Datei, schreibgeschützt)` 
           : safeName;
+    const isJmx = (tab.name || '').endsWith('.jmx');
+    const isEventDriven = (tab.name || '').includes('.events.') || (tab.name || '').endsWith('.events.js');
+    const isBrowser = (tab.name || '').endsWith('.browser.js');
+
     const iconName = tab.type === 'har_studio'
       ? 'sliders'
-      : (isRecorder ? 'video' : isDiff ? 'git-compare' : isFile ? 'file-text' : ((tab.name || '').endsWith('.jmx') ? 'file-type-xml' : 'file-code'));
+      : (isRecorder ? 'video' : isDiff ? 'git-compare' : isFile ? 'file-text' : (isJmx ? 'feather' : isEventDriven ? 'activity' : isBrowser ? 'globe' : 'zap'));
     const iconClass = isRecorder
       ? 'text-rose-400'
       : isDiff
         ? 'text-amber-400'
         : isFile
           ? (tab.active ? 'text-emerald-400' : 'text-slate-500')
-          : (tab.active ? 'text-indigo-400' : 'text-slate-500');
+          : isJmx
+            ? (tab.active ? 'text-amber-400 font-bold' : 'text-amber-500')
+            : isEventDriven
+              ? (tab.active ? 'text-purple-400 font-bold' : 'text-purple-400/80')
+              : isBrowser
+                ? (tab.active ? 'text-cyan-400 font-bold' : 'text-cyan-500')
+                : (tab.active ? 'text-emerald-400 font-bold' : 'text-emerald-500/80');
 
     return `
       <div class="tab editor-tab ${isRecorder ? 'editor-tab-recorder' : ''} ${tab.active ? 'is-active' : ''} group" 
@@ -73,7 +83,7 @@ export function renderTabBarTemplate({
     `;
 
   return `
-    <div class="h-9 bg-[#141418] border-b border-[#27272a] flex items-center justify-between select-none overflow-x-auto shrink-0">
+    <div class="h-9 bg-[#141418] border-b border-[#27272a] flex items-center justify-between select-none overflow-x-auto shrink-0 relative z-10">
       <!-- Tabs Liste -->
       <div class="flex items-center h-full overflow-x-auto no-scrollbar">
         ${tabsHtml}

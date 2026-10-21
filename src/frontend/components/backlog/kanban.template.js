@@ -60,7 +60,7 @@ export function renderKanbanBoardTemplate({ tasks = [], scripts = [] }) {
         ${columns.map(col => {
           const colTasks = tasks.filter(t => (t.status || 'backlog') === col.id);
           return `
-            <div class="flex flex-col bg-[var(--bg-subtle)]/70 border border-[var(--border-color)] rounded-xl overflow-hidden min-h-0">
+            <div class="kanban-column flex flex-col bg-[var(--bg-subtle)]/70 border border-[var(--border-color)] rounded-xl overflow-hidden min-h-0 transition-colors" data-status="${col.id}">
               <!-- SPALTEN-HEADER -->
               <div class="px-3.5 py-2.5 border-b border-[var(--border-color)] bg-[var(--bg-surface)] flex items-center justify-between shrink-0">
                 <div class="flex items-center gap-2">
@@ -70,11 +70,11 @@ export function renderKanbanBoardTemplate({ tasks = [], scripts = [] }) {
                 <span class="badge ${col.badge} text-[10px] font-mono">${colTasks.length}</span>
               </div>
 
-              <!-- TASK LISTE -->
-              <div class="flex-1 overflow-y-auto p-2.5 space-y-2.5">
+              <!-- TASK LISTE / DROPZONE -->
+              <div class="kanban-dropzone flex-1 overflow-y-auto p-2.5 space-y-2.5 transition-colors min-h-[120px]" data-status="${col.id}">
                 ${colTasks.length === 0 ? `
-                  <div class="py-8 text-center text-[11px] text-[var(--text-muted)] italic border border-dashed border-[var(--border-color)]/60 rounded-lg">
-                    Keine Einträge
+                  <div class="py-8 text-center text-[11px] text-[var(--text-muted)] italic border border-dashed border-[var(--border-color)]/60 rounded-lg pointer-events-none">
+                    Keine Einträge (Drag &amp; Drop hierher)
                   </div>
                 ` : colTasks.map(task => renderTaskCard(task, scripts)).join('')}
               </div>
@@ -110,8 +110,8 @@ function renderTaskCard(task, scripts = []) {
   });
 
   return `
-    <div class="kanban-card group p-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-color)] hover:border-indigo-500/50 shadow-xs cursor-pointer transition space-y-2" data-task-id="${task.id}">
-      <div class="flex items-center justify-between gap-1">
+    <div class="kanban-card group p-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-color)] hover:border-indigo-500/50 shadow-xs cursor-grab active:cursor-grabbing transition space-y-2 select-none" data-task-id="${task.id}" draggable="true">
+      <div class="flex items-center justify-between gap-1 pointer-events-none">
         <span class="badge ${typeBadge} text-[9px] uppercase font-mono">${escapeHtml(task.type || 'Task')}</span>
         <div class="flex items-center gap-1">
           <span class="badge ${prioBadge} text-[9px] uppercase font-mono">${escapeHtml(task.priority || 'Normal')}</span>
@@ -181,6 +181,26 @@ export function renderTaskInlineEditorTemplate({ task = {}, isNew = false, scrip
   const assignee = escapeHtml(task.assignee || '');
   const comments = Array.isArray(task.comments) ? task.comments : [];
   const history = Array.isArray(task.history) ? task.history : [];
+
+  const taskScriptIds = new Set();
+  if (Array.isArray(task.script_ids)) {
+    task.script_ids.forEach(id => taskScriptIds.add(String(id)));
+  }
+  if (task.script_id) {
+    taskScriptIds.add(String(task.script_id));
+  }
+
+  const linkedScripts = [];
+  taskScriptIds.forEach(id => {
+    const s = scripts.find(sc => String(sc.id) === String(id));
+    if (s) {
+      linkedScripts.push(s);
+    } else {
+      linkedScripts.push({ id, name: `Skript #${id}` });
+    }
+  });
+
+  const availableScripts = (scripts || []).filter(s => !taskScriptIds.has(String(s.id)));
 
   return `
     <div class="max-w-3xl mx-auto space-y-5 animate-fadeIn">

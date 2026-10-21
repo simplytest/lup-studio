@@ -13,7 +13,7 @@
 import {
   renderLoadtestControllerSidebarTemplate,
   renderLoadtestControllerMainTemplate
-} from './loadtest_controller_view.template.js';
+} from './loadtest_controller_view.template.js?v=20261018g';
 
 export class LoadtestControllerView {
   constructor() {
@@ -36,6 +36,7 @@ export class LoadtestControllerView {
 
     // UI & Splitter State
     this.searchQuery = '';
+    this.curveScope = 'all';
     this.sidebarWidth = parseInt(localStorage.getItem('luprunner_controller_sidebar_width') || '280', 10);
     this.inspectorWidth = parseInt(localStorage.getItem('luprunner_controller_inspector_width') || '320', 10);
     this.isInspectorOpen = true;
@@ -321,6 +322,24 @@ export class LoadtestControllerView {
   selectScenario(scenarioId, doRender = true) {
     this.selectedScenarioId = scenarioId;
     this.activeScenario = this.scenarios.find(s => s.id === scenarioId) || null;
+    if (this.activeScenario && this.activeScenario.stages) {
+      const arr = this.activeScenario.stages;
+      arr.forEach((st, i) => {
+        if (st.target_vus === undefined) {
+          st.target_vus = st.target !== undefined ? (parseInt(st.target, 10) || 0) : 0;
+        }
+        if (st.duration_seconds === undefined) {
+          st.duration_seconds = this.parseDurationSec(st.duration_str || st.duration || '2m');
+        }
+        if (!st.duration_str) {
+          st.duration_str = this.formatDuration(st.duration_seconds);
+        }
+        if (!st.ramp_type) {
+          const isTeardown = (st.target_vus === 0 && i === arr.length - 1);
+          st.ramp_type = isTeardown ? 'ramp-down' : (i === 0 ? 'ramp-up' : 'steady-state');
+        }
+      });
+    }
     if (doRender) {
       this.render();
     }
@@ -530,8 +549,19 @@ export class LoadtestControllerView {
       const res = await fetch(`/api/v1/loadtest/presets/${presetType}?target_vus=${targetVus}&duration_minutes=${durationMin}`);
       if (res.ok) {
         const data = await res.json();
-        this.activeScenario.test_type = presetType;
-        this.activeScenario.stages = data.stages || [];
+        this.activeScenario.stages = (data.stages || []).map((st, i, arr) => {
+          const vus = st.target_vus !== undefined ? st.target_vus : (st.target !== undefined ? st.target : 0);
+          const numVus = parseInt(vus, 10) || 0;
+          const sec = st.duration_seconds || this.parseDurationSec(st.duration || '2m');
+          const isTeardown = (numVus === 0 && i === arr.length - 1);
+          return {
+            target_vus: numVus,
+            duration_seconds: sec,
+            duration_str: st.duration || this.formatDuration(sec),
+            ramp_type: st.ramp_type || (isTeardown ? 'ramp-down' : (i === 0 ? 'ramp-up' : 'steady-state')),
+            description: st.description || (isTeardown ? 'Teardown (Abkühlphase)' : `Stufe ${i + 1}`)
+          };
+        });
         
         // Typische Parameter für das Muster anpassen
         if (presetType === 'smoke') {
@@ -555,14 +585,103 @@ export class LoadtestControllerView {
     }
   }
 
+  parseDurationSec(val) {
+    if (typeof val === 'number' && !isNaN(val) && val > 0) return val;
+    if (!val) return 60;
+    const s = String(val).trim().toLowerCase();
+    if (s.endsWith('s')) return parseInt(s, 10) || 60;
+    if (s.endsWith('m')) return (parseInt(s, 10) || 1) * 60;
+    if (s.endsWith('h')) return (parseInt(s, 10) || 1) * 3600;
+    return parseInt(s, 10) || 60;
+  }
+
+  formatDuration(sec) {
+    if (!sec || sec <= 0) return '0s';
+    if (sec < 60) return `${sec}s`;
+    if (sec % 60 === 0) return `${sec / 60}m`;
+    const m = Math.floor(sec / 60);
+    const rem = sec % 60;
+    return `${m}m ${rem}s`;
+  }
+
+  _getActiveStages() {
+    if (!this.activeScenario) return [];
+    if (this.curveScope === 'all') {
+      if (!this.activeScenario.stages) this.activeScenario.stages = [];
+      return this.activeScenario.stages;
+    }
+    const dist = (this.activeScenario.scripts_distribution || []).find(d => d.script_id === this.curveScope);
+    if (!dist) {
+      if (!this.activeScenario.stages) this.activeScenario.stages = [];
+      return this.activeScenario.stages;
+    }
+    if (!dist.stages || dist.stages.length === 0) {
+      const totalVus = this.activeScenario.target_vus || 100;
+      const scriptEffectiveVus = this._getScriptEffectiveVus(dist);
+      const ratio = totalVus > 0 ? (scriptEffectiveVus / totalVus) : 1;
+      dist.stages = (this.activeScenario.stages || []).map(s => ({
+        ...s,
+        target_vus: Math.round((s.target_vus || 0) * ratio)
+      }));
+    }
+    return dist.stages;
+  }
+
+  _getScriptEffectiveVus(distItem) {
+    if (!distItem) return 0;
+    const mode = distItem.allocation_mode || 'percent';
+    if (mode === 'absolute') {
+      return parseInt(distItem.target_vus, 10) || 0;
+    }
+    const distList = this.activeScenario?.scripts_distribution || [];
+    let absTotal = 0;
+    distList.forEach(d => {
+      if ((d.allocation_mode || 'percent') === 'absolute') {
+        absTotal += (parseInt(d.target_vus, 10) || 0);
+      }
+    });
+    const target = this.activeScenario?.target_vus || 100;
+    const remaining = Math.max(0, target - absTotal);
+    const weight = parseFloat(distItem.weight_percent) || 0;
+    return Math.round(remaining * (weight / 100));
+  }
+
+  _recomputeGlobalSumStages() {
+    if (!this.activeScenario) return;
+    const distList = this.activeScenario.scripts_distribution || [];
+    if (distList.length === 0) return;
+
+    const baseStages = this.activeScenario.stages || [];
+    if (baseStages.length === 0) return;
+
+    baseStages.forEach((st, idx) => {
+      let sumAtStage = 0;
+      distList.forEach(d => {
+        if (d.stages && d.stages[idx]) {
+          sumAtStage += (parseInt(d.stages[idx].target_vus, 10) || 0);
+        } else {
+          const scriptVus = this._getScriptEffectiveVus(d);
+          const ratio = (this.activeScenario.target_vus || 100) > 0 
+            ? (scriptVus / (this.activeScenario.target_vus || 100)) 
+            : 0;
+          sumAtStage += Math.round((st.target_vus || 0) * ratio);
+        }
+      });
+      st.target_vus = sumAtStage;
+    });
+
+    const peak = baseStages.reduce((m, s) => Math.max(m, s.target_vus || 0), 0);
+    if (peak > 0) this.activeScenario.target_vus = peak;
+  }
+
   addStage() {
     if (!this.activeScenario) return;
-    if (!this.activeScenario.stages) this.activeScenario.stages = [];
+    const stages = this._getActiveStages();
 
-    const num = this.activeScenario.stages.length + 1;
-    const lastTarget = num > 1 ? this.activeScenario.stages[num - 2].target_vus : 50;
+    const num = stages.length + 1;
+    const lastTarget = num > 1 ? (stages[num - 2].target_vus || 50) : 50;
 
-    this.activeScenario.stages.push({
+    stages.push({
       stage_number: num,
       target_vus: lastTarget,
       duration_seconds: 300,
@@ -571,44 +690,76 @@ export class LoadtestControllerView {
       description: `Haltephase Stufe ${num}`
     });
 
+    if (this.curveScope !== 'all') {
+      this._recomputeGlobalSumStages();
+    }
+
+    this.render();
+    this.fetchCapacityPreview();
+  }
+
+  addTeardownStage() {
+    if (!this.activeScenario) return;
+    const stages = this._getActiveStages();
+
+    const num = stages.length + 1;
+    stages.push({
+      stage_number: num,
+      target_vus: 0,
+      duration_seconds: 120,
+      duration_str: '2m',
+      ramp_type: 'ramp-down',
+      description: 'Teardown (Abkühlphase)'
+    });
+
+    if (this.curveScope !== 'all') {
+      this._recomputeGlobalSumStages();
+    }
+
     this.render();
     this.fetchCapacityPreview();
   }
 
   removeStage(index) {
-    if (!this.activeScenario || !this.activeScenario.stages) return;
-    this.activeScenario.stages.splice(index, 1);
+    if (!this.activeScenario) return;
+    const stages = this._getActiveStages();
+    stages.splice(index, 1);
+
+    if (this.curveScope !== 'all') {
+      this._recomputeGlobalSumStages();
+    }
+
     this.render();
     this.fetchCapacityPreview();
   }
 
   updateStage(index, field, value) {
-    if (!this.activeScenario || !this.activeScenario.stages || !this.activeScenario.stages[index]) return;
-    const stage = this.activeScenario.stages[index];
+    if (!this.activeScenario) return;
+    const stages = this._getActiveStages();
+    if (!stages[index]) return;
+    const stage = stages[index];
 
     if (field === 'target_vus') {
       stage.target_vus = parseInt(value, 10) || 0;
     } else if (field === 'duration_str') {
       stage.duration_str = value;
-      // Sekunden parsen
-      const v = String(value).trim().toLowerCase();
-      if (v.endsWith('s')) {
-        stage.duration_seconds = parseInt(v, 10) || 60;
-      } else if (v.endsWith('m')) {
-        stage.duration_seconds = (parseInt(v, 10) || 1) * 60;
-      } else if (v.endsWith('h')) {
-        stage.duration_seconds = (parseInt(v, 10) || 1) * 3600;
-      } else {
-        stage.duration_seconds = (parseInt(v, 10) || 1) * 60;
-      }
+      stage.duration_seconds = this.parseDurationSec(value);
     } else if (field === 'ramp_type') {
       stage.ramp_type = value;
+      if (value === 'ramp-down') {
+        stage.target_vus = 0;
+      }
     } else if (field === 'description') {
       stage.description = value;
     }
 
-    // Graph neu rendern
+    if (this.curveScope !== 'all') {
+      this._recomputeGlobalSumStages();
+    }
+
+    // Graph & Kapazitätsvorschau aktualisieren
     this.render();
+    this.fetchCapacityPreview();
   }
 
   toggleScript(scriptId, checked) {
@@ -623,7 +774,9 @@ export class LoadtestControllerView {
         this.activeScenario.scripts_distribution.push({
           script_id: script.id,
           script_name: script.name,
+          allocation_mode: 'percent',
           weight_percent: 0,
+          target_vus: 20,
           pacing_seconds: '1s'
         });
       }
@@ -631,6 +784,9 @@ export class LoadtestControllerView {
       this.activeScenario.scripts_distribution = this.activeScenario.scripts_distribution.filter(
         d => d.script_id !== scriptId
       );
+      if (this.curveScope === scriptId) {
+        this.curveScope = 'all';
+      }
     }
 
     this.balanceScriptWeights();
@@ -648,15 +804,16 @@ export class LoadtestControllerView {
   balanceScriptWeights() {
     if (!this.activeScenario || !this.activeScenario.scripts_distribution) return;
     const dist = this.activeScenario.scripts_distribution;
-    if (dist.length === 0) {
+    const percentScripts = dist.filter(d => (d.allocation_mode || 'percent') === 'percent');
+    if (percentScripts.length === 0) {
       this.render();
       return;
     }
 
-    const share = Math.floor((100 / dist.length) * 10) / 10;
-    let remainder = Math.round((100 - (share * dist.length)) * 10) / 10;
+    const share = Math.floor((100 / percentScripts.length) * 10) / 10;
+    let remainder = Math.round((100 - (share * percentScripts.length)) * 10) / 10;
 
-    dist.forEach((d, idx) => {
+    percentScripts.forEach((d, idx) => {
       d.weight_percent = idx === 0 ? share + remainder : share;
     });
 
@@ -691,6 +848,8 @@ export class LoadtestControllerView {
         target_vus: parseInt(this.activeScenario.target_vus, 10) || 100,
         target_tps: parseInt(this.activeScenario.target_tps, 10) || 50,
         duration_minutes: parseInt(this.activeScenario.duration_minutes, 10) || 15,
+        startup_duration: this.activeScenario.startup_duration || '2m',
+        teardown_duration: this.activeScenario.teardown_duration || '2m',
         stages: this.activeScenario.stages || [],
         scripts_distribution: this.activeScenario.scripts_distribution || [],
         sla_class_ids: this.activeScenario.sla_class_ids || [],
@@ -838,13 +997,302 @@ export class LoadtestControllerView {
         isRunning: this.isRunning,
         isInspectorOpen: this.isInspectorOpen,
         inspectorWidth: this.inspectorWidth,
-        isLoadingCapacity: this.isLoadingCapacity
+        isLoadingCapacity: this.isLoadingCapacity,
+        curveScope: this.curveScope
       });
       this.attachMainEvents();
     }
 
     if (window.lucide) {
       window.lucide.createIcons();
+    }
+  }
+
+  updateSvgPathsInPlace(svg, stages, yMax, padLeft, padRight, padTop, graphWidth, graphHeight, isTps = false) {
+    if (!svg || !stages || stages.length === 0) return;
+
+    let totalSeconds = stages.reduce((acc, s) => acc + (parseInt(s.duration_seconds, 10) || 0), 0);
+    if (totalSeconds <= 0) totalSeconds = 60;
+
+    let currentSec = 0;
+    const points = [
+      { x: padLeft, y: padTop + graphHeight, vus: 0 }
+    ];
+
+    stages.forEach((st, idx) => {
+      const sec = parseInt(st.duration_seconds, 10) || 0;
+      const vus = parseInt(st.target_vus, 10) || 0;
+      currentSec += sec;
+      const x = padLeft + (currentSec / totalSeconds) * graphWidth;
+      const y = padTop + graphHeight - (vus / yMax) * graphHeight;
+      points.push({ x, y, vus, stage: idx });
+    });
+
+    const pathD = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+    const areaD = `${pathD} L ${points[points.length - 1].x.toFixed(1)} ${(padTop + graphHeight).toFixed(1)} L ${padLeft} ${(padTop + graphHeight).toFixed(1)} Z`;
+
+    const linePath = svg.querySelector('#curve-line-path');
+    if (linePath) linePath.setAttribute('d', pathD);
+
+    const areaPath = svg.querySelector('#curve-area-path');
+    if (areaPath) areaPath.setAttribute('d', areaD);
+
+    const groups = svg.querySelectorAll('.curve-point-group');
+    points.slice(1).forEach((p, idx) => {
+      const g = groups[idx];
+      if (g) {
+        g.setAttribute('transform', `translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})`);
+        const label = g.querySelector('.point-label');
+        if (label) label.textContent = `${p.vus} ${isTps ? 'TPS' : 'VUs'}`;
+      }
+    });
+  }
+
+  initInteractiveCurve() {
+    const svg = this.mainContainer?.querySelector('#loadtest-curve-svg');
+    if (!svg || !this.activeScenario) return;
+
+    const stages = this._getActiveStages();
+    if (!stages || stages.length === 0) return;
+
+    const padLeft = 60;
+    const padRight = 30;
+    const padTop = 25;
+    const padBottom = 35;
+    const width = 760;
+    const height = 220;
+    const graphWidth = width - padLeft - padRight;
+    const graphHeight = height - padTop - padBottom;
+    const isTps = this.activeScenario.workload_type === 'tps';
+
+    stages.forEach((st, i) => {
+      if (st.target_vus === undefined && st.target !== undefined) {
+        st.target_vus = parseInt(st.target, 10) || 0;
+      }
+      if (st.duration_seconds === undefined) {
+        st.duration_seconds = this.parseDurationSec(st.duration_str || st.duration || '2m');
+      }
+      if (!st.duration_str) {
+        st.duration_str = this.formatDuration(st.duration_seconds);
+      }
+      if (!st.ramp_type) {
+        const isTeardown = (st.target_vus === 0 && i === stages.length - 1);
+        st.ramp_type = isTeardown ? 'ramp-down' : (i === 0 ? 'ramp-up' : 'steady-state');
+      }
+    });
+
+    let totalSeconds = stages.reduce((acc, s) => acc + (parseInt(s.duration_seconds, 10) || 0), 0);
+    if (totalSeconds <= 0) totalSeconds = (this.activeScenario.duration_minutes || 15) * 60;
+
+    let maxVal = stages.reduce((acc, s) => Math.max(acc, parseInt(s.target_vus, 10) || 0), 0);
+    if (this.curveScope !== 'all' && this.activeScenario.stages) {
+      const sMax = this.activeScenario.stages.reduce((acc, s) => Math.max(acc, parseInt(s.target_vus, 10) || 0), 0);
+      if (sMax > maxVal) maxVal = sMax;
+    }
+    if (maxVal <= 0) maxVal = this.activeScenario.target_vus || 100;
+    const yMax = Math.ceil(maxVal * 1.15) || 10;
+
+    const getSvgCoords = (e) => {
+      const pt = svg.createSVGPoint();
+      pt.x = e.clientX;
+      pt.y = e.clientY;
+      const screenCTM = svg.getScreenCTM();
+      if (!screenCTM) return { x: 0, y: 0 };
+      const inverted = screenCTM.inverse();
+      return pt.matrixTransform(inverted);
+    };
+
+    const indicator = svg.querySelector('#curve-hover-indicator');
+    const guideX = svg.querySelector('#curve-guide-x');
+    const guideY = svg.querySelector('#curve-guide-y');
+    const guideDot = svg.querySelector('#curve-guide-dot');
+    const tipBox = svg.querySelector('#curve-tooltip-box');
+    const tipText = svg.querySelector('#curve-tooltip-text');
+
+    const updateIndicator = (svgX, svgY) => {
+      if (!indicator) return;
+      const clampedX = Math.max(padLeft, Math.min(padLeft + graphWidth, svgX));
+      const clampedY = Math.max(padTop, Math.min(padTop + graphHeight, svgY));
+
+      const timeSec = Math.round(((clampedX - padLeft) / graphWidth) * totalSeconds);
+      const vus = Math.round(((padTop + graphHeight - clampedY) / graphHeight) * yMax);
+
+      indicator.style.opacity = '1';
+      if (guideX) {
+        guideX.setAttribute('x1', clampedX);
+        guideX.setAttribute('x2', clampedX);
+      }
+      if (guideY) {
+        guideY.setAttribute('y1', clampedY);
+        guideY.setAttribute('y2', clampedY);
+      }
+      if (guideDot) {
+        guideDot.setAttribute('cx', clampedX);
+        guideDot.setAttribute('cy', clampedY);
+      }
+      if (tipBox && tipText) {
+        const timeFormatted = this.formatDuration(timeSec);
+        tipText.textContent = `${vus} ${isTps ? 'TPS' : 'VUs'} • ${timeFormatted}`;
+        const boxX = Math.min(width - padRight - 125, Math.max(padLeft, clampedX - 62));
+        const boxY = Math.max(padTop + 2, clampedY - 28);
+        tipBox.setAttribute('x', boxX);
+        tipBox.setAttribute('y', boxY);
+        tipText.setAttribute('x', boxX + 62);
+        tipText.setAttribute('y', boxY + 16);
+      }
+    };
+
+    // 1. DRAG & DROP FOR EXISTING STAGE POINTS
+    svg.querySelectorAll('.curve-point-group').forEach(group => {
+      group.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const stageIdx = parseInt(group.getAttribute('data-stage-index'), 10);
+        if (isNaN(stageIdx) || stageIdx < 0 || stageIdx >= stages.length) return;
+
+        let isDragging = true;
+        document.body.style.cursor = 'grabbing';
+        document.body.classList.add('select-none');
+
+        // Berechne kumulative Sekunden vor dieser Stufe
+        let prevSec = 0;
+        for (let i = 0; i < stageIdx; i++) {
+          prevSec += (parseInt(stages[i].duration_seconds, 10) || 0);
+        }
+
+        const onMouseMove = (moveEvt) => {
+          if (!isDragging) return;
+          const coords = getSvgCoords(moveEvt);
+          updateIndicator(coords.x, coords.y);
+
+          // VERTICAL: VUs anpassen (Snapping bei 0)
+          let newVus = Math.round(((padTop + graphHeight - coords.y) / graphHeight) * yMax);
+          if (newVus < 4) newVus = 0;
+          if (newVus > Math.round(yMax * 1.5)) newVus = Math.round(yMax * 1.5);
+          newVus = Math.max(0, newVus);
+
+          // HORIZONTAL: Dauer anpassen (Mindestens 15s)
+          const targetSec = Math.round(((coords.x - padLeft) / graphWidth) * totalSeconds);
+          let newDurationSec = targetSec - prevSec;
+          if (newDurationSec < 15) newDurationSec = 15;
+
+          stages[stageIdx].target_vus = newVus;
+          stages[stageIdx].duration_seconds = newDurationSec;
+          stages[stageIdx].duration_str = this.formatDuration(newDurationSec);
+
+          if (newVus === 0) {
+            stages[stageIdx].ramp_type = 'ramp-down';
+          } else if (stages[stageIdx].ramp_type === 'ramp-down' && newVus > 0) {
+            stages[stageIdx].ramp_type = 'steady-state';
+          }
+
+          // Live Update der Tabellenfelder
+          const row = this.mainContainer.querySelector(`.stage-row[data-stage-index="${stageIdx}"]`);
+          if (row) {
+            const targetInp = row.querySelector('.stage-field-target');
+            if (targetInp) targetInp.value = newVus;
+            const durInp = row.querySelector('.stage-field-duration');
+            if (durInp) durInp.value = stages[stageIdx].duration_str;
+            const typeSel = row.querySelector('.stage-field-type');
+            if (typeSel) typeSel.value = stages[stageIdx].ramp_type;
+          }
+
+          this.updateSvgPathsInPlace(svg, stages, yMax, padLeft, padRight, padTop, graphWidth, graphHeight, isTps);
+        };
+
+        const onMouseUp = () => {
+          if (!isDragging) return;
+          isDragging = false;
+          document.body.style.cursor = '';
+          document.body.classList.remove('select-none');
+          window.removeEventListener('mousemove', onMouseMove);
+          window.removeEventListener('mouseup', onMouseUp);
+
+          if (this.curveScope !== 'all') {
+            this._recomputeGlobalSumStages();
+          } else {
+            const finalTotalSec = stages.reduce((acc, s) => acc + (s.duration_seconds || 0), 0);
+            this.activeScenario.duration_minutes = Math.max(1, Math.round(finalTotalSec / 60));
+            const finalPeak = stages.reduce((acc, s) => Math.max(acc, s.target_vus || 0), 0);
+            if (finalPeak > 0) this.activeScenario.target_vus = finalPeak;
+          }
+
+          this.render();
+          this.fetchCapacityPreview();
+        };
+
+        window.addEventListener('mousemove', onMouseMove);
+        window.addEventListener('mouseup', onMouseUp);
+      });
+    });
+
+    // 2. CLICK SURFACE TO ADD A NEW POINT DYNAMICALLY
+    const clickSurface = svg.querySelector('#curve-add-point-surface');
+    if (clickSurface) {
+      clickSurface.addEventListener('mousemove', (e) => {
+        const coords = getSvgCoords(e);
+        updateIndicator(coords.x, coords.y);
+      });
+
+      clickSurface.addEventListener('mouseleave', () => {
+        if (indicator) indicator.style.opacity = '0';
+      });
+
+      clickSurface.addEventListener('click', (e) => {
+        const coords = getSvgCoords(e);
+        const clickSec = Math.round(((coords.x - padLeft) / graphWidth) * totalSeconds);
+        let clickVus = Math.round(((padTop + graphHeight - coords.y) / graphHeight) * yMax);
+        if (clickVus < 4) clickVus = 0;
+        clickVus = Math.max(0, clickVus);
+
+        let accumulatedSec = 0;
+        let insertIndex = stages.length;
+
+        for (let i = 0; i < stages.length; i++) {
+          const stSec = stages[i].duration_seconds || 60;
+          if (clickSec < accumulatedSec + stSec) {
+            insertIndex = i;
+            break;
+          }
+          accumulatedSec += stSec;
+        }
+
+        if (insertIndex < stages.length) {
+          const origStage = stages[insertIndex];
+          const origSec = origStage.duration_seconds || 60;
+          const part1Duration = Math.max(15, clickSec - accumulatedSec);
+          const part2Duration = Math.max(15, origSec - part1Duration);
+
+          origStage.duration_seconds = part2Duration;
+          origStage.duration_str = this.formatDuration(part2Duration);
+
+          const newStage = {
+            target_vus: clickVus,
+            duration_seconds: part1Duration,
+            duration_str: this.formatDuration(part1Duration),
+            ramp_type: clickVus === 0 ? 'ramp-down' : (clickVus > (stages[insertIndex - 1]?.target_vus || 0) ? 'ramp-up' : 'steady-state'),
+            description: clickVus === 0 ? 'Teardown Phase' : `Zwischenstufe ${insertIndex + 1}`
+          };
+
+          stages.splice(insertIndex, 0, newStage);
+        } else {
+          const addedDuration = Math.max(30, clickSec - accumulatedSec);
+          stages.push({
+            target_vus: clickVus,
+            duration_seconds: addedDuration,
+            duration_str: this.formatDuration(addedDuration),
+            ramp_type: clickVus === 0 ? 'ramp-down' : 'steady-state',
+            description: clickVus === 0 ? 'Teardown Phase' : `Stufe ${stages.length + 1}`
+          });
+        }
+
+        if (this.curveScope !== 'all') {
+          this._recomputeGlobalSumStages();
+        }
+
+        this.render();
+        this.fetchCapacityPreview();
+      });
     }
   }
 
@@ -1063,9 +1511,47 @@ export class LoadtestControllerView {
       });
     }
 
+    // Phasen-Dauer: Startup & Teardown (Punkt 8)
+    const startupInput = this.mainContainer.querySelector('#input-startup-duration');
+    if (startupInput) {
+      startupInput.addEventListener('change', (e) => {
+        if (this.activeScenario) this.activeScenario.startup_duration = e.target.value;
+      });
+    }
+
+    const teardownInput = this.mainContainer.querySelector('#input-teardown-duration');
+    if (teardownInput) {
+      teardownInput.addEventListener('change', (e) => {
+        if (this.activeScenario) this.activeScenario.teardown_duration = e.target.value;
+      });
+    }
+
+    // Kurven-Fokus Scope (Punkt 9)
+    this.mainContainer.querySelectorAll('.btn-curve-scope').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.curveScope = btn.getAttribute('data-scope') || 'all';
+        this.render();
+      });
+    });
+
+    // Sprung von Skript-Tabelle direkt zur individuellen Kurve (Punkt 9)
+    this.mainContainer.querySelectorAll('.btn-goto-script-curve').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const scId = btn.getAttribute('data-script-id');
+        if (scId) {
+          this.curveScope = scId;
+          this.activeTab = 'curve';
+          this.render();
+        }
+      });
+    });
+
     // STAGES EVENTS
     const addStageBtn = this.mainContainer.querySelector('#btn-add-stage');
     if (addStageBtn) addStageBtn.addEventListener('click', () => this.addStage());
+
+    const addTeardownBtn = this.mainContainer.querySelector('#btn-add-teardown-stage');
+    if (addTeardownBtn) addTeardownBtn.addEventListener('click', () => this.addTeardownStage());
 
     const reloadPresetBtn = this.mainContainer.querySelector('#btn-reload-stages-preset');
     if (reloadPresetBtn) {
@@ -1074,12 +1560,20 @@ export class LoadtestControllerView {
       });
     }
 
+    // Interaktive Lastkurve initialisieren
+    this.initInteractiveCurve();
+
     this.mainContainer.querySelectorAll('.stage-row').forEach(row => {
       const idx = parseInt(row.getAttribute('data-stage-index'), 10);
 
       const typeSelect = row.querySelector('.stage-field-type');
       if (typeSelect) {
-        typeSelect.addEventListener('change', (e) => this.updateStage(idx, 'ramp_type', e.target.value));
+        typeSelect.addEventListener('change', (e) => {
+          this.updateStage(idx, 'ramp_type', e.target.value);
+          if (e.target.value === 'ramp-down') {
+            this.updateStage(idx, 'target_vus', 0);
+          }
+        });
       }
 
       const targetInput = row.querySelector('.stage-field-target');
@@ -1108,6 +1602,39 @@ export class LoadtestControllerView {
       cb.addEventListener('change', (e) => {
         const scriptId = cb.getAttribute('data-script-id');
         this.toggleScript(scriptId, cb.checked);
+      });
+    });
+
+    // Allokations-Modus Toggle (% vs VUs) (Punkt 8)
+    this.mainContainer.querySelectorAll('.btn-toggle-alloc-mode').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const scriptId = btn.getAttribute('data-script-id');
+        const item = this.activeScenario?.scripts_distribution?.find(d => d.script_id === scriptId);
+        if (item) {
+          const curMode = item.allocation_mode || 'percent';
+          if (curMode === 'percent') {
+            item.allocation_mode = 'absolute';
+            item.target_vus = item.target_vus || this._getScriptEffectiveVus(item) || 20;
+          } else {
+            item.allocation_mode = 'percent';
+            item.weight_percent = item.weight_percent || 20;
+          }
+          this.render();
+          this.fetchCapacityPreview();
+        }
+      });
+    });
+
+    // Absolute VUs Input (Punkt 8)
+    this.mainContainer.querySelectorAll('.script-absolute-vus-input').forEach(inp => {
+      inp.addEventListener('change', (e) => {
+        const scriptId = inp.getAttribute('data-script-id');
+        const item = this.activeScenario?.scripts_distribution?.find(d => d.script_id === scriptId);
+        if (item) {
+          item.target_vus = Math.max(0, parseInt(e.target.value, 10) || 0);
+          this.render();
+          this.fetchCapacityPreview();
+        }
       });
     });
 

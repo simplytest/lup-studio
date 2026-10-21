@@ -26,13 +26,16 @@ export function escapeHtml(str) {
 export function renderDatapoolsSidebarTemplate({
   instances = [],
   pools = [],
+  recipes = [],
   selectedPoolId = null,
   selectedInstanceId = null,
+  selectedStepId = null,
   searchQuery = '',
-  sidebarWidth = 280
+  sidebarWidth = 280,
+  expandedPoolIds = new Set()
 }) {
-  const activeInstance = instances.find(i => String(i.id) === String(selectedInstanceId)) 
-    || instances.find(i => i.is_default) 
+  const activeInstance = instances.find(i => String(i.id) === String(selectedInstanceId))
+    || instances.find(i => i.is_default)
     || instances[0];
 
   const filteredPools = pools.filter(p => {
@@ -44,11 +47,8 @@ export function renderDatapoolsSidebarTemplate({
     return matchName || matchScript || matchCol;
   });
 
-  const sharedPools = filteredPools.filter(p => p.scope === 'shared');
-  const scriptPools = filteredPools.filter(p => p.scope === 'script_scoped');
-
   return `
-    <div id="datapools-sidebar-root" class="h-full flex flex-col bg-[var(--bg-surface)] border-r border-[var(--border-color)] select-none text-[var(--text-main)] relative" style="width: ${sidebarWidth}px; min-width: 220px; max-width: 500px;">
+    <div id="datapools-sidebar-root" class="h-full flex flex-col bg-[var(--bg-surface)] border-r border-[var(--border-color)] select-none text-[var(--text-main)] relative" style="width: ${sidebarWidth}px; min-width: 240px; max-width: 500px;">
       <!-- Header: Titel & Instanz-Auswahl -->
       <div class="p-3 border-b border-[var(--border-color)] space-y-2 shrink-0">
         <div class="flex items-center justify-between">
@@ -73,29 +73,6 @@ export function renderDatapoolsSidebarTemplate({
           <span class="w-2.5 h-2.5 rounded-full ${activeInstance && activeInstance.status === 'ONLINE' ? 'bg-emerald-500' : 'bg-rose-500'}" title="${activeInstance ? activeInstance.status : 'OFFLINE'}"></span>
         </div>
 
-        <!-- Quick Actions -->
-        <div class="flex items-center space-x-1 pt-1 flex-wrap gap-y-1">
-          <button id="btn-open-create-pool-modal" class="flex-1 px-2 py-1 rounded bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-400 border border-emerald-500/30 text-xs font-medium flex items-center justify-center space-x-1 transition-colors" title="Neue unabhängige Testdaten-Tabelle anlegen">
-            <i data-lucide="plus" class="w-3 h-3"></i>
-            <span>Tabelle</span>
-          </button>
-          <button id="btn-open-global-import-modal" class="px-2 py-1 rounded bg-indigo-600/10 hover:bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 text-xs font-medium flex items-center justify-center space-x-1 transition-colors" title="CSV/TSV Datei importieren">
-            <i data-lucide="upload" class="w-3 h-3"></i>
-            <span>CSV</span>
-          </button>
-          <button id="btn-open-sql-import-modal" class="px-2 py-1 rounded bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 text-xs font-medium flex items-center justify-center space-x-1 transition-colors" title="Daten aus SQL-Abfrage importieren">
-            <i data-lucide="database" class="w-3 h-3"></i>
-            <span>SQL</span>
-          </button>
-          <button id="btn-open-connections-modal" class="px-2 py-1 rounded bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-indigo-400 border border-[var(--border-color)] text-xs font-medium flex items-center justify-center space-x-1 transition-colors" title="DB-Verbindungen (Connect Strings) verwalten">
-            <i data-lucide="plug" class="w-3 h-3"></i>
-            <span>DBs</span>
-          </button>
-          <button id="btn-export-full-backup" class="p-1 rounded bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-emerald-400 border border-[var(--border-color)] text-xs font-medium" title="Vollständiges TDM Backup herunterladen">
-            <i data-lucide="download-cloud" class="w-3.5 h-3.5"></i>
-          </button>
-        </div>
-
         <!-- Suchfeld -->
         <div class="relative pt-1">
           <i data-lucide="search" class="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2 top-2.5 pointer-events-none"></i>
@@ -109,22 +86,51 @@ export function renderDatapoolsSidebarTemplate({
         </div>
       </div>
 
-      <!-- Schlanke, einheitliche Tabellenliste (Unabhängige Testdaten) -->
+      <!-- Schlanke, einheitliche Tabellenliste (Unabhängige Testdaten mit Subnodes) -->
       <div class="flex-1 overflow-y-auto p-2 space-y-1 text-xs" id="datapools-tree-container">
         <div class="px-2 py-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
           <div class="flex items-center space-x-1">
             <i data-lucide="table" class="w-3 h-3 text-emerald-400"></i>
-            <span>Tabellen</span>
+            <span>Aktive Tabellen</span>
           </div>
-          <span class="px-1.5 py-0.2 rounded-full bg-[var(--bg-elevated)] font-mono text-[9px]">${filteredPools.length}</span>
+          <div class="flex items-center space-x-1.5">
+            <span class="px-1.5 py-0.2 rounded-full bg-[var(--bg-elevated)] font-mono text-[9px]">${filteredPools.length}</span>
+            <button id="btn-open-create-pool-modal" class="p-0.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-emerald-400 transition-colors" title="Neue Tabelle anlegen">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
         </div>
 
         ${filteredPools.length === 0 ? `
           <div class="px-3 py-6 text-center text-[11px] text-[var(--text-muted)] italic">
             Keine Tabellen vorhanden.<br/>
-            <span class="text-[10px] text-[var(--text-subtle)]">Neue Tabelle anlegen oder per CSV/SQL importieren.</span>
+            <span class="text-[10px] text-[var(--text-subtle)]">Neue Tabelle per '+' oben anlegen oder im Arbeitsbereich importieren.</span>
           </div>
-        ` : filteredPools.map(pool => renderPoolTreeCard(pool, selectedPoolId)).join('')}
+        ` : filteredPools.map(pool => renderPoolTreeCard(pool, selectedPoolId, selectedStepId, expandedPoolIds.has(String(pool.id)))).join('')}
+      </div>
+
+      <!-- Baupläne & Historie (Rebuild Bereich) -->
+      <div class="border-t border-[var(--border-color)] bg-[var(--bg-elevated)]/40 p-2 space-y-1.5 text-xs shrink-0 max-h-60 overflow-y-auto" id="datapools-history-container">
+        <div class="px-2 py-0.5 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+          <div class="flex items-center space-x-1.5" title="Archivierte Tabellen-Rezepte zum Wiederaufbau (Rebuild) in Redis">
+            <i data-lucide="history" class="w-3 h-3 text-amber-400"></i>
+            <span>Baupläne & Historie</span>
+          </div>
+          <div class="flex items-center space-x-1">
+            <span class="px-1.5 py-0.2 rounded-full bg-[var(--bg-elevated)] font-mono text-[9px] text-amber-400 font-bold">${recipes.length}</span>
+            ${recipes.length > 0 ? `
+              <button id="btn-clear-recipe-history" class="p-0.5 rounded hover:bg-rose-500/20 text-[var(--text-muted)] hover:text-rose-400 transition-colors" title="Gesamte Historie endgültig leeren">
+                <i data-lucide="trash-2" class="w-3 h-3"></i>
+              </button>
+            ` : ''}
+          </div>
+        </div>
+
+        ${recipes.length === 0 ? `
+          <div class="px-2 py-2 text-center text-[10px] text-[var(--text-subtle)] italic">
+            Keine archivierten Baupläne vorhanden.
+          </div>
+        ` : recipes.map(r => renderRecipeTreeCard(r, selectedStepId, expandedPoolIds.has(String(r.id)))).join('')}
       </div>
 
       <!-- Footer: Master- & Prod-Status -->
@@ -151,40 +157,139 @@ export function renderDatapoolsSidebarTemplate({
   `;
 }
 
-function renderPoolTreeCard(pool, selectedPoolId) {
+function renderPoolTreeCard(pool, selectedPoolId, selectedStepId, isExpanded = false) {
   const isSelected = String(pool.id) === String(selectedPoolId);
   const totalCount = pool.total_records || (pool.columns || []).reduce((acc, c) => acc + (c.total_items || 0), 0);
   const cols = pool.columns || [];
-  const isSql = pool.metadata_json && pool.metadata_json.source_type === 'sql';
+  const meta = pool.metadata_json || {};
+  const isSql = meta.source_type === 'sql';
+  const steps = meta.recipe_steps || [];
 
   return `
-    <div 
-      class="tree-pool-item px-2.5 py-2 rounded-md border cursor-pointer group transition-all flex items-center justify-between ${
-        isSelected 
-          ? 'border-emerald-500/50 bg-emerald-500/10 shadow-sm' 
-          : 'border-transparent hover:bg-[var(--bg-hover)]'
-      }"
-      data-pool-id="${escapeHtml(pool.id)}"
-      title="${escapeHtml(pool.name)}${isSql ? ` (SQL: ${escapeHtml(pool.metadata_json.connection_name || 'DB')})` : ''}"
-    >
-      <div class="flex items-center space-x-2 truncate">
-        <i data-lucide="${isSql ? 'database' : 'table'}" class="w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-emerald-400' : (isSql ? 'text-amber-400' : 'text-[var(--text-muted)] group-hover:text-emerald-400')}"></i>
-        <div class="truncate">
-          <div class="font-medium text-xs truncate ${isSelected ? 'text-emerald-400 font-semibold' : 'text-[var(--text-main)]'}">
-            ${escapeHtml(pool.name)}
+    <div class="pool-tree-node rounded-md transition-all ${isSelected ? 'bg-emerald-500/5 border border-emerald-500/30' : 'hover:bg-[var(--bg-hover)] border border-transparent'}">
+      <!-- Haupt-Knoten der Tabelle -->
+      <div 
+        class="tree-pool-item px-2 py-1.5 flex items-center justify-between cursor-pointer group"
+        data-pool-id="${escapeHtml(pool.id)}"
+        title="${escapeHtml(pool.name)}${isSql ? ` (SQL: ${escapeHtml(meta.connection_name || 'DB')})` : ''}"
+      >
+        <div class="flex items-center space-x-1.5 truncate">
+          <button class="btn-toggle-pool-steps p-0.5 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-emerald-400 shrink-0 transition-transform" data-pool-id="${escapeHtml(pool.id)}" title="Schritte ein-/ausklappen">
+            <i data-lucide="${isExpanded ? 'chevron-down' : 'chevron-right'}" class="w-3.5 h-3.5"></i>
+          </button>
+          <i data-lucide="${isSql ? 'database' : 'table'}" class="w-3.5 h-3.5 shrink-0 ${isSelected ? 'text-emerald-400' : (isSql ? 'text-amber-400' : 'text-[var(--text-muted)] group-hover:text-emerald-400')}"></i>
+          <div class="truncate">
+            <div class="font-medium text-xs truncate ${isSelected ? 'text-emerald-400 font-semibold' : 'text-[var(--text-main)]'}">
+              ${escapeHtml(pool.name)}
+            </div>
+            ${isSql ? `
+              <div class="text-[9px] text-amber-400/80 truncate font-mono">SQL: ${escapeHtml(meta.connection_name || 'DB')}</div>
+            ` : ''}
           </div>
-          ${isSql ? `
-            <div class="text-[9px] text-amber-400/80 truncate font-mono">SQL: ${escapeHtml(pool.metadata_json.connection_name || 'DB')}</div>
+        </div>
+        <div class="flex items-center space-x-1 shrink-0 ml-1">
+          <span class="text-[9px] font-mono px-1 py-0.2 rounded bg-[var(--bg-elevated)] text-[var(--text-muted)] border border-[var(--border-color)]">${cols.length} Sp.</span>
+          <span class="text-[9px] font-mono px-1 py-0.2 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-bold">${totalCount}</span>
+          ${steps.length > 0 ? `
+            <span class="text-[9px] font-mono px-1 py-0.2 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20" title="${steps.length} Bauplan-Schritte">${steps.length} S.</span>
           ` : ''}
+          <button class="btn-tree-rename-pool p-1 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-emerald-400 opacity-0 group-hover:opacity-100 transition-opacity" data-pool-id="${escapeHtml(pool.id)}" title="Tabelle umbenennen">
+            <i data-lucide="edit-2" class="w-3 h-3"></i>
+          </button>
+          <button class="btn-tree-delete-pool p-1 rounded hover:bg-rose-500/20 text-[var(--text-muted)] hover:text-rose-400 opacity-0 group-hover:opacity-100 transition-opacity" data-pool-id="${escapeHtml(pool.id)}" title="Tabelle löschen (Bauplan bleibt in Historie erhalten)">
+            <i data-lucide="trash" class="w-3 h-3"></i>
+          </button>
         </div>
       </div>
-      <div class="flex items-center space-x-1 shrink-0 ml-2">
-        <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-[var(--bg-elevated)] text-[var(--text-muted)] border border-[var(--border-color)]">${cols.length} Sp.</span>
-        <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-bold">${totalCount}</span>
-        <button class="btn-tree-rename-pool p-1 rounded hover:bg-[var(--bg-elevated)] text-[var(--text-muted)] hover:text-emerald-400 opacity-0 group-hover:opacity-100 transition-opacity ml-0.5" data-pool-id="${escapeHtml(pool.id)}" title="Tabelle umbenennen">
-          <i data-lucide="edit-2" class="w-3 h-3"></i>
-        </button>
+
+      <!-- Subnodes: Chronologische Rezeptschritte / Bauplan-Leaves -->
+      ${isExpanded ? `
+        <div class="tree-subnodes-container pl-5 pr-1.5 pb-1 space-y-0.5 border-l-2 border-emerald-500/30 ml-4 my-0.5">
+          ${steps.length === 0 ? `
+            <div class="text-[10px] text-[var(--text-subtle)] italic py-0.5">Keine Schritte erfasst</div>
+          ` : steps.map((step, idx) => {
+            const isStepSelected = String(selectedStepId) === String(step.id);
+            const stepIcon = step.type === 'sql_query' ? 'database' : (step.type === 'lua_generator' ? 'zap' : (step.type === 'csv_import' ? 'file-text' : 'edit-3'));
+            const stepColor = step.type === 'sql_query' ? 'text-amber-400' : (step.type === 'lua_generator' ? 'text-purple-400' : (step.type === 'csv_import' ? 'text-blue-400' : 'text-emerald-400'));
+            return `
+              <div 
+                class="tree-step-item px-1.5 py-1 rounded flex items-center justify-between group/step cursor-pointer transition-colors ${isStepSelected ? 'bg-emerald-500/15 text-emerald-300 font-semibold' : 'hover:bg-[var(--bg-hover)] text-[var(--text-muted)]'}"
+                data-pool-id="${escapeHtml(pool.id)}"
+                data-step-id="${escapeHtml(step.id)}"
+                data-step-type="${escapeHtml(step.type)}"
+                title="Klicken zum Bearbeiten / Inspizieren: ${escapeHtml(step.title || step.type)}"
+              >
+                <div class="flex items-center space-x-1.5 truncate">
+                  <span class="text-[9px] font-mono text-[var(--text-subtle)] shrink-0">${idx + 1}.</span>
+                  <i data-lucide="${stepIcon}" class="w-3 h-3 shrink-0 ${stepColor}"></i>
+                  <span class="text-[11px] truncate ${isStepSelected ? 'text-emerald-300' : 'text-[var(--text-main)] group-hover/step:text-emerald-400'}">
+                    ${escapeHtml(step.title || step.type)}
+                  </span>
+                </div>
+                <div class="flex items-center space-x-0.5 opacity-0 group-hover/step:opacity-100 transition-opacity shrink-0">
+                  <button class="btn-run-single-step p-0.5 rounded hover:bg-emerald-500/20 text-emerald-400" data-pool-id="${escapeHtml(pool.id)}" data-step-id="${escapeHtml(step.id)}" title="Diesen Schritt einzeln ausführen">
+                    <i data-lucide="play" class="w-2.5 h-2.5"></i>
+                  </button>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      ` : ''}
+    </div>
+  `;
+}
+
+function renderRecipeTreeCard(recipe, selectedStepId, isExpanded = true) {
+  const meta = recipe.metadata_json || {};
+  const steps = meta.recipe_steps || [];
+  const cols = recipe.columns || [];
+
+  return `
+    <div class="tree-recipe-card rounded border border-amber-500/20 bg-amber-500/5 p-1.5 mb-1.5 text-xs transition-colors hover:border-amber-500/40">
+      <div class="flex items-center justify-between">
+        <div class="flex items-center space-x-1.5 truncate">
+          <button class="btn-toggle-recipe-steps p-0.5 rounded hover:bg-[var(--bg-elevated)] text-amber-400 shrink-0" data-pool-id="${escapeHtml(recipe.id)}" title="Schritte ein-/ausklappen">
+            <i data-lucide="${isExpanded ? 'chevron-down' : 'chevron-right'}" class="w-3 h-3"></i>
+          </button>
+          <i data-lucide="archive" class="w-3.5 h-3.5 text-amber-400 shrink-0"></i>
+          <span class="font-medium text-[11px] text-[var(--text-main)] truncate" title="${escapeHtml(recipe.name)}">${escapeHtml(recipe.name)}</span>
+          <span class="text-[9px] font-mono px-1 py-0.2 rounded bg-amber-500/15 text-amber-300 shrink-0 font-bold">${steps.length} Schr.</span>
+        </div>
+        <div class="flex items-center space-x-1 shrink-0 ml-1">
+          <button class="btn-rebuild-pool px-1.5 py-0.5 rounded bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 border border-emerald-500/30 text-[10px] font-medium flex items-center space-x-1 transition-colors" data-pool-id="${escapeHtml(recipe.id)}" title="Tabelle anhand dieses Bauplans in Redis wieder aufbauen">
+            <i data-lucide="refresh-cw" class="w-2.5 h-2.5"></i>
+            <span>Rebuild</span>
+          </button>
+          <button class="btn-delete-recipe-permanent p-1 rounded hover:bg-rose-500/20 text-[var(--text-muted)] hover:text-rose-400 transition-colors" data-pool-id="${escapeHtml(recipe.id)}" title="Diesen Bauplan endgültig aus der Datenbank löschen">
+            <i data-lucide="trash" class="w-3 h-3"></i>
+          </button>
+        </div>
       </div>
+
+      <!-- Subnodes: Steps der archivierten Tabelle -->
+      ${isExpanded && steps.length > 0 ? `
+        <div class="pl-4 pr-1 pt-1 pb-0.5 space-y-0.5 border-l border-amber-500/30 ml-2 mt-1">
+          ${steps.map((step, idx) => {
+            const stepIcon = step.type === 'sql_query' ? 'database' : (step.type === 'lua_generator' ? 'zap' : (step.type === 'csv_import' ? 'file-text' : 'edit-3'));
+            const stepColor = step.type === 'sql_query' ? 'text-amber-400' : (step.type === 'lua_generator' ? 'text-purple-400' : (step.type === 'csv_import' ? 'text-blue-400' : 'text-emerald-400'));
+            return `
+              <div 
+                class="tree-recipe-step flex items-center justify-between px-1.5 py-0.5 rounded hover:bg-[var(--bg-hover)] text-[10px] text-[var(--text-muted)] cursor-pointer group/step"
+                data-pool-id="${escapeHtml(recipe.id)}"
+                data-step-id="${escapeHtml(step.id)}"
+                title="${escapeHtml(step.title || step.type)}"
+              >
+                <div class="flex items-center space-x-1.5 truncate">
+                  <span class="text-[9px] font-mono text-[var(--text-subtle)]">${idx + 1}.</span>
+                  <i data-lucide="${stepIcon}" class="w-2.5 h-2.5 shrink-0 ${stepColor}"></i>
+                  <span class="truncate group-hover/step:text-[var(--text-main)]">${escapeHtml(step.title || step.type)}</span>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      ` : ''}
     </div>
   `;
 }
@@ -199,7 +304,8 @@ export function renderDatapoolsMainTemplate({
   isInspectorOpen = true,
   inspectorWidth = 320,
   activeColumnName = null,
-  isEditingName = false
+  isEditingName = false,
+  luaScripts = []
 }) {
   if (!pool) {
     return `
@@ -220,12 +326,12 @@ export function renderDatapoolsMainTemplate({
     `;
   }
 
-  const cols = (gridData && gridData.columns) ? gridData.columns : (pool.columns || []);
-  const rows = (gridData && gridData.rows) ? gridData.rows : [];
-  const totalRows = (gridData && gridData.total_rows !== undefined) ? gridData.total_rows : (pool.total_records || 0);
-  const page = (gridData && gridData.page) ? gridData.page : 1;
-  const pageSize = (gridData && gridData.page_size) ? gridData.page_size : 50;
-  const totalPages = (gridData && gridData.total_pages) ? gridData.total_pages : Math.max(1, Math.ceil(totalRows / pageSize));
+  const cols = gridData?.columns || pool.columns || [];
+  const rows = gridData?.rows || [];
+  const totalRows = gridData?.total_rows !== undefined ? gridData.total_rows : (pool.total_records || 0);
+  const page = gridData?.page || 1;
+  const pageSize = gridData?.page_size || 50;
+  const totalPages = gridData?.total_pages || Math.max(1, Math.ceil(totalRows / pageSize));
   const prodItems = pool.prod_items_count || 0;
 
   return `
@@ -234,11 +340,10 @@ export function renderDatapoolsMainTemplate({
       <div id="datapools-main-header" class="px-4 py-2.5 border-b border-[var(--border-color)] flex flex-wrap items-center justify-between gap-3 shrink-0">
         <!-- Metadaten & Status -->
         <div class="flex items-center space-x-3">
-          <span class="text-[10px] font-mono uppercase px-2 py-0.5 rounded ${
-            pool.scope === 'shared' 
-              ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' 
-              : 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20'
-          } font-bold">
+          <span class="text-[10px] font-mono uppercase px-2 py-0.5 rounded ${pool.scope === 'shared'
+      ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
+      : 'bg-indigo-500/10 text-indigo-400 border border-indigo-500/20'
+    } font-bold">
             ${escapeHtml(pool.scope)}
           </span>
           <div class="flex items-center space-x-2">
@@ -259,62 +364,93 @@ export function renderDatapoolsMainTemplate({
           <div class="hidden md:flex items-center space-x-2 text-[11px] text-[var(--text-muted)] font-mono pl-2 border-l border-[var(--border-color)]">
             <span>Master: <strong class="text-emerald-400">${pool.total_records || 0}</strong></span>
             <span>Prod-Laufzeit: <strong class="text-blue-400">${prodItems}</strong></span>
-            ${pool.metadata_json && pool.metadata_json.source_type === 'sql' ? `
-              <span class="px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/30 flex items-center space-x-1.5" title="SQL-Quelle: ${escapeHtml(pool.metadata_json.sql_query || '')}">
-                <i data-lucide="database" class="w-3 h-3"></i>
-                <span>SQL: ${escapeHtml(pool.metadata_json.connection_name || 'DB')}</span>
-                <button id="btn-sql-refresh" class="hover:text-white ml-1" data-pool-id="${escapeHtml(pool.id)}" title="Daten aus SQL-Quelle neu abfragen und synchronisieren">
-                  <i data-lucide="refresh-cw" class="w-3 h-3 ${isLoading ? 'animate-spin' : ''}"></i>
-                </button>
-              </span>
-            ` : ''}
           </div>
         </div>
 
         <!-- Aktions-Toolbar -->
         <div class="flex items-center space-x-1.5 flex-wrap">
-          <!-- SQL Abfrage / Assistent -->
-          <button id="btn-open-sql-wizard" class="btn px-2.5 py-1 text-xs bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 rounded font-medium flex items-center space-x-1.5 transition-colors" data-pool-id="${escapeHtml(pool.id)}" title="SQL Import-Assistent mit Connect-String-Helfer öffnen">
-            <i data-lucide="database" class="w-3.5 h-3.5"></i>
-            <span>SQL Import-Assistent</span>
-          </button>
+          <!-- 1. Dropdown: Data import -->
+          <div class="relative inline-block" id="dropdown-data-import-wrap">
+            <button id="btn-data-import-dropdown" class="btn px-2.5 py-1 text-xs bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] text-[var(--text-main)] border border-[var(--border-color)] rounded font-medium flex items-center space-x-1.5 transition-colors shadow-sm" title="Daten in diese Tabelle oder eine neue Tabelle importieren">
+              <i data-lucide="download-cloud" class="w-3.5 h-3.5 text-indigo-400"></i>
+              <span>Data import</span>
+              <i data-lucide="chevron-down" class="w-3 h-3 text-[var(--text-muted)] ml-0.5"></i>
+            </button>
+            <div id="menu-data-import" class="hidden absolute left-0 top-full mt-1.5 w-56 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-lg shadow-2xl py-1.5 z-50 text-xs font-sans">
+              <button type="button" class="dropdown-item" id="opt-import-csv" data-pool-id="${escapeHtml(pool.id)}">
+                <i data-lucide="file-spreadsheet" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+                <div class="flex flex-col text-left">
+                  <span class="font-semibold text-[var(--text-main)]">CSV</span>
+                  <span class="text-[10px] text-[var(--text-muted)]">Komma- / Semikolon-getrennt</span>
+                </div>
+              </button>
+              <button type="button" class="dropdown-item" id="opt-import-tsv" data-pool-id="${escapeHtml(pool.id)}">
+                <i data-lucide="table" class="w-4 h-4 text-cyan-400 shrink-0"></i>
+                <div class="flex flex-col text-left">
+                  <span class="font-semibold text-[var(--text-main)]">TSV</span>
+                  <span class="text-[10px] text-[var(--text-muted)]">Tabulator-getrennte Spalten</span>
+                </div>
+              </button>
+              <button type="button" class="dropdown-item" id="opt-import-fixed-width" data-pool-id="${escapeHtml(pool.id)}">
+                <i data-lucide="align-justify" class="w-4 h-4 text-purple-400 shrink-0"></i>
+                <div class="flex flex-col text-left">
+                  <span class="font-semibold text-[var(--text-main)]">Feste Breite</span>
+                  <span class="text-[10px] text-[var(--text-muted)]">Feste Spaltenzeichenbreiten</span>
+                </div>
+              </button>
+              <div class="border-t border-[var(--border-color)] my-1"></div>
+              <button type="button" class="dropdown-item" id="opt-import-sql" data-pool-id="${escapeHtml(pool.id)}">
+                <i data-lucide="database" class="w-4 h-4 text-amber-400 shrink-0"></i>
+                <div class="flex flex-col text-left">
+                  <span class="font-semibold text-[var(--text-main)]">SQL Query</span>
+                  <span class="text-[10px] text-[var(--text-muted)]">SQL Studio & DB Import-Assistent</span>
+                </div>
+              </button>
+              <button type="button" class="dropdown-item" id="opt-import-lua">
+                <i data-lucide="file-code" class="w-4 h-4 text-teal-400 shrink-0"></i>
+                <div class="flex flex-col text-left">
+                  <span class="font-semibold text-[var(--text-main)]">Lua</span>
+                  <span class="text-[10px] text-[var(--text-muted)]">Skript-Bibliothek & Generatoren</span>
+                </div>
+              </button>
+            </div>
+          </div>
 
-          <!-- Replikation nach Prod -->
-          <button id="btn-replicate-to-prod" class="btn px-2.5 py-1 text-xs bg-indigo-600 hover:bg-indigo-500 text-white rounded font-medium flex items-center space-x-1 shadow-sm transition-colors" data-pool-id="${escapeHtml(pool.id)}" title="Kopiert Testdaten vom Master auf die Prod-Instanz als Testvorbereitung">
-            <i data-lucide="refresh-cw" class="w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}"></i>
-            <span>Replicate Prod</span>
-          </button>
-
-          <!-- Zeile testen -->
+          <!-- 2. Zeile testen -->
           <button id="btn-test-logical-row" class="btn px-2.5 py-1 text-xs bg-emerald-600 hover:bg-emerald-500 text-white rounded font-medium flex items-center space-x-1 shadow-sm transition-colors" data-pool-id="${escapeHtml(pool.id)}" title="Simuliert Datenabruf (k6 VU Feed)">
             <i data-lucide="play" class="w-3.5 h-3.5"></i>
             <span>Zeile testen</span>
           </button>
 
-          <!-- Import -->
-          <button id="btn-open-import-modal" class="btn px-2.5 py-1 text-xs bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] text-[var(--text-main)] border border-[var(--border-color)] rounded font-medium flex items-center space-x-1 transition-colors" data-pool-id="${escapeHtml(pool.id)}" title="CSV/TSV importieren (Append oder Drop)">
-            <i data-lucide="upload" class="w-3.5 h-3.5"></i>
-            <span>CSV Import</span>
+          <!-- 3. Replicate -->
+          <button id="btn-replicate-to-prod" class="btn px-2.5 py-1 text-xs bg-indigo-600 hover:bg-indigo-500 text-white rounded font-medium flex items-center space-x-1 shadow-sm transition-colors" data-pool-id="${escapeHtml(pool.id)}" title="Kopiert Testdaten vom Master auf die Prod-Instanz als Testvorbereitung">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}"></i>
+            <span>Replicate</span>
           </button>
 
-          <!-- CSV Export -->
+          <!-- 4. CSV Export & Backup -->
           <button id="btn-export-csv" class="btn px-2.5 py-1 text-xs bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] text-[var(--text-main)] border border-[var(--border-color)] rounded font-medium flex items-center space-x-1 transition-colors" data-pool-id="${escapeHtml(pool.id)}" title="Tabelle als CSV herunterladen">
             <i data-lucide="download" class="w-3.5 h-3.5"></i>
             <span>Export CSV</span>
           </button>
 
-          <!-- Code Snippets (k6 & JMeter) -->
+          <button id="btn-export-full-backup" class="btn px-2.5 py-1 text-xs bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-emerald-400 border border-[var(--border-color)] rounded font-medium flex items-center space-x-1 transition-colors" title="Vollständiges TDM Backup aller Tabellen und Instanzen herunterladen">
+            <i data-lucide="download-cloud" class="w-3.5 h-3.5 text-emerald-400"></i>
+            <span>Backup</span>
+          </button>
+
+          <!-- 5. Code Snippets (k6 & JMeter) -->
           <button id="btn-open-k6-snippet-modal" class="btn px-2.5 py-1 text-xs bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] text-emerald-400 border border-emerald-500/30 rounded font-medium flex items-center space-x-1.5 transition-colors" data-pool-id="${escapeHtml(pool.id)}" title="Generischen k6- & JMeter-Code für diesen Testdaten-Pool anzeigen">
             <i data-lucide="code" class="w-3.5 h-3.5"></i>
             <span>Skript-Code (k6 / JMeter)</span>
           </button>
 
-          <!-- Inspector Toggle -->
+          <!-- 6. Inspector Toggle -->
           <button id="btn-toggle-inspector" class="p-1.5 rounded bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-emerald-400 border border-[var(--border-color)] ${isInspectorOpen ? 'text-emerald-400 border-emerald-500/40' : ''}" title="Rechtes Inspector-Panel ein-/ausblenden">
             <i data-lucide="sidebar" class="w-3.5 h-3.5"></i>
           </button>
 
-          <!-- Pool löschen -->
+          <!-- 7. Pool löschen -->
           <button id="btn-delete-pool" class="p-1.5 text-xs text-[var(--text-muted)] hover:text-rose-400 rounded hover:bg-rose-500/10 border border-transparent hover:border-rose-500/20 transition-colors" data-pool-id="${escapeHtml(pool.id)}" title="Tabelle unwiderruflich löschen">
             <i data-lucide="trash" class="w-3.5 h-3.5"></i>
           </button>
@@ -325,14 +461,14 @@ export function renderDatapoolsMainTemplate({
       <div class="flex-1 flex overflow-hidden relative">
         <!-- Grid-Container -->
         <div class="flex-1 flex flex-col overflow-hidden bg-[var(--bg-main)]">
-          ${cols.length === 0 ? renderEmptyGridState(pool) : renderTableGrid(pool, cols, rows, page, pageSize, totalRows, totalPages, isLoading)}
+          ${cols.length === 0 ? renderEmptyGridState(pool) : renderTableGrid(pool, cols, rows, page, pageSize, totalRows, totalPages, isLoading, activeColumnName)}
         </div>
 
         <!-- Dynamischer Inspector Splitter (User Rule 4) -->
         ${isInspectorOpen ? `
           <div id="datapools-inspector-splitter" class="w-1.5 h-full cursor-col-resize hover:bg-emerald-500/50 bg-[var(--border-color)] transition-colors shrink-0 z-10" title="Inspector-Breite anpassen"></div>
           <div id="datapools-inspector-container" class="h-full bg-[var(--bg-surface)] border-l border-[var(--border-color)] flex flex-col overflow-hidden shrink-0" style="width: ${inspectorWidth}px; min-width: 250px; max-width: 600px;">
-            ${renderDatapoolsInspectorTemplate({ pool, cols, activeColumnName })}
+            ${renderDatapoolsInspectorTemplate({ pool, cols, activeColumnName, luaScripts })}
           </div>
         ` : ''}
       </div>
@@ -367,7 +503,7 @@ function renderEmptyGridState(pool) {
 /**
  * Kompaktes Data Grid mit Spalten-Header, Typ-Badges, Menü und Zeilen-Aktionen
  */
-function renderTableGrid(pool, cols, rows, page, pageSize, totalRows, totalPages, isLoading) {
+function renderTableGrid(pool, cols, rows, page, pageSize, totalRows, totalPages, isLoading, activeColumnName = null) {
   const startRowIdx = (page - 1) * pageSize;
 
   return `
@@ -384,24 +520,30 @@ function renderTableGrid(pool, cols, rows, page, pageSize, totalRows, totalPages
 
             <!-- Daten-Spalten: Rein spaltenbasiert -->
             ${cols.map(col => {
-              let badgeColor = 'bg-rose-500/10 text-rose-400 border-rose-500/30';
-              let badgeText = 'U';
-              let badgeTitle = 'Unique: Atomar verbrannt per LPOP';
+    let badgeColor = 'bg-rose-500/10 text-rose-400 border-rose-500/30';
+    let badgeText = 'U';
+    let badgeTitle = 'Unique: Atomar verbrannt per LPOP';
 
-              if (col.data_type === 'reusable') {
-                badgeColor = 'bg-purple-500/10 text-purple-400 border-purple-500/30';
-                badgeText = 'R';
-                badgeTitle = 'Reusable: Mehrfach verwendbar';
-              } else if (col.data_type === 'virtual') {
-                badgeColor = 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30';
-                badgeText = 'V';
-                badgeTitle = `Virtuell (${col.generator_type || 'seq'}): Dynamisch generiert`;
-              }
+    if (col.data_type === 'reusable') {
+      badgeColor = 'bg-purple-500/10 text-purple-400 border-purple-500/30';
+      badgeText = 'R';
+      badgeTitle = 'Reusable: Mehrfach verwendbar';
+    } else if (col.data_type === 'virtual') {
+      badgeColor = 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30';
+      badgeText = 'V';
+      badgeTitle = `Virtuell (${col.generator_type || 'seq'}): Dynamisch generiert`;
+    }
 
-              const isVirtual = col.data_type === 'virtual';
+    const isVirtual = col.data_type === 'virtual';
+    const isSelected = col.column_name === activeColumnName;
 
-              return `
-                <th class="px-3 py-2 text-left border-r border-[var(--border-color)] group min-w-[160px] max-w-[320px]">
+    return `
+                <th 
+                  class="col-header-cell px-3 py-2 text-left border-r border-[var(--border-color)] group min-w-[160px] max-w-[320px] cursor-pointer transition-colors ${isSelected ? 'bg-emerald-500/10 border-b-2 border-b-emerald-400' : 'hover:bg-[var(--bg-hover)]/40'}"
+                  data-column-name="${escapeHtml(col.column_name)}"
+                  data-pool-id="${escapeHtml(pool.id)}"
+                  title="Klicken, um Spalte '${escapeHtml(col.column_name)}' im Inspector auszuwählen"
+                >
                   <div class="space-y-1.5">
                     <!-- Spaltentitel & Badges -->
                     <div class="flex items-center justify-between space-x-1.5">
@@ -409,9 +551,10 @@ function renderTableGrid(pool, cols, rows, page, pageSize, totalRows, totalPages
                         <span class="w-4 h-4 flex items-center justify-center rounded font-mono font-bold text-[9px] border ${badgeColor}" title="${escapeHtml(badgeTitle)}">
                           ${badgeText}
                         </span>
-                        <span class="font-bold text-xs text-[var(--text-main)] truncate" title="${escapeHtml(col.column_name)}">
+                        <span class="font-bold text-xs ${isSelected ? 'text-emerald-400 underline decoration-emerald-500/40 underline-offset-2' : 'text-[var(--text-main)]'} truncate" title="${escapeHtml(col.column_name)}">
                           ${escapeHtml(col.column_name)}
                         </span>
+                        ${isSelected ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" title="Aktive Spalte im Inspector"></span>' : ''}
                       </div>
 
                       <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-[var(--bg-surface)] text-[var(--text-muted)] border border-[var(--border-color)] font-normal shrink-0">
@@ -430,7 +573,7 @@ function renderTableGrid(pool, cols, rows, page, pageSize, totalRows, totalPages
                           title="Neuen Wert ganz oben in dieser Spalte einfügen (LPUSH - verschiebt nach unten)"
                         >
                           <i data-lucide="plus" class="w-3 h-3"></i>
-                          <span>+ Oben</span>
+                          <span>Oben</span>
                         </button>
                       ` : `
                         <span class="text-[9px] text-cyan-400 font-mono">⚡ Generator</span>
@@ -475,7 +618,7 @@ function renderTableGrid(pool, cols, rows, page, pageSize, totalRows, totalPages
                   </div>
                 </th>
               `;
-            }).join('')}
+  }).join('')}
           </tr>
         </thead>
 
@@ -483,171 +626,199 @@ function renderTableGrid(pool, cols, rows, page, pageSize, totalRows, totalPages
         <tbody class="divide-y divide-[var(--border-color)]">
           ${rows.length === 0 ? `
             <tr>
-              <td colspan="${cols.length + 1}" class="p-8 text-center text-xs text-[var(--text-muted)] italic">
-                Noch keine Daten in den Spalten vorhanden. Klicken Sie oben in einer Spalte auf "+ Oben" oder "+ Wert anhängen".
+              <td class="px-2 py-2 text-center text-[10px] font-mono text-[var(--text-subtle)] border-r border-[var(--border-color)] bg-[var(--bg-surface)]/20 select-none">
+                1
               </td>
+              ${cols.map(col => {
+                const isVirtual = col.data_type === 'virtual';
+                if (isVirtual) {
+                  return `
+                    <td class="px-3 py-1.5 border-r border-[var(--border-color)] text-[var(--text-subtle)] text-[10px] select-none bg-cyan-500/5 max-w-[320px] italic">
+                      <span class="opacity-60">⚡ Virtuell (Redis Lua)</span>
+                    </td>
+                  `;
+                }
+                return `
+                  <td class="px-2 py-1.5 border-r border-[var(--border-color)] bg-[var(--bg-surface)]/20">
+                    <button 
+                      class="btn-cell-append w-full py-1 px-2 rounded border border-dashed border-emerald-500/40 hover:border-emerald-500 hover:bg-emerald-500/10 text-emerald-400 text-[10px] font-medium flex items-center justify-center space-x-1 transition-colors cursor-pointer"
+                      data-pool-id="${escapeHtml(pool.id)}"
+                      data-column-name="${escapeHtml(col.column_name)}"
+                      title="Wert an '${escapeHtml(col.column_name)}' anhängen (RPUSH)"
+                    >
+                      <i data-lucide="plus" class="w-3 h-3"></i>
+                      <span>Wert anhängen</span>
+                    </button>
+                  </td>
+                `;
+              }).join('')}
             </tr>
-          ` : rows.map((row, rowIdx) => {
-            const actualIndex = startRowIdx + rowIdx;
-            const rowNumber = actualIndex + 1;
+          ` : `
+            ${rows.map((row, rowIdx) => {
+              const actualIndex = startRowIdx + rowIdx;
+              const rowNumber = actualIndex + 1;
 
-            return `
-              <tr class="hover:bg-[var(--bg-hover)]/40 transition-colors">
-                <!-- Zeilennummer (rein visuelle Orientierung) -->
-                <td class="px-2 py-1.5 text-center text-[10px] font-mono text-[var(--text-subtle)] border-r border-[var(--border-color)] bg-[var(--bg-surface)]/20 select-none">
-                  ${rowNumber}
-                </td>
+              return `
+                <tr class="hover:bg-[var(--bg-hover)]/40 transition-colors">
+                  <!-- Zeilennummer (rein visuelle Orientierung) -->
+                  <td class="px-2 py-1.5 text-center text-[10px] font-mono text-[var(--text-subtle)] border-r border-[var(--border-color)] bg-[var(--bg-surface)]/20 select-none">
+                    ${rowNumber}
+                  </td>
 
-                <!-- Spaltenwerte: Rein spaltenbasiert! -->
-                ${cols.map(col => {
-                  const val = row[col.column_name];
-                  const isVirtual = col.data_type === 'virtual';
-                  const hasValue = !isVirtual && actualIndex < (col.total_items || 0);
-                  const isFirstEmptySlot = !isVirtual && actualIndex === (col.total_items || 0);
+                  <!-- Spaltenwerte: Rein spaltenbasiert! -->
+                  ${cols.map(col => {
+                    const val = row[col.column_name];
+                    const isVirtual = col.data_type === 'virtual';
+                    const hasValue = !isVirtual && actualIndex < (col.total_items || 0);
+                    const isFirstEmptySlot = !isVirtual && actualIndex === (col.total_items || 0);
 
-                  if (isVirtual) {
-                    if (actualIndex === 0) {
+                    if (isVirtual) {
+                      if (actualIndex === 0) {
+                        return `
+                          <td class="px-3 py-1.5 border-r border-[var(--border-color)] text-cyan-400 bg-cyan-500/5 max-w-[320px]">
+                            <div class="flex items-center justify-between space-x-1">
+                              <span class="truncate font-mono font-bold text-xs cell-virtual-value" data-column-name="${escapeHtml(col.column_name)}" title="Aktueller Wert (On-the-fly berechnet)">${escapeHtml(col.latest_virtual_value || val || '—')}</span>
+                              <button 
+                                class="btn-get-next-virtual-value text-[9px] font-mono px-1.5 py-0.5 rounded bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-400 border border-cyan-500/30 shrink-0 font-bold flex items-center space-x-1 transition-colors"
+                                data-pool-id="${escapeHtml(pool.id)}"
+                                data-column-name="${escapeHtml(col.column_name)}"
+                                title="Lua-Skript in Redis ausführen und nächsten Wert ziehen"
+                              >
+                                <i data-lucide="zap" class="w-2.5 h-2.5"></i>
+                                <span>Get Next Value</span>
+                              </button>
+                            </div>
+                          </td>
+                        `;
+                      } else {
+                        return `
+                          <td class="px-3 py-1.5 border-r border-[var(--border-color)] text-[var(--text-subtle)] text-[10px] select-none bg-cyan-500/5 max-w-[320px] italic">
+                            <span class="opacity-60">⚡ Virtuell (Redis Lua)</span>
+                          </td>
+                        `;
+                      }
+                    }
+
+                    if (hasValue) {
                       return `
-                        <td class="px-3 py-1.5 border-r border-[var(--border-color)] text-cyan-400 bg-cyan-500/5 max-w-[320px]">
+                        <td 
+                          class="px-3 py-1.5 border-r border-[var(--border-color)] group tdm-cell cursor-pointer text-[var(--text-main)] max-w-[320px] hover:bg-emerald-500/5 transition-colors"
+                          data-pool-id="${escapeHtml(pool.id)}"
+                          data-column-name="${escapeHtml(col.column_name)}"
+                          data-row-index="${actualIndex}"
+                          title="${escapeHtml(val)} (Doppelklick zum Bearbeiten)"
+                        >
                           <div class="flex items-center justify-between space-x-1">
-                            <span class="truncate font-mono font-bold text-xs cell-virtual-value" data-column-name="${escapeHtml(col.column_name)}" title="Aktueller Wert (On-the-fly berechnet)">${escapeHtml(col.latest_virtual_value || val || '—')}</span>
-                            <button 
-                              class="btn-get-next-virtual-value text-[9px] font-mono px-1.5 py-0.5 rounded bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-400 border border-cyan-500/30 shrink-0 font-bold flex items-center space-x-1 transition-colors"
-                              data-pool-id="${escapeHtml(pool.id)}"
-                              data-column-name="${escapeHtml(col.column_name)}"
-                              title="Lua-Skript in Redis ausführen und nächsten Wert ziehen"
-                            >
-                              <i data-lucide="zap" class="w-2.5 h-2.5"></i>
-                              <span>Get Next Value</span>
-                            </button>
+                            <span class="truncate cell-value-text font-mono">${escapeHtml(val)}</span>
+                            
+                            <!-- Spalten-spezifische Zellaktionen -->
+                            <div class="opacity-0 group-hover:opacity-100 flex items-center space-x-0.5 shrink-0 transition-opacity bg-[var(--bg-elevated)]/90 px-1 py-0.5 rounded border border-[var(--border-color)] shadow-sm">
+                              <!-- Darüber in dieser Spalte einfügen -->
+                              <button 
+                                class="btn-cell-insert-above p-0.5 text-[var(--text-muted)] hover:text-emerald-400" 
+                                data-pool-id="${escapeHtml(pool.id)}" 
+                                data-column-name="${escapeHtml(col.column_name)}"
+                                data-row-index="${actualIndex}"
+                                title="Neuen Wert in DIESER Spalte darüber einfügen (Verschiebt nachfolgende Werte dieser Spalte nach unten)"
+                              >
+                                <i data-lucide="arrow-up-to-line" class="w-3 h-3"></i>
+                              </button>
+
+                              <!-- Darunter in dieser Spalte einfügen -->
+                              <button 
+                                class="btn-cell-insert-below p-0.5 text-[var(--text-muted)] hover:text-emerald-400" 
+                                data-pool-id="${escapeHtml(pool.id)}" 
+                                data-column-name="${escapeHtml(col.column_name)}"
+                                data-row-index="${actualIndex + 1}"
+                                title="Neuen Wert in DIESER Spalte darunter einfügen"
+                              >
+                                <i data-lucide="arrow-down-to-line" class="w-3 h-3"></i>
+                              </button>
+
+                              <!-- Editieren -->
+                              <button 
+                                class="btn-cell-edit p-0.5 text-[var(--text-muted)] hover:text-blue-400" 
+                                title="Wert in dieser Spalte bearbeiten"
+                              >
+                                <i data-lucide="edit-3" class="w-3 h-3"></i>
+                              </button>
+
+                              <!-- Löschen in dieser Spalte -->
+                              <button 
+                                class="btn-cell-delete p-0.5 text-[var(--text-muted)] hover:text-rose-400" 
+                                data-pool-id="${escapeHtml(pool.id)}" 
+                                data-column-name="${escapeHtml(col.column_name)}"
+                                data-row-index="${actualIndex}"
+                                title="Wert aus DIESER Spalte löschen (Unterliegende Werte dieser Spalte rücken nach oben)"
+                              >
+                                <i data-lucide="trash-2" class="w-3 h-3"></i>
+                              </button>
+                            </div>
                           </div>
-                        </td>
-                      `;
-                    } else {
-                      return `
-                        <td class="px-3 py-1.5 border-r border-[var(--border-color)] text-[var(--text-subtle)] text-[10px] select-none bg-cyan-500/5 max-w-[320px] italic">
-                          <span class="opacity-60">⚡ Virtuell (Redis Lua)</span>
                         </td>
                       `;
                     }
-                  }
 
-                  if (hasValue) {
+                    if (isFirstEmptySlot) {
+                      return `
+                        <td class="px-2 py-1.5 border-r border-[var(--border-color)] bg-[var(--bg-surface)]/20">
+                          <button 
+                            class="btn-cell-append w-full py-1 px-2 rounded border border-dashed border-emerald-500/40 hover:border-emerald-500 hover:bg-emerald-500/10 text-emerald-400 text-[10px] font-medium flex items-center justify-center space-x-1 transition-colors cursor-pointer"
+                            data-pool-id="${escapeHtml(pool.id)}"
+                            data-column-name="${escapeHtml(col.column_name)}"
+                            title="Wert an '${escapeHtml(col.column_name)}' anhängen (RPUSH)"
+                          >
+                            <i data-lucide="plus" class="w-3 h-3"></i>
+                            <span>Wert anhängen</span>
+                          </button>
+                        </td>
+                      `;
+                    }
+
+                    // actualIndex > col.total_items
                     return `
-                      <td 
-                        class="px-3 py-1.5 border-r border-[var(--border-color)] group tdm-cell cursor-pointer text-[var(--text-main)] max-w-[320px] hover:bg-emerald-500/5 transition-colors"
-                        data-pool-id="${escapeHtml(pool.id)}"
-                        data-column-name="${escapeHtml(col.column_name)}"
-                        data-row-index="${actualIndex}"
-                        title="${escapeHtml(val)} (Doppelklick zum Bearbeiten)"
-                      >
-                        <div class="flex items-center justify-between space-x-1">
-                          <span class="truncate cell-value-text font-mono">${escapeHtml(val)}</span>
-                          
-                          <!-- Spalten-spezifische Zellaktionen -->
-                          <div class="opacity-0 group-hover:opacity-100 flex items-center space-x-0.5 shrink-0 transition-opacity bg-[var(--bg-elevated)]/90 px-1 py-0.5 rounded border border-[var(--border-color)] shadow-sm">
-                            <!-- Darüber in dieser Spalte einfügen -->
-                            <button 
-                              class="btn-cell-insert-above p-0.5 text-[var(--text-muted)] hover:text-emerald-400" 
-                              data-pool-id="${escapeHtml(pool.id)}" 
-                              data-column-name="${escapeHtml(col.column_name)}"
-                              data-row-index="${actualIndex}"
-                              title="Neuen Wert in DIESER Spalte darüber einfügen (Verschiebt nachfolgende Werte dieser Spalte nach unten)"
-                            >
-                              <i data-lucide="arrow-up-to-line" class="w-3 h-3"></i>
-                            </button>
-
-                            <!-- Darunter in dieser Spalte einfügen -->
-                            <button 
-                              class="btn-cell-insert-below p-0.5 text-[var(--text-muted)] hover:text-emerald-400" 
-                              data-pool-id="${escapeHtml(pool.id)}" 
-                              data-column-name="${escapeHtml(col.column_name)}"
-                              data-row-index="${actualIndex + 1}"
-                              title="Neuen Wert in DIESER Spalte darunter einfügen"
-                            >
-                              <i data-lucide="arrow-down-to-line" class="w-3 h-3"></i>
-                            </button>
-
-                            <!-- Editieren -->
-                            <button 
-                              class="btn-cell-edit p-0.5 text-[var(--text-muted)] hover:text-blue-400" 
-                              title="Wert in dieser Spalte bearbeiten"
-                            >
-                              <i data-lucide="edit-3" class="w-3 h-3"></i>
-                            </button>
-
-                            <!-- Löschen in dieser Spalte -->
-                            <button 
-                              class="btn-cell-delete p-0.5 text-[var(--text-muted)] hover:text-rose-400" 
-                              data-pool-id="${escapeHtml(pool.id)}" 
-                              data-column-name="${escapeHtml(col.column_name)}"
-                              data-row-index="${actualIndex}"
-                              title="Wert aus DIESER Spalte löschen (Unterliegende Werte dieser Spalte rücken nach oben)"
-                            >
-                              <i data-lucide="trash-2" class="w-3 h-3"></i>
-                            </button>
-                          </div>
-                        </div>
+                      <td class="px-3 py-1.5 border-r border-[var(--border-color)] text-center text-[var(--text-subtle)] text-[10px] select-none bg-[var(--bg-surface)]/10">
+                        —
                       </td>
                     `;
-                  }
+                  }).join('')}
+                </tr>
+              `;
+            }).join('')}
 
-                  if (isFirstEmptySlot) {
+            ${(page === totalPages && cols.some(c => c.data_type !== 'virtual' && (c.total_items || 0) === (startRowIdx + rows.length))) ? `
+              <tr class="bg-[var(--bg-surface)]/10">
+                <td class="px-2 py-1.5 text-center text-[10px] font-mono text-emerald-400/80 border-r border-[var(--border-color)] bg-[var(--bg-surface)]/20 select-none">
+                  +
+                </td>
+                ${cols.map(col => {
+                  const isVirtual = col.data_type === 'virtual';
+                  const needsAppend = !isVirtual && (col.total_items || 0) === (startRowIdx + rows.length);
+                  if (needsAppend) {
                     return `
-                      <td class="px-2 py-1 border-r border-[var(--border-color)] bg-[var(--bg-surface)]/20">
+                      <td class="px-2 py-1.5 border-r border-[var(--border-color)] bg-[var(--bg-surface)]/20">
                         <button 
-                          class="btn-cell-append w-full py-1 px-2 rounded border border-dashed border-emerald-500/40 hover:border-emerald-500 hover:bg-emerald-500/10 text-emerald-400 text-[10px] font-medium flex items-center justify-center space-x-1 transition-colors"
+                          class="btn-cell-append w-full py-1 px-2 rounded border border-dashed border-emerald-500/40 hover:border-emerald-500 hover:bg-emerald-500/10 text-emerald-400 text-[10px] font-medium flex items-center justify-center space-x-1 transition-colors cursor-pointer"
                           data-pool-id="${escapeHtml(pool.id)}"
                           data-column-name="${escapeHtml(col.column_name)}"
                           title="Wert an '${escapeHtml(col.column_name)}' anhängen (RPUSH)"
                         >
                           <i data-lucide="plus" class="w-3 h-3"></i>
-                          <span>+ Wert anhängen</span>
+                          <span>Wert anhängen</span>
                         </button>
                       </td>
                     `;
                   }
-
-                  // actualIndex > col.total_items
                   return `
-                    <td class="px-3 py-1.5 border-r border-[var(--border-color)] text-center text-[var(--text-subtle)] text-[10px] select-none bg-[var(--bg-surface)]/10">
+                    <td class="px-3 py-1.5 border-r border-[var(--border-color)] text-center text-[var(--text-subtle)] text-[10px] select-none bg-[var(--bg-surface)]/5">
                       —
                     </td>
                   `;
                 }).join('')}
               </tr>
-            `;
-          }).join('')}
+            ` : ''}
+          `}
         </tbody>
-
-        <!-- Spalten-Footer: Schnelles Anhängen an jede Spalte (RPUSH) -->
-        <tfoot class="sticky bottom-0 bg-[var(--bg-elevated)] border-t border-[var(--border-color)] text-[11px] shadow-md z-10">
-          <tr>
-            <td class="px-2 py-2 text-center text-[10px] uppercase font-bold text-[var(--text-muted)] border-r border-[var(--border-color)]">
-              +
-            </td>
-            ${cols.map(col => {
-              const isVirtual = col.data_type === 'virtual';
-              return `
-                <td class="px-3 py-1.5 border-r border-[var(--border-color)]">
-                  ${!isVirtual ? `
-                    <button 
-                      class="btn-col-add-bottom w-full py-1 px-2 rounded bg-indigo-600/10 hover:bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 text-[10px] font-medium flex items-center justify-center space-x-1 transition-colors"
-                      data-pool-id="${escapeHtml(pool.id)}" 
-                      data-column-name="${escapeHtml(col.column_name)}"
-                      title="Wert unten an Spalte '${escapeHtml(col.column_name)}' anhängen (RPUSH)"
-                    >
-                      <i data-lucide="plus" class="w-3 h-3"></i>
-                      <span>+ '${escapeHtml(col.column_name)}' anhängen</span>
-                    </button>
-                  ` : `
-                    <div class="text-[10px] text-center text-[var(--text-muted)] font-mono">Virtuell</div>
-                  `}
-                </td>
-              `;
-            }).join('')}
-          </tr>
-        </tfoot>
       </table>
     </div>
 
@@ -695,7 +866,7 @@ function renderTableGrid(pool, cols, rows, page, pageSize, totalRows, totalPages
 /**
  * 3. RECHTES INSPECTOR-TEMPLATE (User Rule 4: Hilfsfunktionen, Details & Konfiguration)
  */
-export function renderDatapoolsInspectorTemplate({ pool, cols = [], activeColumnName = null }) {
+export function renderDatapoolsInspectorTemplate({ pool, cols = [], activeColumnName = null, luaScripts = [] }) {
   const activeCol = cols.find(c => c.column_name === activeColumnName) || cols[0] || null;
 
   return `
@@ -713,7 +884,187 @@ export function renderDatapoolsInspectorTemplate({ pool, cols = [], activeColumn
 
       <!-- Inspector Body (Scrollable) -->
       <div class="flex-1 overflow-y-auto p-3 space-y-4">
-        <!-- 1. Neue Spalte hinzufügen (User-Vorgabe: Default unbounded String) -->
+        
+        <!-- 1. METADATEN DER AKTIVEN SPALTE (Oben platziert für sofortige Einsicht) -->
+        ${activeCol ? `
+          <div class="p-3 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] space-y-3 shadow-sm">
+            <div class="flex items-center justify-between">
+              <span class="font-bold text-[10px] uppercase tracking-wider text-[var(--text-muted)] flex items-center space-x-1">
+                <i data-lucide="info" class="w-3 h-3 text-emerald-400"></i>
+                <span>Spalten-Metadaten</span>
+              </span>
+              <span class="text-[9px] font-mono px-1.5 py-0.5 rounded border font-bold ${activeCol.data_type === 'unique' ? 'bg-rose-500/10 text-rose-400 border-rose-500/30' :
+        activeCol.data_type === 'virtual' ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30' :
+          'bg-purple-500/10 text-purple-400 border-purple-500/30'
+      }">
+                ${escapeHtml(activeCol.data_type.toUpperCase())}
+              </span>
+            </div>
+
+            <!-- Name & Indikator mit Schnell-Aktionen (Inline-Edit / Umbenennen / Löschen) -->
+            <div class="flex items-center justify-between gap-1.5">
+              <div class="flex items-center space-x-2 min-w-0">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+                <div class="font-mono text-sm font-bold text-[var(--text-main)] truncate" title="${escapeHtml(activeCol.column_name)}">
+                  ${escapeHtml(activeCol.column_name)}
+                </div>
+              </div>
+              <div class="flex items-center space-x-1 shrink-0">
+                <button 
+                  class="btn-col-rename p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-emerald-400 transition-colors cursor-pointer" 
+                  data-pool-id="${escapeHtml(pool.id)}" 
+                  data-column-name="${escapeHtml(activeCol.column_name)}"
+                  title="Spalte umbenennen"
+                >
+                  <i data-lucide="edit-2" class="w-3.5 h-3.5"></i>
+                </button>
+                <button 
+                  class="btn-col-delete p-1 rounded hover:bg-rose-500/10 text-[var(--text-muted)] hover:text-rose-400 transition-colors cursor-pointer" 
+                  data-pool-id="${escapeHtml(pool.id)}" 
+                  data-column-name="${escapeHtml(activeCol.column_name)}"
+                  title="Spalte löschen"
+                >
+                  <i data-lucide="trash" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </div>
+
+            <!-- Metadaten Grid -->
+            <div class="space-y-2 text-[11px] font-mono">
+              <div class="p-2 rounded bg-[var(--bg-surface)] border border-[var(--border-color)]/60 space-y-1">
+                <div class="flex justify-between text-[10px] text-[var(--text-muted)]">
+                  <span>VERWENDUNG / MODUS</span>
+                </div>
+                <div class="text-[var(--text-main)] font-sans font-medium text-xs">
+                  ${activeCol.data_type === 'unique' ? 'Einweg-Pool (atomarer Verbrauch per LPOP / RPOP)' :
+        activeCol.data_type === 'virtual' ? `Virtuell / Dynamisch (${activeCol.generator_type || 'seq'})` :
+          'Wiederverwendbar (Standard String, List FIFO)'}
+                </div>
+              </div>
+
+              <div class="p-2 rounded bg-[var(--bg-surface)] border border-[var(--border-color)]/60 flex items-center justify-between">
+                <span class="text-[10px] text-[var(--text-muted)] uppercase">Einträge Master:</span>
+                <strong class="text-emerald-400 text-xs font-mono">
+                  ${activeCol.data_type === 'virtual' ? 'Dynamisch (on-the-fly)' : `${activeCol.total_items} Werte`}
+                </strong>
+              </div>
+
+              <!-- Redis Keys -->
+              <div class="p-2 rounded bg-[var(--bg-surface)] border border-[var(--border-color)]/60 space-y-2">
+                <div>
+                  <div class="flex items-center justify-between text-[10px] text-[var(--text-muted)]">
+                    <span>REDIS MASTER KEY</span>
+                    <button type="button" class="btn-copy-text text-[9px] text-emerald-400 hover:text-emerald-300 flex items-center space-x-0.5 cursor-pointer" data-copy="pool:${pool.name}:col:${activeCol.column_name}:${activeCol.data_type}" title="Key in Zwischenablage kopieren">
+                      <i data-lucide="copy" class="w-2.5 h-2.5"></i>
+                      <span>Kopieren</span>
+                    </button>
+                  </div>
+                  <div class="text-[10px] text-[var(--text-main)] font-mono break-all bg-[var(--bg-elevated)] p-1 rounded mt-0.5 select-all">
+                    pool:${escapeHtml(pool.name)}:col:${escapeHtml(activeCol.column_name)}:${escapeHtml(activeCol.data_type)}
+                  </div>
+                </div>
+
+                <div>
+                  <div class="flex items-center justify-between text-[10px] text-[var(--text-muted)]">
+                    <span>REDIS PROD KEY (Laufzeit)</span>
+                    <button type="button" class="btn-copy-text text-[9px] text-emerald-400 hover:text-emerald-300 flex items-center space-x-0.5 cursor-pointer" data-copy="prod:pool:${pool.name}:col:${activeCol.column_name}:${activeCol.data_type}" title="Key in Zwischenablage kopieren">
+                      <i data-lucide="copy" class="w-2.5 h-2.5"></i>
+                      <span>Kopieren</span>
+                    </button>
+                  </div>
+                  <div class="text-[10px] text-[var(--text-muted)] font-mono break-all bg-[var(--bg-elevated)] p-1 rounded mt-0.5 select-all">
+                    prod:pool:${escapeHtml(pool.name)}:col:${escapeHtml(activeCol.column_name)}:${escapeHtml(activeCol.data_type)}
+                  </div>
+                </div>
+              </div>
+
+              <!-- Virtuelle Spalten-Konfiguration & Lua Workbench Link -->
+              ${activeCol.data_type === 'virtual' ? `
+                <div class="p-2.5 rounded bg-cyan-500/5 border border-cyan-500/20 space-y-2">
+                  <div class="flex items-center justify-between">
+                    <span class="text-[10px] font-bold text-cyan-400 uppercase tracking-wider flex items-center space-x-1">
+                      <i data-lucide="code" class="w-3 h-3"></i>
+                      <span>Virtuelle Konfiguration</span>
+                    </span>
+                    <span class="text-[9px] font-mono text-cyan-300 bg-cyan-500/20 px-1.5 py-0.5 rounded">
+                      ${escapeHtml(activeCol.generator_type || 'seq')}
+                    </span>
+                  </div>
+
+                  <div class="text-[11px] text-[var(--text-muted)] font-mono space-y-1">
+                    ${activeCol.generator_type === 'seq' ? `
+                      <div class="flex justify-between"><span>Startwert:</span> <strong class="text-[var(--text-main)]">${activeCol.generator_config_json?.start ?? 1}</strong></div>
+                      <div class="flex justify-between"><span>Schrittweite:</span> <strong class="text-[var(--text-main)]">${activeCol.generator_config_json?.step ?? 1}</strong></div>
+                      ${activeCol.generator_config_json?.prefix ? `<div class="flex justify-between"><span>Präfix:</span> <strong class="text-[var(--text-main)]">${escapeHtml(activeCol.generator_config_json.prefix)}</strong></div>` : ''}
+                    ` : activeCol.generator_type === 'rnd_int' ? `
+                      <div class="flex justify-between"><span>Min:</span> <strong class="text-[var(--text-main)]">${activeCol.generator_config_json?.min ?? 1}</strong></div>
+                      <div class="flex justify-between"><span>Max:</span> <strong class="text-[var(--text-main)]">${activeCol.generator_config_json?.max ?? 99999}</strong></div>
+                    ` : activeCol.generator_type === 'rnd_string' ? `
+                      <div class="flex justify-between"><span>Charset:</span> <strong class="text-[var(--text-main)]">${activeCol.generator_config_json?.charset || 'alphanumeric'}</strong></div>
+                      <div class="flex justify-between"><span>Länge:</span> <strong class="text-[var(--text-main)]">${activeCol.generator_config_json?.length || 8}</strong></div>
+                    ` : activeCol.generator_type === 'date_time' ? `
+                      <div class="flex justify-between"><span>Format:</span> <strong class="text-[var(--text-main)]">${escapeHtml(activeCol.generator_config_json?.format || 'Standard')}</strong></div>
+                    ` : `
+                      <div class="truncate text-[10px] text-[var(--text-muted)]">Benutzerdefiniertes Lua-Skript</div>
+                    `}
+                  </div>
+
+                  <button 
+                    type="button" 
+                    id="btn-inspector-edit-lua" 
+                    data-column-name="${escapeHtml(activeCol.column_name)}"
+                    class="w-full mt-1.5 px-2.5 py-1.5 rounded bg-cyan-600/20 hover:bg-cyan-600/30 text-cyan-300 border border-cyan-500/30 font-medium text-xs flex items-center justify-center space-x-1.5 transition-colors cursor-pointer"
+                  >
+                    <i data-lucide="play-circle" class="w-3.5 h-3.5"></i>
+                    <span>Im Lua Studio bearbeiten & testen</span>
+                  </button>
+                </div>
+              ` : ''}
+            </div>
+
+          </div>
+        ` : ''}
+
+        <!-- 2. SPALTENÜBERSICHT IM POOL (Mit Klick-Auswahl) -->
+        <div class="p-3 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Spalten im Pool (${cols.length})</span>
+            <span class="text-[9px] text-[var(--text-muted)]">Klicken zum Auswählen</span>
+          </div>
+          <div class="space-y-1">
+            ${cols.map(c => {
+            const isSel = c.column_name === (activeCol?.column_name || activeColumnName);
+            let bTxt = 'R';
+            let bCls = 'bg-purple-500/10 text-purple-400 border-purple-500/30';
+            if (c.data_type === 'unique') {
+              bTxt = 'U';
+              bCls = 'bg-rose-500/10 text-rose-400 border-rose-500/30';
+            } else if (c.data_type === 'virtual') {
+              bTxt = 'V';
+              bCls = 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30';
+            }
+            return `
+                <div 
+                  class="btn-inspector-select-col px-2.5 py-1.5 rounded border flex items-center justify-between font-mono text-[11px] cursor-pointer transition-all ${isSel ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-400 font-bold shadow-sm' : 'bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] border-[var(--border-color)]/60 text-[var(--text-main)]'}"
+                  data-column-name="${escapeHtml(c.column_name)}"
+                  title="Spalte '${escapeHtml(c.column_name)}' auswählen"
+                >
+                  <div class="flex items-center space-x-1.5 truncate">
+                    <span class="w-3.5 h-3.5 flex items-center justify-center rounded text-[8px] font-bold border ${bCls}">
+                      ${bTxt}
+                    </span>
+                    <span class="truncate">${escapeHtml(c.column_name)}</span>
+                  </div>
+                  <span class="text-[9px] ${isSel ? 'text-emerald-400' : 'text-[var(--text-muted)]'} shrink-0 ml-1.5">
+                    ${c.data_type === 'virtual' ? 'Dynamisch' : `${c.total_items} W.`}
+                  </span>
+                </div>
+              `;
+          }).join('')}
+          </div>
+        </div>
+
+        <!-- 3. NEUE SPALTE HINZUFÜGEN (Sauber unten platziert) -->
         <div class="p-3 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] space-y-3">
           <div class="flex items-center justify-between">
             <span class="font-bold text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Neue Spalte anlegen</span>
@@ -750,6 +1101,7 @@ export function renderDatapoolsInspectorTemplate({ pool, cols = [], activeColumn
                   <option value="rnd_int">rnd_int (Zufallszahl)</option>
                   <option value="rnd_string">rnd_string (Zufallszeichen)</option>
                   <option value="date_time">date_time (Timestamp / Datum)</option>
+                  <option value="lua_lib">lua_lib (Lua-Skript-Bibliothek)</option>
                 </select>
               </div>
 
@@ -813,74 +1165,40 @@ export function renderDatapoolsInspectorTemplate({ pool, cols = [], activeColumn
                   <input name="gen_date_offset" type="number" value="0" class="w-full bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded px-2 py-1 text-xs font-mono" />
                 </div>
               </div>
+
+              <!-- lua_lib params -->
+              <div id="inspector-gen-lua_lib" class="space-y-2 hidden">
+                <div>
+                  <div class="flex items-center justify-between mb-0.5">
+                    <label class="block text-[8px] uppercase text-[var(--text-muted)] font-bold">Lua-Funktion</label>
+                    <button type="button" id="btn-inspector-open-lua-library" class="text-[9px] text-cyan-400 hover:underline flex items-center space-x-0.5 cursor-pointer">
+                      <i data-lucide="external-link" class="w-2.5 h-2.5"></i>
+                      <span>Bibliothek öffnen</span>
+                    </button>
+                  </div>
+                  <select name="gen_lua_script_name" class="w-full bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded px-2 py-1 text-xs font-mono">
+                    ${luaScripts.map(s => `
+                      <option value="${escapeHtml(s.name)}">${escapeHtml(s.display_name)} (${escapeHtml(s.name)})</option>
+                    `).join('')}
+                    ${luaScripts.length === 0 ? '<option value="atomic_counter">Atomarer Zähler (atomic_counter)</option>' : ''}
+                  </select>
+                </div>
+                <div>
+                  <label class="block text-[8px] uppercase text-[var(--text-muted)]">KEYS (optional, z. B. {pool}:{col}:seq)</label>
+                  <input name="gen_lua_keys" type="text" placeholder="{pool}:{col}:seq" class="w-full bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded px-2 py-1 text-xs font-mono" />
+                </div>
+                <div>
+                  <label class="block text-[8px] uppercase text-[var(--text-muted)]">ARGV (optional, z. B. USR-, 1)</label>
+                  <input name="gen_lua_argv" type="text" placeholder="PREFIX-, 1" class="w-full bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded px-2 py-1 text-xs font-mono" />
+                </div>
+              </div>
             </div>
 
-            <button type="submit" class="w-full btn px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-medium shadow-sm flex items-center justify-center space-x-1.5 transition-colors">
+            <button type="submit" class="w-full btn px-3 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-medium shadow-sm flex items-center justify-center space-x-1.5 transition-colors cursor-pointer">
               <i data-lucide="plus" class="w-3.5 h-3.5"></i>
               <span>Spalte hinzufügen</span>
             </button>
           </form>
-        </div>
-
-        <!-- 2. Details zur aktiven Spalte -->
-        ${activeCol ? `
-          <div class="p-3 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] space-y-2.5">
-            <div class="flex items-center justify-between">
-              <span class="font-bold text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Aktive Spalte</span>
-              <span class="text-[9px] font-mono px-1.5 py-0.2 rounded border font-bold ${
-                activeCol.data_type === 'unique' ? 'bg-rose-500/10 text-rose-400 border-rose-500/30' :
-                activeCol.data_type === 'virtual' ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30' :
-                'bg-purple-500/10 text-purple-400 border-purple-500/30'
-              }">
-                ${escapeHtml(activeCol.data_type.toUpperCase())}
-              </span>
-            </div>
-
-            <div class="font-mono text-sm font-bold text-[var(--text-main)] truncate">${escapeHtml(activeCol.column_name)}</div>
-            
-            <div class="space-y-1 text-[11px] text-[var(--text-muted)] font-mono">
-              <div class="flex justify-between">
-                <span>Einträge Master:</span>
-                <strong class="text-[var(--text-main)]">${activeCol.data_type === 'virtual' ? 'Dynamisch' : activeCol.total_items}</strong>
-              </div>
-              <div class="flex justify-between">
-                <span>Datentyp:</span>
-                <strong class="text-[var(--text-main)]">${activeCol.data_type === 'virtual' ? `Virtuell (${activeCol.generator_type})` : 'String (Unbounded)'}</strong>
-              </div>
-            </div>
-
-            <div class="pt-2 border-t border-[var(--border-color)] flex items-center space-x-2">
-              <button 
-                class="btn-col-rename flex-1 px-2 py-1 rounded bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] border border-[var(--border-color)] text-xs font-medium flex items-center justify-center space-x-1" 
-                data-pool-id="${escapeHtml(pool.id)}" 
-                data-column-name="${escapeHtml(activeCol.column_name)}"
-              >
-                <i data-lucide="edit-2" class="w-3 h-3"></i>
-                <span>Umbenennen</span>
-              </button>
-              <button 
-                class="btn-col-delete px-2 py-1 rounded bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 text-xs font-medium flex items-center justify-center space-x-1" 
-                data-pool-id="${escapeHtml(pool.id)}" 
-                data-column-name="${escapeHtml(activeCol.column_name)}"
-              >
-                <i data-lucide="trash" class="w-3 h-3"></i>
-                <span>Löschen</span>
-              </button>
-            </div>
-          </div>
-        ` : ''}
-
-        <!-- 3. Spaltenübersicht im Pool -->
-        <div class="p-3 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] space-y-2">
-          <span class="font-bold text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Alle Spalten (${cols.length})</span>
-          <div class="space-y-1">
-            ${cols.map(c => `
-              <div class="px-2 py-1 rounded bg-[var(--bg-surface)] border border-[var(--border-color)]/60 flex items-center justify-between font-mono text-[11px]">
-                <span class="truncate ${c.column_name === activeColumnName ? 'text-emerald-400 font-bold' : 'text-[var(--text-main)]'}">${escapeHtml(c.column_name)}</span>
-                <span class="text-[9px] text-[var(--text-muted)] shrink-0">${c.data_type === 'virtual' ? c.generator_type : `${c.total_items} W.`}</span>
-              </div>
-            `).join('')}
-          </div>
         </div>
       </div>
     </div>
@@ -890,16 +1208,27 @@ export function renderDatapoolsInspectorTemplate({ pool, cols = [], activeColumn
 /**
  * 4. MODAL: CSV / TSV IMPORT (Append vs. Drop, Neue Tabelle Option, Header-Erkennung)
  */
-export function renderImportCsvModalTemplate({ pool = null, pools = [], prefillTableName = '' }) {
+export function renderImportCsvModalTemplate({ pool = null, pools = [], prefillTableName = '', initialFormat = 'csv' }) {
   const currentPoolName = pool ? pool.name : '';
+  const isTsv = initialFormat === 'tsv';
+  const isFixed = initialFormat === 'fixed_width';
+  const isCsv = !isTsv && !isFixed;
+
+  const titleText = isTsv ? 'TSV Import (Tab-getrennt)' : (isFixed ? 'Feste Breite Import' : 'CSV Import');
+  const fileAccept = isTsv ? '.tsv,.txt' : (isFixed ? '.txt,.dat' : '.csv,.txt');
+  const placeholderText = isTsv
+    ? 'username\tpassword\ttoken\nuser_1\tsecret123\tTOK-9001\nuser_2\tsecret123\tTOK-9002\nuser_3\tsecret123\tTOK-9003'
+    : (isFixed
+      ? 'ID        NAME                ROLE\n1001      Max Mustermann      Admin\n1002      Erika Musterfrau    User\n1003      Thomas Schmidt      User'
+      : 'username,password,token\nuser_1,secret123,TOK-9001\nuser_2,secret123,TOK-9002\nuser_3,secret123,TOK-9003');
 
   return `
     <div class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
       <div class="bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl shadow-2xl w-full max-w-lg overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         <div class="px-5 py-4 border-b border-[var(--border-color)] flex items-center justify-between">
           <div class="flex items-center space-x-2">
-            <i data-lucide="file-spreadsheet" class="w-4 h-4 text-indigo-400"></i>
-            <h3 class="text-sm font-bold text-[var(--text-main)]">CSV / TSV Import</h3>
+            <i data-lucide="${isFixed ? 'align-justify' : (isTsv ? 'table' : 'file-spreadsheet')}" class="w-4 h-4 ${isFixed ? 'text-purple-400' : (isTsv ? 'text-cyan-400' : 'text-emerald-400')}"></i>
+            <h3 class="text-sm font-bold text-[var(--text-main)]" id="import-modal-title">${escapeHtml(titleText)}</h3>
           </div>
           <button class="btn-close-modal text-[var(--text-muted)] hover:text-[var(--text-main)] p-1 rounded">
             <i data-lucide="x" class="w-4 h-4"></i>
@@ -907,6 +1236,14 @@ export function renderImportCsvModalTemplate({ pool = null, pools = [], prefillT
         </div>
 
         <form id="form-import-csv" class="p-5 space-y-4 text-xs">
+          <!-- Format-Umschalter: CSV / TSV / Feste Breite -->
+          <div class="p-1 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] flex items-center space-x-1" id="import-format-selector">
+            <button type="button" class="btn-import-format-tab flex-1 py-1.5 px-2 rounded text-center text-xs font-semibold transition-all ${isCsv ? 'bg-emerald-600 text-white shadow-sm' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-format="csv">CSV</button>
+            <button type="button" class="btn-import-format-tab flex-1 py-1.5 px-2 rounded text-center text-xs font-semibold transition-all ${isTsv ? 'bg-cyan-600 text-white shadow-sm' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-format="tsv">TSV</button>
+            <button type="button" class="btn-import-format-tab flex-1 py-1.5 px-2 rounded text-center text-xs font-semibold transition-all ${isFixed ? 'bg-purple-600 text-white shadow-sm' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-format="fixed_width">Feste Breite</button>
+            <input type="hidden" name="active_format" id="input-active-format" value="${escapeHtml(initialFormat)}" />
+          </div>
+
           <!-- Ziel-Auswahl: In bestehende Tabelle oder Neue Tabelle -->
           <div class="p-3 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] space-y-2">
             <div class="font-bold text-[10px] uppercase text-[var(--text-muted)]">Import-Ziel</div>
@@ -957,6 +1294,21 @@ export function renderImportCsvModalTemplate({ pool = null, pools = [], prefillT
             </div>
           </div>
 
+          <!-- Feste-Breite-Optionen (nur sichtbar bei Format: fixed_width) -->
+          <div id="wrapper-fixed-width" class="${isFixed ? '' : 'hidden'} p-3 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] space-y-1.5">
+            <label class="block text-[10px] uppercase font-bold text-[var(--text-muted)]">Spaltenbreiten (Zeichenanzahl)</label>
+            <input 
+              id="input-fixed-widths" 
+              name="fixed_widths" 
+              type="text" 
+              placeholder="z. B. 10, 20, 15 (oder leer für automatische Erkennung)" 
+              class="w-full bg-[var(--bg-surface)] border border-[var(--border-color)] rounded px-3 py-1.5 text-xs text-[var(--text-main)] font-mono focus:outline-none focus:border-purple-500"
+            />
+            <p class="text-[10px] text-[var(--text-muted)]">
+              Geben Sie die Breiten der Spalten kommagetrennt ein oder lassen Sie das Feld leer für automatische Erkennung anhand von Mehrfach-Leerzeichen.
+            </p>
+          </div>
+
           <!-- Modus: Append vs. Drop & Header Checkbox -->
           <div class="p-3 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] space-y-3">
             <div class="grid grid-cols-2 gap-3">
@@ -990,15 +1342,15 @@ export function renderImportCsvModalTemplate({ pool = null, pools = [], prefillT
           <!-- Datei-Upload oder Textarea -->
           <div class="space-y-1.5">
             <div class="flex items-center justify-between">
-              <label class="font-bold text-[var(--text-muted)] uppercase text-[10px]">CSV/TSV Datei wählen oder Text einfügen</label>
-              <input type="file" id="input-csv-file-picker" accept=".csv,.tsv,.txt" class="text-[11px] text-[var(--text-muted)]" />
+              <label class="font-bold text-[var(--text-muted)] uppercase text-[10px]" id="label-file-picker">Datei wählen oder Text einfügen</label>
+              <input type="file" id="input-csv-file-picker" accept="${escapeHtml(fileAccept)}" class="text-[11px] text-[var(--text-muted)]" />
             </div>
             <textarea 
               id="textarea-csv-content" 
               name="csv_content" 
               rows="6" 
               required 
-              placeholder="username,password,token&#10;user_1,secret123,TOK-9001&#10;user_2,secret123,TOK-9002&#10;user_3,secret123,TOK-9003" 
+              placeholder="${escapeHtml(placeholderText)}" 
               class="w-full bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded p-2 text-xs font-mono text-[var(--text-main)] focus:outline-none focus:border-indigo-500"
             ></textarea>
             <div class="flex items-center space-x-1.5 text-[10px] text-emerald-400">
@@ -1253,11 +1605,10 @@ export function renderTestLogicalRowModalTemplate({ pool, resultRows = [], exhau
               ` : ''}
             </div>
 
-            <pre class="w-full h-56 bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-lg p-3 text-xs font-mono text-emerald-400 overflow-y-auto">${
-              resultRows.length > 0 
-                ? escapeHtml(JSON.stringify(resultRows, null, 2)) 
-                : '// Klicken Sie auf "Jetzt abrufen", um Testdaten live aus Prod zu ziehen.'
-            }</pre>
+            <pre class="w-full h-56 bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-lg p-3 text-xs font-mono text-emerald-400 overflow-y-auto">${resultRows.length > 0
+      ? escapeHtml(JSON.stringify(resultRows, null, 2))
+      : '// Klicken Sie auf "Jetzt abrufen", um Testdaten live aus Prod zu ziehen.'
+    }</pre>
           </div>
         </div>
 
@@ -1389,9 +1740,9 @@ tdm.injectVars(vars, record)
               <span>${activeTab === 'jmeter' ? 'JMeter Groovy Integration' : 'k6 Integration'}</span>
             </div>
             <p class="leading-relaxed">
-              ${activeTab === 'jmeter' 
-                ? 'Der JMeter <code>TdmClient</code> puffert Daten <strong>automatisch pro Spalte im Speicher</strong>. <code>getRecord(pool, cols)</code> liefert nur die geforderten Spalten. Ein neuer Batch wird nur für Spalten mit leerem Puffer aus Redis geholt. <code>injectVars(vars, record)</code> setzt alle Spaltenwerte direkt als JMeter-Variablen <code>\${spalte}</code>.'
-                : 'Der k6 <code>TdmClient</code> puffert Daten <strong>automatisch pro Spalte im Speicher</strong>. <code>getRecord(pool, cols)</code> liefert genau die angefragten Spalten. Ein neuer Batch wird nur für Spalten mit leerem Puffer aus Redis geholt; ungenutzte Spalten verfallen am Ende sauber.'}
+              ${activeTab === 'jmeter'
+      ? 'Der JMeter <code>TdmClient</code> puffert Daten <strong>automatisch pro Spalte im Speicher</strong>. <code>getRecord(pool, cols)</code> liefert nur die geforderten Spalten. Ein neuer Batch wird nur für Spalten mit leerem Puffer aus Redis geholt. <code>injectVars(vars, record)</code> setzt alle Spaltenwerte direkt als JMeter-Variablen <code>\${spalte}</code>.'
+      : 'Der k6 <code>TdmClient</code> puffert Daten <strong>automatisch pro Spalte im Speicher</strong>. <code>getRecord(pool, cols)</code> liefert genau die angefragten Spalten. Ein neuer Batch wird nur für Spalten mit leerem Puffer aus Redis geholt; ungenutzte Spalten verfallen am Ende sauber.'}
             </p>
           </div>
         </div>
@@ -1591,8 +1942,8 @@ export function renderSqlQueryModalTemplate({
   sqlQuery = '',
   isLoading = false
 }) {
-  const defaultQuery = sqlQuery || (pool && pool.metadata_json && pool.metadata_json.sql_query 
-    ? pool.metadata_json.sql_query 
+  const defaultQuery = sqlQuery || (pool && pool.metadata_json && pool.metadata_json.sql_query
+    ? pool.metadata_json.sql_query
     : 'SELECT id, username, email, created_at FROM users LIMIT 1000;');
 
   const activeUrl = connectionUrl || (connections[0] ? connections[0].connection_url : '');
@@ -1736,418 +2087,1397 @@ export function renderSqlQueryModalTemplate({
 }
 
 /**
- * 13. IN-PLACE WIZARD: SQL QUERY & CONNECT-STRING ASSISTENT (Mitte der View statt Modal)
+ * 12b. SQL PREVIEW DATA GRID (SQuirreL / DBeaver Style)
+ */
+export function renderSqlPreviewTable(previewData) {
+  if (!previewData) return '';
+  const columns = previewData.columns || [];
+  const rows = previewData.rows || [];
+  const duration = previewData.execution_time_ms !== undefined ? previewData.execution_time_ms : null;
+  const total = previewData.total_preview_count !== undefined ? previewData.total_preview_count : rows.length;
+
+  if (columns.length === 0) {
+    return `
+      <div class="h-full flex flex-col items-center justify-center p-8 text-center text-xs text-[var(--text-muted)] space-y-2">
+        <i data-lucide="info" class="w-8 h-8 text-[var(--text-subtle)] opacity-50"></i>
+        <div class="font-semibold text-[var(--text-main)]">Keine Spalten oder leere Ergebnismenge</div>
+        <p class="text-[11px] max-w-md">Die SQL-Abfrage wurde erfolgreich ausgeführt, lieferte jedoch keine Spalten oder Zeilen zurück.</p>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="h-full flex flex-col overflow-hidden bg-[var(--bg-surface)]">
+      <!-- Status Bar oben am Grid -->
+      <div class="px-4 py-2 bg-[var(--bg-elevated)] border-b border-[var(--border-color)] flex items-center justify-between text-xs shrink-0 select-none">
+        <div class="flex items-center space-x-3 font-mono">
+          <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+            <i data-lucide="check" class="w-3 h-3 mr-1"></i> ${total.toLocaleString()} Zeilen geladen
+          </span>
+          ${duration !== null ? `
+            <span class="text-[var(--text-muted)] text-[11px] flex items-center">
+              <i data-lucide="clock" class="w-3 h-3 mr-1 text-amber-400"></i> ${duration} ms
+            </span>
+          ` : ''}
+          <span class="text-[var(--text-muted)] text-[11px]">| ${columns.length} Spalten</span>
+        </div>
+        <div class="text-[11px] text-[var(--text-muted)] flex items-center space-x-2">
+          <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+          <span class="font-mono">SQL-Result Grid</span>
+        </div>
+      </div>
+
+      <!-- Scrollable High-Density Table Grid -->
+      <div class="flex-1 overflow-auto">
+        <table class="w-full text-left text-xs font-mono border-collapse select-text">
+          <thead class="sticky top-0 bg-[var(--bg-elevated)] border-b border-[var(--border-color)] z-10 shadow-sm">
+            <tr>
+              <th class="px-2.5 py-1.5 text-[10px] font-bold text-[var(--text-muted)] border-r border-[var(--border-color)] w-12 text-center bg-[var(--bg-elevated)] select-none">#</th>
+              ${columns.map(c => `
+                <th class="px-3 py-1.5 font-semibold text-[var(--text-main)] border-r border-[var(--border-color)] whitespace-nowrap bg-[var(--bg-elevated)]">
+                  <div class="flex items-center justify-between space-x-2">
+                    <span class="text-amber-300 font-bold">${escapeHtml(c)}</span>
+                  </div>
+                </th>
+              `).join('')}
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-[var(--border-color)]/40">
+            ${rows.length === 0 ? `
+              <tr>
+                <td colspan="${columns.length + 1}" class="px-4 py-12 text-center text-[var(--text-muted)] italic">
+                  Abfrage ergab keine Datensätze (0 Zeilen).
+                </td>
+              </tr>
+            ` : rows.map((r, rowIdx) => `
+              <tr class="hover:bg-[var(--bg-hover)] transition-colors ${rowIdx % 2 === 1 ? 'bg-[var(--bg-elevated)]/25' : ''}">
+                <td class="px-2.5 py-1 text-[10px] text-[var(--text-muted)] text-center border-r border-[var(--border-color)] bg-[var(--bg-elevated)]/40 select-none">${rowIdx + 1}</td>
+                ${columns.map(c => {
+    const val = r[c];
+    const isNull = val === null || val === undefined;
+    return `
+                    <td class="px-3 py-1 border-r border-[var(--border-color)] whitespace-nowrap max-w-xs truncate ${isNull ? 'text-gray-500 italic' : 'text-[var(--text-main)]'}" title="${escapeHtml(String(val ?? 'NULL'))}">
+                      ${isNull ? '<span class="opacity-40 select-none">[NULL]</span>' : escapeHtml(String(val))}
+                    </td>
+                  `;
+  }).join('')}
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * 13. IN-PLACE SQL QUERY STUDIO (SQuirreL SQL / DBeaver Style)
  */
 export function renderDatapoolsSqlWizardTemplate({
   pool = null,
   pools = [],
   connections = [],
   selectedConnectionId = null,
-  connMode = 'wizard', // 'wizard', 'saved', 'custom'
-  dbType = 'postgres', // 'postgres', 'mysql', 'sqlite', 'oracle', 'mssql', 'generic'
-  host = 'localhost',
-  port = '5432',
-  database = '',
-  user = 'postgres',
-  password = '',
-  oracleSid = 'XE',
-  filePath = './data.sqlite',
-  customUrl = '',
-  saveProfile = false,
-  profileName = '',
-  testResult = null,
-  isTesting = false,
+  schema = null,
+  isSchemaLoading = false,
+  schemaError = null,
+  expandedTables = true,
+  expandedViews = true,
+  expandedTableColumns = {},
   sqlQuery = '',
   previewData = null,
   isPreviewLoading = false,
-  targetMode = 'current', // 'current' oder 'new'
-  writeMode = 'append',   // 'append' oder 'drop'
+  targetMode = 'current',
+  writeMode = 'append',
   newPoolName = '',
   isImporting = false
 }) {
-  // Live zusammengesetzter Connect-String
-  let liveUrl = '';
-  if (connMode === 'saved') {
-    const saved = connections.find(c => String(c.id) === String(selectedConnectionId));
-    liveUrl = saved ? saved.connection_url : (connections[0]?.connection_url || '');
-  } else if (connMode === 'custom') {
-    liveUrl = customUrl;
-  } else {
-    // Wizard Auto-Assembly
-    const cleanHost = host || 'localhost';
-    const cleanUser = user || '';
-    const cleanPass = password ? encodeURIComponent(password) : '';
-    const authPart = cleanUser ? (cleanPass ? `${cleanUser}:${cleanPass}@` : `${cleanUser}@`) : '';
+  const activeConn = connections.find(c => String(c.id) === String(selectedConnectionId)) || connections[0] || null;
+  const activeConnId = activeConn ? activeConn.id : '';
+  const tables = schema?.tables || [];
+  const views = schema?.views || [];
+  const tableColumns = schema?.table_columns || {};
+  const dialect = schema?.dialect || (activeConn?.db_type || 'postgresql');
 
-    if (dbType === 'postgres') {
-      liveUrl = `postgresql://${authPart}${cleanHost}:${port || '5432'}/${database || 'mydb'}`;
-    } else if (dbType === 'mysql') {
-      liveUrl = `mysql+pymysql://${authPart}${cleanHost}:${port || '3306'}/${database || 'mydb'}`;
-    } else if (dbType === 'sqlite') {
-      liveUrl = `sqlite:///${filePath || './data.sqlite'}`;
-    } else if (dbType === 'oracle') {
-      liveUrl = `oracle+cx_oracle://${authPart}${cleanHost}:${port || '1521'}/?service_name=${oracleSid || 'XE'}`;
-    } else if (dbType === 'mssql') {
-      liveUrl = `mssql+pyodbc://${authPart}${cleanHost}:${port || '1433'}/${database || 'mydb'}?driver=ODBC+Driver+17+for+SQL+Server`;
+  // Dialekt-Icon & Name
+  let dialectIcon = 'database';
+  let dialectBadge = dialect.toUpperCase();
+  if (dialect.includes('postgres')) {
+    dialectIcon = 'database';
+    dialectBadge = 'PostgreSQL';
+  } else if (dialect.includes('mysql')) {
+    dialectBadge = 'MySQL / MariaDB';
+  } else if (dialect.includes('sqlite')) {
+    dialectBadge = 'SQLite';
+  } else if (dialect.includes('oracle')) {
+    dialectBadge = 'Oracle';
+  }
+
+  // Standard-Query Vorschlag
+  let defaultQuery = sqlQuery;
+  if (!defaultQuery) {
+    if (pool && pool.metadata_json && pool.metadata_json.sql_query) {
+      defaultQuery = pool.metadata_json.sql_query;
+    } else if (tables.includes('orders') && tables.includes('customers')) {
+      defaultQuery = `SELECT 
+    c.customer_number,
+    c.first_name,
+    c.last_name,
+    c.email,
+    c.country,
+    o.order_number,
+    o.amount,
+    o.currency,
+    o.status,
+    o.order_date
+FROM customers c
+JOIN orders o ON o.customer_id = c.id
+ORDER BY o.id DESC
+LIMIT 1000;`;
+    } else if (tables.length > 0) {
+      defaultQuery = `SELECT * FROM ${tables[0]} LIMIT 1000;`;
     } else {
-      liveUrl = customUrl || 'postgresql://user:pass@localhost:5432/mydb';
+      defaultQuery = 'SELECT 1 AS status, CURRENT_TIMESTAMP AS server_time;';
     }
   }
 
-  const defaultQuery = sqlQuery || (pool && pool.metadata_json && pool.metadata_json.sql_query 
-    ? pool.metadata_json.sql_query 
-    : 'SELECT id, username, email, created_at FROM users LIMIT 1000;');
-
   return `
     <div class="h-full flex flex-col bg-[var(--bg-main)] text-[var(--text-main)] overflow-hidden select-none">
-      <!-- 1. Header Toolbar (Navigation zurück zur Tabelle) -->
-      <div id="datapools-wizard-header" class="px-5 py-3 border-b border-[var(--border-color)] flex items-center justify-between shrink-0">
+      
+      <!-- 1. Header Toolbar (SQuirreL / DBeaver Studio Header) -->
+      <div id="datapools-wizard-header" class="px-4 py-2.5 border-b border-[var(--border-color)] bg-[var(--bg-elevated)] flex items-center justify-between shrink-0 shadow-sm">
         <div class="flex items-center space-x-3">
-          <button id="btn-wizard-back-to-grid" class="px-2.5 py-1.5 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] text-[var(--text-main)] border border-[var(--border-color)] text-xs font-semibold flex items-center space-x-1.5 transition-colors shadow-sm">
+          <button id="btn-wizard-back-to-grid" class="px-2.5 py-1.5 rounded-lg bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-[var(--text-main)] border border-[var(--border-color)] text-xs font-semibold flex items-center space-x-1.5 transition-colors shadow-sm">
             <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
             <span>Zurück zur Daten-Tabelle</span>
           </button>
+          
           <div class="h-4 w-px bg-[var(--border-color)]"></div>
+
           <div class="flex items-center space-x-2">
             <div class="p-1.5 rounded-lg bg-amber-500/10 text-amber-400 border border-amber-500/20">
-              <i data-lucide="database" class="w-4 h-4"></i>
+              <i data-lucide="${dialectIcon}" class="w-4 h-4"></i>
             </div>
             <div>
-              <h2 class="text-xs font-bold uppercase tracking-wider text-[var(--text-main)]">SQL Testdaten-Import Assistent</h2>
-              <p class="text-[11px] text-[var(--text-muted)]">Geführter Assistent für Connect-Strings, Live-Vorschau & Übernahme in Redis</p>
+              <div class="flex items-center space-x-2">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-[var(--text-main)]">SQL Studio & Query Workbench</h2>
+                <span class="px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 text-[10px] font-mono font-semibold">${escapeHtml(dialectBadge)}</span>
+              </div>
+              <p class="text-[11px] text-[var(--text-muted)]">Interaktive SQL-Workbench mit Objekthierarchie, Live-Abfrage & Übernahme in Redis-Testdatenpools</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Aktiver Verbindungs-Status -->
+        <div class="flex items-center space-x-3 text-xs">
+          ${activeConn ? `
+            <div class="flex items-center space-x-2 px-2.5 py-1 rounded bg-[var(--bg-surface)] border border-[var(--border-color)] font-mono text-[11px]">
+              <span class="w-2 h-2 rounded-full ${schemaError ? 'bg-rose-500' : 'bg-emerald-500 animate-pulse'}"></span>
+              <span class="text-[var(--text-main)] font-semibold truncate max-w-[200px]" title="${escapeHtml(activeConn.name)}">${escapeHtml(activeConn.name)}</span>
+            </div>
+          ` : `
+            <span class="text-rose-400 font-mono text-[11px]">Keine DB-Verbindung</span>
+          `}
+        </div>
+      </div>
+
+      <!-- 2. Hauptbereich: Split Layout (Links: DB-Navigator | Rechts: SQL Editor + Result Grid) -->
+      <div class="flex-1 flex overflow-hidden">
+
+        <!-- ================================================================= -->
+        <!-- LINKER BEREICH: DATENBANK-NAVIGATOR (SQuirreL / DBeaver Tree)     -->
+        <!-- ================================================================= -->
+        <aside class="w-72 md:w-80 border-r border-[var(--border-color)] bg-[var(--bg-sidebar)] flex flex-col shrink-0 overflow-hidden select-none">
+          
+          <!-- Navigator Header -->
+          <div class="p-3 border-b border-[var(--border-color)] bg-[var(--bg-elevated)] space-y-2 shrink-0">
+            <div class="flex items-center justify-between">
+              <span class="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] flex items-center space-x-1.5">
+                <i data-lucide="database" class="w-3.5 h-3.5 text-amber-400"></i>
+                <span>Datenbank-Verbindung</span>
+              </span>
+              <div class="flex items-center space-x-1">
+                <button id="btn-wizard-add-connection" class="p-1 rounded bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] border border-[var(--border-color)] text-[var(--text-main)] hover:text-amber-400 transition-colors" title="Neue Datenbank-Verbindung hinzufügen">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                </button>
+                <button class="btn-wizard-refresh-schema p-1 rounded bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] border border-[var(--border-color)] text-[var(--text-main)] hover:text-amber-400 transition-colors ${isSchemaLoading ? 'animate-spin text-amber-400' : ''}" data-id="${escapeHtml(activeConnId)}" title="Schema aktualisieren">
+                  <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
+            </div>
+
+            <!-- Verbindungsauswahl Dropdown -->
+            <select id="wizard-select-connection" class="w-full bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-lg px-2.5 py-1.5 text-xs text-[var(--text-main)] font-medium focus:outline-none focus:border-amber-500 truncate cursor-pointer shadow-sm">
+              ${connections.length === 0 ? `
+                <option value="">(Keine Verbindungen vorhanden)</option>
+              ` : connections.map(c => `
+                <option value="${escapeHtml(c.id)}" ${String(c.id) === String(activeConnId) ? 'selected' : ''}>
+                  ${escapeHtml(c.name)} (${escapeHtml(c.db_type)})
+                </option>
+              `).join('')}
+            </select>
+            
+            ${activeConn && activeConn.connection_url ? `
+              <div class="text-[10px] font-mono text-[var(--text-muted)] truncate px-1" title="${escapeHtml(activeConn.connection_url)}">
+                ${escapeHtml(activeConn.connection_url.replace(/:[^:@]+@/, ':****@'))}
+              </div>
+            ` : ''}
+          </div>
+
+          <!-- Navigator Baumstruktur (Tabellen, Views & Vorlagen) -->
+          <div class="flex-1 overflow-y-auto p-2 space-y-3">
+            
+            <!-- Lade-Status -->
+            ${isSchemaLoading ? `
+              <div class="p-4 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-color)] text-center text-xs text-[var(--text-muted)] space-y-2">
+                <i data-lucide="refresh-cw" class="w-5 h-5 mx-auto animate-spin text-amber-400"></i>
+                <div>Lade Datenbank-Objekte...</div>
+              </div>
+            ` : schemaError ? `
+              <div class="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs space-y-2">
+                <div class="font-bold flex items-center space-x-1">
+                  <i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i>
+                  <span>Verbindungsfehler</span>
+                </div>
+                <div class="font-mono text-[10px] break-words">${escapeHtml(schemaError)}</div>
+                <button class="btn-wizard-refresh-schema px-2 py-1 rounded bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 font-semibold text-[10px] transition-colors" data-id="${escapeHtml(activeConnId)}">
+                  Erneut versuchen
+                </button>
+              </div>
+            ` : `
+              <!-- 1. TABELLEN ORDNER -->
+              <div class="space-y-1">
+                <div class="btn-toggle-tables flex items-center justify-between px-2 py-1.5 rounded-md hover:bg-[var(--bg-hover)] cursor-pointer text-xs font-semibold text-[var(--text-main)] transition-colors">
+                  <div class="flex items-center space-x-1.5">
+                    <i data-lucide="${expandedTables ? 'chevron-down' : 'chevron-right'}" class="w-3.5 h-3.5 text-[var(--text-muted)]"></i>
+                    <i data-lucide="folder" class="w-3.5 h-3.5 text-amber-400"></i>
+                    <span>Tabellen</span>
+                  </div>
+                  <span class="text-[10px] font-mono text-[var(--text-muted)] bg-[var(--bg-elevated)] px-1.5 py-0.2 rounded border border-[var(--border-color)]">${tables.length}</span>
+                </div>
+
+                ${expandedTables ? `
+                  <div class="pl-4 space-y-0.5 border-l border-[var(--border-color)]/60 ml-3.5 mt-0.5">
+                    ${tables.length === 0 ? `
+                      <div class="px-2 py-1 text-[11px] text-[var(--text-muted)] italic">Keine Tabellen gefunden</div>
+                    ` : tables.map(t => {
+    const cols = tableColumns[t] || [];
+    const isColsExpanded = !!expandedTableColumns[t];
+    return `
+                        <div class="space-y-0.5">
+                          <!-- Tabellenzeile -->
+                          <div class="group flex items-center justify-between px-2 py-1 rounded hover:bg-[var(--bg-hover)] cursor-pointer transition-colors text-xs">
+                            <div class="flex items-center space-x-1.5 truncate flex-1 mr-1">
+                              <button class="btn-toggle-table-cols p-0.5 text-[var(--text-muted)] hover:text-white" data-table="${escapeHtml(t)}" title="Spalten ein-/ausblenden">
+                                <i data-lucide="${isColsExpanded ? 'chevron-down' : 'chevron-right'}" class="w-3 h-3"></i>
+                              </button>
+                              <i data-lucide="table" class="w-3.5 h-3.5 text-indigo-400 shrink-0"></i>
+                              <span class="font-mono text-xs font-medium text-[var(--text-main)] truncate btn-wizard-pick-object" data-name="${escapeHtml(t)}" title="Klicken: In Editor übernehmen">${escapeHtml(t)}</span>
+                            </div>
+                            
+                            <div class="flex items-center space-x-1 shrink-0">
+                              <span class="text-[10px] font-mono text-[var(--text-muted)] bg-[var(--bg-elevated)] px-1 rounded">${cols.length}</span>
+                              <button class="btn-wizard-pick-object opacity-0 group-hover:opacity-100 px-1.5 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-mono text-[9px] font-bold transition-all" data-name="${escapeHtml(t)}" title="SELECT * ausführen">
+                                SELECT
+                              </button>
+                            </div>
+                          </div>
+
+                          <!-- Spalten der Tabelle (bei Klick auf Caret) -->
+                          ${isColsExpanded && cols.length > 0 ? `
+                            <div class="pl-5 space-y-0.5 border-l border-[var(--border-color)]/40 ml-2 py-0.5">
+                              ${cols.map(c => `
+                                <div class="flex items-center justify-between px-1.5 py-0.5 rounded hover:bg-[var(--bg-hover)] text-[11px] font-mono transition-colors">
+                                  <div class="flex items-center space-x-1.5 truncate">
+                                    <span class="text-[10px]">${c.primary_key ? '🔑' : '🔹'}</span>
+                                    <span class="${c.primary_key ? 'text-amber-300 font-bold' : 'text-[var(--text-main)]'} truncate" title="${escapeHtml(c.name)}">${escapeHtml(c.name)}</span>
+                                  </div>
+                                  <span class="text-[9px] text-[var(--text-muted)] uppercase shrink-0">${escapeHtml(c.type.split('(')[0])}</span>
+                                </div>
+                              `).join('')}
+                            </div>
+                          ` : ''}
+                        </div>
+                      `;
+  }).join('')}
+                  </div>
+                ` : ''}
+              </div>
+
+              <!-- 2. VIEWS ORDNER -->
+              <div class="space-y-1">
+                <div class="btn-toggle-views flex items-center justify-between px-2 py-1.5 rounded-md hover:bg-[var(--bg-hover)] cursor-pointer text-xs font-semibold text-[var(--text-main)] transition-colors">
+                  <div class="flex items-center space-x-1.5">
+                    <i data-lucide="${expandedViews ? 'chevron-down' : 'chevron-right'}" class="w-3.5 h-3.5 text-[var(--text-muted)]"></i>
+                    <i data-lucide="eye" class="w-3.5 h-3.5 text-cyan-400"></i>
+                    <span>Views</span>
+                  </div>
+                  <span class="text-[10px] font-mono text-[var(--text-muted)] bg-[var(--bg-elevated)] px-1.5 py-0.2 rounded border border-[var(--border-color)]">${views.length}</span>
+                </div>
+
+                ${expandedViews && views.length > 0 ? `
+                  <div class="pl-4 space-y-0.5 border-l border-[var(--border-color)]/60 ml-3.5 mt-0.5">
+                    ${views.map(v => `
+                      <div class="group flex items-center justify-between px-2 py-1 rounded hover:bg-[var(--bg-hover)] cursor-pointer transition-colors text-xs btn-wizard-pick-object" data-name="${escapeHtml(v)}">
+                        <div class="flex items-center space-x-1.5 truncate">
+                          <i data-lucide="eye" class="w-3 h-3 text-cyan-400"></i>
+                          <span class="font-mono text-xs text-[var(--text-main)] truncate">${escapeHtml(v)}</span>
+                        </div>
+                        <button class="opacity-0 group-hover:opacity-100 px-1 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-mono text-[9px]">SELECT</button>
+                      </div>
+                    `).join('')}
+                  </div>
+                ` : ''}
+              </div>
+
+              <!-- 3. QUICK ABFRAGE-VORLAGEN -->
+              <div class="pt-2 border-t border-[var(--border-color)] space-y-1.5">
+                <span class="px-2 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] flex items-center space-x-1">
+                  <i data-lucide="sparkles" class="w-3 h-3 text-amber-400"></i>
+                  <span>SQL-Vorlagen & Snippets</span>
+                </span>
+
+                <div class="space-y-1">
+                  <button class="btn-sql-template w-full text-left px-2 py-1.5 rounded-lg border border-[var(--border-color)] hover:border-amber-500/40 bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] transition-all flex flex-col space-y-0.5" data-template="join_customers_orders">
+                    <span class="text-xs font-semibold text-amber-300">⚡ 1:n Join (Kunden & Bestellungen)</span>
+                    <span class="text-[10px] text-[var(--text-muted)]">Kombiniert Kundenstammdaten mit 10.000 Orders</span>
+                  </button>
+
+                  <button class="btn-sql-template w-full text-left px-2 py-1.5 rounded-lg border border-[var(--border-color)] hover:border-amber-500/40 bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] transition-all flex flex-col space-y-0.5" data-template="customers_limit">
+                    <span class="text-xs font-semibold text-[var(--text-main)]">📋 Kunden-Stammdaten (Top 1000)</span>
+                    <span class="text-[10px] text-[var(--text-muted)]">SELECT id, customer_number, email, country</span>
+                  </button>
+
+                  <button class="btn-sql-template w-full text-left px-2 py-1.5 rounded-lg border border-[var(--border-color)] hover:border-amber-500/40 bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] transition-all flex flex-col space-y-0.5" data-template="orders_by_status">
+                    <span class="text-xs font-semibold text-[var(--text-main)]">📊 Bestellungen aggregiert nach Status</span>
+                    <span class="text-[10px] text-[var(--text-muted)]">COUNT, SUM(amount), AVG nach Status</span>
+                  </button>
+                </div>
+              </div>
+            `}
+
+          </div>
+        </aside>
+
+        <!-- ================================================================= -->
+        <!-- RECHTER BEREICH: SQL EDITOR & ERGEBNIS-GRID (SQuirreL Workbench)  -->
+        <!-- ================================================================= -->
+        <main class="flex-1 flex flex-col min-w-0 bg-[var(--bg-main)] overflow-hidden">
+          
+          <!-- OBERE HÄLFTE: SQL-EDITOR & TOOLBAR -->
+          <div class="h-[42%] min-h-[190px] max-h-[360px] flex flex-col border-b border-[var(--border-color)] bg-[var(--bg-surface)] shrink-0">
+            
+            <!-- Editor Toolbar -->
+            <div class="px-3 py-2 bg-[var(--bg-elevated)] border-b border-[var(--border-color)] flex items-center justify-between shrink-0">
+              <div class="flex items-center space-x-2">
+                <!-- Haupt-Aktionsbutton: Ausführen -->
+                <button id="btn-wizard-run-preview" class="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs flex items-center space-x-1.5 shadow-sm transition-all active:scale-95 ${isPreviewLoading ? 'opacity-50 pointer-events-none' : ''}">
+                  <i data-lucide="${isPreviewLoading ? 'refresh-cw' : 'play'}" class="w-3.5 h-3.5 ${isPreviewLoading ? 'animate-spin' : ''}"></i>
+                  <span>Query ausführen</span>
+                  <span class="text-[10px] bg-black/20 text-black px-1.5 py-0.2 rounded font-mono font-normal">F9 / ↵</span>
+                </button>
+
+                <div class="h-4 w-px bg-[var(--border-color)]"></div>
+
+                <!-- Schnell-Filter Buttons -->
+                <div class="flex items-center space-x-1 text-xs">
+                  <button class="btn-sql-snippet px-2 py-1 rounded bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] border border-[var(--border-color)] text-[var(--text-muted)] hover:text-[var(--text-main)] font-mono text-[11px]" data-snippet="limit100">
+                    LIMIT 100
+                  </button>
+                  <button class="btn-sql-snippet px-2 py-1 rounded bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] border border-[var(--border-color)] text-[var(--text-muted)] hover:text-[var(--text-main)] font-mono text-[11px]" data-snippet="limit1000">
+                    LIMIT 1000
+                  </button>
+                  <button class="btn-sql-snippet px-2 py-1 rounded bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] border border-[var(--border-color)] text-[var(--text-muted)] hover:text-[var(--text-main)] font-mono text-[11px]" data-snippet="limit10000">
+                    LIMIT 10000
+                  </button>
+                  <button class="btn-sql-snippet px-2 py-1 rounded bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] border border-[var(--border-color)] text-[var(--text-muted)] hover:text-[var(--text-main)] font-mono text-[11px]" data-snippet="count">
+                    COUNT(*)
+                  </button>
+                </div>
+              </div>
+
+              <div class="flex items-center space-x-2">
+                <button id="btn-wizard-clear-sql" class="px-2 py-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-white text-xs flex items-center space-x-1 transition-colors" title="Editor leeren">
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                  <span>Leeren</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Monospace Editor Host (Monaco SQL Editor mit Textarea-Fallback) -->
+            <div class="flex-1 relative bg-[var(--bg-surface)] overflow-hidden">
+              <div id="sql-monaco-host" class="w-full h-full"></div>
+              <textarea 
+                id="wizard-textarea-sql-query" 
+                class="hidden w-full h-full bg-transparent text-amber-300 font-mono text-xs p-2 focus:outline-none leading-relaxed resize-none border-0 select-text"
+                placeholder="-- Schreibe hier deine SQL-Query oder wähle links eine Tabelle/Vorlage aus&#10;SELECT * FROM customers LIMIT 1000;"
+                spellcheck="false"
+              >${escapeHtml(defaultQuery)}</textarea>
+            </div>
+          </div>
+
+          <!-- UNTERE HÄLFTE: ERGEBNIS-GRID & STATUS -->
+          <div class="flex-1 flex flex-col min-h-0 bg-[var(--bg-surface)] overflow-hidden">
+            ${isPreviewLoading ? `
+              <div class="h-full flex flex-col items-center justify-center p-8 space-y-3">
+                <i data-lucide="refresh-cw" class="w-8 h-8 animate-spin text-amber-400"></i>
+                <div class="text-xs font-semibold text-[var(--text-main)]">Führe SQL-Abfrage aus...</div>
+                <p class="text-[11px] text-[var(--text-muted)] font-mono">Lade Daten aus ${escapeHtml(activeConn?.name || 'Datenbank')}</p>
+              </div>
+            ` : previewData ? renderSqlPreviewTable(previewData) : `
+              <div class="h-full flex flex-col items-center justify-center p-8 text-center space-y-3">
+                <div class="w-12 h-12 rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center border border-amber-500/20 shadow-inner">
+                  <i data-lucide="terminal" class="w-6 h-6"></i>
+                </div>
+                <div>
+                  <h4 class="text-xs font-bold uppercase tracking-wider text-[var(--text-main)]">SQuirreL SQL Ergebnis-Bereich</h4>
+                  <p class="text-[11px] text-[var(--text-muted)] max-w-md mt-1">
+                    Klicken Sie auf <strong>"Query ausführen (F9 / Ctrl+Enter)"</strong> oder wählen Sie links eine Tabelle / Vorlage aus, um die ersten Datensätze hier interaktiv zu prüfen.
+                  </p>
+                </div>
+              </div>
+            `}
+          </div>
+
+          <!-- 3. FOOTER: TESTDATEN-POOL ZIEL & IMPORT-AKTION -->
+          <div class="p-3 bg-[var(--bg-elevated)] border-t border-[var(--border-color)] flex flex-wrap items-center justify-between gap-3 shrink-0 shadow-lg select-none">
+            <div class="flex items-center space-x-6 text-xs">
+              
+              <!-- Ziel-Auswahl -->
+              <div class="flex items-center space-x-3 flex-wrap gap-y-2">
+                <span class="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] shrink-0">Ziel-Tabelle:</span>
+                
+                ${pool ? `
+                  <div class="flex items-center space-x-2">
+                    <label class="flex items-center space-x-1.5 cursor-pointer py-1 px-2 rounded hover:bg-[var(--bg-hover)] transition-colors">
+                      <input type="radio" name="wizard_target_mode" value="current" ${targetMode === 'current' ? 'checked' : ''} class="text-emerald-500 cursor-pointer" />
+                      <span class="text-[var(--text-main)] font-semibold">In aktuelle Tabelle &bdquo;${escapeHtml(pool.name)}&ldquo;</span>
+                    </label>
+
+                    <div id="wizard-write-mode-box" class="flex items-center space-x-2 pl-2 border-l border-[var(--border-color)] ${targetMode === 'current' ? '' : 'hidden opacity-50'}">
+                      <label class="flex items-center space-x-1 cursor-pointer text-xs">
+                        <input type="radio" name="wizard_write_mode" value="append" ${writeMode === 'append' ? 'checked' : ''} class="cursor-pointer" />
+                        <span>Anfügen</span>
+                      </label>
+                      <label class="flex items-center space-x-1 cursor-pointer text-xs">
+                        <input type="radio" name="wizard_write_mode" value="drop" ${writeMode === 'drop' ? 'checked' : ''} class="cursor-pointer" />
+                        <span>Ersetzen</span>
+                      </label>
+                    </div>
+                  </div>
+                ` : ''}
+
+                <!-- Option: Als neue Tabelle -->
+                <div class="flex items-center space-x-2 py-1 px-2.5 rounded bg-[var(--bg-surface)] border border-[var(--border-color)] shadow-sm">
+                  <label class="flex items-center space-x-1.5 cursor-pointer">
+                    <input type="radio" name="wizard_target_mode" value="new" ${targetMode === 'new' || !pool ? 'checked' : ''} class="text-emerald-500 cursor-pointer" />
+                    <span class="font-semibold text-xs text-[var(--text-main)]">Als neue Tabelle:</span>
+                  </label>
+
+                  <input 
+                    id="wizard-input-new-pool-name" 
+                    type="text" 
+                    value="${escapeHtml(newPoolName || (tables.length > 0 ? `${tables[0]}_pool` : 'sql_data_pool'))}" 
+                    placeholder="Name der neuen Tabelle..." 
+                    class="bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded px-2.5 py-1 text-xs text-emerald-400 font-mono font-bold focus:outline-none focus:border-emerald-500 w-52 transition-opacity ${targetMode === 'current' && pool ? 'opacity-40 pointer-events-none' : ''}"
+                    title="Geben Sie hier den Namen der neuen Tabelle ein"
+                  />
+                </div>
+
+              </div>
+
+            </div>
+
+            <!-- Import Button -->
+            <button id="btn-wizard-execute-import" class="px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center space-x-2 shadow-lg transition-all active:scale-95 ${isImporting ? 'opacity-50 pointer-events-none' : ''}">
+              <i data-lucide="${isImporting ? 'refresh-cw' : 'download'}" class="w-4 h-4 ${isImporting ? 'animate-spin' : ''}"></i>
+              <span>💾 In Testdaten-Pool übernehmen (Redis)</span>
+            </button>
+          </div>
+
+        </main>
+
+      </div>
+
+    </div>
+  `;
+}
+
+
+/**
+ * 7. LUA SCRIPT BIBLIOTHEK MODAL (User Rule 1 & Rule 4)
+ */
+
+export const LUA_BOILERPLATES = {
+  counter: {
+    name: 'counter',
+    label: 'Atomarer Zähler (Redis INCRBY)',
+    category: 'Zähler & Sequenzen',
+    code: `-- Luprunner Redis Lua Generator: Atomarer Zähler
+-- KEYS[1] = Redis Zähler-Key (z.B. tdm:seq:counter)
+-- ARGV[1] = Präfix (z.B. "CUST-")
+-- ARGV[2] = Schrittweite (z.B. 1)
+
+local key = KEYS[1]
+if not key or key == "" then
+    key = "tdm:lua:default_counter"
+end
+
+local prefix = ARGV[1] or ""
+local step = tonumber(ARGV[2] or 1)
+
+local next_val = redis.call("INCRBY", key, step)
+return prefix .. tostring(next_val)`
+  },
+  token: {
+    name: 'token',
+    label: 'Token & Hash Generator (SHA1)',
+    category: 'Sicherheit & Hashing',
+    code: `-- Luprunner Redis Lua Generator: Eindeutiges Token
+-- KEYS[1] = Optionaler Entitäts-Schlüssel
+-- ARGV[1] = Präfix (z.B. "tok_")
+
+local id = KEYS[1] or "sess"
+local pfx = ARGV[1] or "tok_"
+local time = redis.call("TIME")
+local seed = tostring(time[1]) .. "_" .. tostring(time[2]) .. "_" .. tostring(math.random(1000, 9999))
+local sha = redis.sha1hex(seed .. id)
+
+return pfx .. string.sub(sha, 1, 24)`
+  },
+  picker: {
+    name: 'picker',
+    label: 'Zufallsauswahl aus Werteliste',
+    category: 'Transformationen',
+    code: `-- Luprunner Redis Lua Generator: Zufallsauswahl
+-- ARGV[1] = Komma-separierte Liste von Werten (z.B. "STANDARD,PREMIUM,VIP")
+
+local items_str = ARGV[1] or "STANDARD,PREMIUM,VIP"
+local items = {}
+for item in string.gmatch(items_str, "([^,]+)") do
+    table.insert(items, item)
+end
+
+if #items == 0 then return "NONE" end
+
+local time = redis.call("TIME")
+math.randomseed(tonumber(time[2]))
+local idx = math.random(1, #items)
+
+return items[idx]`
+  },
+  timestamp: {
+    name: 'timestamp',
+    label: 'Dynamischer Zeitstempel mit Offset',
+    category: 'Generatoren',
+    code: `-- Luprunner Redis Lua Generator: Unix Timestamp mit Offset
+-- ARGV[1] = Offset in Sekunden (z.B. 3600 für +1 Stunde, -86400 für gestern)
+
+local offset = tonumber(ARGV[1] or 0)
+local time = redis.call("TIME")
+local current_sec = tonumber(time[1])
+local target_sec = current_sec + offset
+
+return tostring(target_sec)`
+  },
+  blank: {
+    name: 'blank',
+    label: 'Minimaler Boilerplate (Leere Vorlage)',
+    category: 'Generatoren',
+    code: `-- Luprunner Redis Lua Generator
+-- KEYS: Array von Schlüsseln (1-basiert)
+-- ARGV: Array von Argumenten (1-basiert)
+
+local key = KEYS[1]
+local arg = ARGV[1]
+
+-- Eigener Code hier...
+return "custom_val"`
+  }
+};
+
+export function renderLuaTestResultTemplate(testResult = null) {
+  if (!testResult) {
+    return `
+      <div class="text-[11px] text-[var(--text-muted)] italic">
+        Klicken Sie auf &bdquo;Skript in Redis ausführen&ldquo;, um die Rückgabe und Ausführungszeit zu prüfen.
+      </div>
+    `;
+  }
+  const isSuccess = !!testResult.success;
+  const resStr = testResult.result !== null && testResult.result !== undefined ? String(testResult.result) : 'nil';
+  return `
+    <div class="p-2.5 rounded-lg border text-xs font-mono flex items-center justify-between ${isSuccess
+      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+      : 'bg-rose-500/10 border-rose-500/30 text-rose-400'
+    }">
+      <div class="flex items-center space-x-2 truncate">
+        <i data-lucide="${isSuccess ? 'check-circle' : 'alert-triangle'}" class="w-4 h-4 shrink-0"></i>
+        <span class="truncate">
+          ${isSuccess ? `Rückgabewert: <strong>${escapeHtml(resStr)}</strong>` : `Fehler: ${escapeHtml(testResult.error || 'Fehler beim Testlauf')}`}
+        </span>
+      </div>
+      <span class="text-[10px] opacity-80 shrink-0 ml-2 font-mono">${testResult.execution_time_ms || 0} ms</span>
+    </div>
+  `;
+}
+
+export function renderLuaLibraryModalTemplate({
+  scripts = [],
+  activeScript = null,
+  isNew = false,
+  testResult = null,
+  activeCategory = 'Alle',
+  categories = []
+}) {
+  const currentScript = activeScript || (scripts.length > 0 ? scripts[0] : null);
+  const sampleParams = currentScript?.sample_params || { keys: [], argv: [] };
+  const sampleKeys = (sampleParams.keys || []).join(', ');
+  const sampleArgv = (sampleParams.argv || []).join(', ');
+
+  const filteredScripts = activeCategory === 'Alle'
+    ? scripts
+    : scripts.filter(s => s.category === activeCategory);
+
+  return `
+    <div class="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+      <div class="bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl shadow-2xl w-full max-w-6xl h-[88vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+        <!-- MODAL HEADER -->
+        <div class="px-5 py-3 border-b border-[var(--border-color)] bg-[var(--bg-elevated)]/60 flex items-center justify-between shrink-0">
+          <div class="flex items-center space-x-2.5">
+            <div class="w-8 h-8 rounded-lg bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-center text-cyan-400">
+              <i data-lucide="file-code" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <h2 class="text-sm font-bold text-[var(--text-main)] flex items-center space-x-2">
+                <span>Lua-Skript-Bibliothek</span>
+                <span class="text-[10px] font-normal font-mono px-2 py-0.5 rounded bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">Virtuelle Spalten &bull; Redis In-Memory</span>
+              </h2>
+              <p class="text-[11px] text-[var(--text-muted)]">
+                Verwalte, entwickle und teste serverseitige Lua-Generatoren für virtuelle Testdaten-Spalten.
+              </p>
+            </div>
+          </div>
+          <button id="btn-close-lua-modal" class="p-1.5 rounded-lg hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors" title="Schließen">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- MODAL BODY: SPLIT VIEW (Tree links, Editor & Test rechts) -->
+        <div class="flex-1 flex overflow-hidden">
+          <!-- LINKE SPALTE: Baum / Funktionsliste -->
+          <div class="w-72 border-r border-[var(--border-color)] bg-[var(--bg-card)] flex flex-col shrink-0 select-none">
+            <!-- Toolbar & Filter -->
+            <div class="p-3 border-b border-[var(--border-color)] space-y-2">
+              <button id="btn-lua-new-script" class="w-full btn px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs flex items-center justify-center space-x-1.5 shadow-sm transition-colors">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                <span>Neue Funktion schreiben</span>
+              </button>
+
+              <div>
+                <label class="block text-[9px] uppercase font-bold text-[var(--text-muted)] mb-1">Kategorie</label>
+                <select id="select-lua-category-filter" class="w-full bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded px-2 py-1 text-xs text-[var(--text-main)] cursor-pointer">
+                  <option value="Alle" ${activeCategory === 'Alle' ? 'selected' : ''}>Alle Kategorien (${scripts.length})</option>
+                  ${categories.map(cat => `
+                    <option value="${escapeHtml(cat)}" ${activeCategory === cat ? 'selected' : ''}>${escapeHtml(cat)}</option>
+                  `).join('')}
+                </select>
+              </div>
+            </div>
+
+            <!-- Liste der Skripte -->
+            <div class="flex-1 overflow-y-auto p-2 space-y-1">
+              ${filteredScripts.map(s => {
+    const isSelected = (!isNew && currentScript && currentScript.id === s.id);
+    return `
+                  <div 
+                    class="lua-script-item p-2.5 rounded-lg cursor-pointer transition-all border ${isSelected
+        ? 'bg-cyan-500/10 border-cyan-500/40 text-[var(--text-main)] shadow-sm'
+        : 'bg-[var(--bg-surface)]/60 hover:bg-[var(--bg-hover)] border-[var(--border-color)] text-[var(--text-subtle)]'
+      }" 
+                    data-script-id="${escapeHtml(s.id)}"
+                  >
+                    <div class="flex items-center justify-between mb-1">
+                      <span class="font-bold text-xs truncate ${isSelected ? 'text-cyan-400' : 'text-[var(--text-main)]'}">
+                        ${escapeHtml(s.display_name)}
+                      </span>
+                      ${s.is_builtin ? `
+                        <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-purple-500/10 text-purple-400 border border-purple-500/20">Standard</span>
+                      ` : `
+                        <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">Custom</span>
+                      `}
+                    </div>
+                    <div class="flex items-center justify-between text-[10px] text-[var(--text-muted)] font-mono">
+                      <span class="truncate">${escapeHtml(s.name)}</span>
+                      <span class="shrink-0 text-[9px] text-[var(--text-subtle)]">${escapeHtml(s.category)}</span>
+                    </div>
+                  </div>
+                `;
+  }).join('')}
+
+              ${filteredScripts.length === 0 ? `
+                <div class="p-4 text-center text-xs text-[var(--text-muted)]">
+                  Keine Funktionen in dieser Kategorie.
+                </div>
+              ` : ''}
+            </div>
+          </div>
+
+          <!-- RECHTE SPALTE: Editor & Live-Testbereich -->
+          <div class="flex-1 flex flex-col overflow-y-auto bg-[var(--bg-surface)] p-5 space-y-4">
+            ${isNew || currentScript ? `
+              <!-- Metadaten-Kopfbereich -->
+              <div class="panel p-4 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] space-y-3">
+                <div class="flex items-center justify-between border-b border-[var(--border-color)] pb-2.5">
+                  <div class="flex items-center space-x-2">
+                    <i data-lucide="edit-3" class="w-4 h-4 text-cyan-400"></i>
+                    <h3 class="font-bold text-xs text-[var(--text-main)]">
+                      ${isNew ? 'Neue Lua-Funktion erstellen' : `Funktion: ${escapeHtml(currentScript.display_name)}`}
+                    </h3>
+                  </div>
+                  ${currentScript?.is_builtin && !isNew ? `
+                    <span class="text-[10px] text-amber-400 bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded flex items-center space-x-1">
+                      <i data-lucide="shield-check" class="w-3 h-3"></i>
+                      <span>Standard-Funktion (Name gesperrt)</span>
+                    </span>
+                  ` : ''}
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div>
+                    <label class="block text-[10px] uppercase font-bold text-[var(--text-muted)] mb-1">Technischer Name (Bezeichner)</label>
+                    <input 
+                      id="input-lua-name" 
+                      type="text" 
+                      value="${escapeHtml(isNew ? '' : currentScript?.name || '')}" 
+                      placeholder="z.B. custom_luhn_gen" 
+                      ${currentScript?.is_builtin && !isNew ? 'disabled' : ''}
+                      class="field w-full font-mono text-xs ${currentScript?.is_builtin && !isNew ? 'opacity-60 cursor-not-allowed' : ''}"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-[10px] uppercase font-bold text-[var(--text-muted)] mb-1">Anzeigename</label>
+                    <input 
+                      id="input-lua-display-name" 
+                      type="text" 
+                      value="${escapeHtml(isNew ? '' : currentScript?.display_name || '')}" 
+                      placeholder="z.B. Eigene Kreditkartennummer" 
+                      class="field w-full text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-[10px] uppercase font-bold text-[var(--text-muted)] mb-1">Kategorie</label>
+                    <input 
+                      id="input-lua-category" 
+                      type="text" 
+                      list="lua-categories-datalist" 
+                      value="${escapeHtml(isNew ? 'Generatoren' : currentScript?.category || 'Generatoren')}" 
+                      placeholder="Generatoren" 
+                      class="field w-full text-xs"
+                    />
+                    <datalist id="lua-categories-datalist">
+                      <option value="Generatoren">
+                      <option value="Zähler & Sequenzen">
+                      <option value="Transformationen">
+                      <option value="Sicherheit & Hashing">
+                      <option value="Eigene Skripte">
+                    </datalist>
+                  </div>
+                </div>
+
+                <div>
+                  <label class="block text-[10px] uppercase font-bold text-[var(--text-muted)] mb-1">Beschreibung / Dokumentation</label>
+                  <input 
+                    id="input-lua-description" 
+                    type="text" 
+                    value="${escapeHtml(isNew ? '' : currentScript?.description || '')}" 
+                    placeholder="Erkläre kurz Eingaben, KEYS/ARGV und das Rückgabeformat..." 
+                    class="field w-full text-xs"
+                  />
+                </div>
+              </div>
+
+              <!-- Editor & Boilerplate Leiste -->
+              <div class="panel p-4 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] space-y-3 flex-1 flex flex-col">
+                <div class="flex items-center justify-between flex-wrap gap-2">
+                  <div class="flex items-center space-x-2">
+                    <i data-lucide="code" class="w-4 h-4 text-emerald-400"></i>
+                    <span class="font-bold text-xs text-[var(--text-main)]">Lua Script Code</span>
+                    <span class="text-[10px] text-[var(--text-muted)] font-mono">(wird atomar auf Redis EVAL ausgeführt)</span>
+                  </div>
+
+                  <!-- Boilerplate Generator Auswahlliste -->
+                  <div class="flex items-center space-x-2">
+                    <span class="text-[10px] text-[var(--text-muted)]">Boilerplate:</span>
+                    <select id="select-lua-boilerplate" class="bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded px-2 py-1 text-xs text-[var(--text-main)] cursor-pointer">
+                      <option value="counter">Vorlage: Atomarer Zähler (INCRBY)</option>
+                      <option value="token">Vorlage: Token &amp; Hash (SHA1)</option>
+                      <option value="picker">Vorlage: Zufallsauswahl aus Liste</option>
+                      <option value="timestamp">Vorlage: Unix Timestamp mit Offset</option>
+                      <option value="blank">Vorlage: Minimaler Boilerplate</option>
+                    </select>
+                    <button id="btn-lua-apply-boilerplate" class="btn px-2.5 py-1 text-xs bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 rounded font-medium flex items-center space-x-1 transition-colors" title="Fügt die gewählte Vorlage in den Editor ein">
+                      <i data-lucide="copy" class="w-3 h-3"></i>
+                      <span>Boilerplate einfügen</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Der eigentliche Lua Code-Editor -->
+                <div class="flex-1 flex flex-col">
+                  <textarea 
+                    id="input-lua-code" 
+                    spellcheck="false" 
+                    class="w-full h-72 font-mono text-xs p-3.5 bg-[#18181b] text-emerald-300 border border-[var(--border-color)] rounded-lg leading-relaxed focus:outline-none focus:border-cyan-500 shadow-inner resize-y"
+                    placeholder="-- Lua Skriptcode hier eingeben..."
+                  >${escapeHtml(isNew ? LUA_BOILERPLATES.counter.code : currentScript?.script_code || '')}</textarea>
+                </div>
+              </div>
+
+              <!-- Live-Testbereich auf Redis Master -->
+              <div class="panel p-4 rounded-xl border border-[var(--border-color)] bg-[var(--bg-card)] space-y-3">
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center space-x-2">
+                    <i data-lucide="play-circle" class="w-4 h-4 text-cyan-400"></i>
+                    <h4 class="font-bold text-xs text-[var(--text-main)]">Interaktiver Testlauf (Redis Master)</h4>
+                  </div>
+                  <span class="text-[10px] text-[var(--text-muted)] font-mono">Führt das Skript im Testmodus aus</span>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label class="block text-[10px] uppercase font-bold text-[var(--text-muted)] mb-1">KEYS (Komma-separiert)</label>
+                    <input 
+                      id="input-lua-test-keys" 
+                      type="text" 
+                      value="${escapeHtml(sampleKeys)}" 
+                      placeholder="z. B. tdm:seq:counter" 
+                      class="field w-full font-mono text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label class="block text-[10px] uppercase font-bold text-[var(--text-muted)] mb-1">ARGV (Komma-separiert)</label>
+                    <input 
+                      id="input-lua-test-argv" 
+                      type="text" 
+                      value="${escapeHtml(sampleArgv)}" 
+                      placeholder="z. B. CUST-, 1" 
+                      class="field w-full font-mono text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div class="flex items-center justify-between pt-1">
+                  <button id="btn-lua-run-test" class="btn px-4 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-xs flex items-center space-x-1.5 shadow-sm transition-colors">
+                    <i data-lucide="play" class="w-3.5 h-3.5"></i>
+                    <span>Skript in Redis ausführen</span>
+                  </button>
+
+                  <div id="lua-test-result-container" class="flex-1 ml-4">
+                    ${renderLuaTestResultTemplate(testResult)}
+                  </div>
+                </div>
+              </div>
+
+              <!-- Footer Aktionen: Speichern & Löschen -->
+              <div class="flex items-center justify-between pt-2 border-t border-[var(--border-color)]">
+                <div>
+                  ${currentScript && !currentScript.is_builtin && !isNew ? `
+                    <button id="btn-lua-delete" class="btn px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 text-xs font-medium flex items-center space-x-1.5 transition-colors">
+                      <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                      <span>Skript löschen</span>
+                    </button>
+                  ` : ''}
+                </div>
+
+                <div class="flex items-center space-x-2">
+                  <button id="btn-lua-cancel" class="btn px-4 py-1.5 rounded-lg bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] text-[var(--text-main)] border border-[var(--border-color)] text-xs font-medium transition-colors">
+                    Abbrechen
+                  </button>
+                  <button id="btn-lua-save" class="btn px-5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center space-x-1.5 shadow-md transition-colors">
+                    <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                    <span>${isNew ? 'Funktion anlegen' : 'Änderungen speichern'}</span>
+                  </button>
+                </div>
+              </div>
+            ` : `
+              <div class="h-full flex flex-col items-center justify-center text-center p-8 select-none">
+                <i data-lucide="file-code" class="w-12 h-12 text-[var(--text-muted)] mb-3"></i>
+                <h3 class="text-sm font-bold text-[var(--text-main)] mb-1">Kein Lua-Skript ausgewählt</h3>
+                <p class="text-xs text-[var(--text-muted)] max-w-sm mb-4">
+                  Wählen Sie links ein Skript aus oder erstellen Sie eine neue Funktion mit Vorlage.
+                </p>
+                <button id="btn-lua-new-script-empty" class="btn px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs flex items-center space-x-1.5">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                  <span>Neue Funktion anlegen</span>
+                </button>
+              </div>
+            `}
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * 8. IN-PLACE LUA SCRIPT WORKBENCH VIEW (Ohne modale Box, mit Monaco Editor & Aktiven Funktionen)
+ */
+export function renderLuaLibraryViewTemplate({
+  scripts = [],
+  usedScripts = [],
+  activeScript = null,
+  isNew = false,
+  testResult = null,
+  activeCategory = 'Alle',
+  categories = [],
+  searchQuery = ''
+}) {
+  const currentScript = activeScript || (scripts.length > 0 ? scripts[0] : null);
+  const sampleParams = currentScript?.sample_params || { keys: [], argv: [] };
+  const sampleKeys = (sampleParams.keys || []).join(', ');
+  const sampleArgv = (sampleParams.argv || []).join(', ');
+
+  let filteredScripts = activeCategory === 'Alle'
+    ? scripts
+    : scripts.filter(s => s.category === activeCategory);
+
+  if (searchQuery && searchQuery.trim()) {
+    const q = searchQuery.toLowerCase();
+    filteredScripts = filteredScripts.filter(s =>
+      (s.name && s.name.toLowerCase().includes(q)) ||
+      (s.display_name && s.display_name.toLowerCase().includes(q)) ||
+      (s.description && s.description.toLowerCase().includes(q))
+    );
+  }
+
+  return `
+    <div class="h-full flex flex-col bg-[var(--bg-main)] text-[var(--text-main)] overflow-hidden select-none">
+      
+      <!-- 1. Header Toolbar (Workbench Header wie bei SQL Studio) -->
+      <div id="datapools-lua-header" class="px-4 py-2.5 border-b border-[var(--border-color)] bg-[var(--bg-elevated)] flex items-center justify-between shrink-0 shadow-sm">
+        <div class="flex items-center space-x-3">
+          <button id="btn-lua-back-to-grid" class="px-2.5 py-1.5 rounded-lg bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-[var(--text-main)] border border-[var(--border-color)] text-xs font-semibold flex items-center space-x-1.5 transition-colors shadow-sm">
+            <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+            <span>Zurück zur Daten-Tabelle</span>
+          </button>
+          
+          <div class="h-4 w-px bg-[var(--border-color)]"></div>
+
+          <div class="flex items-center space-x-2">
+            <div class="p-1.5 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
+              <i data-lucide="file-code" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <div class="flex items-center space-x-2">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-[var(--text-main)]">Lua-Skript-Bibliothek & Virtuelle Spalten</h2>
+                <span class="px-1.5 py-0.2 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-[10px] font-mono font-semibold">Redis In-Memory</span>
+              </div>
+              <p class="text-[11px] text-[var(--text-muted)]">Verwalte serverseitige Redis-Lua-Generatoren, teste on-the-fly und weise sie virtuellen Spalten zu</p>
             </div>
           </div>
         </div>
 
         <!-- Schnellstatus -->
-        <div class="flex items-center space-x-2 text-[11px] font-mono text-[var(--text-muted)]">
-          <span class="px-2 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-color)] flex items-center space-x-1.5">
-            <span class="w-2 h-2 rounded-full ${testResult && testResult.status === 'CONNECTED' ? 'bg-emerald-500' : 'bg-amber-500'}"></span>
-            <span>${testResult && testResult.status === 'CONNECTED' ? `Verbunden (${testResult.latency_ms}ms)` : 'Keine Verbindung aktiv'}</span>
+        <div class="flex items-center space-x-3 text-xs">
+          <span class="px-2.5 py-1 rounded bg-[var(--bg-surface)] border border-[var(--border-color)] text-[11px] font-mono text-[var(--text-muted)] flex items-center space-x-1.5">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <span>Monaco Lua Editor aktiv</span>
           </span>
         </div>
       </div>
 
-      <!-- 2. Scrollbarer Hauptbereich (3 geführte Schritte direkt in der View) -->
-      <div class="flex-1 overflow-y-auto p-6 space-y-6 max-w-5xl mx-auto w-full">
+      <!-- 2. Hauptbereich: Split Layout (Links: Navigator & Aktive Funktionen | Rechts: Monaco Editor + Testlauf) -->
+      <div class="flex-1 flex overflow-hidden">
 
-        <!-- ========================================================= -->
-        <!-- SCHRITT 1: DATENBANK-VERBINDUNG MIT CONNECTSTRING-ASSISTENT -->
-        <!-- ========================================================= -->
-        <div class="bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl p-5 shadow-sm space-y-4">
-          <div class="flex items-center justify-between border-b border-[var(--border-color)] pb-3">
-            <div class="flex items-center space-x-2">
-              <span class="w-6 h-6 rounded-full bg-amber-500/20 text-amber-400 font-bold text-xs flex items-center justify-center border border-amber-500/30 font-mono">1</span>
-              <h3 class="text-sm font-bold text-[var(--text-main)]">Datenbank-Verbindung auswählen oder zusammenstellen</h3>
-            </div>
-
-            <!-- Modus-Umschalter -->
-            <div class="flex items-center space-x-1 p-0.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] text-xs">
-              <button class="btn-conn-mode px-3 py-1 rounded-md font-medium transition-colors ${connMode === 'wizard' ? 'bg-amber-500 text-black font-semibold shadow-sm' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-mode="wizard">
-                ✨ Assistent (Geführt)
-              </button>
-              <button class="btn-conn-mode px-3 py-1 rounded-md font-medium transition-colors ${connMode === 'saved' ? 'bg-amber-500 text-black font-semibold shadow-sm' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-mode="saved">
-                📂 Gespeichert (${connections.length})
-              </button>
-              <button class="btn-conn-mode px-3 py-1 rounded-md font-medium transition-colors ${connMode === 'custom' ? 'bg-amber-500 text-black font-semibold shadow-sm' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-mode="custom">
-                ⚙️ Freier String
-              </button>
-            </div>
-          </div>
-
-          <!-- Modus A: Geführter Assistent -->
-          ${connMode === 'wizard' ? `
-            <div class="space-y-4">
-              <!-- Datenbank-Typ Auswahlliste (Cards) -->
-              <div>
-                <label class="block text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] mb-2">Wähle deinen Datenbank-Typ:</label>
-                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
-                  <button class="btn-select-db-type p-2.5 rounded-lg border text-left flex flex-col items-center justify-center space-y-1 transition-all ${dbType === 'postgres' ? 'border-amber-500 bg-amber-500/10 text-amber-400 font-bold shadow-sm' : 'border-[var(--border-color)] bg-[var(--bg-elevated)] hover:border-[var(--text-muted)] text-[var(--text-main)]'}" data-db="postgres">
-                    <span class="text-xl">🐘</span>
-                    <span class="text-xs">PostgreSQL</span>
-                    <span class="text-[9px] font-mono text-[var(--text-subtle)]">:5432</span>
-                  </button>
-
-                  <button class="btn-select-db-type p-2.5 rounded-lg border text-left flex flex-col items-center justify-center space-y-1 transition-all ${dbType === 'mysql' ? 'border-amber-500 bg-amber-500/10 text-amber-400 font-bold shadow-sm' : 'border-[var(--border-color)] bg-[var(--bg-elevated)] hover:border-[var(--text-muted)] text-[var(--text-main)]'}" data-db="mysql">
-                    <span class="text-xl">🐬</span>
-                    <span class="text-xs">MySQL</span>
-                    <span class="text-[9px] font-mono text-[var(--text-subtle)]">:3306</span>
-                  </button>
-
-                  <button class="btn-select-db-type p-2.5 rounded-lg border text-left flex flex-col items-center justify-center space-y-1 transition-all ${dbType === 'sqlite' ? 'border-amber-500 bg-amber-500/10 text-amber-400 font-bold shadow-sm' : 'border-[var(--border-color)] bg-[var(--bg-elevated)] hover:border-[var(--text-muted)] text-[var(--text-main)]'}" data-db="sqlite">
-                    <span class="text-xl">📁</span>
-                    <span class="text-xs">SQLite</span>
-                    <span class="text-[9px] font-mono text-[var(--text-subtle)]">Datei</span>
-                  </button>
-
-                  <button class="btn-select-db-type p-2.5 rounded-lg border text-left flex flex-col items-center justify-center space-y-1 transition-all ${dbType === 'oracle' ? 'border-amber-500 bg-amber-500/10 text-amber-400 font-bold shadow-sm' : 'border-[var(--border-color)] bg-[var(--bg-elevated)] hover:border-[var(--text-muted)] text-[var(--text-main)]'}" data-db="oracle">
-                    <span class="text-xl">🏛️</span>
-                    <span class="text-xs">Oracle</span>
-                    <span class="text-[9px] font-mono text-[var(--text-subtle)]">:1521 / SID</span>
-                  </button>
-
-                  <button class="btn-select-db-type p-2.5 rounded-lg border text-left flex flex-col items-center justify-center space-y-1 transition-all ${dbType === 'mssql' ? 'border-amber-500 bg-amber-500/10 text-amber-400 font-bold shadow-sm' : 'border-[var(--border-color)] bg-[var(--bg-elevated)] hover:border-[var(--text-muted)] text-[var(--text-main)]'}" data-db="mssql">
-                    <span class="text-xl">🏢</span>
-                    <span class="text-xs">MS SQL</span>
-                    <span class="text-[9px] font-mono text-[var(--text-subtle)]">:1433</span>
-                  </button>
-
-                  <button class="btn-select-db-type p-2.5 rounded-lg border text-left flex flex-col items-center justify-center space-y-1 transition-all ${dbType === 'generic' ? 'border-amber-500 bg-amber-500/10 text-amber-400 font-bold shadow-sm' : 'border-[var(--border-color)] bg-[var(--bg-elevated)] hover:border-[var(--text-muted)] text-[var(--text-main)]'}" data-db="generic">
-                    <span class="text-xl">⚙️</span>
-                    <span class="text-xs">Andere</span>
-                    <span class="text-[9px] font-mono text-[var(--text-subtle)]">Custom URL</span>
-                  </button>
-                </div>
-              </div>
-
-              <!-- Eingabefelder passend zum Typ -->
-              ${dbType === 'sqlite' ? `
-                <div class="space-y-1">
-                  <label class="text-[11px] font-bold text-[var(--text-muted)]">Lokaler SQLite Dateipfad</label>
-                  <input id="wizard-input-file" type="text" value="${escapeHtml(filePath)}" placeholder="/absolute/pfad/zu/deiner.db oder ./data.sqlite" class="w-full bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-lg px-3 py-2 text-xs text-[var(--text-main)] focus:outline-none focus:border-amber-500 font-mono" />
-                </div>
-              ` : `
-                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-                  <div class="space-y-1">
-                    <label class="text-[11px] font-bold text-[var(--text-muted)]">Server Host / IP</label>
-                    <input id="wizard-input-host" type="text" value="${escapeHtml(host)}" placeholder="localhost oder 192.168.1.10" class="w-full bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-lg px-3 py-2 text-xs text-[var(--text-main)] focus:outline-none focus:border-amber-500 font-mono" />
-                  </div>
-
-                  <div class="space-y-1">
-                    <label class="text-[11px] font-bold text-[var(--text-muted)]">Port</label>
-                    <input id="wizard-input-port" type="text" value="${escapeHtml(port)}" placeholder="5432" class="w-full bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-lg px-3 py-2 text-xs text-[var(--text-main)] focus:outline-none focus:border-amber-500 font-mono" />
-                  </div>
-
-                  <div class="space-y-1">
-                    <label class="text-[11px] font-bold text-[var(--text-muted)]">${dbType === 'oracle' ? 'SID / Service Name' : 'Datenbankname / Schema'}</label>
-                    <input id="${dbType === 'oracle' ? 'wizard-input-sid' : 'wizard-input-db'}" type="text" value="${escapeHtml(dbType === 'oracle' ? oracleSid : database)}" placeholder="${dbType === 'oracle' ? 'XE oder ORCL' : 'shop_db oder testdaten'}" class="w-full bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-lg px-3 py-2 text-xs text-[var(--text-main)] focus:outline-none focus:border-amber-500 font-mono" />
-                  </div>
-
-                  <div class="space-y-1">
-                    <label class="text-[11px] font-bold text-[var(--text-muted)]">Benutzername</label>
-                    <input id="wizard-input-user" type="text" value="${escapeHtml(user)}" placeholder="postgres" class="w-full bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-lg px-3 py-2 text-xs text-[var(--text-main)] focus:outline-none focus:border-amber-500 font-mono" />
-                  </div>
-
-                  <div class="space-y-1 sm:col-span-2 md:col-span-4">
-                    <label class="text-[11px] font-bold text-[var(--text-muted)]">Passwort</label>
-                    <div class="relative">
-                      <input id="wizard-input-pass" type="password" value="${escapeHtml(password)}" placeholder="Passwort der Quell-Datenbank" class="w-full bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-lg px-3 py-2 text-xs text-[var(--text-main)] focus:outline-none focus:border-amber-500 font-mono pr-10" />
-                      <button id="btn-wizard-toggle-pass" type="button" class="absolute right-2.5 top-2 text-[var(--text-muted)] hover:text-[var(--text-main)]" title="Passwort einblenden">
-                        <i data-lucide="eye" class="w-4 h-4"></i>
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              `}
-
-              <!-- Live-Zusammengesetzter Connect-String -->
-              <div class="p-3.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] space-y-2">
-                <div class="flex items-center justify-between text-[11px]">
-                  <span class="font-bold text-[var(--text-muted)] flex items-center space-x-1.5">
-                    <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-400"></i>
-                    <span>Automatisch generierter SQLAlchemy Connect-String:</span>
-                  </span>
-                  <button id="btn-wizard-test-conn" class="px-3 py-1 rounded bg-amber-500 hover:bg-amber-400 text-black font-semibold text-xs flex items-center space-x-1.5 transition-colors shadow-sm ${isTesting ? 'opacity-50 pointer-events-none' : ''}">
-                    <i data-lucide="${isTesting ? 'refresh-cw' : 'zap'}" class="w-3.5 h-3.5 ${isTesting ? 'animate-spin' : ''}"></i>
-                    <span>Verbindung jetzt testen</span>
-                  </button>
-                </div>
-
-                <div class="p-2.5 rounded bg-[var(--bg-surface)] border border-[var(--border-color)] font-mono text-xs text-amber-300 break-all select-all flex items-center justify-between">
-                  <span>${escapeHtml(liveUrl)}</span>
-                  <button id="btn-wizard-copy-url" class="p-1 text-[var(--text-muted)] hover:text-white shrink-0 ml-2" title="URL kopieren">
-                    <i data-lucide="copy" class="w-3.5 h-3.5"></i>
-                  </button>
-                </div>
-
-                <!-- Test-Rückmeldung -->
-                ${testResult ? `
-                  <div class="p-2.5 rounded text-xs font-mono flex items-center space-x-2 ${testResult.status === 'CONNECTED' ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-400' : 'bg-rose-500/10 border border-rose-500/30 text-rose-400'}">
-                    <i data-lucide="${testResult.status === 'CONNECTED' ? 'check-circle' : 'alert-circle'}" class="w-4 h-4 shrink-0"></i>
-                    <span>${escapeHtml(testResult.message)} ${testResult.latency_ms ? `(Latenz: ${testResult.latency_ms}ms)` : ''}</span>
-                  </div>
-                ` : ''}
-
-                <!-- Profil-Speichern Option -->
-                <div class="flex items-center space-x-2 pt-1 border-t border-[var(--border-color)]/60 text-xs text-[var(--text-muted)]">
-                  <label class="flex items-center space-x-1.5 cursor-pointer">
-                    <input id="wizard-checkbox-save-profile" type="checkbox" ${saveProfile ? 'checked' : ''} class="rounded text-amber-500" />
-                    <span>Als Profil für zukünftige Abfragen sichern</span>
-                  </label>
-                  ${saveProfile ? `
-                    <input id="wizard-input-profile-name" type="text" value="${escapeHtml(profileName)}" placeholder="Name des Profils (z. B. Staging Shop)" class="flex-1 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded px-2 py-0.5 text-xs text-[var(--text-main)] font-mono ml-2 focus:outline-none focus:border-amber-500" />
-                  ` : ''}
-                </div>
-              </div>
-            </div>
-          ` : connMode === 'saved' ? `
-            <!-- Modus B: Gespeichertes Profil wählen -->
-            <div class="space-y-3">
-              <div class="space-y-1">
-                <label class="text-[11px] font-bold text-[var(--text-muted)]">Wähle eine gespeicherte Verbindung:</label>
-                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
-                  ${connections.length === 0 ? `
-                    <div class="col-span-full p-4 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] text-center text-[var(--text-muted)] italic text-xs">
-                      Noch keine Profile gespeichert. Nutze den <strong>Connect-Assistenten</strong>, um Verbindungen zu testen und zu sichern.
-                    </div>
-                  ` : connections.map(c => `
-                    <div class="btn-pick-saved-conn p-3 rounded-lg border cursor-pointer transition-all flex flex-col justify-between ${String(c.id) === String(selectedConnectionId) ? 'border-amber-500 bg-amber-500/10' : 'border-[var(--border-color)] bg-[var(--bg-elevated)] hover:border-amber-500/40'}" data-id="${escapeHtml(c.id)}">
-                      <div class="flex items-center justify-between">
-                        <span class="font-bold text-xs text-[var(--text-main)]">${escapeHtml(c.name)}</span>
-                        <span class="px-1.5 py-0.2 rounded bg-indigo-500/10 text-indigo-400 border border-indigo-500/30 text-[9px] font-mono uppercase">${escapeHtml(c.db_type)}</span>
-                      </div>
-                      <div class="font-mono text-[10px] text-[var(--text-muted)] truncate mt-2">${escapeHtml(c.connection_url)}</div>
-                    </div>
-                  `).join('')}
-                </div>
-              </div>
-
-              <!-- Ausgewählte URL & Test -->
-              <div class="p-3 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] flex items-center justify-between text-xs font-mono">
-                <span class="text-amber-300 truncate pr-2">${escapeHtml(liveUrl || 'Kein Profil ausgewählt')}</span>
-                <button id="btn-wizard-test-conn" class="px-3 py-1 rounded bg-amber-500 hover:bg-amber-400 text-black font-semibold text-xs flex items-center space-x-1 shrink-0 ${isTesting ? 'opacity-50 pointer-events-none' : ''}">
-                  <i data-lucide="${isTesting ? 'refresh-cw' : 'zap'}" class="w-3.5 h-3.5 ${isTesting ? 'animate-spin' : ''}"></i>
-                  <span>Testen</span>
-                </button>
-              </div>
-
-              ${testResult ? `
-                <div class="p-2.5 rounded text-xs font-mono flex items-center space-x-2 ${testResult.status === 'CONNECTED' ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-400' : 'bg-rose-500/10 border border-rose-500/30 text-rose-400'}">
-                  <i data-lucide="${testResult.status === 'CONNECTED' ? 'check-circle' : 'alert-circle'}" class="w-4 h-4 shrink-0"></i>
-                  <span>${escapeHtml(testResult.message)} ${testResult.latency_ms ? `(${testResult.latency_ms}ms)` : ''}</span>
-                </div>
-              ` : ''}
-            </div>
-          ` : `
-            <!-- Modus C: Freier String -->
-            <div class="space-y-3">
-              <div class="space-y-1">
-                <label class="text-[11px] font-bold text-[var(--text-muted)]">Freier SQLAlchemy Connect-String</label>
-                <div class="flex items-center space-x-2">
-                  <input id="wizard-input-custom-url" type="text" value="${escapeHtml(customUrl)}" placeholder="postgresql://user:pass@host:5432/dbname" class="flex-1 bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-lg px-3 py-2 text-xs text-[var(--text-main)] focus:outline-none focus:border-amber-500 font-mono" />
-                  <button id="btn-wizard-test-conn" class="px-3 py-2 rounded bg-amber-500 hover:bg-amber-400 text-black font-semibold text-xs flex items-center space-x-1 shrink-0 ${isTesting ? 'opacity-50 pointer-events-none' : ''}">
-                    <i data-lucide="${isTesting ? 'refresh-cw' : 'zap'}" class="w-3.5 h-3.5 ${isTesting ? 'animate-spin' : ''}"></i>
-                    <span>Testen</span>
-                  </button>
-                </div>
-              </div>
-
-              ${testResult ? `
-                <div class="p-2.5 rounded text-xs font-mono flex items-center space-x-2 ${testResult.status === 'CONNECTED' ? 'bg-emerald-500/10 border border-emerald-500/30 text-emerald-400' : 'bg-rose-500/10 border border-rose-500/30 text-rose-400'}">
-                  <i data-lucide="${testResult.status === 'CONNECTED' ? 'check-circle' : 'alert-circle'}" class="w-4 h-4 shrink-0"></i>
-                  <span>${escapeHtml(testResult.message)} ${testResult.latency_ms ? `(${testResult.latency_ms}ms)` : ''}</span>
-                </div>
-              ` : ''}
-            </div>
-          `}
-        </div>
-
-        <!-- ========================================================= -->
-        <!-- SCHRITT 2: SQL-ABFRAGE & LIVE-VORSCHAU                     -->
-        <!-- ========================================================= -->
-        <div class="bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl p-5 shadow-sm space-y-4">
-          <div class="flex items-center justify-between border-b border-[var(--border-color)] pb-3">
-            <div class="flex items-center space-x-2">
-              <span class="w-6 h-6 rounded-full bg-amber-500/20 text-amber-400 font-bold text-xs flex items-center justify-center border border-amber-500/30 font-mono">2</span>
-              <h3 class="text-sm font-bold text-[var(--text-main)]">SQL-Abfrage formulieren & Live-Vorschau prüfen</h3>
-            </div>
-
-            <!-- Vorschau Button -->
-            <button id="btn-wizard-run-preview" class="px-4 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs flex items-center space-x-1.5 shadow transition-colors ${isPreviewLoading ? 'opacity-50 pointer-events-none' : ''}">
-              <i data-lucide="${isPreviewLoading ? 'refresh-cw' : 'play'}" class="w-3.5 h-3.5 ${isPreviewLoading ? 'animate-spin' : ''}"></i>
-              <span>▶ Vorschau ausführen (20 Zeilen)</span>
+        <!-- ================================================================= -->
+        <!-- LINKER BEREICH: FUNKTIONSLISTE & AKTIVE SPALTEN                   -->
+        <!-- ================================================================= -->
+        <aside class="w-72 md:w-80 border-r border-[var(--border-color)] bg-[var(--bg-sidebar)] flex flex-col shrink-0 overflow-hidden select-none">
+          
+          <!-- Navigator Toolbar -->
+          <div class="p-3 border-b border-[var(--border-color)] bg-[var(--bg-elevated)] space-y-2 shrink-0">
+            <button id="btn-lua-new-script" class="w-full px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs flex items-center justify-center space-x-1.5 shadow-sm transition-colors">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span>Neue Funktion schreiben</span>
             </button>
-          </div>
 
-          <!-- Query Editor -->
-          <div class="space-y-2">
-            <textarea 
-              id="wizard-textarea-sql-query" 
-              rows="6" 
-              class="w-full bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded-lg p-3.5 text-xs text-amber-300 font-mono focus:outline-none focus:border-amber-500 leading-relaxed resize-y shadow-inner"
-              placeholder="SELECT customer_id, email, status, balance FROM customers WHERE active = true LIMIT 5000;"
-            >${escapeHtml(defaultQuery)}</textarea>
-
-            <div class="flex items-center justify-between text-[11px] text-[var(--text-muted)] font-mono">
-              <span>Hinweis: Verwenden Sie <code>LIMIT</code> oder <code>WHERE</code> für kontrollierte Lasttest-Datenmengen.</span>
-              <span class="text-[var(--text-subtle)]">Max. 50.000 Zeilen pro Import</span>
-            </div>
-          </div>
-
-          <!-- Vorschau Tabelle -->
-          <div id="wizard-preview-container" class="pt-2">
-            ${previewData ? renderSqlPreviewTable(previewData) : `
-              <div class="p-8 rounded-lg border border-dashed border-[var(--border-color)] bg-[var(--bg-elevated)] text-center text-[var(--text-muted)] space-y-2">
-                <i data-lucide="table" class="w-8 h-8 mx-auto text-[var(--text-subtle)]"></i>
-                <div class="font-medium text-xs text-[var(--text-main)]">Noch keine Datenvorschau geladen</div>
-                <p class="text-[11px] text-[var(--text-muted)] max-w-sm mx-auto">
-                  Klicken Sie auf <strong>"▶ Vorschau ausführen"</strong>, um die Spaltenstruktur und die ersten 20 Datensätze aus der Datenbank zu überprüfen.
-                </p>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[9px] uppercase font-bold text-[var(--text-muted)] mb-1">Kategorie</label>
+                <select id="select-lua-category-filter" class="w-full bg-[var(--bg-surface)] border border-[var(--border-color)] rounded px-2 py-1 text-xs text-[var(--text-main)] cursor-pointer">
+                  <option value="Alle" ${activeCategory === 'Alle' ? 'selected' : ''}>Alle (${scripts.length})</option>
+                  ${categories.map(cat => `
+                    <option value="${escapeHtml(cat)}" ${activeCategory === cat ? 'selected' : ''}>${escapeHtml(cat)}</option>
+                  `).join('')}
+                </select>
               </div>
-            `}
-          </div>
-        </div>
-
-        <!-- ========================================================= -->
-        <!-- SCHRITT 3: ZIEL-TABELLE & IMPORT IN REDIS                 -->
-        <!-- ========================================================= -->
-        <div class="bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-xl p-5 shadow-sm space-y-4">
-          <div class="flex items-center justify-between border-b border-[var(--border-color)] pb-3">
-            <div class="flex items-center space-x-2">
-              <span class="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 font-bold text-xs flex items-center justify-center border border-emerald-500/30 font-mono">3</span>
-              <h3 class="text-sm font-bold text-[var(--text-main)]">Ziel-Tabelle wählen & Daten in Redis übernehmen</h3>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <!-- Option 1: Bestehende Tabelle -->
-            <label class="p-3.5 rounded-lg border cursor-pointer transition-all space-y-2 ${targetMode === 'current' ? 'border-emerald-500 bg-emerald-500/10' : 'border-[var(--border-color)] bg-[var(--bg-elevated)] hover:border-emerald-500/40'} ${!pool ? 'opacity-50 pointer-events-none' : ''}">
-              <div class="flex items-center space-x-2">
-                <input type="radio" name="wizard_target_mode" value="current" ${targetMode === 'current' && pool ? 'checked' : ''} class="text-emerald-500" />
-                <span class="font-bold text-xs text-[var(--text-main)]">In aktuelle Tabelle importieren</span>
-              </div>
-              <div class="pl-5 text-xs text-[var(--text-muted)] font-mono">
-                Tabelle: <strong>${escapeHtml(pool ? pool.name : 'Keine ausgewählt')}</strong>
-              </div>
-              <div class="pl-5 flex items-center space-x-4 pt-1 text-[11px] text-[var(--text-muted)]">
-                <label class="flex items-center space-x-1 cursor-pointer">
-                  <input type="radio" name="wizard_write_mode" value="append" ${writeMode === 'append' ? 'checked' : ''} />
-                  <span>Anfügen (Append)</span>
-                </label>
-                <label class="flex items-center space-x-1 cursor-pointer">
-                  <input type="radio" name="wizard_write_mode" value="drop" ${writeMode === 'drop' ? 'checked' : ''} />
-                  <span>Bestehende Daten ersetzen (Drop)</span>
-                </label>
-              </div>
-            </label>
-
-            <!-- Option 2: Neue Tabelle -->
-            <label class="p-3.5 rounded-lg border cursor-pointer transition-all space-y-2 ${targetMode === 'new' ? 'border-emerald-500 bg-emerald-500/10' : 'border-[var(--border-color)] bg-[var(--bg-elevated)] hover:border-emerald-500/40'}">
-              <div class="flex items-center space-x-2">
-                <input type="radio" name="wizard_target_mode" value="new" ${targetMode === 'new' || !pool ? 'checked' : ''} class="text-emerald-500" />
-                <span class="font-bold text-xs text-[var(--text-main)]">Als neue Tabelle anlegen</span>
-              </div>
-              <div class="pl-5 space-y-1">
+              <div>
+                <label class="block text-[9px] uppercase font-bold text-[var(--text-muted)] mb-1">Suche</label>
                 <input 
-                  id="wizard-input-new-pool-name" 
+                  id="input-lua-search" 
                   type="text" 
-                  value="${escapeHtml(newPoolName)}" 
-                  placeholder="z. B. customer_orders_sql" 
-                  class="w-full bg-[var(--bg-surface)] border border-[var(--border-color)] rounded px-2.5 py-1.5 text-xs text-[var(--text-main)] font-mono focus:outline-none focus:border-emerald-500"
+                  value="${escapeHtml(searchQuery)}" 
+                  placeholder="Filter..." 
+                  class="w-full bg-[var(--bg-surface)] border border-[var(--border-color)] rounded px-2 py-1 text-xs text-[var(--text-main)] font-mono focus:outline-none focus:border-cyan-500"
                 />
               </div>
-            </label>
+            </div>
           </div>
 
-          <!-- Abschluss-Aktion -->
-          <div class="pt-3 border-t border-[var(--border-color)] flex items-center justify-between">
-            <div class="text-[11px] text-[var(--text-muted)] font-mono">
-              Sichert SQL-Query & Verbindung synchron in <code>metadata_json</code>
+          <!-- Scrollbare Liste -->
+          <div class="flex-1 overflow-y-auto p-2 space-y-3">
+            
+            <!-- 1. BEREICH: AKTIV IN VERWENDUNG -->
+            <div class="space-y-1">
+              <div class="flex items-center justify-between px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                <span class="flex items-center space-x-1.5">
+                  <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                  <span>Aktiv in Verwendung</span>
+                </span>
+                <span class="text-[9px] font-mono bg-emerald-500/10 text-emerald-400 px-1.5 py-0.2 rounded border border-emerald-500/20">${usedScripts.length}</span>
+              </div>
+
+              ${usedScripts.length === 0 ? `
+                <div class="px-2 py-1.5 text-[11px] text-[var(--text-muted)] italic bg-[var(--bg-surface)]/40 rounded border border-[var(--border-color)]/40">
+                  Keine virtuellen Spalten aktiv in Verwendung
+                </div>
+              ` : usedScripts.map(u => {
+    const isSelected = (!isNew && currentScript && (currentScript.id === u.id || currentScript.name === u.name));
+    return `
+                  <div 
+                    class="lua-script-item p-2 rounded-lg cursor-pointer transition-all border ${isSelected
+        ? 'bg-cyan-500/10 border-cyan-500/40 text-[var(--text-main)] shadow-sm'
+        : 'bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] border-[var(--border-color)] text-[var(--text-main)]'
+      }" 
+                    data-script-id="${escapeHtml(u.id || '')}"
+                    data-script-name="${escapeHtml(u.name || '')}"
+                  >
+                    <div class="flex items-center justify-between mb-1">
+                      <span class="font-bold text-xs truncate mr-1">${escapeHtml(u.display_name || u.name)}</span>
+                      <span class="text-[9px] font-semibold px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 shrink-0">In Pool</span>
+                    </div>
+                    <div class="text-[10px] font-mono text-[var(--text-muted)] truncate flex items-center space-x-1">
+                      <i data-lucide="database" class="w-3 h-3 text-emerald-400"></i>
+                      <span>${escapeHtml(u.pool_name || '')} &rarr; <strong>${escapeHtml(u.column_name || '')}</strong></span>
+                    </div>
+                  </div>
+                `;
+  }).join('')}
             </div>
 
-            <button id="btn-wizard-execute-import" class="px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center space-x-2 shadow-lg transition-colors ${isImporting ? 'opacity-50 pointer-events-none' : ''}">
-              <i data-lucide="${isImporting ? 'refresh-cw' : 'check-circle'}" class="w-4 h-4 ${isImporting ? 'animate-spin' : ''}"></i>
-              <span>💾 Query in Metadaten sichern & nach Redis übernehmen</span>
+            <!-- 2. BEREICH: BIBLIOTHEK & VORLAGEN -->
+            <div class="space-y-1 pt-2 border-t border-[var(--border-color)]">
+              <div class="flex items-center justify-between px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)]">
+                <span class="flex items-center space-x-1.5">
+                  <i data-lucide="book-open" class="w-3 h-3 text-cyan-400"></i>
+                  <span>Bibliothek & Vorlagen</span>
+                </span>
+                <span class="text-[9px] font-mono bg-[var(--bg-elevated)] text-[var(--text-muted)] px-1.5 py-0.2 rounded border border-[var(--border-color)]">${filteredScripts.length}</span>
+              </div>
+
+              ${filteredScripts.map(s => {
+    const isSelected = (!isNew && currentScript && currentScript.id === s.id);
+    return `
+                  <div 
+                    class="lua-script-item p-2.5 rounded-lg cursor-pointer transition-all border ${isSelected
+        ? 'bg-cyan-500/10 border-cyan-500/40 text-[var(--text-main)] shadow-sm'
+        : 'bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] border-[var(--border-color)] text-[var(--text-main)]'
+      }" 
+                    data-script-id="${escapeHtml(s.id)}"
+                  >
+                    <div class="flex items-center justify-between mb-1">
+                      <span class="font-bold text-xs truncate mr-1">${escapeHtml(s.display_name)}</span>
+                      ${s.is_builtin ? `
+                        <span class="text-[9px] font-mono px-1 py-0.2 rounded bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 shrink-0">Standard</span>
+                      ` : `
+                        <span class="text-[9px] font-mono px-1 py-0.2 rounded bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 shrink-0">Eigene</span>
+                      `}
+                    </div>
+                    <div class="text-[10px] font-mono text-[var(--text-muted)] truncate">${escapeHtml(s.name)}</div>
+                    <div class="flex items-center justify-between mt-1 pt-1 border-t border-[var(--border-color)]/30 text-[9px] text-[var(--text-muted)]">
+                      <span>${escapeHtml(s.category)}</span>
+                    </div>
+                  </div>
+                `;
+  }).join('')}
+            </div>
+
+          </div>
+        </aside>
+
+        <!-- ================================================================= -->
+        <!-- RECHTER BEREICH: MONACO CODE EDITOR & TESTLAUF (KOMPAKT & KEIN SCROLLEN) -->
+        <!-- ================================================================= -->
+        <main class="flex-1 flex flex-col min-w-0 bg-[var(--bg-main)] overflow-hidden">
+          
+          <!-- 1. KOMPAKTE METADATEN- & BOILERPLATE-ZEILE (Einzeilig, kein vertikaler Platzverlust) -->
+          <div class="px-3 py-2 border-b border-[var(--border-color)] bg-[var(--bg-elevated)] shrink-0 flex items-center justify-between gap-2.5 flex-wrap">
+            <div class="flex items-center space-x-2 flex-1 min-w-0">
+              <span class="text-[10px] uppercase font-bold text-[var(--text-muted)] shrink-0">Name:</span>
+              <input 
+                id="input-lua-name" 
+                type="text" 
+                value="${escapeHtml(isNew ? '' : currentScript?.name || '')}" 
+                placeholder="Technischer Name..." 
+                ${currentScript?.is_builtin && !isNew ? 'disabled' : ''}
+                class="w-36 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded px-2 py-1 font-mono text-xs text-[var(--text-main)] focus:outline-none focus:border-cyan-500 ${currentScript?.is_builtin && !isNew ? 'opacity-60 cursor-not-allowed' : ''}"
+                title="Technischer Bezeichner der Lua-Funktion"
+              />
+
+              <span class="text-[10px] uppercase font-bold text-[var(--text-muted)] shrink-0">Titel:</span>
+              <input 
+                id="input-lua-display-name" 
+                type="text" 
+                value="${escapeHtml(isNew ? '' : currentScript?.display_name || '')}" 
+                placeholder="Anzeigename..." 
+                class="w-48 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded px-2 py-1 text-xs text-[var(--text-main)] focus:outline-none focus:border-cyan-500"
+                title="Anzeigename in der Benutzeroberfläche"
+              />
+
+              <span class="text-[10px] uppercase font-bold text-[var(--text-muted)] shrink-0">Kategorie:</span>
+              <input 
+                id="input-lua-category" 
+                type="text" 
+                list="lua-categories-datalist" 
+                value="${escapeHtml(isNew ? 'Generatoren' : currentScript?.category || 'Generatoren')}" 
+                placeholder="Kategorie" 
+                class="w-32 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded px-2 py-1 text-xs text-[var(--text-main)] focus:outline-none focus:border-cyan-500"
+              />
+              <datalist id="lua-categories-datalist">
+                <option value="Generatoren">
+                <option value="Zähler & Sequenzen">
+                <option value="Transformationen">
+                <option value="Sicherheit & Hashing">
+                <option value="Eigene Skripte">
+              </datalist>
+
+              <input 
+                id="input-lua-description" 
+                type="text" 
+                value="${escapeHtml(isNew ? '' : currentScript?.description || '')}" 
+                placeholder="Optionale Beschreibung / Dokumentation..." 
+                class="flex-1 min-w-[140px] bg-[var(--bg-surface)] border border-[var(--border-color)] rounded px-2 py-1 text-xs text-[var(--text-main)] focus:outline-none focus:border-cyan-500"
+                title="Beschreibung / Dokumentation"
+              />
+            </div>
+
+            <!-- Boilerplate & Vorlagen -->
+            <div class="flex items-center space-x-1.5 shrink-0">
+              <span class="text-[10px] text-[var(--text-muted)]">Vorlage:</span>
+              <select id="select-lua-boilerplate" class="bg-[var(--bg-surface)] border border-[var(--border-color)] rounded px-2 py-1 text-xs text-[var(--text-main)] cursor-pointer">
+                <option value="counter">Zähler (INCRBY)</option>
+                <option value="token">Token &amp; Hash</option>
+                <option value="picker">Zufallsauswahl</option>
+                <option value="timestamp">Timestamp</option>
+                <option value="blank">Leere Vorlage</option>
+              </select>
+              <button id="btn-lua-apply-boilerplate" class="px-2 py-1 text-xs bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 rounded font-medium flex items-center space-x-1 transition-colors cursor-pointer" title="Vorlage in Editor laden">
+                <i data-lucide="copy" class="w-3 h-3"></i>
+                <span>Einfügen</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 2. MONACO CODE EDITOR (Füllt dynamisch den gesamten mittleren Bereich ohne Scrollbalken) -->
+          <div class="flex-1 min-h-0 relative bg-[var(--bg-surface)]">
+            <div id="lua-monaco-host" class="w-full h-full"></div>
+            <textarea id="input-lua-code" class="hidden">${escapeHtml(isNew ? LUA_BOILERPLATES.counter.code : currentScript?.script_code || '')}</textarea>
+          </div>
+
+          <!-- 3. KOMPAKTER TESTLAUF- & ERGEBNIS-BEREICH (Immer sichtbar am unteren Rand) -->
+          <div class="border-t border-[var(--border-color)] bg-[var(--bg-elevated)] shrink-0 shadow-md">
+            
+            <!-- Toolbar des Testbereichs -->
+            <div class="px-3 py-1.5 border-b border-[var(--border-color)]/60 bg-[var(--bg-surface)]/50 flex items-center justify-between">
+              <div class="flex items-center space-x-2">
+                <i data-lucide="play-circle" class="w-3.5 h-3.5 text-cyan-400"></i>
+                <span class="font-bold text-[10px] uppercase tracking-wider text-[var(--text-main)]">Interaktiver Testlauf (Redis Master)</span>
+              </div>
+              <button id="btn-lua-run-test" class="px-3.5 py-1 rounded bg-cyan-600 hover:bg-cyan-500 text-white font-semibold text-xs flex items-center space-x-1.5 shadow-sm transition-colors active:scale-95 cursor-pointer">
+                <i data-lucide="play" class="w-3.5 h-3.5"></i>
+                <span>Skript in Redis ausführen</span>
+              </button>
+            </div>
+
+            <!-- Test-Parameter (KEYS & ARGV) und Testergebnis nebeneinander -->
+            <div class="p-2.5 grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
+              
+              <!-- KEYS & ARGV Spalte -->
+              <div class="md:col-span-6 space-y-1.5">
+                <div class="flex items-center space-x-2">
+                  <label class="w-12 text-[10px] font-mono font-bold text-[var(--text-muted)] uppercase shrink-0">KEYS:</label>
+                  <input 
+                    id="input-lua-test-keys" 
+                    type="text" 
+                    value="${escapeHtml(sampleKeys)}" 
+                    placeholder="z. B. tdm:seq:counter, tdm:seq:lock" 
+                    class="flex-1 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded px-2 py-1 font-mono text-xs text-[var(--text-main)] focus:outline-none focus:border-cyan-500"
+                    title="Redis Keys (komma-separiert für mehrere Keys)"
+                  />
+                </div>
+                <div class="flex items-center space-x-2">
+                  <label class="w-12 text-[10px] font-mono font-bold text-[var(--text-muted)] uppercase shrink-0">ARGV:</label>
+                  <input 
+                    id="input-lua-test-argv" 
+                    type="text" 
+                    value="${escapeHtml(sampleArgv)}" 
+                    placeholder="z. B. tok_, 100, true" 
+                    class="flex-1 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded px-2 py-1 font-mono text-xs text-[var(--text-main)] focus:outline-none focus:border-cyan-500"
+                    title="Parameter / Argumente (komma-separiert)"
+                  />
+                </div>
+              </div>
+
+              <!-- Test Result Spalte -->
+              <div class="md:col-span-6">
+                <div id="lua-test-result-container" class="w-full">
+                  ${renderLuaTestResultTemplate(testResult)}
+                </div>
+              </div>
+
+            </div>
+
+            <!-- Footer-Leiste: Löschen, Abbrechen, Speichern -->
+            <div class="px-3 py-1.5 border-t border-[var(--border-color)]/60 bg-[var(--bg-surface)]/80 flex items-center justify-between">
+              <div>
+                ${currentScript && !currentScript.is_builtin && !isNew ? `
+                  <button id="btn-lua-delete" class="px-2.5 py-1 rounded bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 text-xs font-medium flex items-center space-x-1.5 transition-colors cursor-pointer">
+                    <i data-lucide="trash-2" class="w-3 h-3"></i>
+                    <span>Skript löschen</span>
+                  </button>
+                ` : ''}
+              </div>
+
+              <div class="flex items-center space-x-2">
+                <button id="btn-lua-cancel" class="px-3 py-1 rounded bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-[var(--text-muted)] border border-[var(--border-color)] text-xs font-medium transition-colors cursor-pointer">
+                  Abbrechen
+                </button>
+                <button id="btn-lua-save" class="px-4 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs flex items-center space-x-1.5 shadow-sm transition-colors cursor-pointer active:scale-95">
+                  <i data-lucide="save" class="w-3.5 h-3.5"></i>
+                  <span>${isNew ? 'Funktion anlegen' : 'Änderungen speichern'}</span>
+                </button>
+              </div>
+            </div>
+
+          </div>
+
+        </main>
+
+      </div>
+
+    </div>
+  `;
+}
+
+/**
+ * 8. MODAL: DETAILS EINES REZEPTSCHRITTS (INSPECTION & EINZELAUSFÜHRUNG)
+ */
+export function renderRecipeStepDetailModalTemplate({ pool, step }) {
+  const params = step.params || {};
+  const isSql = step.type === 'sql_query';
+  const isLua = step.type === 'lua_generator';
+  const isCsv = step.type === 'csv_import';
+  const isManual = step.type === 'manual_data';
+
+  return `
+    <div class="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-50 p-4 select-none animate-in fade-in duration-150">
+      <div class="bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-lg shadow-2xl w-full max-w-xl flex flex-col max-h-[85vh] overflow-hidden text-[var(--text-main)]">
+        
+        <!-- Header -->
+        <div class="px-4 py-3 border-b border-[var(--border-color)] flex items-center justify-between bg-[var(--bg-elevated)] shrink-0">
+          <div class="flex items-center space-x-2 truncate">
+            <i data-lucide="${isSql ? 'database' : (isLua ? 'zap' : (isCsv ? 'file-text' : 'edit-3'))}" class="w-4 h-4 ${isSql ? 'text-amber-400' : (isLua ? 'text-purple-400' : (isCsv ? 'text-blue-400' : 'text-emerald-400'))}"></i>
+            <h3 class="font-bold text-sm truncate">${escapeHtml(step.title || 'Bauplan-Schritt')}</h3>
+            <span class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-[var(--bg-surface)] text-[var(--text-muted)] border border-[var(--border-color)] uppercase">${escapeHtml(step.type)}</span>
+          </div>
+          <button id="btn-close-step-detail-modal" class="p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-main)] transition-colors">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Body -->
+        <div class="p-4 overflow-y-auto space-y-3 text-xs">
+          <div class="grid grid-cols-2 gap-2 text-[11px] bg-[var(--bg-elevated)]/50 p-2.5 rounded border border-[var(--border-color)]">
+            <div>
+              <span class="text-[var(--text-muted)] block text-[10px] uppercase font-mono">Tabelle:</span>
+              <span class="font-semibold text-emerald-400">${escapeHtml(pool ? pool.name : '-')}</span>
+            </div>
+            <div>
+              <span class="text-[var(--text-muted)] block text-[10px] uppercase font-mono">Zeitstempel:</span>
+              <span class="font-mono text-[var(--text-main)]">${escapeHtml(step.timestamp || '–')}</span>
+            </div>
+          </div>
+
+          ${isSql ? `
+            <div class="space-y-1">
+              <div class="flex items-center justify-between">
+                <label class="text-[10px] font-mono uppercase text-[var(--text-muted)]">SQL Abfrage</label>
+                <span class="text-[10px] text-amber-400 font-mono">Verbindung: ${escapeHtml(params.connection_name || 'DB')}</span>
+              </div>
+              <pre class="bg-black/40 border border-[var(--border-color)] rounded p-2.5 font-mono text-[11px] text-amber-200 overflow-x-auto max-h-48 whitespace-pre-wrap">${escapeHtml(params.sql_query || '')}</pre>
+            </div>
+            <div class="text-[11px] text-[var(--text-muted)]">
+              Import-Modus: <span class="font-mono text-[var(--text-main)]">${escapeHtml(params.mode || 'append')}</span> | Zeilen: <span class="font-mono text-[var(--text-main)]">${params.rows_count || '–'}</span>
+            </div>
+          ` : ''}
+
+          ${isCsv ? `
+            <div class="space-y-1">
+              <label class="text-[10px] font-mono uppercase text-[var(--text-muted)]">Datei & Spalten</label>
+              <div class="bg-black/30 border border-[var(--border-color)] rounded p-2.5 space-y-1">
+                <div>Quelldatei: <span class="font-mono text-blue-300">${escapeHtml(params.source_file || 'Manuell hochgeladen')}</span></div>
+                <div>Trennzeichen: <span class="font-mono text-[var(--text-main)]">${escapeHtml(params.delimiter || ',')}</span></div>
+                <div>Spalten (${(params.headers || []).length}): <span class="font-mono text-emerald-400">${escapeHtml((params.headers || []).join(', '))}</span></div>
+              </div>
+            </div>
+          ` : ''}
+
+          ${isLua ? `
+            <div class="space-y-1">
+              <label class="text-[10px] font-mono uppercase text-[var(--text-muted)]">Generator-Konfiguration</label>
+              <div class="bg-black/30 border border-[var(--border-color)] rounded p-2.5 space-y-1">
+                <div>Ziel-Spalte: <span class="font-mono text-purple-300 font-bold">${escapeHtml(params.column_name || '')}</span></div>
+                <div>Generator-Typ: <span class="font-mono text-emerald-400">${escapeHtml(params.generator_type || '')}</span></div>
+                ${params.generator_config && params.generator_config.lua_script ? `
+                  <div class="pt-1">
+                    <span class="text-[10px] text-[var(--text-muted)] block mb-1">Lua Script:</span>
+                    <pre class="bg-black/50 border border-[var(--border-color)] rounded p-2 font-mono text-[11px] text-cyan-200 max-h-36 overflow-x-auto whitespace-pre-wrap">${escapeHtml(params.generator_config.lua_script)}</pre>
+                  </div>
+                ` : ''}
+              </div>
+            </div>
+          ` : ''}
+
+          ${isManual ? `
+            <div class="space-y-1">
+              <label class="text-[10px] font-mono uppercase text-[var(--text-muted)]">Manuelle Dateneingabe</label>
+              <div class="bg-black/30 border border-[var(--border-color)] rounded p-2.5">
+                <div>Spalte: <span class="font-mono text-emerald-400 font-bold">${escapeHtml(params.column_name || '')}</span></div>
+                <div>Datentyp: <span class="font-mono text-[var(--text-main)]">${escapeHtml(params.data_type || 'reusable')}</span></div>
+                <div>Werteanzahl: <span class="font-mono text-[var(--text-main)]">${params.count || 0}</span></div>
+              </div>
+            </div>
+          ` : ''}
+        </div>
+
+        <!-- Footer -->
+        <div class="px-4 py-2.5 border-t border-[var(--border-color)] bg-[var(--bg-elevated)] flex items-center justify-between shrink-0">
+          <div>
+            ${isSql ? `
+              <button id="btn-step-open-wizard" class="px-2.5 py-1 rounded bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 text-xs font-medium flex items-center space-x-1 transition-colors" data-pool-id="${escapeHtml(pool ? pool.id : '')}" data-step-id="${escapeHtml(step.id)}">
+                <i data-lucide="external-link" class="w-3 h-3"></i>
+                <span>Im SQL Wizard öffnen</span>
+              </button>
+            ` : ''}
+          </div>
+          <div class="flex items-center space-x-2">
+            <button id="btn-close-step-detail" class="px-3 py-1 rounded bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-[var(--text-muted)] border border-[var(--border-color)] text-xs font-medium transition-colors">
+              Schließen
+            </button>
+            <button id="btn-run-step-now" class="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center space-x-1.5 shadow-sm transition-colors cursor-pointer" data-pool-id="${escapeHtml(pool ? pool.id : '')}" data-step-id="${escapeHtml(step.id)}">
+              <i data-lucide="play" class="w-3 h-3"></i>
+              <span>Schritt jetzt erneut ausführen</span>
             </button>
           </div>
         </div>
@@ -2156,6 +3486,5 @@ export function renderDatapoolsSqlWizardTemplate({
     </div>
   `;
 }
-
 
 

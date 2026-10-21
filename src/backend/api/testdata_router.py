@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status, Query
 from sqlalchemy.orm import Session
 
 from src.backend.db.connection import get_db
+from src.backend.db.models import DataPool
 from src.backend.services.testdata_service import TestdataService
 from src.backend.models.testdata_dto import (
     RedisInstanceDTO,
@@ -28,7 +29,13 @@ from src.backend.models.testdata_dto import (
     TestDatabaseConnectionRequest,
     TestDatabaseConnectionResponse,
     PreviewSqlQueryRequest,
-    PreviewSqlQueryResponse
+    PreviewSqlQueryResponse,
+    LuaScriptFunctionDTO,
+    CreateLuaScriptRequest,
+    UpdateLuaScriptRequest,
+    TestLuaScriptRequest,
+    TestLuaScriptResponse,
+    UpdateColumnGeneratorRequest
 )
 
 router = APIRouter(prefix="/api/v1/tdm", tags=["Test Data Management"])
@@ -108,11 +115,59 @@ def update_pool(pool_id: uuid.UUID, req: UpdateDataPoolRequest, db: Session = De
 
 
 @router.delete("/pools/{pool_id}")
-def delete_pool(pool_id: uuid.UUID, db: Session = Depends(get_db)):
-    success = TestdataService.delete_pool(db, pool_id)
+def delete_pool(
+    pool_id: uuid.UUID,
+    permanent: bool = Query(False),
+    db: Session = Depends(get_db)
+):
+    success = TestdataService.delete_pool(db, pool_id, permanent=permanent)
     if not success:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Pool nicht gefunden.")
-    return {"status": "ok", "message": "Pool gelöscht."}
+    return {"status": "ok", "message": "Pool gelöscht (Bauplan archiviert)." if not permanent else "Pool endgültig gelöscht."}
+
+
+# ==========================================
+# 2.1 REZEPTE & HISTORIE (REBUILD)
+# ==========================================
+
+@router.get("/recipes", response_model=List[DataPoolDTO])
+def list_recipes(project_id: Optional[uuid.UUID] = Query(None), db: Session = Depends(get_db)):
+    """Liefert alle archivierten / gelöschten Tabellen-Rezepte für Historie und Rebuild."""
+    return TestdataService.list_recipes(db, project_id=project_id)
+
+
+@router.post("/pools/{pool_id}/rebuild")
+def rebuild_pool(pool_id: uuid.UUID, db: Session = Depends(get_db)):
+    """Baut eine gelöschte oder bestehende Tabelle anhand ihres Bauplans sequentiell in Redis wieder auf."""
+    try:
+        return TestdataService.rebuild_pool(db, pool_id)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.post("/pools/{pool_id}/steps/{step_id}/run")
+def run_recipe_step(pool_id: uuid.UUID, step_id: str, db: Session = Depends(get_db)):
+    """Führt einen einzelnen Rezeptschritt gezielt erneut aus."""
+    try:
+        return TestdataService.run_recipe_step(db, pool_id, step_id)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.delete("/recipes")
+def clear_recipe_history(project_id: Optional[uuid.UUID] = Query(None), db: Session = Depends(get_db)):
+    """Löscht alle archivierten Rezepte endgültig aus der Datenbank."""
+    count = TestdataService.clear_recipe_history(db, project_id=project_id)
+    return {"status": "ok", "deleted_count": count}
+
+
+@router.delete("/recipes/{pool_id}")
+def delete_recipe_permanent(pool_id: uuid.UUID, db: Session = Depends(get_db)):
+    """Löscht einen einzelnen archivierten Bauplan endgültig."""
+    success = TestdataService.delete_recipe_permanent(db, pool_id)
+    if not success:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Rezept nicht gefunden.")
+    return {"status": "ok"}
 
 
 # ==========================================
@@ -138,6 +193,22 @@ def rename_column(
     try:
         col = TestdataService.rename_column(db, pool_id, column_name, req.new_column_name)
         return {"status": "ok", "old_name": column_name, "new_name": col.column_name}
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.put("/pools/{pool_id}/columns/{column_name}/generator")
+def update_column_generator(
+    pool_id: uuid.UUID,
+    column_name: str,
+    req: UpdateColumnGeneratorRequest,
+    db: Session = Depends(get_db)
+):
+    try:
+        col = TestdataService.update_column_generator(
+            db, pool_id, column_name, req.generator_type or "custom_lua", req.generator_config or {}
+        )
+        return {"status": "ok", "column_name": col.column_name, "generator_type": col.generator_type}
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
@@ -231,17 +302,19 @@ def delete_column_value(
 @router.post("/pools/{pool_id}/import/csv")
 def import_csv(pool_id: uuid.UUID, req: ImportCsvRequest, db: Session = Depends(get_db)):
     try:
+        effective_mode = req.import_mode or req.mode or "append"
         res = TestdataService.import_csv(
             db,
             pool_id=pool_id,
             csv_content=req.csv_content,
             delimiter=req.delimiter,
-            mode=req.mode or "append",
+            mode=effective_mode,
             has_header=req.has_header if req.has_header is not None else True,
             new_pool_name=req.new_pool_name,
             scope=req.scope or "shared",
             target_script_name=req.target_script_name,
-            column_types=req.column_types
+            column_types=req.column_types,
+            source_file=req.source_file
         )
         return res
     except ValueError as e:
@@ -256,17 +329,19 @@ def import_csv_new_pool(req: ImportCsvRequest, db: Session = Depends(get_db)):
     try:
         if not req.new_pool_name:
             raise ValueError("Name der neuen Tabelle erforderlich.")
+        effective_mode = req.import_mode or req.mode or "append"
         res = TestdataService.import_csv(
             db,
             pool_id=None,
             csv_content=req.csv_content,
             delimiter=req.delimiter,
-            mode="append",
+            mode=effective_mode,
             has_header=req.has_header if req.has_header is not None else True,
             new_pool_name=req.new_pool_name,
             scope=req.scope or "shared",
             target_script_name=req.target_script_name,
-            column_types=req.column_types
+            column_types=req.column_types,
+            source_file=req.source_file
         )
         return res
     except ValueError as e:
@@ -327,6 +402,19 @@ def delete_db_connection(connection_id: uuid.UUID, db: Session = Depends(get_db)
 def test_db_connection(req: TestDatabaseConnectionRequest):
     """Testet einen Connect String (Ping / Dialect-Check)."""
     return TestdataService.test_db_connection(req.connection_url)
+
+
+@router.post("/connections/schema")
+def get_connection_schema(req: Dict[str, Any], db: Session = Depends(get_db)):
+    """Gibt Tabellen und Views einer DB-Verbindung für den Schema-Baum zurück."""
+    conn_url = req.get("connection_url")
+    conn_id_raw = req.get("connection_id")
+    conn_id = uuid.UUID(conn_id_raw) if conn_id_raw else None
+    try:
+        return TestdataService.get_connection_schema(db, connection_url=conn_url, connection_id=conn_id)
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
 
 
 @router.post("/sql/preview", response_model=PreviewSqlQueryResponse)
@@ -502,4 +590,60 @@ def get_next_virtual_value(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
+
+# ==========================================
+# 7. LUA SCRIPT BIBLIOTHEK
+# ==========================================
+
+@router.get("/lua-scripts", response_model=List[LuaScriptFunctionDTO])
+def list_lua_scripts(
+    category: Optional[str] = Query(None, description="Filter nach Kategorie"),
+    db: Session = Depends(get_db)
+):
+    """Gibt alle verfügbaren Lua-Skripte für virtuelle Spalten zurück."""
+    return TestdataService.list_lua_scripts(db, category=category)
+
+
+@router.get("/lua-scripts/{script_id}", response_model=LuaScriptFunctionDTO)
+def get_lua_script(script_id: uuid.UUID, db: Session = Depends(get_db)):
+    """Gibt Details zu einem spezifischen Lua-Skript zurück."""
+    try:
+        return TestdataService.get_lua_script(db, script_id)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+@router.post("/lua-scripts", response_model=LuaScriptFunctionDTO, status_code=status.HTTP_201_CREATED)
+def create_lua_script(req: CreateLuaScriptRequest, db: Session = Depends(get_db)):
+    """Erstellt eine neue Lua-Funktion in der Bibliothek."""
+    try:
+        return TestdataService.create_lua_script(db, req)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.put("/lua-scripts/{script_id}", response_model=LuaScriptFunctionDTO)
+def update_lua_script(script_id: uuid.UUID, req: UpdateLuaScriptRequest, db: Session = Depends(get_db)):
+    """Aktualisiert ein bestehendes Lua-Skript."""
+    try:
+        return TestdataService.update_lua_script(db, script_id, req)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.delete("/lua-scripts/{script_id}")
+def delete_lua_script(script_id: uuid.UUID, db: Session = Depends(get_db)):
+    """Löscht ein benutzerdefiniertes Lua-Skript."""
+    try:
+        TestdataService.delete_lua_script(db, script_id)
+        return {"status": "success", "message": "Lua-Skript erfolgreich gelöscht."}
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+
+@router.post("/lua-scripts/test", response_model=TestLuaScriptResponse)
+def test_lua_script(req: TestLuaScriptRequest, db: Session = Depends(get_db)):
+    """Testet die Ausführung eines Lua-Skripts interaktiv direkt auf dem Redis Master."""
+    return TestdataService.test_lua_script(db, req)
 

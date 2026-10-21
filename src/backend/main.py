@@ -66,6 +66,8 @@ from src.backend.api.testdata_router import router as testdata_router
 from src.backend.api.loadtest_router import router as loadtest_router
 from src.backend.api.git_router import router as git_router
 from src.backend.api.release_router import router as release_router
+from src.backend.api.user_admin_router import router as user_admin_router
+from src.backend.api.reservation_router import router as reservation_router
 app.include_router(auth_router)
 app.include_router(project_router)
 app.include_router(settings_router)
@@ -81,6 +83,8 @@ app.include_router(testdata_router)
 app.include_router(loadtest_router)
 app.include_router(git_router)
 app.include_router(release_router)
+app.include_router(user_admin_router)
+app.include_router(reservation_router)
 
 # Neue Tabellen und Spalten automatisch anlegen
 try:

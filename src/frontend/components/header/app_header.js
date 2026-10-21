@@ -7,8 +7,13 @@ import { HelpModal } from './help_modal.js';
  * Trennung nach Option A: Reiner Controller ohne inline HTML-Markup.
  */
 export class AppHeader {
-  constructor(onThemeToggle) {
+  constructor(onThemeToggle, onNavBack, onNavForward, onOpenCommandPalette) {
     this.onThemeToggle = onThemeToggle;
+    this.onNavBack = onNavBack;
+    this.onNavForward = onNavForward;
+    this.onOpenCommandPalette = onOpenCommandPalette;
+    this.canGoBack = false;
+    this.canGoForward = false;
     this.activeProject = null;
     this.currentUser = null;
     this.toastTimer = null;
@@ -35,11 +40,22 @@ export class AppHeader {
     this.container.innerHTML = renderAppHeaderTemplate({
       projectName,
       engineType,
-      isDark
+      isDark,
+      canGoBack: this.canGoBack,
+      canGoForward: this.canGoForward
     });
 
     if (window.lucide) window.lucide.createIcons();
     this.bindEvents();
+  }
+
+  setNavState(canGoBack, canGoForward) {
+    this.canGoBack = Boolean(canGoBack);
+    this.canGoForward = Boolean(canGoForward);
+    const backBtn = this.container?.querySelector('#header-btn-nav-back');
+    const fwdBtn = this.container?.querySelector('#header-btn-nav-forward');
+    if (backBtn) backBtn.disabled = !this.canGoBack;
+    if (fwdBtn) fwdBtn.disabled = !this.canGoForward;
   }
 
   setProject(project) {
@@ -133,6 +149,29 @@ export class AppHeader {
 
   bindEvents() {
     if (!this.container) return;
+
+    // Navigation Buttons (Zurück / Vorwärts)
+    const btnNavBack = this.container.querySelector('#header-btn-nav-back');
+    if (btnNavBack) {
+      btnNavBack.onclick = () => {
+        if (this.onNavBack) this.onNavBack();
+      };
+    }
+
+    const btnNavForward = this.container.querySelector('#header-btn-nav-forward');
+    if (btnNavForward) {
+      btnNavForward.onclick = () => {
+        if (this.onNavForward) this.onNavForward();
+      };
+    }
+
+    // Command Palette Klick
+    const btnCmdPalette = this.container.querySelector('#header-btn-command-palette');
+    if (btnCmdPalette) {
+      btnCmdPalette.onclick = () => {
+        if (this.onOpenCommandPalette) this.onOpenCommandPalette();
+      };
+    }
 
     // Theme Switcher
     const btnTheme = this.container.querySelector('#header-btn-theme');

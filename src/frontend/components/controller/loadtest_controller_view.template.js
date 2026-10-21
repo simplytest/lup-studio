@@ -94,7 +94,7 @@ export function getPresetBadge(type) {
 /**
  * Erzeugt einen interaktiven, pixelgenauen SVG-Lastkurven-Graphen
  */
-export function renderSvgLoadCurve(stages = [], targetVus = 100, durationMinutes = 15, isTps = false) {
+export function renderSvgLoadCurve(stages = [], targetVus = 100, durationMinutes = 15, isTps = false, sumStages = null, activeCurveTitle = null) {
   const width = 760;
   const height = 220;
   const padLeft = 60;
@@ -104,12 +104,33 @@ export function renderSvgLoadCurve(stages = [], targetVus = 100, durationMinutes
   const graphWidth = width - padLeft - padRight;
   const graphHeight = height - padTop - padBottom;
 
+  const parseSec = (st) => {
+    if (typeof st.duration_seconds === 'number' && !isNaN(st.duration_seconds) && st.duration_seconds > 0) {
+      return st.duration_seconds;
+    }
+    const v = String(st.duration_str || st.duration || '2m').trim().toLowerCase();
+    if (v.endsWith('s')) return parseInt(v, 10) || 60;
+    if (v.endsWith('m')) return (parseInt(v, 10) || 1) * 60;
+    if (v.endsWith('h')) return (parseInt(v, 10) || 1) * 3600;
+    return parseInt(v, 10) || 60;
+  };
+
+  const parseVus = (st) => {
+    if (st.target_vus !== undefined && st.target_vus !== null) return parseInt(st.target_vus, 10) || 0;
+    if (st.target !== undefined && st.target !== null) return parseInt(st.target, 10) || 0;
+    return 0;
+  };
+
   // Gesamtdauer in Sekunden
-  let totalSeconds = stages.reduce((acc, s) => acc + (parseInt(s.duration_seconds, 10) || 0), 0);
+  let totalSeconds = stages.reduce((acc, s) => acc + parseSec(s), 0);
   if (totalSeconds <= 0) totalSeconds = (durationMinutes || 15) * 60;
 
-  // Höchste VU / TPS Zahl
-  let maxVal = stages.reduce((acc, s) => Math.max(acc, parseInt(s.target_vus, 10) || 0), 0);
+  // Höchste VU / TPS Zahl (auch Summe berücksichtigen)
+  let maxVal = stages.reduce((acc, s) => Math.max(acc, parseVus(s)), 0);
+  if (sumStages && sumStages.length > 0) {
+    const sMax = sumStages.reduce((acc, s) => Math.max(acc, parseVus(s)), 0);
+    if (sMax > maxVal) maxVal = sMax;
+  }
   if (maxVal <= 0) maxVal = targetVus || 100;
   const yMax = Math.ceil(maxVal * 1.15) || 10;
 
@@ -120,8 +141,8 @@ export function renderSvgLoadCurve(stages = [], targetVus = 100, durationMinutes
   ];
 
   stages.forEach((st, idx) => {
-    const sec = parseInt(st.duration_seconds, 10) || 0;
-    const vus = parseInt(st.target_vus, 10) || 0;
+    const sec = parseSec(st);
+    const vus = parseVus(st);
     currentSec += sec;
     const x = padLeft + (currentSec / totalSeconds) * graphWidth;
     const y = padTop + graphHeight - (vus / yMax) * graphHeight;
@@ -137,6 +158,22 @@ export function renderSvgLoadCurve(stages = [], targetVus = 100, durationMinutes
 
   const pathD = points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
   const areaD = `${pathD} L ${points[points.length - 1].x.toFixed(1)} ${(padTop + graphHeight).toFixed(1)} L ${padLeft} ${(padTop + graphHeight).toFixed(1)} Z`;
+
+  // Berechne ggf. Readonly-Summenkurve
+  let sumPathD = '';
+  if (sumStages && sumStages.length > 0) {
+    let sCurrentSec = 0;
+    const sPoints = [{ x: padLeft, y: padTop + graphHeight }];
+    sumStages.forEach(st => {
+      const sec = parseSec(st);
+      const vus = parseVus(st);
+      sCurrentSec += sec;
+      const x = padLeft + (sCurrentSec / totalSeconds) * graphWidth;
+      const y = padTop + graphHeight - (vus / yMax) * graphHeight;
+      sPoints.push({ x, y });
+    });
+    sumPathD = sPoints.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(' ');
+  }
 
   // Grid Lines Y
   const yTicks = [0, 0.25, 0.5, 0.75, 1.0].map(ratio => {
@@ -161,27 +198,48 @@ export function renderSvgLoadCurve(stages = [], targetVus = 100, durationMinutes
     `;
   }).join('');
 
-  // Interactive Dots
-  const dots = points.slice(1).map(p => `
-    <g class="cursor-pointer group" data-stage-index="${p.stage - 1}">
-      <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4.5" fill="#38bdf8" stroke="#0f172a" stroke-width="2" class="transition-all hover:scale-150 hover:fill-amber-400" />
-      <text x="${p.x.toFixed(1)}" y="${(p.y - 10).toFixed(1)}" fill="#38bdf8" font-size="10" font-weight="600" text-anchor="middle" class="opacity-90 select-none">${p.vus} ${isTps ? 'TPS' : 'VUs'}</text>
+  // Interaktive Punkte (ohne wegspringende CSS-Transformationen)
+  const dots = points.slice(1).map((p, idx) => `
+    <g class="curve-point-group cursor-grab active:cursor-grabbing select-none" data-stage-index="${idx}" transform="translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})">
+      <!-- Große transparente Hit-Area für komfortables Greifen -->
+      <circle cx="0" cy="0" r="16" fill="transparent" class="cursor-grab active:cursor-grabbing" />
+      <!-- Sichtbarer Punkt mit dezentem Leuchten -->
+      <circle cx="0" cy="0" r="5.5" fill="#38bdf8" stroke="#0f172a" stroke-width="2" class="point-circle transition-colors hover:fill-amber-400 hover:stroke-white" />
+      <!-- Textlabel über dem Punkt -->
+      <text x="0" y="-10" fill="#38bdf8" font-size="10" font-weight="700" text-anchor="middle" class="point-label select-none pointer-events-none drop-shadow">${p.vus} ${isTps ? 'TPS' : 'VUs'}</text>
     </g>
   `).join('');
 
   return `
     <div class="relative w-full overflow-hidden bg-[var(--bg-card)] rounded-lg border border-[var(--border-color)] p-4 shadow-inner">
-      <div class="flex items-center justify-between text-xs text-[var(--text-muted)] mb-2 px-1">
-        <span class="font-semibold flex items-center gap-1.5 text-[var(--text-main)]">
-          <i data-lucide="activity" class="w-4 h-4 text-sky-400"></i>
-          Szenario-Lastkurve (Visualisierung)
-        </span>
-        <span class="text-[11px] font-mono bg-sky-500/10 text-sky-400 px-2 py-0.5 rounded border border-sky-500/20">
-          Peak: ${maxVal} ${isTps ? 'TPS' : 'VUs'} • Gesamtdauer: ${Math.round(totalSeconds / 60)} min
-        </span>
+      <div class="flex items-center justify-between text-xs text-[var(--text-muted)] mb-2 px-1 flex-wrap gap-2">
+        <div class="flex items-center gap-2">
+          <span class="font-semibold flex items-center gap-1.5 text-[var(--text-main)]">
+            <i data-lucide="activity" class="w-4 h-4 text-sky-400"></i>
+            Szenario-Lastkurve (Interaktiver Timeline-Graph)
+          </span>
+          <span class="text-[10px] text-[var(--text-subtle)] bg-[var(--bg-elevated)] px-2 py-0.5 rounded border border-[var(--border-color)]">
+            🖱️ Punkte ziehen (VUs &amp; Zeit) • Klick in Fläche fügt Stufe ein
+          </span>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap">
+          ${sumPathD ? `
+            <span class="flex items-center gap-1 text-[10px] text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 font-mono">
+              <span class="w-3 h-0.5 border-t-2 border-dashed border-amber-400 inline-block"></span>
+              <span>Summenkurve (Readonly)</span>
+            </span>
+          ` : ''}
+          <span class="flex items-center gap-1 text-[10px] text-sky-400 bg-sky-500/10 px-2 py-0.5 rounded border border-sky-500/20 font-mono">
+            <span class="w-3 h-0.5 bg-sky-400 inline-block"></span>
+            <span>${escapeHtml(activeCurveTitle || 'Aktive Kurve')}</span>
+          </span>
+          <span class="text-[11px] font-mono bg-sky-500/10 text-sky-400 px-2 py-0.5 rounded border border-sky-500/20">
+            Peak: ${maxVal} ${isTps ? 'TPS' : 'VUs'} • Gesamtdauer: ${Math.round(totalSeconds / 60)} min
+          </span>
+        </div>
       </div>
       <div class="w-full overflow-x-auto">
-        <svg viewBox="0 0 ${width} ${height}" class="w-full h-auto text-[var(--text-main)] select-none">
+        <svg id="loadtest-curve-svg" viewBox="0 0 ${width} ${height}" class="w-full h-auto text-[var(--text-main)] select-none">
           <defs>
             <linearGradient id="loadCurveGrad" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.45" />
@@ -200,12 +258,33 @@ export function renderSvgLoadCurve(stages = [], targetVus = 100, durationMinutes
           <text x="${padLeft + graphWidth / 2}" y="${height - 4}" fill="currentColor" fill-opacity="0.5" font-size="10" text-anchor="middle" font-weight="500">
             Testlauf-Zeit (Minuten)
           </text>
+
+          <!-- Klick-Oberfläche zum Hinzufügen neuer Punkte in der Kurve -->
+          <rect id="curve-add-point-surface" x="${padLeft}" y="${padTop}" width="${graphWidth}" height="${graphHeight}" fill="transparent" class="cursor-crosshair" />
+
+          ${sumPathD ? `
+            <!-- Readonly Summenkurve aller Skripte (gestrichelt) -->
+            <path id="curve-sum-line-path" d="${sumPathD}" fill="none" stroke="#f59e0b" stroke-width="2" stroke-dasharray="5,4" opacity="0.8" />
+          ` : ''}
+
           <!-- Area Gradient -->
-          <path d="${areaD}" fill="url(#loadCurveGrad)" />
+          <path id="curve-area-path" d="${areaD}" fill="url(#loadCurveGrad)" />
           <!-- Kurvenlinie -->
-          <path d="${pathD}" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
-          <!-- Stage Dots -->
-          ${dots}
+          <path id="curve-line-path" d="${pathD}" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+
+          <!-- Interaktive Stage Dots -->
+          <g id="curve-dots-container">
+            ${dots}
+          </g>
+
+          <!-- Dynamischer Hover/Drag Indicator mit Fadenkreuz & Tooltip -->
+          <g id="curve-hover-indicator" class="pointer-events-none opacity-0 transition-opacity">
+            <line id="curve-guide-x" x1="0" y1="${padTop}" x2="0" y2="${padTop + graphHeight}" stroke="#fbbf24" stroke-dasharray="3,3" stroke-width="1.5" />
+            <line id="curve-guide-y" x1="${padLeft}" y1="0" x2="${width - padRight}" y2="0" stroke="#fbbf24" stroke-dasharray="3,3" stroke-width="1.5" />
+            <circle id="curve-guide-dot" cx="0" cy="0" r="5" fill="#fbbf24" stroke="#ffffff" stroke-width="1.5" />
+            <rect id="curve-tooltip-box" x="0" y="0" width="125" height="24" rx="4" fill="#0f172a" fill-opacity="0.95" stroke="#fbbf24" stroke-width="1" />
+            <text id="curve-tooltip-text" x="0" y="0" fill="#fbbf24" font-size="10" font-weight="bold" font-family="monospace" text-anchor="middle">0 VUs • 0s</text>
+          </g>
         </svg>
       </div>
     </div>
@@ -424,7 +503,8 @@ export function renderLoadtestControllerMainTemplate({
   isRunning = false,
   isInspectorOpen = true,
   inspectorWidth = 320,
-  isLoadingCapacity = false
+  isLoadingCapacity = false,
+  curveScope = 'all'
 }) {
   if (!scenario) {
     return `
@@ -445,7 +525,7 @@ export function renderLoadtestControllerMainTemplate({
   }
 
   const isTps = scenario.workload_type === 'tps';
-  const stages = scenario.stages || [];
+  const globalStages = scenario.stages || [];
   const scriptsDist = scenario.scripts_distribution || [];
   const selectedSlas = scenario.sla_class_ids || [];
   const circuit = scenario.circuit_breaker || {
@@ -463,9 +543,34 @@ export function renderLoadtestControllerMainTemplate({
     return isExecutable && !isCompanion;
   });
 
-  // Sum of weights
-  const totalWeight = scriptsDist.reduce((acc, s) => acc + (parseFloat(s.weight_percent) || 0), 0);
-  const isWeightValid = Math.abs(totalWeight - 100) < 0.1 || scriptsDist.length === 0;
+  // Kurven-Fokus & Stufen (Punkt 9)
+  let activeStages = globalStages;
+  let sumStages = null;
+  let activeCurveTitle = null;
+  const activeScriptDist = curveScope !== 'all' ? scriptsDist.find(d => d.script_id === curveScope) : null;
+  if (curveScope !== 'all' && activeScriptDist) {
+    activeStages = activeScriptDist.stages && activeScriptDist.stages.length > 0 ? activeScriptDist.stages : globalStages;
+    sumStages = globalStages;
+    activeCurveTitle = activeScriptDist.script_name || 'Skript-Kurve';
+  }
+
+  // Workload Berechnungen: Mix aus absolut (VUs) und prozentual (%) (Punkt 8)
+  let totalAbsoluteVus = 0;
+  let totalPercent = 0;
+  scriptsDist.forEach(d => {
+    const mode = d.allocation_mode || 'percent';
+    if (mode === 'absolute') {
+      totalAbsoluteVus += (parseInt(d.target_vus, 10) || 0);
+    } else {
+      totalPercent += (parseFloat(d.weight_percent) || 0);
+    }
+  });
+
+  const targetTotal = scenario.target_vus || 100;
+  const remainingVusForPercent = Math.max(0, targetTotal - totalAbsoluteVus);
+  const hasPercentScripts = scriptsDist.some(d => (d.allocation_mode || 'percent') === 'percent');
+  const isPercentValid = !hasPercentScripts || Math.abs(totalPercent - 100) < 0.1;
+  const isWeightValid = isPercentValid && (totalAbsoluteVus <= targetTotal);
 
   return `
     <div class="h-full flex flex-col bg-[var(--bg-main)] overflow-hidden">
@@ -681,18 +786,57 @@ export function renderLoadtestControllerMainTemplate({
         </div>
 
         <!-- ============================================================== -->
-        <!-- TAB 2: INTERAKTIVE LASTKURVE & STAGES -->
+        <!-- TAB 2: INTERAKTIVE LASTKURVE & STAGES (PUNKT 9) -->
         <!-- ============================================================== -->
         <div id="tab-content-curve" class="${activeTab === 'curve' ? 'block' : 'hidden'} space-y-6">
-          <!-- Dynamischer SVG-Chart -->
-          ${renderSvgLoadCurve(stages, scenario.target_vus, scenario.duration_minutes, isTps)}
+          
+          <!-- Kurven-Fokus Leiste: Global vs. einzelne Skripte -->
+          <div class="flex flex-wrap items-center justify-between gap-3 p-2.5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)]">
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-bold text-[var(--text-main)] flex items-center gap-1.5">
+                <i data-lucide="layers" class="w-4 h-4 text-sky-400"></i>
+                Kurven-Fokus:
+              </span>
+              <div class="flex flex-wrap items-center gap-1 bg-[var(--bg-main)] p-1 rounded-md border border-[var(--border-color)]">
+                <button 
+                  class="btn-curve-scope px-2.5 py-1 rounded text-xs font-medium transition-colors ${curveScope === 'all' ? 'bg-sky-500/20 text-sky-400 font-bold border border-sky-500/30' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}" 
+                  data-scope="all"
+                >
+                  🌐 Global (Alle Skripte)
+                </button>
+                ${scriptsDist.map(dist => {
+                  const isFocused = curveScope === dist.script_id;
+                  const hasCustom = dist.stages && dist.stages.length > 0;
+                  return `
+                    <button 
+                      class="btn-curve-scope px-2.5 py-1 rounded text-xs font-medium transition-colors flex items-center gap-1.5 ${isFocused ? 'bg-sky-500/20 text-sky-400 font-bold border border-sky-500/30' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}" 
+                      data-scope="${dist.script_id}"
+                      title="${escapeHtml(dist.script_name || 'Skript')}"
+                    >
+                      <span>📄 ${escapeHtml(dist.script_name || 'Skript')}</span>
+                      ${hasCustom ? '<span class="w-1.5 h-1.5 rounded-full bg-sky-400" title="Individuelle Kurve aktiv"></span>' : ''}
+                    </button>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+
+            <div class="text-[11px] font-mono text-[var(--text-muted)] flex items-center gap-2">
+              ${curveScope === 'all' 
+                ? '<span>Gesamte Lastkurve über alle Skripte</span>' 
+                : `<span class="flex items-center gap-1.5"><span class="w-3 h-0.5 border-b-2 border-dashed border-amber-400 inline-block"></span> Gestrichelte gelbe Linie = Summenkurve (Readonly)</span>`}
+            </div>
+          </div>
+
+          <!-- Dynamischer SVG-Chart mit Summenkurve -->
+          ${renderSvgLoadCurve(activeStages, scenario.target_vus, scenario.duration_minutes, isTps, sumStages, activeCurveTitle)}
 
           <!-- Stufen-Tabelle & Phasen-Editor -->
           <div class="bg-[var(--bg-card)] rounded-lg border border-[var(--border-color)] overflow-hidden shadow-sm">
             <div class="h-10 px-4 bg-[var(--bg-elevated)] border-b border-[var(--border-color)] flex items-center justify-between">
               <span class="text-xs font-bold text-[var(--text-main)] flex items-center gap-1.5">
                 <i data-lucide="layers" class="w-4 h-4 text-sky-400"></i>
-                Stufen-Definition (Stages Timeline)
+                Stufen-Definition (${curveScope === 'all' ? 'Gesamtszenario' : escapeHtml(activeCurveTitle)})
               </span>
               <div class="flex items-center gap-2">
                 <button id="btn-reload-stages-preset" class="text-xs text-[var(--text-muted)] hover:text-sky-400 flex items-center gap-1 font-medium transition-colors">
@@ -700,9 +844,13 @@ export function renderLoadtestControllerMainTemplate({
                   <span>Aus Preset zurücksetzen</span>
                 </button>
                 <div class="w-px h-4 bg-[var(--border-color)]"></div>
+                <button id="btn-add-teardown-stage" class="px-2.5 py-1 border border-rose-500/40 hover:bg-rose-500/15 text-rose-300 rounded text-xs font-semibold flex items-center gap-1 transition-colors" title="Teardown-Phase anfügen (Last sauber auf 0 VUs senken)">
+                  <i data-lucide="arrow-down-right" class="w-3.5 h-3.5 text-rose-400"></i>
+                  <span>+ Teardown (0 VUs)</span>
+                </button>
                 <button id="btn-add-stage" class="px-2.5 py-1 bg-sky-600 hover:bg-sky-500 text-white rounded text-xs font-semibold flex items-center gap-1 transition-colors">
                   <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                  <span>Stufe hinzufügen</span>
+                  <span>+ Stufe hinzufügen</span>
                 </button>
               </div>
             </div>
@@ -719,13 +867,13 @@ export function renderLoadtestControllerMainTemplate({
                 </tr>
               </thead>
               <tbody class="divide-y divide-[var(--border-color)]" id="stages-table-body">
-                ${stages.length === 0 ? `
+                ${activeStages.length === 0 ? `
                   <tr>
                     <td colspan="6" class="py-6 text-center text-xs text-[var(--text-muted)]">
                       Keine Stufen definiert. Klicken Sie auf "+ Stufe hinzufügen" oder wenden Sie ein Preset an.
                     </td>
                   </tr>
-                ` : stages.map((st, i) => `
+                ` : activeStages.map((st, i) => `
                   <tr class="hover:bg-[var(--bg-main)]/60 transition-colors stage-row" data-stage-index="${i}">
                     <td class="py-2 px-3 text-center font-mono text-[var(--text-muted)] font-bold">${i + 1}</td>
                     <td class="py-2 px-3">
@@ -773,7 +921,7 @@ export function renderLoadtestControllerMainTemplate({
         </div>
 
         <!-- ============================================================== -->
-        <!-- TAB 3: WORKLOAD & SKRIPT-MIX (MULTI-SKRIPT-VERTEILUNG) -->
+        <!-- TAB 3: WORKLOAD & SKRIPT-MIX (PUNKT 8 & 9) -->
         <!-- ============================================================== -->
         <div id="tab-content-scripts" class="${activeTab === 'scripts' ? 'block' : 'hidden'} space-y-6">
           <!-- Release Snapshot Header / Selector -->
@@ -821,41 +969,76 @@ export function renderLoadtestControllerMainTemplate({
             </div>
           </div>
 
+          <!-- Phasen-Dauer: Startup & Teardown (Punkt 8) -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 p-3.5 bg-[var(--bg-card)] rounded-lg border border-[var(--border-color)]">
+            <div>
+              <label class="block text-xs font-semibold text-[var(--text-main)] mb-1 flex items-center gap-1.5">
+                <i data-lucide="play-circle" class="w-3.5 h-3.5 text-emerald-400"></i>
+                Startup / Warmup-Phase (Dauer)
+              </label>
+              <input 
+                type="text" 
+                id="input-startup-duration" 
+                value="${escapeHtml(scenario.startup_duration || '2m')}" 
+                class="w-full text-xs p-2 bg-[var(--bg-main)] border border-[var(--border-color)] rounded focus:outline-none focus:border-sky-500 text-[var(--text-main)] font-mono"
+                placeholder="z.B. 2m oder 60s"
+              />
+              <span class="text-[10px] text-[var(--text-muted)] mt-0.5 block">Initiale Phase zum Hochfahren von Verbindungen & Caches</span>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-[var(--text-main)] mb-1 flex items-center gap-1.5">
+                <i data-lucide="stop-circle" class="w-3.5 h-3.5 text-rose-400"></i>
+                Teardown / Cooldown-Phase (Dauer)
+              </label>
+              <input 
+                type="text" 
+                id="input-teardown-duration" 
+                value="${escapeHtml(scenario.teardown_duration || '2m')}" 
+                class="w-full text-xs p-2 bg-[var(--bg-main)] border border-[var(--border-color)] rounded focus:outline-none focus:border-sky-500 text-[var(--text-main)] font-mono"
+                placeholder="z.B. 2m oder 60s"
+              />
+              <span class="text-[10px] text-[var(--text-muted)] mt-0.5 block">Auslaufende Phase zum geordneten Herunterfahren aller VUs</span>
+            </div>
+          </div>
+
           <div class="flex items-center justify-between">
             <div>
               <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] flex items-center gap-1.5">
                 <i data-lucide="git-pull-request" class="w-4 h-4 text-sky-400"></i>
-                Multi-Skript Workload-Mix & Gewichtung
+                Multi-Skript Workload-Mix & Allokation (Mix aus % und Absolut)
               </h3>
               <p class="text-xs text-[var(--text-muted)] mt-0.5">
-                Weisen Sie Skripte dem Lasttest zu und definieren Sie deren prozentuale Anteile am Gesamttraffic.
+                Weisen Sie Skripte dem Lasttest zu und definieren Sie deren Anteile entweder prozentual (%) oder als fixe absolute VUs.
               </p>
             </div>
             <div class="flex items-center gap-2">
               <button id="btn-balance-scripts" class="px-3 py-1.5 bg-sky-600/20 text-sky-400 hover:bg-sky-600/30 rounded border border-sky-500/30 text-xs font-semibold flex items-center gap-1.5 transition-colors">
                 <i data-lucide="equal" class="w-3.5 h-3.5"></i>
-                <span>Gleichmäßig verteilen (100% Summe)</span>
+                <span>Prozente gleichmäßig verteilen (100% Summe)</span>
               </button>
             </div>
           </div>
 
-          <!-- Workload Summen-Banner -->
-          <div class="p-3 rounded-lg border text-xs flex items-center justify-between ${
+          <!-- Workload Summen-Banner mit Mix-Berechnung -->
+          <div class="p-3 rounded-lg border text-xs flex flex-wrap items-center justify-between gap-2 ${
             isWeightValid 
               ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' 
               : 'bg-amber-500/10 border-amber-500/30 text-amber-400'
           }">
             <div class="flex items-center gap-2">
-              <i data-lucide="${isWeightValid ? 'check-circle' : 'alert-triangle'}" class="w-4 h-4"></i>
+              <i data-lucide="${isWeightValid ? 'check-circle' : 'alert-triangle'}" class="w-4 h-4 shrink-0"></i>
               <span>
-                Aktuelle Workload-Summe: <strong class="font-mono font-bold text-sm">${totalWeight.toFixed(1)}%</strong> 
-                ${isWeightValid ? '(Perfekt austariert)' : '(Achtung: Muss in Summe 100% ergeben)'}
+                Workload-Mix: 
+                <strong class="font-mono font-bold">${totalAbsoluteVus} VUs</strong> absolut + 
+                <strong class="font-mono font-bold">${totalPercent.toFixed(1)}%</strong> von verbleibenden 
+                <strong class="font-mono font-bold">${remainingVusForPercent} VUs</strong> 
+                ${isWeightValid ? '(Perfekt austariert)' : '(Achtung: Prozentuale Anteile müssen 100% der Rest-VUs ergeben)'}
               </span>
             </div>
             <span class="text-[11px] font-mono opacity-80">${scriptsDist.length} Skripte im Mix</span>
           </div>
 
-          <!-- Skripte Tabelle -->
+          <!-- Skripte Tabelle mit Modus-Umschalter (% vs VUs) und Kurven-Sprung -->
           <div class="bg-[var(--bg-card)] rounded-lg border border-[var(--border-color)] overflow-hidden shadow-sm">
             <table class="w-full text-left text-xs">
               <thead class="bg-[var(--bg-main)] text-[var(--text-muted)] border-b border-[var(--border-color)] text-[11px] uppercase tracking-wider font-semibold">
@@ -863,15 +1046,17 @@ export function renderLoadtestControllerMainTemplate({
                   <th class="py-2.5 px-3 w-12 text-center">Aktiv</th>
                   <th class="py-2.5 px-3">Skript-Name & Pfad</th>
                   <th class="py-2.5 px-3 w-28">Executor</th>
-                  <th class="py-2.5 px-3 w-64">Anteil (% Weight)</th>
-                  <th class="py-2.5 px-3 w-32 font-mono">Effektive VUs</th>
-                  <th class="py-2.5 px-3 w-28">Pacing</th>
+                  <th class="py-2.5 px-3 w-32 text-center">Allokations-Modus</th>
+                  <th class="py-2.5 px-3 w-64">Anteil / Absolut</th>
+                  <th class="py-2.5 px-3 w-28 font-mono">Effektive VUs</th>
+                  <th class="py-2.5 px-3 w-24">Pacing</th>
+                  <th class="py-2.5 px-3 w-24 text-center">Kurve</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-[var(--border-color)]">
                 ${cleanScripts.length === 0 ? `
                   <tr>
-                    <td colspan="6" class="py-10 text-center text-xs text-[var(--text-muted)]">
+                    <td colspan="8" class="py-10 text-center text-xs text-[var(--text-muted)]">
                       <div class="max-w-md mx-auto space-y-2">
                         <i data-lucide="shield-alert" class="w-8 h-8 text-amber-400 mx-auto opacity-70"></i>
                         <p class="font-semibold text-[var(--text-main)] text-sm">
@@ -884,11 +1069,23 @@ export function renderLoadtestControllerMainTemplate({
                     </td>
                   </tr>
                 ` : cleanScripts.map(sc => {
-                    const distItem = scriptsDist.find(d => d.script_id === sc.id);
-                    const isChecked = !!distItem;
-                    const weight = distItem ? distItem.weight_percent : 0;
+                  const distItem = scriptsDist.find(d => d.script_id === sc.id);
+                  const isChecked = !!distItem;
                   const isJmeter = (sc.name || '').endsWith('.jmx');
-                  const scriptVus = Math.round((scenario.target_vus || 100) * (weight / 100));
+                  const mode = distItem ? (distItem.allocation_mode || 'percent') : 'percent';
+                  const weight = distItem ? (parseFloat(distItem.weight_percent) || 0) : 0;
+                  const absVus = distItem ? (parseInt(distItem.target_vus, 10) || 0) : 0;
+                  
+                  let scriptEffectiveVus = 0;
+                  if (isChecked) {
+                    if (mode === 'absolute') {
+                      scriptEffectiveVus = absVus;
+                    } else {
+                      scriptEffectiveVus = Math.round(remainingVusForPercent * (weight / 100));
+                    }
+                  }
+
+                  const hasCustomCurve = distItem && distItem.stages && distItem.stages.length > 0;
 
                   return `
                     <tr class="hover:bg-[var(--bg-main)]/60 transition-colors ${isChecked ? 'bg-sky-500/5' : 'opacity-60'}">
@@ -920,35 +1117,65 @@ export function renderLoadtestControllerMainTemplate({
                           </span>
                         `}
                       </td>
+                      <td class="py-2 px-3 text-center">
+                        <button 
+                          class="btn-toggle-alloc-mode px-2 py-1 rounded text-[10px] font-mono font-bold border transition-colors ${
+                            mode === 'percent' 
+                              ? 'bg-sky-500/15 text-sky-300 border-sky-500/40 hover:bg-sky-500/25' 
+                              : 'bg-purple-500/15 text-purple-300 border-purple-500/40 hover:bg-purple-500/25'
+                          }" 
+                          data-script-id="${sc.id}" 
+                          title="Klicken zum Umschalten zwischen Prozentual (%) und Absolut (VUs)"
+                          ${!isChecked ? 'disabled opacity-40' : ''}
+                        >
+                          ${mode === 'percent' ? '% Prozentual' : 'VUs Absolut'}
+                        </button>
+                      </td>
                       <td class="py-2 px-3">
-                        <div class="flex items-center gap-3">
-                          <input 
-                            type="range" 
-                            min="0" 
-                            max="100" 
-                            step="1" 
-                            value="${weight}" 
-                            class="script-weight-slider flex-1 accent-sky-500 ${!isChecked ? 'pointer-events-none opacity-40' : ''}" 
-                            data-script-id="${sc.id}"
-                            ${!isChecked ? 'disabled' : ''}
-                          />
-                          <div class="flex items-center font-mono">
+                        ${mode === 'percent' ? `
+                          <div class="flex items-center gap-3">
                             <input 
-                              type="number" 
+                              type="range" 
                               min="0" 
                               max="100" 
-                              step="0.5" 
+                              step="1" 
                               value="${weight}" 
-                              class="script-weight-input w-14 text-xs p-1 bg-[var(--bg-main)] border border-[var(--border-color)] rounded text-right font-bold text-[var(--text-main)] ${!isChecked ? 'opacity-40' : ''}" 
+                              class="script-weight-slider flex-1 accent-sky-500 ${!isChecked ? 'pointer-events-none opacity-40' : ''}" 
                               data-script-id="${sc.id}"
                               ${!isChecked ? 'disabled' : ''}
                             />
-                            <span class="ml-1 text-[var(--text-muted)] font-semibold">%</span>
+                            <div class="flex items-center font-mono">
+                              <input 
+                                type="number" 
+                                min="0" 
+                                max="100" 
+                                step="0.5" 
+                                value="${weight}" 
+                                class="script-weight-input w-14 text-xs p-1 bg-[var(--bg-main)] border border-[var(--border-color)] rounded text-right font-bold text-[var(--text-main)] ${!isChecked ? 'opacity-40' : ''}" 
+                                data-script-id="${sc.id}"
+                                ${!isChecked ? 'disabled' : ''}
+                              />
+                              <span class="ml-1 text-[var(--text-muted)] font-semibold">%</span>
+                            </div>
                           </div>
-                        </div>
+                        ` : `
+                          <div class="flex items-center gap-2">
+                            <input 
+                              type="number" 
+                              min="0" 
+                              max="100000" 
+                              value="${absVus}" 
+                              class="script-absolute-vus-input w-28 text-xs p-1 bg-[var(--bg-main)] border border-purple-500/40 rounded text-right font-bold text-purple-300 font-mono ${!isChecked ? 'opacity-40' : ''}" 
+                              data-script-id="${sc.id}"
+                              placeholder="z.B. 50"
+                              ${!isChecked ? 'disabled' : ''}
+                            />
+                            <span class="text-[var(--text-muted)] font-semibold font-mono">VUs fix</span>
+                          </div>
+                        `}
                       </td>
                       <td class="py-2 px-3 font-mono font-bold text-sky-400">
-                        ${isChecked ? `${scriptVus} VUs` : '-'}
+                        ${isChecked ? `${scriptEffectiveVus} ${isTps ? 'TPS' : 'VUs'}` : '-'}
                       </td>
                       <td class="py-2 px-3">
                         <input 
@@ -959,6 +1186,16 @@ export function renderLoadtestControllerMainTemplate({
                           placeholder="z.B. 1s"
                           ${!isChecked ? 'disabled' : ''}
                         />
+                      </td>
+                      <td class="py-2 px-3 text-center">
+                        <button 
+                          class="btn-goto-script-curve px-2 py-1 rounded text-[11px] font-medium bg-[var(--bg-card)] hover:bg-sky-500/20 text-sky-400 border border-[var(--border-color)] hover:border-sky-500/40 transition-colors flex items-center justify-center gap-1 mx-auto ${!isChecked ? 'opacity-30 pointer-events-none' : ''}"
+                          data-script-id="${sc.id}"
+                          title="Zur individuellen Lastkurve für dieses Skript wechseln"
+                        >
+                          <i data-lucide="line-chart" class="w-3.5 h-3.5"></i>
+                          <span>${hasCustomCurve ? 'Kurve *' : 'Kurve'}</span>
+                        </button>
                       </td>
                     </tr>
                   `;

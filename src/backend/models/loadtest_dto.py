@@ -35,6 +35,8 @@ class LoadtestScenarioDTO(BaseModel):
     target_vus: int = 100
     target_tps: Optional[int] = None
     duration_minutes: int = 15
+    startup_duration: Optional[str] = "2m"
+    teardown_duration: Optional[str] = "2m"
     stages: List[Dict[str, Any]] = Field(default_factory=list)
     scripts_distribution: List[Dict[str, Any]] = Field(default_factory=list)
     sla_class_ids: List[str] = Field(default_factory=list)
@@ -55,6 +57,8 @@ class CreateLoadtestScenarioRequest(BaseModel):
     target_vus: int = 100
     target_tps: Optional[int] = None
     duration_minutes: int = 15
+    startup_duration: Optional[str] = "2m"
+    teardown_duration: Optional[str] = "2m"
     stages: List[Dict[str, Any]] = Field(default_factory=list)
     scripts_distribution: List[Dict[str, Any]] = Field(default_factory=list)
     sla_class_ids: List[str] = Field(default_factory=list)
@@ -70,6 +74,8 @@ class UpdateLoadtestScenarioRequest(BaseModel):
     target_vus: Optional[int] = None
     target_tps: Optional[int] = None
     duration_minutes: Optional[int] = None
+    startup_duration: Optional[str] = None
+    teardown_duration: Optional[str] = None
     stages: Optional[List[Dict[str, Any]]] = None
     scripts_distribution: Optional[List[Dict[str, Any]]] = None
     sla_class_ids: Optional[List[str]] = None

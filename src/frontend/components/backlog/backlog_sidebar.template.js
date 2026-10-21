@@ -296,6 +296,14 @@ function renderEntityProperties(entity) {
         <span class="text-[var(--text-muted)] text-[11px]">Durchsatz:</span>
         <span class="badge badge-emerald font-mono text-[11px] font-semibold">${c.target_rps ? `${c.target_rps} rps` : '–'}</span>
       </div>
+      <div class="flex justify-between py-0.5 border-b border-[var(--border-color)]/50">
+        <span class="text-[var(--text-muted)] text-[11px]">LuP-SLA:</span>
+        <span class="badge ${c.p95_limit_ms ? 'badge-amber font-mono' : 'badge-slate font-sans italic'} text-[10px] font-semibold">${c.p95_limit_ms ? `≤ ${c.p95_limit_ms} ms` : 'Keins (optional)'}</span>
+      </div>
+      <div class="flex justify-between py-0.5 border-b border-[var(--border-color)]/50">
+        <span class="text-[var(--text-muted)] text-[11px]">Max. Fehler:</span>
+        <span class="badge badge-rose font-mono text-[11px] font-semibold">${c.max_error_pct !== undefined ? `≤ ${c.max_error_pct} %` : '–'}</span>
+      </div>
     `;
   }
 

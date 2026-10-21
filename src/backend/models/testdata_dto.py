@@ -137,11 +137,14 @@ class ImportCsvRequest(BaseModel):
     csv_content: str
     delimiter: Optional[str] = None  # None for auto-detect (comma, semicolon, tab)
     mode: Optional[str] = "append"  # 'append' oder 'drop'
+    import_mode: Optional[str] = None  # Alias for mode
     has_header: Optional[bool] = True
     new_pool_name: Optional[str] = None
     scope: Optional[str] = "shared"
     target_script_name: Optional[str] = None
     column_types: Optional[Dict[str, str]] = Field(default_factory=dict)
+    source_file: Optional[str] = None
+
 
 
 class DatabaseConnectionDTO(BaseModel):
@@ -227,3 +230,58 @@ class FeedBatchResponse(BaseModel):
     rows: List[Dict[str, Any]]
     exhausted: bool = False
     exhausted_column: Optional[str] = None
+
+
+class LuaScriptFunctionDTO(BaseModel):
+    id: uuid.UUID
+    name: str
+    display_name: str
+    description: Optional[str] = None
+    category: str = "Generatoren"
+    script_code: str
+    sample_params: Dict[str, Any] = Field(default_factory=lambda: {"keys": [], "argv": []})
+    is_builtin: bool = False
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class CreateLuaScriptRequest(BaseModel):
+    name: str
+    display_name: str
+    description: Optional[str] = None
+    category: Optional[str] = "Generatoren"
+    script_code: str
+    sample_params: Optional[Dict[str, Any]] = Field(default_factory=lambda: {"keys": [], "argv": []})
+
+
+class UpdateLuaScriptRequest(BaseModel):
+    name: Optional[str] = None
+    display_name: Optional[str] = None
+    description: Optional[str] = None
+    category: Optional[str] = None
+    script_code: Optional[str] = None
+    sample_params: Optional[Dict[str, Any]] = None
+
+
+class TestLuaScriptRequest(BaseModel):
+    script_code: Optional[str] = None
+    script_id: Optional[uuid.UUID] = None
+    instance_id: Optional[uuid.UUID] = None
+    keys: Optional[List[str]] = Field(default_factory=list)
+    argv: Optional[List[str]] = Field(default_factory=list)
+
+
+class TestLuaScriptResponse(BaseModel):
+    success: bool
+    result: Any
+    execution_time_ms: float
+    error: Optional[str] = None
+
+
+class UpdateColumnGeneratorRequest(BaseModel):
+    generator_type: Optional[str] = "custom_lua"
+    generator_config: Optional[Dict[str, Any]] = Field(default_factory=dict)
+

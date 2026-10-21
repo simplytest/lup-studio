@@ -22,11 +22,15 @@ export function renderBacklogViewTemplate({
   activeTab = 'sla', // 'sla' | 'criteria' | 'kanban'
   slaClasses = [],
   selectedSla = null,
+  editingSlaId = null,
+  isCreatingSla = false,
   isEditingSla = false,
   isLoadingSlas = false,
   slaError = '',
   criteriaList = [],
   selectedCriteria = null,
+  editingCriteriaId = null,
+  isCreatingCriteria = false,
   isEditingCriteria = false,
   tasks = [],
   selectedTask = null,
@@ -71,16 +75,20 @@ export function renderBacklogViewTemplate({
       </div>
 
       <!-- MAIN CONTENT AREA -->
-      <div class="flex-1 overflow-y-auto p-6 max-w-7xl w-full mx-auto">
+      <div class="flex-1 overflow-y-auto p-6 w-full">
         ${activeTab === 'sla' ? renderSlaTabTemplate({
           slaClasses,
           selectedSla,
+          editingSlaId,
+          isCreatingSla,
           isEditing: isEditingSla,
           isLoading: isLoadingSlas,
           errorMessage: slaError
         }) : activeTab === 'criteria' ? renderTestCriteriaTabTemplate({
           criteriaList,
           selectedCriteria,
+          editingCriteriaId,
+          isCreatingCriteria,
           isEditing: isEditingCriteria
         }) : renderKanbanTabTemplate({
           tasks,

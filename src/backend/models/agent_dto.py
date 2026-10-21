@@ -46,6 +46,8 @@ class AgentResponse(BaseModel):
     is_online: bool
     active_run_id: Optional[str] = None
     current_metrics: Dict[str, Any] = Field(default_factory=dict)
+    network_speed: str = "1 Gbit/s LAN"
+    booking_info: Optional[Dict[str, Any]] = None
     last_heartbeat: datetime
     registered_at: datetime
 
@@ -59,6 +61,24 @@ class UpdateAgentDetailsRequest(BaseModel):
     config: Optional[Dict[str, Any]] = None
     is_disabled: Optional[bool] = None
     backlog_task_ids: Optional[List[str]] = None
+    network_speed: Optional[str] = None
+
+
+class CreateClusterGroupRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    description: Optional[str] = ""
+    network_speed: Optional[str] = "1 Gbit/s LAN"
+    is_disabled: Optional[bool] = False
+    disabled_reason: Optional[str] = None
+
+
+class UpdateClusterGroupRequest(BaseModel):
+    new_name: Optional[str] = None
+    description: Optional[str] = None
+    network_speed: Optional[str] = None
+    is_disabled: Optional[bool] = None
+    disabled_reason: Optional[str] = None
+    apply_to_agents: Optional[bool] = False
 
 
 class AgentBookingRequest(BaseModel):

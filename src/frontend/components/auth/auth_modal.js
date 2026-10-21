@@ -6,8 +6,9 @@ import { UserSettingsModal } from '../settings/user_settings_modal.js';
 import { renderProfileMenuTemplate, renderAuthModalTemplate } from './auth_modal.template.js';
 
 export class AuthModal {
-  constructor(onAuthSuccess) {
+  constructor(onAuthSuccess, onOpenSettings) {
     this.onAuthSuccess = onAuthSuccess;
+    this.onOpenSettings = onOpenSettings;
     this.mode = 'login'; // 'login' oder 'register'
     this.currentUser = null;
   }
@@ -87,7 +88,11 @@ export class AuthModal {
 
     menu.querySelector('#btn-open-settings').onclick = () => {
       this.closeProfileMenu();
-      this.openUserSettings();
+      if (this.onOpenSettings) {
+        this.onOpenSettings();
+      } else {
+        this.openUserSettings();
+      }
     };
 
     menu.querySelector('#btn-switch-account').onclick = () => {

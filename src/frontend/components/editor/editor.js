@@ -167,10 +167,15 @@ export class Editor {
     this.updateHelperPanel();
   }
 
+  setProjectCriteria(criteria = []) {
+    this.projectCriteria = Array.isArray(criteria) ? criteria : [];
+  }
+
   async loadProjectSlas(project) {
     if (!project) return;
     this.project = project;
     this.projectTasks = project.config_json?.tasks || [];
+    this.projectCriteria = project.config_json?.test_criteria || [];
     try {
       const token = localStorage.getItem('luprunner_token');
       const res = await fetch(`/api/v1/projects/${project.id}/slas`, {
@@ -470,7 +475,12 @@ ${thresholdLines.join(',\n')}
     const errThreshold = maxErrorRate <= 0 ? 'rate<=0' : `rate<${(maxErrorRate / 100).toFixed(4).replace(/0+$/, '').replace(/\.$/, '') || '0.01'}`;
     const errComment = maxErrorRate <= 0 ? 'Max. 0% Fehlerrate' : `Max. ${maxErrorRate}% Fehlerrate`;
     globalProps.push(`    http_req_failed: ['${errThreshold}'], // ${errComment}`);
-    globalProps.push(`    http_req_duration: ['p(95)<2000'], // Fallback für alle nicht-spezifizierten Requests`);
+
+    // LuP Lasttest-SLA (übergeordnet / sticht Transaktions-SLAs, falls im Lastprofil hinterlegt)
+    const activeCriteria = (this.projectCriteria || []).find(c => c.p95_limit_ms && Number(c.p95_limit_ms) > 0);
+    if (activeCriteria && activeCriteria.p95_limit_ms) {
+      globalProps.push(`    http_req_duration: ['p(95)<${activeCriteria.p95_limit_ms}'], // Übergeordnetes LuP-SLA ('${activeCriteria.name}') – sticht Transaktions-SLAs`);
+    }
     sections.push({
       comment: '    // Globale Sicherheits-Grenzwerte',
       props: globalProps

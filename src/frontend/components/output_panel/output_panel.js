@@ -7,7 +7,7 @@
 
 import { logService } from '../../services/log_service.js';
 import { renderLogsTabTemplate } from './logs_tab.template.js';
-import { renderOutputPanelTemplate } from './output_panel.template.js';
+import { renderOutputPanelTemplate, renderTerminalTabTemplate } from './output_panel.template.js';
 import { renderGitLogTemplate } from '../git/git_log.template.js';
 import {
   escapeHtml,
@@ -64,11 +64,22 @@ export class OutputPanel {
         id: 'term-1',
         name: 'Terminal 1',
         cwd: '',
+        agentCwd: '',
         logs: [],
         cmdHistory: [],
         historyIdx: -1
       }
     ];
+
+    // Agent CLI & Logs Integration State
+    this.selectedAgent = null;
+    this.termTargetMode = 'local'; // 'local' oder 'agent'
+    this.isTermExecuting = false;
+    this.logTargetMode = 'local';  // 'local' oder 'agent'
+    this.agentLogs = [];
+    this.isAgentLogsLoading = false;
+    this.agentLogAutoRefresh = false;
+    this.agentLogTimer = null;
 
     // Protokoll Splitter Breite (gemerkt im LocalStorage)
     this.protoListWidth = parseInt(localStorage.getItem('luprunner_proto_list_width') || '360', 10);
@@ -331,6 +342,13 @@ export class OutputPanel {
     if (container) this.container = container;
     if (!this.container) return;
 
+    // Aktuellen Terminal-Input-Zustand merken, damit kein Prompt-Überschreiben erfolgt
+    const activeTermInput = this.container.querySelector('#term-cmd-input');
+    const savedInputValue = activeTermInput ? activeTermInput.value : '';
+    const isTermInputFocused = document.activeElement === activeTermInput;
+    const termSelectionStart = activeTermInput?.selectionStart;
+    const termSelectionEnd = activeTermInput?.selectionEnd;
+
     const allSystemLogs = logService.getLogs();
     const systemErrorCount = allSystemLogs.filter(l => l.level === 'error').length;
 
@@ -349,6 +367,20 @@ export class OutputPanel {
 
     if (window.lucide) window.lucide.createIcons();
     this.bindEvents();
+
+    // Eingabefeld-Inhalt & Cursor nach dem Rendern nahtlos wiederherstellen
+    if (this.activeTab.startsWith('term-')) {
+      const newTermInput = this.container.querySelector('#term-cmd-input');
+      if (newTermInput) {
+        if (savedInputValue) newTermInput.value = savedInputValue;
+        if (isTermInputFocused) {
+          newTermInput.focus();
+          if (termSelectionStart != null) {
+            newTermInput.setSelectionRange(termSelectionStart, termSelectionEnd);
+          }
+        }
+      }
+    }
   }
 
   renderBodyContent() {
@@ -362,21 +394,12 @@ export class OutputPanel {
 
     if (this.activeTab.startsWith('term-')) {
       const term = this.terminals.find(t => t.id === this.activeTab);
-      const cwdDisplay = term?.cwd ? term.cwd.split('/').slice(-2).join('/') : 'workspace';
-      return `
-        <div id="terminal-scroll-area" class="flex-1 overflow-y-auto p-3 font-mono text-[11px] space-y-1 select-text cursor-text bg-[var(--bg-app)]">
-          <div class="text-[var(--text-muted)]">// luprunner Workspace Terminal (${escapeHtml(term?.cwd || 'Aktiv')})</div>
-          <div class="text-[var(--text-subtle)] text-[10px] mb-1.5">// Interaktive Konsole. Befehle ausführen mit Enter (z. B. ls -la, git status, pwd):</div>
-          ${(term?.logs || []).map(l => `
-            <div class="${l.type === 'cmd' ? 'text-indigo-500 font-semibold' : l.type === 'err' ? 'text-rose-500 font-semibold' : 'text-[var(--text-main)]'} whitespace-pre-wrap">${escapeHtml(l.text)}</div>
-          `).join('')}
-
-          <div class="flex items-center space-x-2 pt-1" id="terminal-active-line">
-            <span class="text-emerald-500 font-bold select-none shrink-0">${escapeHtml(cwdDisplay)} $</span>
-            <input type="text" id="term-cmd-input" autofocus autocomplete="off" spellcheck="false" class="flex-1 bg-transparent border-none outline-none text-[var(--text-main)] font-mono text-[11px] p-0 focus:ring-0 focus:outline-none" placeholder="Befehl eingeben...">
-          </div>
-        </div>
-      `;
+      return renderTerminalTabTemplate({
+        term,
+        selectedAgent: this.selectedAgent,
+        targetMode: this.termTargetMode,
+        isExecuting: this.isTermExecuting
+      });
     }
 
     if (this.activeTab === 'git') {
@@ -465,7 +488,12 @@ export class OutputPanel {
       logs: filtered,
       activeLevel: this.logsFilterLevel,
       searchQuery: this.logsSearchQuery,
-      counts
+      counts,
+      selectedAgent: this.selectedAgent,
+      logTarget: this.logTargetMode,
+      agentLogs: this.agentLogs,
+      isAgentLoading: this.isAgentLogsLoading,
+      agentAutoRefresh: this.agentLogAutoRefresh
     });
   }
 
@@ -1184,10 +1212,52 @@ export class OutputPanel {
           term.historyIdx = term.cmdHistory.length;
           term.logs.push({ type: 'cmd', text: `$ ${cmd}` });
           await this.executeCommand(cmd, term);
-          this.render();
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (term.cmdHistory.length > 0) {
+            if (term.historyIdx > 0) term.historyIdx--;
+            input.value = term.cmdHistory[term.historyIdx] || '';
+          }
+        } else if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          if (term.historyIdx < term.cmdHistory.length - 1) {
+            term.historyIdx++;
+            input.value = term.cmdHistory[term.historyIdx] || '';
+          } else {
+            term.historyIdx = term.cmdHistory.length;
+            input.value = '';
+          }
         }
       });
     }
+
+    // Terminal Target Switcher (Lokal vs Agent)
+    this.container.querySelectorAll('.btn-term-target-switch').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const target = btn.getAttribute('data-target');
+        if (target === 'agent' && !this.selectedAgent) {
+          if (window.luprunnerNotify) {
+            window.luprunnerNotify('Wähle zuerst im Cluster Monitor einen Agenten aus', 'warning', 2500);
+          }
+          return;
+        }
+        this.termTargetMode = target;
+        this.render();
+      });
+    });
+
+    // Quick Command Chips für Terminal
+    this.container.querySelectorAll('.btn-quick-terminal-cmd').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const cmd = btn.getAttribute('data-cmd');
+        const term = this.terminals.find(t => t.id === this.activeTab);
+        if (!cmd || !term) return;
+        term.cmdHistory.push(cmd);
+        term.historyIdx = term.cmdHistory.length;
+        term.logs.push({ type: 'cmd', text: `$ ${cmd}` });
+        await this.executeCommand(cmd, term);
+      });
+    });
 
     // 9. Clear Button
     const clearBtn = this.container.querySelector('#btn-clear-terminal');
@@ -1198,7 +1268,11 @@ export class OutputPanel {
           this.vuCalls = [];
           this.vuSummary = null;
         } else if (this.activeTab === 'logs') {
-          logService.clearLogs();
+          if (this.logTargetMode === 'agent') {
+            this.agentLogs = [];
+          } else {
+            logService.clearLogs();
+          }
         } else if (this.activeTab.startsWith('term-')) {
           const term = this.terminals.find(t => t.id === this.activeTab);
           if (term) term.logs = [];
@@ -1209,6 +1283,64 @@ export class OutputPanel {
 
     // 10. Logs Tab Events
     if (this.activeTab === 'logs') {
+      // Log Target Switcher (Lokal vs Agent)
+      this.container.querySelectorAll('.btn-log-target-switch').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = btn.getAttribute('data-target');
+          if (target === 'agent' && !this.selectedAgent) {
+            if (window.luprunnerNotify) {
+              window.luprunnerNotify('Wähle zuerst im Cluster Monitor einen Agenten aus', 'warning', 2500);
+            }
+            return;
+          }
+          this.logTargetMode = target;
+          if (this.logTargetMode === 'agent' && this.selectedAgent?.id) {
+            this.fetchAgentLogs(this.selectedAgent.id);
+          } else {
+            this.stopAgentLogAutoRefresh();
+          }
+          this.render();
+        });
+      });
+
+      // Agent Log Aktionen
+      this.container.querySelector('#btn-refresh-agent-panel-logs')?.addEventListener('click', () => {
+        if (this.selectedAgent?.id) {
+          this.fetchAgentLogs(this.selectedAgent.id);
+        }
+      });
+
+      const autoRefreshCb = this.container.querySelector('#checkbox-agent-panel-autorefresh');
+      if (autoRefreshCb) {
+        autoRefreshCb.addEventListener('change', (e) => {
+          this.agentLogAutoRefresh = e.target.checked;
+          if (this.agentLogAutoRefresh && this.selectedAgent?.id) {
+            this.startAgentLogAutoRefresh(this.selectedAgent.id);
+          } else {
+            this.stopAgentLogAutoRefresh();
+          }
+        });
+      }
+
+      // Stop Button für aktiven Run auf Agent
+      this.container.querySelector('#btn-stop-agent-run-panel')?.addEventListener('click', async (e) => {
+        const agentId = e.currentTarget.getAttribute('data-agent-id');
+        if (!agentId) return;
+        try {
+          const token = localStorage.getItem('luprunner_token');
+          const res = await fetch(`/api/v1/cluster/agents/${agentId}/stop`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}` }
+          });
+          if (res.ok) {
+            if (window.luprunnerNotify) window.luprunnerNotify('Lastlauf auf Agent gestoppt', 'info', 2000);
+            this.fetchAgentLogs(agentId);
+          }
+        } catch (err) {
+          console.error('Failed to stop agent run:', err);
+        }
+      });
+
       this.container.querySelectorAll('.btn-log-filter').forEach(btn => {
         btn.addEventListener('click', () => {
           this.logsFilterLevel = btn.getAttribute('data-level') || 'all';
@@ -1235,11 +1367,27 @@ export class OutputPanel {
       });
 
       this.container.querySelector('#btn-clear-logs')?.addEventListener('click', () => {
-        logService.clearLogs();
+        if (this.logTargetMode === 'agent') {
+          this.agentLogs = [];
+        } else {
+          logService.clearLogs();
+        }
         this.render();
       });
 
       this.container.querySelector('#btn-copy-logs')?.addEventListener('click', () => {
+        if (this.logTargetMode === 'agent') {
+          const cleanQuery = (this.logsSearchQuery || '').toLowerCase();
+          const filtered = cleanQuery 
+            ? this.agentLogs.filter(l => String(l).toLowerCase().includes(cleanQuery)) 
+            : this.agentLogs;
+          navigator.clipboard.writeText(filtered.join('\n'));
+          if (window.luprunnerNotify) {
+            window.luprunnerNotify(`${filtered.length} Agent-Log-Zeilen kopiert`, 'info', 2000);
+          }
+          return;
+        }
+
         const filtered = logService.getFilteredLogs({
           level: this.logsFilterLevel,
           query: this.logsSearchQuery
@@ -1309,30 +1457,161 @@ export class OutputPanel {
   }
 
   async executeCommand(cmd, term) {
+    this.isTermExecuting = true;
+    this.render();
+
     const token = localStorage.getItem('luprunner_token');
     try {
-      const res = await fetch('/api/v1/terminal/execute', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          command: cmd,
-          project_id: this.activeProject?.id || null,
-          cwd: term.cwd || null
-        })
-      });
+      if (this.termTargetMode === 'agent' && this.selectedAgent?.id) {
+        // Bereinige CWD, falls versehentlich noch ein lokaler Mac-Pfad hinterlegt ist
+        let sendCwd = term.agentCwd || null;
+        if (sendCwd && sendCwd.startsWith('/Users/')) {
+          sendCwd = null;
+        }
 
-      if (res.ok) {
-        const data = await res.json();
-        if (data.cwd) term.cwd = data.cwd;
-        if (data.stdout) term.logs.push({ type: 'out', text: data.stdout });
-        if (data.stderr) term.logs.push({ type: 'err', text: data.stderr });
+        // Agent CLI Remote-Ausführung
+        const res = await fetch(`/api/v1/cluster/agents/${this.selectedAgent.id}/exec`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            command: cmd,
+            cwd: sendCwd
+          })
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          if (data.cwd && !data.cwd.startsWith('/Users/')) {
+            term.agentCwd = data.cwd;
+          }
+          if (data.stdout) term.logs.push({ type: 'out', text: data.stdout });
+          if (data.stderr) term.logs.push({ type: 'err', text: data.stderr });
+        } else {
+          const err = await res.json().catch(() => ({ detail: 'HTTP Fehler' }));
+          term.logs.push({ type: 'err', text: `Fehler [${res.status}]: ${err.detail || res.statusText}` });
+        }
+      } else {
+        // Lokale Workspace-Ausführung
+        const res = await fetch('/api/v1/terminal/execute', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            command: cmd,
+            project_id: this.activeProject?.id || null,
+            cwd: term.cwd || null
+          })
+        });
+
+        if (res.ok) {
+          const data = await res.json();
+          if (data.cwd) term.cwd = data.cwd;
+          if (data.stdout) term.logs.push({ type: 'out', text: data.stdout });
+          if (data.stderr) term.logs.push({ type: 'err', text: data.stderr });
+        } else {
+          const err = await res.json().catch(() => ({ detail: 'HTTP Fehler' }));
+          term.logs.push({ type: 'err', text: `Fehler [${res.status}]: ${err.detail || res.statusText}` });
+        }
       }
     } catch (e) {
       term.logs.push({ type: 'err', text: `Verbindungsfehler: ${e.message}` });
+    } finally {
+      this.isTermExecuting = false;
+      this.render();
     }
+  }
+
+  setSelectedAgent(agent) {
+    const prevAgentId = this.selectedAgent?.id;
+    const nextAgentId = agent?.id;
+    this.selectedAgent = agent;
+    if (!agent) {
+      if (this.termTargetMode === 'agent') this.termTargetMode = 'local';
+      if (this.logTargetMode === 'agent') {
+        this.logTargetMode = 'local';
+        this.stopAgentLogAutoRefresh();
+      }
+    }
+
+    // Nur neu rendern, wenn sich der ausgewählte Agent tatsächlich geändert hat!
+    if (prevAgentId !== nextAgentId) {
+      const term = this.terminals.find(t => t.id === this.activeTab) || this.terminals[0];
+      if (term && (!term.agentCwd || term.agentCwd.startsWith('/Users/'))) {
+        term.agentCwd = (agent?.config || {}).root_folder || (agent?.config_json || {}).root_folder || '/app/workspace';
+      }
+      if (this.activeTab.startsWith('term-') || this.activeTab === 'logs') {
+        this.render();
+      }
+    }
+  }
+
+  openAgentTerminal(agent) {
+    if (agent) this.selectedAgent = agent;
+    this.termTargetMode = 'agent';
+    this.isCollapsed = false;
+    if (!this.activeTab.startsWith('term-')) {
+      this.activeTab = this.terminals[0]?.id || 'term-1';
+    }
+    this.render();
+  }
+
+  openAgentLogs(agent) {
+    if (agent) this.selectedAgent = agent;
+    this.logTargetMode = 'agent';
+    this.isCollapsed = false;
+    this.activeTab = 'logs';
+    if (agent?.id) {
+      this.fetchAgentLogs(agent.id);
+    }
+    this.render();
+  }
+
+  async fetchAgentLogs(agentId, isSilent = false) {
+    if (!agentId) return;
+    if (!isSilent) {
+      this.isAgentLogsLoading = true;
+      this.render();
+    }
+    try {
+      const token = localStorage.getItem('luprunner_token');
+      const res = await fetch(`/api/v1/cluster/agents/${agentId}/logs?tail=200`, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        this.agentLogs = data.lines || [];
+      }
+    } catch (e) {
+      console.error('Failed to fetch agent logs:', e);
+    } finally {
+      this.isAgentLogsLoading = false;
+      this.render();
+    }
+  }
+
+  startAgentLogAutoRefresh(agentId) {
+    this.stopAgentLogAutoRefresh();
+    this.agentLogAutoRefresh = true;
+    this.agentLogTimer = setInterval(() => {
+      if (this.logTargetMode === 'agent' && this.selectedAgent?.id && !this.isCollapsed && this.activeTab === 'logs') {
+        this.fetchAgentLogs(this.selectedAgent.id, true);
+      } else {
+        this.stopAgentLogAutoRefresh();
+      }
+    }, 3000);
+  }
+
+  stopAgentLogAutoRefresh() {
+    if (this.agentLogTimer) {
+      clearInterval(this.agentLogTimer);
+      this.agentLogTimer = null;
+    }
+    this.agentLogAutoRefresh = false;
   }
 
   addSystemLog(msg) {

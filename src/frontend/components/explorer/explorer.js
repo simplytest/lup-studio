@@ -174,12 +174,12 @@ export class Explorer {
         <input type="file" id="input-import-har-file" accept=".har" class="hidden">
 
         <!-- PROJEKT HEADER & TOOLBAR -->
-        <div id="explorer-header" class="p-2.5 border-b border-[var(--border-color)] space-y-2 bg-[var(--explorer-header-bg)]">
-          <div class="flex items-center justify-between text-[var(--text-main)]">
-            <span class="font-bold uppercase tracking-wider text-[10px] text-[var(--text-muted)]">Projekt</span>
+        <div id="explorer-header" class="p-2.5 border-b border-[var(--border-color)] space-y-2 bg-[var(--explorer-header-bg)] min-w-0">
+          <div class="flex items-center justify-between text-[var(--text-main)] min-w-0">
+            <span class="font-bold uppercase tracking-wider text-[10px] text-[var(--text-muted)] truncate shrink min-w-0">Projekt</span>
 
-            <!-- TOOLBAR ICONS -->
-            <div class="flex items-center space-x-1 relative">
+            <!-- TOOLBAR ICONS (Kompakt & Responsiv) -->
+            <div class="flex items-center space-x-1 relative shrink-0">
               <!-- 1. NEUES PROJEKT -->
               <button id="btn-create-project" class="btn btn-icon text-emerald-400" title="Neues Projekt anlegen (k6 oder JMeter)">
                 <i data-lucide="folder-plus" class="w-3.5 h-3.5"></i>
@@ -196,36 +196,18 @@ export class Explorer {
                   <i data-lucide="save" class="w-3.5 h-3.5"></i>
                 </button>
 
-                <!-- 3b. SPEICHERN UNTER -->
-                <button id="btn-save-as-project" class="btn btn-icon hover:text-indigo-400" title="Speichern unter... (Cmd+Shift+S)">
-                  <i data-lucide="copy" class="w-3.5 h-3.5"></i>
-                </button>
-
                 <!-- 4. MIT FESTPLATTE SYNCHRONISIEREN -->
                 <button id="btn-sync-project" class="btn btn-icon hover:text-emerald-400" title="Dateien & Ordner mit Festplatte synchronisieren">
                   <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
                 </button>
 
-                <!-- 5. PROJEKT EDITIEREN / UMBENENNEN -->
-                <button id="btn-edit-project" class="btn btn-icon hover:text-amber-400" title="Projekt umbenennen / konfigurieren">
-                  <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
-                </button>
-
-                <!-- 6. IN DB FREIGEBEN (RELEASE) -->
-                <button id="btn-release-project" class="btn btn-icon text-indigo-400" title="In DB freigeben (Release-Snapshot)">
-                  <i data-lucide="folder-up" class="w-3.5 h-3.5"></i>
-                </button>
-
-                <!-- SEPARATOR ZUM DELETE ICON -->
-                <div class="h-3 w-[1px] bg-[#27272a] mx-0.5"></div>
-
-                <!-- 7. PROJEKT LÖSCHEN -->
-                <button id="btn-delete-project" class="btn btn-icon text-slate-500 hover:text-rose-400" title="Projekt löschen">
-                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                <!-- 5. WEITERE PROJEKT-AKTIONEN DROPDOWN TRIGGER -->
+                <button id="btn-project-more-trigger" class="btn btn-icon text-slate-400 hover:text-white" title="Weitere Projekt-Aktionen...">
+                  <i data-lucide="more-vertical" class="w-3.5 h-3.5"></i>
                 </button>
 
                 <!-- DROPDOWN MENÜ FÜR HINZUFÜGEN -->
-                <div id="dropdown-add-object" class="hidden absolute right-0 top-7 w-60 panel py-1.5 z-30 text-xs shadow-2xl animate-in fade-in duration-100">
+                <div id="dropdown-add-object" class="hidden absolute right-6 top-7 w-60 panel py-1.5 z-40 text-xs shadow-2xl animate-in fade-in duration-100">
                   <button id="opt-add-script" class="dropdown-item">
                     <i data-lucide="file-plus" class="w-3.5 h-3.5 text-indigo-400 shrink-0"></i>
                     <span>Neues Skript</span>
@@ -246,6 +228,27 @@ export class Explorer {
                   <button id="opt-add-folder" class="dropdown-item">
                     <i data-lucide="folder-plus" class="w-3.5 h-3.5 text-amber-400 shrink-0"></i>
                     <span>${this.activeFolderId ? 'Neuer Unterordner...' : 'Neuer Ordner...'}</span>
+                  </button>
+                </div>
+
+                <!-- DROPDOWN MENÜ FÜR WEITERE PROJEKT-AKTIONEN -->
+                <div id="dropdown-project-more" class="hidden absolute right-0 top-7 w-64 panel py-1.5 z-40 text-xs shadow-2xl animate-in fade-in duration-100">
+                  <button id="btn-save-as-project" class="dropdown-item">
+                    <i data-lucide="copy" class="w-3.5 h-3.5 text-indigo-400 shrink-0"></i>
+                    <span>Speichern unter... (Cmd+Shift+S)</span>
+                  </button>
+                  <button id="btn-edit-project" class="dropdown-item">
+                    <i data-lucide="edit-3" class="w-3.5 h-3.5 text-amber-400 shrink-0"></i>
+                    <span>Projekt konfigurieren / umbenennen</span>
+                  </button>
+                  <button id="btn-release-project" class="dropdown-item">
+                    <i data-lucide="folder-up" class="w-3.5 h-3.5 text-indigo-400 shrink-0"></i>
+                    <span>In DB freigeben (Release-Snapshot)</span>
+                  </button>
+                  <div class="dropdown-separator border-t border-[var(--border-color)] my-1 mx-1"></div>
+                  <button id="btn-delete-project" class="dropdown-item text-rose-400 hover:text-rose-300">
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5 text-rose-400 shrink-0"></i>
+                    <span>Projekt löschen</span>
                   </button>
                 </div>
               ` : ''}
@@ -478,18 +481,31 @@ export class Explorer {
 
     const isMultiSelected = this.selectedScriptIds.has(script.id);
 
-    // Icon bestimmen
-    let scriptIcon = 'file-code';
-    let scriptIconClass = isScriptActive ? 'text-indigo-400' : 'text-slate-400';
+    // Icon & Typ bestimmen
+    const isJmx = (script.name || '').endsWith('.jmx');
+    const isEventDriven = !isHar && !isJmx && (hasEvents || (script.name || '').endsWith('.events.js') || (script.name || '').includes('.events.') || script.script_options_json?.generation_mode === 'event_driven' || script.script_options_json?.har_recipe?.generation_mode === 'event_driven');
+    const isBrowser = (script.name || '').endsWith('.browser.js');
+
+    let scriptIcon = 'zap';
+    let scriptIconClass = isScriptActive ? 'text-emerald-400 font-bold' : 'text-emerald-500/80';
+    let scriptTypeTitle = 'k6 JavaScript Lasttest-Skript';
+
     if (isHar) {
       scriptIcon = 'radio';
       scriptIconClass = isScriptActive ? 'text-amber-500 dark:text-amber-300' : 'text-amber-600 dark:text-amber-400';
-    } else if (script.name.endsWith('.jmx')) {
-      scriptIcon = 'file-type-xml';
-      scriptIconClass = isScriptActive ? 'text-amber-500 dark:text-amber-400' : 'text-amber-600 dark:text-amber-500';
-    } else if (script.name.endsWith('.browser.js')) {
+      scriptTypeTitle = 'HAR-Netzwerkaufzeichnung';
+    } else if (isJmx) {
+      scriptIcon = 'feather';
+      scriptIconClass = isScriptActive ? 'text-amber-400 font-bold' : 'text-amber-500';
+      scriptTypeTitle = 'Apache JMeter Testplan (.jmx)';
+    } else if (isEventDriven) {
+      scriptIcon = 'activity';
+      scriptIconClass = isScriptActive ? 'text-purple-400 font-bold' : 'text-purple-400/80';
+      scriptTypeTitle = 'Event-Driven Lasttest-Skript (Browser & User-Events)';
+    } else if (isBrowser) {
       scriptIcon = 'globe';
-      scriptIconClass = isScriptActive ? 'text-emerald-500 dark:text-emerald-400' : 'text-emerald-600 dark:text-emerald-500';
+      scriptIconClass = isScriptActive ? 'text-cyan-400 font-bold' : 'text-cyan-500/80';
+      scriptTypeTitle = 'k6 Browser / Playwright Test';
     }
 
     const displayName = script.script_options_json?.display_name || script.name;
@@ -601,20 +617,41 @@ export class Explorer {
       };
     }
 
-    // 1. Plus Dropdown Menü
+    // 1. Plus Dropdown Menü & Weitere Aktionen Dropdown Menü
     const addTrigger = this.container.querySelector('#btn-add-object-trigger');
     const addDropdown = this.container.querySelector('#dropdown-add-object');
+    const moreTrigger = this.container.querySelector('#btn-project-more-trigger');
+    const moreDropdown = this.container.querySelector('#dropdown-project-more');
+
     if (addTrigger && addDropdown) {
       addTrigger.onclick = (e) => {
         e.stopPropagation();
+        if (moreDropdown) moreDropdown.classList.add('hidden');
         addDropdown.classList.toggle('hidden');
       };
-      document.addEventListener('click', (e) => {
-        if (!addTrigger.contains(e.target) && !addDropdown.contains(e.target)) {
-          addDropdown.classList.add('hidden');
-        }
+    }
+
+    if (moreTrigger && moreDropdown) {
+      moreTrigger.onclick = (e) => {
+        e.stopPropagation();
+        if (addDropdown) addDropdown.classList.add('hidden');
+        moreDropdown.classList.toggle('hidden');
+      };
+      moreDropdown.querySelectorAll('.dropdown-item, button').forEach(item => {
+        item.addEventListener('click', () => {
+          moreDropdown.classList.add('hidden');
+        });
       });
     }
+
+    document.addEventListener('click', (e) => {
+      if (addTrigger && addDropdown && !addTrigger.contains(e.target) && !addDropdown.contains(e.target)) {
+        addDropdown.classList.add('hidden');
+      }
+      if (moreTrigger && moreDropdown && !moreTrigger.contains(e.target) && !moreDropdown.contains(e.target)) {
+        moreDropdown.classList.add('hidden');
+      }
+    });
 
     // Alle Begleitdateien umschalten Button in Toolbar
     const toggleAllCompanionsBtn = this.container.querySelector('#btn-toggle-all-companions');

@@ -2,20 +2,24 @@ import { ActivityBar } from './components/activity_bar/activity_bar.js';
 import { Explorer } from './components/explorer/explorer.js';
 import { TabBar } from './components/editor/tab_bar.js';
 import { Editor } from './components/editor/editor.js';
-import { OutputPanel } from './components/output_panel/output_panel.js';
-import { StatusBar } from './components/status_bar/status_bar.js';
+import { OutputPanel } from './components/output_panel/output_panel.js?v=20261019d';
+import { StatusBar } from './components/status_bar/status_bar.js?v=20261019d';
 import { AuthModal } from './components/auth/auth_modal.js';
 import { HarStudioView } from './components/har_studio/har_studio_view.js';
 import { RecorderView } from './components/recorder/recorder_view.js';
 import { AppHeader } from './components/header/app_header.js';
 import { BacklogView } from './components/backlog/backlog_view.js';
 import { BacklogSidebar } from './components/backlog/backlog_sidebar.js';
-import { ClusterMonitor } from './components/cluster_monitor/cluster_monitor.js';
+import { ClusterMonitor } from './components/cluster_monitor/cluster_monitor.js?v=20261020f';
 import { DatapoolsView } from './components/datapools/datapools_view.js';
-import { LoadtestControllerView } from './components/controller/loadtest_controller_view.js';
+import { LoadtestControllerView } from './components/controller/loadtest_controller_view.js?v=20261018g';
 import { SearchView } from './components/search/search_view.js';
 import { GitSidebar } from './components/git/git_sidebar.js';
+import { SettingsView } from './components/settings/settings_view.js';
+import { CalendarView } from './components/calendar/calendar_view.js?v=20261020e';
 import { themeService } from './services/theme_service.js';
+import { navigationHistoryService } from './services/navigation_history_service.js';
+import { CommandPalette } from './components/header/command_palette.js';
 
 class App {
   constructor() {
@@ -30,6 +34,8 @@ class App {
     this.clusterMonitorContainer = document.getElementById('cluster-monitor-mount');
     this.datapoolsContainer = document.getElementById('datapools-mount');
     this.controllerContainer = document.getElementById('controller-mount');
+    this.settingsContainer = document.getElementById('settings-mount');
+    this.calendarContainer = document.getElementById('calendar-mount');
     this.outputPanelContainer = document.getElementById('output-panel-mount');
     this.statusBarContainer = document.getElementById('status-bar-mount');
 
@@ -40,23 +46,105 @@ class App {
   }
 
   async init() {
-    // 0. App Header ganz oben initialisieren (LuP Studio 32x32 Icon & DEV Branding)
+    // 0a. VS-Code-Style Command Palette (Befehlszeile & Schnellsuche)
+    this.commandPalette = new CommandPalette({
+      dataProvider: () => ({
+        scripts: this.activeProject?.scripts || [],
+        agents: this.clusterMonitor?.agents || [],
+        groups: this.clusterMonitor?.groups || [],
+        tasks: this.backlogView?.tasks || this.backlogSidebar?.tasks || [],
+        slas: this.backlogView?.slas || [],
+        currentProject: this.activeProject
+      }),
+      onSelectScript: (script) => {
+        if (script && this.activeProject) {
+          if (this.explorer) this.explorer.selectScript(script.id);
+          else this.handleScriptSelect(script, this.activeProject);
+        }
+      },
+      onSelectAgent: (agent) => {
+        this.handleViewChange('agents');
+        if (this.clusterMonitor && agent) {
+          this.clusterMonitor.selectAgent(agent.id || agent.agent_id);
+        }
+      },
+      onSelectGroup: (groupName) => {
+        this.handleViewChange('agents');
+        if (this.clusterMonitor && groupName) {
+          this.clusterMonitor.selectedTreeNode = 'GROUP:' + groupName;
+          this.clusterMonitor.render();
+        }
+      },
+      onSelectTask: (task) => {
+        if (task && window.openTaskInBacklog) {
+          window.openTaskInBacklog(this.activeProject, task.id);
+        }
+      },
+      onSelectView: (viewId) => {
+        this.handleViewChange(viewId);
+      },
+      onExecuteCommand: (commandId) => {
+        this.handlePaletteCommand(commandId);
+      }
+    });
+
+    // 0b. App Header ganz oben initialisieren (LuP Studio 32x32 Icon & DEV Branding + Vor/Zurück Navigation + Command Center)
     this.appHeader = new AppHeader(
       () => {
         themeService.toggleTheme();
         this.appHeader.render(this.appHeaderContainer);
-      }
+      },
+      () => this.navigateBack(),
+      () => this.navigateForward(),
+      () => this.commandPalette?.open()
     );
     this.appHeader.render(this.appHeaderContainer);
+
+    // Synchronisiere Back/Forward-Button-Zustände im Header
+    navigationHistoryService.subscribe(({ canGoBack, canGoForward }) => {
+      if (this.appHeader) {
+        this.appHeader.setNavState(canGoBack, canGoForward);
+      }
+    });
+
+    // Tastenkürzel für Vor / Zurück wie in VS Code: Alt+Links / Alt+Rechts oder Cmd+[ / Cmd+] (Mac)
+    window.addEventListener('keydown', (e) => {
+      if ((e.altKey && e.key === 'ArrowLeft') || (e.metaKey && e.key === '[')) {
+        e.preventDefault();
+        this.navigateBack();
+      } else if ((e.altKey && e.key === 'ArrowRight') || (e.metaKey && e.key === ']')) {
+        e.preventDefault();
+        this.navigateForward();
+      }
+    });
+
+    // Browser Popstate (z. B. Vor-/Zurück-Buttons der Maus oder des Browsers)
+    window.addEventListener('popstate', (e) => {
+      if (e.state && typeof e.state.luprunnerNavIndex === 'number') {
+        const target = navigationHistoryService.jumpToIndex(e.state.luprunnerNavIndex);
+        if (target) {
+          this.applyNavState(target);
+        }
+      }
+    });
+
+    // Initialen Zustand für Explorer registrieren
+    navigationHistoryService.push('explorer', {}, 'Explorer');
 
     window.addEventListener('theme-changed', () => {
       if (this.appHeader) this.appHeader.render(this.appHeaderContainer);
     });
 
     // 1. Auth initialisieren
-    this.authModal = new AuthModal((user) => {
-      this.handleAuthChange(user);
-    });
+    this.authModal = new AuthModal(
+      (user) => {
+        this.handleAuthChange(user);
+      },
+      () => {
+        this.activityBar.setActive('settings');
+        this.handleViewChange('settings');
+      }
+    );
     window.authModal = this.authModal;
 
     // 2. Status Bar ganz unten initialisieren (vor allen anderen UI-Komponenten)
@@ -70,7 +158,7 @@ class App {
     );
     this.activityBar.render(this.activityBarContainer);
 
-    // 4. Sidebar Wrapper initialisieren (für Explorer, Search, Git, Backlog, Cluster, Datapools und Controller-Sidebar)
+    // 4. Sidebar Wrapper initialisieren (für Explorer, Search, Git, Backlog, Cluster, Datapools, Controller und Settings-Sidebar)
     this.sidebarContainer.innerHTML = `
       <div id="explorer-sidebar-view" class="h-full"></div>
       <div id="search-sidebar-view" class="h-full hidden"></div>
@@ -79,6 +167,8 @@ class App {
       <div id="cluster-sidebar-view" class="h-full hidden"></div>
       <div id="datapools-sidebar-view" class="h-full hidden"></div>
       <div id="controller-sidebar-view" class="h-full hidden"></div>
+      <div id="settings-sidebar-view" class="h-full hidden"></div>
+      <div id="calendar-sidebar-view" class="h-full hidden"></div>
     `;
     this.explorerSidebarContainer = document.getElementById('explorer-sidebar-view');
     this.searchSidebarContainer = document.getElementById('search-sidebar-view');
@@ -87,9 +177,31 @@ class App {
     this.clusterSidebarContainer = document.getElementById('cluster-sidebar-view');
     this.datapoolsSidebarContainer = document.getElementById('datapools-sidebar-view');
     this.controllerSidebarContainer = document.getElementById('controller-sidebar-view');
+    this.settingsSidebarContainer = document.getElementById('settings-sidebar-view');
+    this.calendarSidebarContainer = document.getElementById('calendar-sidebar-view');
+
+    this.settingsView = new SettingsView({
+      currentUser: this.authModal?.currentUser,
+      themeService: themeService,
+      onUserUpdated: (updatedUser) => {
+        if (this.authModal) {
+          this.authModal.currentUser = updatedUser;
+        }
+        if (this.appHeader) {
+          this.appHeader.setUser(updatedUser);
+        }
+        if (this.activityBar) {
+          this.activityBar.updateUser(updatedUser);
+        }
+      }
+    });
 
     this.datapoolsView = new DatapoolsView();
     this.loadtestControllerView = new LoadtestControllerView();
+    this.calendarView = new CalendarView({
+      notifications: this.outputPanel || null,
+      currentUser: this.authModal?.currentUser
+    });
     this.searchView = new SearchView({
       onSelectMatch: (matchInfo) => this.handleSearchMatchSelect(matchInfo)
     });
@@ -190,6 +302,7 @@ class App {
 
     // 7. Output Panel initialisieren
     this.outputPanel = new OutputPanel();
+    window.outputPanel = this.outputPanel;
     this.outputPanel.render(this.outputPanelContainer);
 
     // Event-Listener für Lasttest-Ausführung aus dem Controller
@@ -259,6 +372,7 @@ class App {
       },
       (criteria) => {
         if (this.backlogSidebar) this.backlogSidebar.setCriteria(criteria);
+        if (this.editor) this.editor.setProjectCriteria(criteria);
       },
       (tasks) => {
         if (this.backlogSidebar) this.backlogSidebar.setTasks(tasks);
@@ -277,6 +391,9 @@ class App {
       } else if (scriptOrId?.id) {
         targetScript = scriptOrId;
       }
+      if (targetScript) {
+        navigationHistoryService.push('explorer', { scriptId: targetScript.id, scriptName: targetScript.name }, targetScript.name);
+      }
       if (targetScript && this.explorer) {
         this.explorer.selectScript(targetScript.id);
       } else if (targetScript) {
@@ -284,6 +401,7 @@ class App {
       }
     };
     window.openTaskInBacklog = (project, taskId) => {
+      navigationHistoryService.push('backlog', { taskId: String(taskId) }, `Task #${taskId}`);
       this.openBacklogView();
       if (this.backlogView) {
         this.backlogView.activeTab = 'kanban';
@@ -365,8 +483,20 @@ class App {
       projects: this.explorer?.projects || [],
       currentProject: this.activeProject,
       currentUser: this.authModal?.currentUser,
-      notifications: this.outputPanel
+      notifications: this.outputPanel,
+      outputPanel: this.outputPanel,
+      onSelectAgent: (agent) => {
+        this.outputPanel?.setSelectedAgent(agent);
+        if (agent) {
+          const agentId = agent.id || agent.agent_id;
+          navigationHistoryService.push('agents', { agentId }, `Agent: ${agent.hostname || agentId}`);
+        }
+      },
+      onAgentsUpdated: (agents) => this.updateStatusBarAgents(agents)
     });
+
+    // 11. Hintergrund-Polling für Cluster-Agenten Status in der Statusleiste
+    this.startClusterPolling();
 
     console.log('🚀 luprunner VS-Code Frontend erfolgreich initialisiert.');
 
@@ -376,6 +506,7 @@ class App {
       if (this.appHeader) this.appHeader.setUser(this.authModal.currentUser);
       this.activityBar.updateUser(this.authModal.currentUser);
       this.explorer.setCurrentUser(this.authModal.currentUser);
+      if (this.settingsView) this.settingsView.setCurrentUser(this.authModal.currentUser);
       await this.explorer.loadProjects();
     } else {
       if (this.appHeader) this.appHeader.setUser(null);
@@ -402,6 +533,7 @@ class App {
     if (this.appHeader) this.appHeader.setUser(user);
     this.activityBar.updateUser(user);
     this.explorer.setCurrentUser(user);
+    if (this.settingsView) this.settingsView.setCurrentUser(user);
     if (user) {
       console.log(`👤 Angemeldet als ${user.name} (${user.email})`);
       await this.explorer.loadProjects();
@@ -436,13 +568,19 @@ class App {
     if (this.loadtestControllerView) this.loadtestControllerView.setProject(project);
     if (this.editor) {
       this.editor.loadProjectSlas(project);
+      if (project?.config_json?.test_criteria) {
+        this.editor.setProjectCriteria(project.config_json.test_criteria);
+      }
       if (this.backlogView?.tasks) {
         this.editor.setProjectTasks(this.backlogView.tasks);
       }
     }
   }
 
-  handleScriptSelect(script, project) {
+  handleScriptSelect(script, project, skipPush = false) {
+    if (!skipPush && script) {
+      navigationHistoryService.push('explorer', { scriptId: script.id, scriptName: script.name }, script.name);
+    }
     this.activeScript = script;
     this.activeProject = project;
     if (this.editor) {
@@ -971,7 +1109,7 @@ class App {
     }
   }
 
-  handleViewChange(viewId, toggle) {
+  handleViewChange(viewId, toggle, skipPush = false) {
     document.body.setAttribute('data-active-view', viewId);
 
     if (toggle) {
@@ -979,8 +1117,17 @@ class App {
       return;
     }
 
+    if (!skipPush) {
+      navigationHistoryService.push(viewId, {}, viewId);
+    }
+
     if (viewId === 'settings') {
-      this.authModal.openUserSettings();
+      this.openSettingsView();
+      return;
+    }
+
+    if (viewId === 'calendar') {
+      this.openCalendarView();
       return;
     }
 
@@ -1023,6 +1170,67 @@ class App {
     this.openExplorerView();
   }
 
+  navigateBack() {
+    navigationHistoryService.isNavigating = true;
+    try {
+      const target = navigationHistoryService.back();
+      if (target) {
+        this.applyNavState(target);
+      }
+    } finally {
+      navigationHistoryService.isNavigating = false;
+    }
+  }
+
+  navigateForward() {
+    navigationHistoryService.isNavigating = true;
+    try {
+      const target = navigationHistoryService.forward();
+      if (target) {
+        this.applyNavState(target);
+      }
+    } finally {
+      navigationHistoryService.isNavigating = false;
+    }
+  }
+
+  applyNavState(target) {
+    if (!target || !target.viewId) return;
+    const { viewId, detail } = target;
+
+    // 1. ActivityBar Icon aktualisieren
+    if (this.activityBar) {
+      this.activityBar.setActive(viewId);
+    }
+
+    // 2. Ansicht umschalten (skipPush = true)
+    this.handleViewChange(viewId, false, true);
+
+    // 3. Detailzustände je nach View wiederherstellen
+    if (viewId === 'explorer') {
+      if (detail?.scriptId && this.activeProject) {
+        const script = (this.activeProject.scripts || []).find(s => String(s.id) === String(detail.scriptId));
+        if (script) {
+          if (this.explorer) this.explorer.selectScript(script.id);
+          else this.handleScriptSelect(script, this.activeProject, true);
+        }
+      }
+    } else if (viewId === 'agents') {
+      if (this.clusterMonitor) {
+        if (detail?.agentId) {
+          this.clusterMonitor.selectAgent(detail.agentId);
+        } else if (detail?.treeNode) {
+          this.clusterMonitor.selectedTreeNode = detail.treeNode;
+          this.clusterMonitor.render();
+        }
+      }
+    } else if (viewId === 'backlog') {
+      if (this.backlogView && detail?.taskId) {
+        window.openTaskInBacklog(this.activeProject, detail.taskId);
+      }
+    }
+  }
+
   openExplorerView() {
     this.sidebarContainer.classList.remove('hidden');
     if (this.explorerSidebarContainer) this.explorerSidebarContainer.classList.remove('hidden');
@@ -1032,11 +1240,16 @@ class App {
     if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
     if (this.searchSidebarContainer) this.searchSidebarContainer.classList.add('hidden');
     if (this.gitSidebarContainer) this.gitSidebarContainer.classList.add('hidden');
+    if (this.settingsSidebarContainer) this.settingsSidebarContainer.classList.add('hidden');
+    if (this.calendarSidebarContainer) this.calendarSidebarContainer.classList.add('hidden');
 
     if (this.backlogContainer) this.backlogContainer.classList.add('hidden');
     if (this.clusterMonitorContainer) this.clusterMonitorContainer.classList.add('hidden');
     if (this.datapoolsContainer) this.datapoolsContainer.classList.add('hidden');
     if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
+    if (this.settingsContainer) this.settingsContainer.classList.add('hidden');
+    if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
+    if (this.calendarView) this.calendarView.closeModals();
     if (this.clusterMonitor) this.clusterMonitor.destroy();
 
     const activeTab = this.tabBar.getActiveTab();
@@ -1050,6 +1263,41 @@ class App {
     }
   }
 
+  handlePaletteCommand(commandId) {
+    switch (commandId) {
+      case 'new-script':
+        this.handleViewChange('explorer');
+        if (this.explorer) this.explorer.openNewScriptModal?.();
+        break;
+      case 'open-recorder':
+        this.openRecorderTab();
+        break;
+      case 'open-har-studio':
+        this.openHarStudio(this.activeProject, this.activeScript);
+        break;
+      case 'new-task':
+        this.handleViewChange('backlog');
+        if (this.backlogSidebar) this.backlogSidebar.onCreateTask?.();
+        break;
+      case 'refresh-cluster':
+        if (this.clusterMonitor) {
+          this.clusterMonitor.fetchClusterData(true);
+          window.luprunnerNotify?.('Cluster-Agenten werden aktualisiert...', 'info', 2000);
+        }
+        break;
+      case 'toggle-theme':
+        themeService.toggleTheme();
+        if (this.appHeader) this.appHeader.render(this.appHeaderContainer);
+        break;
+      case 'open-output':
+        if (typeof window.openLogsPanel === 'function') window.openLogsPanel();
+        break;
+      case 'open-help':
+        if (this.appHeader?.helpModal) this.appHeader.helpModal.open();
+        break;
+    }
+  }
+
   openBacklogView() {
     this.sidebarContainer.classList.remove('hidden');
     if (this.explorerSidebarContainer) this.explorerSidebarContainer.classList.add('hidden');
@@ -1058,6 +1306,8 @@ class App {
     if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
     if (this.searchSidebarContainer) this.searchSidebarContainer.classList.add('hidden');
     if (this.gitSidebarContainer) this.gitSidebarContainer.classList.add('hidden');
+    if (this.settingsSidebarContainer) this.settingsSidebarContainer.classList.add('hidden');
+    if (this.calendarSidebarContainer) this.calendarSidebarContainer.classList.add('hidden');
     if (this.backlogSidebarContainer) {
       this.backlogSidebarContainer.classList.remove('hidden');
       if (this.backlogSidebar) {
@@ -1072,6 +1322,9 @@ class App {
     if (this.clusterMonitorContainer) this.clusterMonitorContainer.classList.add('hidden');
     if (this.datapoolsContainer) this.datapoolsContainer.classList.add('hidden');
     if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
+    if (this.settingsContainer) this.settingsContainer.classList.add('hidden');
+    if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
+    if (this.calendarView) this.calendarView.closeModals();
     if (this.clusterMonitor) this.clusterMonitor.destroy();
 
     if (this.backlogContainer) {
@@ -1095,6 +1348,8 @@ class App {
     if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
     if (this.searchSidebarContainer) this.searchSidebarContainer.classList.add('hidden');
     if (this.gitSidebarContainer) this.gitSidebarContainer.classList.add('hidden');
+    if (this.settingsSidebarContainer) this.settingsSidebarContainer.classList.add('hidden');
+    if (this.calendarSidebarContainer) this.calendarSidebarContainer.classList.add('hidden');
     if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.remove('hidden');
 
     if (this.editorContainer) this.editorContainer.classList.add('hidden');
@@ -1103,6 +1358,9 @@ class App {
     if (this.backlogContainer) this.backlogContainer.classList.add('hidden');
     if (this.datapoolsContainer) this.datapoolsContainer.classList.add('hidden');
     if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
+    if (this.settingsContainer) this.settingsContainer.classList.add('hidden');
+    if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
+    if (this.calendarView) this.calendarView.closeModals();
 
     if (this.clusterMonitorContainer) {
       this.clusterMonitorContainer.classList.remove('hidden');
@@ -1126,6 +1384,8 @@ class App {
     if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
     if (this.searchSidebarContainer) this.searchSidebarContainer.classList.add('hidden');
     if (this.gitSidebarContainer) this.gitSidebarContainer.classList.add('hidden');
+    if (this.settingsSidebarContainer) this.settingsSidebarContainer.classList.add('hidden');
+    if (this.calendarSidebarContainer) this.calendarSidebarContainer.classList.add('hidden');
     if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.remove('hidden');
 
     if (this.editorContainer) this.editorContainer.classList.add('hidden');
@@ -1134,6 +1394,9 @@ class App {
     if (this.backlogContainer) this.backlogContainer.classList.add('hidden');
     if (this.clusterMonitorContainer) this.clusterMonitorContainer.classList.add('hidden');
     if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
+    if (this.settingsContainer) this.settingsContainer.classList.add('hidden');
+    if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
+    if (this.calendarView) this.calendarView.closeModals();
 
     if (this.datapoolsContainer) {
       this.datapoolsContainer.classList.remove('hidden');
@@ -1155,6 +1418,8 @@ class App {
     if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
     if (this.searchSidebarContainer) this.searchSidebarContainer.classList.add('hidden');
     if (this.gitSidebarContainer) this.gitSidebarContainer.classList.add('hidden');
+    if (this.settingsSidebarContainer) this.settingsSidebarContainer.classList.add('hidden');
+    if (this.calendarSidebarContainer) this.calendarSidebarContainer.classList.add('hidden');
     if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.remove('hidden');
 
     if (this.editorContainer) this.editorContainer.classList.add('hidden');
@@ -1163,6 +1428,9 @@ class App {
     if (this.backlogContainer) this.backlogContainer.classList.add('hidden');
     if (this.clusterMonitorContainer) this.clusterMonitorContainer.classList.add('hidden');
     if (this.datapoolsContainer) this.datapoolsContainer.classList.add('hidden');
+    if (this.settingsContainer) this.settingsContainer.classList.add('hidden');
+    if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
+    if (this.calendarView) this.calendarView.closeModals();
     if (this.clusterMonitor) this.clusterMonitor.destroy();
 
     if (this.controllerContainer) {
@@ -1187,6 +1455,8 @@ class App {
     if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
     if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
     if (this.gitSidebarContainer) this.gitSidebarContainer.classList.add('hidden');
+    if (this.settingsSidebarContainer) this.settingsSidebarContainer.classList.add('hidden');
+    if (this.calendarSidebarContainer) this.calendarSidebarContainer.classList.add('hidden');
     if (this.searchSidebarContainer) this.searchSidebarContainer.classList.remove('hidden');
 
     // In VS Code bleibt der zentrale Editor geöffnet
@@ -1196,6 +1466,9 @@ class App {
     if (this.clusterMonitorContainer) this.clusterMonitorContainer.classList.add('hidden');
     if (this.datapoolsContainer) this.datapoolsContainer.classList.add('hidden');
     if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
+    if (this.settingsContainer) this.settingsContainer.classList.add('hidden');
+    if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
+    if (this.calendarView) this.calendarView.closeModals();
     if (this.clusterMonitor) this.clusterMonitor.destroy();
 
     const activeTab = this.tabBar.getActiveTab();
@@ -1224,6 +1497,7 @@ class App {
     if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.add('hidden');
     if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
     if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
+    if (this.calendarSidebarContainer) this.calendarSidebarContainer.classList.add('hidden');
     if (this.gitSidebarContainer) this.gitSidebarContainer.classList.remove('hidden');
 
     if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
@@ -1232,6 +1506,9 @@ class App {
     if (this.clusterMonitorContainer) this.clusterMonitorContainer.classList.add('hidden');
     if (this.datapoolsContainer) this.datapoolsContainer.classList.add('hidden');
     if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
+    if (this.settingsContainer) this.settingsContainer.classList.add('hidden');
+    if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
+    if (this.calendarView) this.calendarView.closeModals();
     if (this.clusterMonitor) this.clusterMonitor.destroy();
 
     const activeTab = this.tabBar.getActiveTab();
@@ -1249,6 +1526,75 @@ class App {
 
     if (this.statusBar) {
       this.statusBar.setActiveFile(`Git Quellkontrolle (${this.gitSidebar?.branch || 'main'})`);
+    }
+  }
+
+  openSettingsView() {
+    this.sidebarContainer.classList.remove('hidden');
+    if (this.explorerSidebarContainer) this.explorerSidebarContainer.classList.add('hidden');
+    if (this.searchSidebarContainer) this.searchSidebarContainer.classList.add('hidden');
+    if (this.backlogSidebarContainer) this.backlogSidebarContainer.classList.add('hidden');
+    if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.add('hidden');
+    if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
+    if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
+    if (this.gitSidebarContainer) this.gitSidebarContainer.classList.add('hidden');
+    if (this.calendarSidebarContainer) this.calendarSidebarContainer.classList.add('hidden');
+    if (this.settingsSidebarContainer) this.settingsSidebarContainer.classList.remove('hidden');
+
+    if (this.editorContainer) this.editorContainer.classList.add('hidden');
+    if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
+    if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
+    if (this.backlogContainer) this.backlogContainer.classList.add('hidden');
+    if (this.clusterMonitorContainer) this.clusterMonitorContainer.classList.add('hidden');
+    if (this.datapoolsContainer) this.datapoolsContainer.classList.add('hidden');
+    if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
+    if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
+    if (this.calendarView) this.calendarView.closeModals();
+    if (this.clusterMonitor) this.clusterMonitor.destroy();
+
+    if (this.settingsContainer) {
+      this.settingsContainer.classList.remove('hidden');
+      if (this.settingsView) {
+        this.settingsView.setCurrentUser(this.authModal?.currentUser);
+        this.settingsView.mount(this.settingsContainer, this.settingsSidebarContainer);
+      }
+    }
+    if (this.statusBar) {
+      this.statusBar.setActiveFile('Einstellungen & Benutzerverwaltung');
+    }
+  }
+
+  openCalendarView() {
+    this.sidebarContainer.classList.remove('hidden');
+    if (this.explorerSidebarContainer) this.explorerSidebarContainer.classList.add('hidden');
+    if (this.searchSidebarContainer) this.searchSidebarContainer.classList.add('hidden');
+    if (this.gitSidebarContainer) this.gitSidebarContainer.classList.add('hidden');
+    if (this.backlogSidebarContainer) this.backlogSidebarContainer.classList.add('hidden');
+    if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.add('hidden');
+    if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
+    if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
+    if (this.settingsSidebarContainer) this.settingsSidebarContainer.classList.add('hidden');
+    if (this.calendarSidebarContainer) this.calendarSidebarContainer.classList.remove('hidden');
+
+    if (this.editorContainer) this.editorContainer.classList.add('hidden');
+    if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
+    if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
+    if (this.backlogContainer) this.backlogContainer.classList.add('hidden');
+    if (this.clusterMonitorContainer) this.clusterMonitorContainer.classList.add('hidden');
+    if (this.datapoolsContainer) this.datapoolsContainer.classList.add('hidden');
+    if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
+    if (this.settingsContainer) this.settingsContainer.classList.add('hidden');
+    if (this.clusterMonitor) this.clusterMonitor.destroy();
+
+    if (this.calendarContainer) {
+      this.calendarContainer.classList.remove('hidden');
+      if (this.calendarView) {
+        this.calendarView.setCurrentUser(this.authModal?.currentUser);
+        this.calendarView.mount(this.calendarContainer, this.calendarSidebarContainer);
+      }
+    }
+    if (this.statusBar) {
+      this.statusBar.setActiveFile('Ressourcen- & Reservierungskalender (SUT, Agenten, Tester)');
     }
   }
 
@@ -1363,6 +1709,52 @@ class App {
         }
       }, 80);
     }
+  }
+
+  calculateAgentCounts(agents) {
+    let ready = 0;
+    let busy = 0;
+    let offline = 0;
+    let standby = 0;
+
+    for (const a of agents || []) {
+      if (a.is_disabled || a.status === 'DISABLED') {
+        standby++;
+      } else if (!a.is_online || a.status === 'OFFLINE') {
+        offline++;
+      } else if (a.active_run_id || a.status === 'RUNNING' || a.status === 'BUSY') {
+        busy++;
+      } else {
+        ready++;
+      }
+    }
+    return { ready, busy, offline, standby };
+  }
+
+  updateStatusBarAgents(agents) {
+    if (this.statusBar) {
+      const counts = this.calculateAgentCounts(agents);
+      this.statusBar.setAgentStatus(counts);
+    }
+  }
+
+  startClusterPolling() {
+    const fetchStatus = async () => {
+      try {
+        const token = localStorage.getItem('luprunner_token');
+        const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
+        const res = await fetch('/api/v1/cluster/agents', { headers });
+        if (res.ok) {
+          const agents = await res.json();
+          this.updateStatusBarAgents(agents);
+        }
+      } catch (e) {
+        // Stiller Fehler bei temporären Netzwerkunterbrechungen
+      }
+    };
+
+    fetchStatus();
+    setInterval(fetchStatus, 5000);
   }
 }
 

@@ -143,6 +143,7 @@ class AgentDiscovery:
                 "physical_ip": net["physical_ip"],
                 "physical_hostname": net["physical_hostname"],
                 "agent_version": net["agent_version"],
+                "network_speed": os.getenv("LUP_NETWORK_SPEED") or "1 Gbit/s LAN",
                 "features": ["redis_data_pool", "local_influxdb_storage", "git_branch_pull", "workspace_deploy"]
             }
         }

@@ -15,7 +15,9 @@ from src.backend.models.agent_dto import (
     AgentBookingRequest,
     AgentBookingResponse,
     InstallExecutorRequest,
-    UpdateAgentDetailsRequest
+    UpdateAgentDetailsRequest,
+    CreateClusterGroupRequest,
+    UpdateClusterGroupRequest
 )
 from src.backend.db.models import RegisteredAgent
 from src.backend.services.agent_cluster_service import AgentClusterService
@@ -70,6 +72,7 @@ def register_agent(
         is_online=True,
         active_run_id=agent.active_run_id,
         current_metrics=agent.current_metrics_json or {},
+        network_speed=(agent.capabilities_json or {}).get("network_speed") or "1 Gbit/s LAN",
         last_heartbeat=agent.last_heartbeat,
         registered_at=agent.registered_at
     )
@@ -175,6 +178,53 @@ def get_cluster_groups(
     return AgentClusterService.get_cluster_groups(db)
 
 
+@router.post("/groups")
+def create_cluster_group(
+    req: CreateClusterGroupRequest,
+    current_user: Optional[UserResponse] = Depends(get_optional_current_user),
+    db: Session = Depends(get_db)
+):
+    """Erstellt eine neue Gruppe persistent in der Datenbank."""
+    try:
+        return AgentClusterService.create_cluster_group(db, req)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
+
+@router.patch("/groups/{group_name}")
+def update_cluster_group(
+    group_name: str,
+    req: UpdateClusterGroupRequest,
+    current_user: Optional[UserResponse] = Depends(get_optional_current_user),
+    db: Session = Depends(get_db)
+):
+    """Aktualisiert Gruppen-Metadaten und vererbt diese optional an alle Agenten."""
+    try:
+        return AgentClusterService.update_cluster_group(db, group_name, req)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
+
+@router.delete("/groups/{group_name}")
+def delete_cluster_group(
+    group_name: str,
+    current_user: Optional[UserResponse] = Depends(get_optional_current_user),
+    db: Session = Depends(get_db)
+):
+    """Löscht eine Gruppe und ordnet vorhandene Agenten der 'Default Group' zu."""
+    try:
+        return AgentClusterService.delete_cluster_group(db, group_name)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
+
+
 class UpdateGroupsRequest(BaseModel):
     groups: List[str] = Field(default_factory=list)
 
@@ -253,3 +303,55 @@ def toggle_agent_disabled(
         return {"status": "ok", "agent_id": updated.id, "is_disabled": updated.is_disabled, "status_text": updated.status}
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+
+
+class ExecAgentCommandRequest(BaseModel):
+    command: str = Field(..., description="Auszuführender Shell-Befehl (z.B. mkdir, ls, df, k6, top)")
+    cwd: Optional[str] = Field(None, description="Arbeitsverzeichnis auf dem Agenten")
+    timeout_seconds: int = Field(30, ge=1, le=120, description="Timeout in Sekunden")
+
+
+@router.post("/agents/{agent_id}/exec")
+async def execute_agent_command(
+    agent_id: str,
+    req: ExecAgentCommandRequest,
+    current_user: Optional[UserResponse] = Depends(get_optional_current_user),
+    db: Session = Depends(get_db)
+):
+    """Führt einen interaktiven Terminal-/Shell-Befehl auf dem Agenten aus."""
+    try:
+        result = await AgentClusterService.execute_command_on_agent(
+            db=db,
+            agent_id=agent_id,
+            command=req.command,
+            cwd=req.cwd,
+            timeout_seconds=req.timeout_seconds
+        )
+        return result
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+
+
+@router.get("/agents/{agent_id}/logs")
+async def get_agent_logs(
+    agent_id: str,
+    lines: int = Query(150, ge=10, le=1000),
+    source: str = Query("ALL"),
+    current_user: Optional[UserResponse] = Depends(get_optional_current_user),
+    db: Session = Depends(get_db)
+):
+    """Liefert Live-Logs des Agenten (Daemon-Logs, aktive Lastlauf-Ausgaben oder Telemetrie)."""
+    try:
+        return await AgentClusterService.get_agent_logs(
+            db=db,
+            agent_id=agent_id,
+            lines=lines,
+            source=source
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(e))
+

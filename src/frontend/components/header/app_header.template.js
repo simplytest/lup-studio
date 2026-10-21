@@ -2,7 +2,7 @@
  * Pure HTML Template für die AppHeader Komponente.
  * Enthält keinerlei Geschäftslogik oder State.
  */
-export function renderAppHeaderTemplate({ projectName = 'Kein Projekt geöffnet', engineType = '', isDark = true }) {
+export function renderAppHeaderTemplate({ projectName = 'Kein Projekt geöffnet', engineType = '', isDark = true, canGoBack = false, canGoForward = false }) {
   const safeProjectName = escapeHtml(projectName);
 
   return `
@@ -15,22 +15,42 @@ export function renderAppHeaderTemplate({ projectName = 'Kein Projekt geöffnet'
              width="32" 
              height="32">
         <div class="flex items-center space-x-2">
-          <span class="font-bold text-[13px] tracking-tight text-slate-100 font-sans flex items-center gap-1.5">
+          <span class="font-bold text-[13px] tracking-tight text-[var(--text-main)] font-sans flex items-center gap-1.5">
             <span>LuP Studio</span>
             <span class="badge text-[9px] py-0 px-1 font-mono uppercase tracking-normal bg-amber-500/15 text-amber-400 border-amber-500/30">DEV</span>
           </span>
         </div>
       </div>
 
-      <!-- MITTE: Aktives Projekt oder Dynamische Popup-Nachricht -->
+      <!-- MITTE: VS Code Command Center (Navi-Pfeile + Zentrale Befehlszeile & Projekt) -->
       <div class="flex-1 flex items-center justify-center px-4 overflow-hidden relative h-full">
-        <!-- STANDARD-ANZEIGE: Aktives Projekt (Command Center Style) -->
-        <div id="header-project-badge" class="flex items-center space-x-2 text-xs bg-[#18181f] border border-[#27272a] rounded px-3 py-1 shadow-inner truncate transition-all duration-200">
-          <i data-lucide="${projectName && projectName !== 'Kein Projekt geöffnet' ? 'folder-check' : 'folder'}" class="w-3.5 h-3.5 ${projectName && projectName !== 'Kein Projekt geöffnet' ? 'text-indigo-400' : 'text-slate-500'} shrink-0"></i>
-          <span class="font-medium text-slate-300 truncate" id="header-project-name">${safeProjectName}</span>
-          ${engineType ? `
-            <span class="badge text-[9px] py-0 px-1 font-mono uppercase shrink-0">${escapeHtml(engineType)}</span>
-          ` : ''}
+        <!-- COMMAND CENTER BLOCK (Zentriert im VS-Code-Style) -->
+        <div id="header-command-center-wrap" class="flex items-center space-x-1.5 max-w-xl w-full justify-center">
+          
+          <!-- Navigation Vor / Zurück -->
+          <div class="flex items-center space-x-0.5 shrink-0 bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded px-0.5 py-0.5 shadow-xs">
+            <button id="header-btn-nav-back" class="btn btn-icon p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-main)] disabled:opacity-25 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-all cursor-pointer" title="Zurück (Alt+Links / ⌘[)" ${!canGoBack ? 'disabled' : ''}>
+              <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+            </button>
+            <button id="header-btn-nav-forward" class="btn btn-icon p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-main)] disabled:opacity-25 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-all cursor-pointer" title="Vorwärts (Alt+Rechts / ⌘])" ${!canGoForward ? 'disabled' : ''}>
+              <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+
+          <!-- Zentrale Such- und Befehlsleiste (Command Center) -->
+          <button id="header-btn-command-palette" class="flex-1 max-w-lg flex items-center justify-between px-3 py-1 bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] border border-[var(--border-color)] hover:border-indigo-500/50 rounded text-xs text-[var(--text-main)] shadow-inner transition-all cursor-pointer group select-none" title="Quick Open / Befehlspalette öffnen (⌘P oder : für Kategorien)">
+            <div class="flex items-center space-x-2 truncate min-w-0">
+              <i data-lucide="search" class="w-3.5 h-3.5 text-[var(--text-muted)] group-hover:text-indigo-400 shrink-0"></i>
+              <span class="truncate text-[var(--text-muted)] group-hover:text-[var(--text-main)]" id="header-project-name">
+                ${projectName && projectName !== 'Kein Projekt geöffnet' ? `<span class="text-indigo-400 font-semibold">${safeProjectName}</span> <span class="opacity-40">›</span> ` : ''}Suchen oder <span class="font-mono text-indigo-400 font-bold">:</span> für Kategorien...
+              </span>
+              ${engineType ? `
+                <span class="badge text-[9px] py-0 px-1 font-mono uppercase shrink-0">${escapeHtml(engineType)}</span>
+              ` : ''}
+            </div>
+            <kbd class="hidden sm:inline-block font-mono text-[10px] text-[var(--text-muted)] bg-[var(--bg-surface)] border border-[var(--border-color)] px-1.5 py-0.2 rounded shrink-0 ml-2">⌘P</kbd>
+          </button>
+
         </div>
 
         <!-- POPUP MESSAGE TOAST IM HEADER (Verschwindet automatisch) -->

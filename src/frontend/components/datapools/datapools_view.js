@@ -22,7 +22,12 @@ import {
   renderRenamePoolModalTemplate,
   renderDbConnectionsModalTemplate,
   renderSqlQueryModalTemplate,
-  renderDatapoolsSqlWizardTemplate
+  renderDatapoolsSqlWizardTemplate,
+  renderLuaLibraryModalTemplate,
+  renderLuaLibraryViewTemplate,
+  renderLuaTestResultTemplate,
+  renderRecipeStepDetailModalTemplate,
+  LUA_BOILERPLATES
 } from './datapools_view.template.js';
 
 export class DatapoolsView {
@@ -30,9 +35,15 @@ export class DatapoolsView {
     this.sidebarContainer = null;
     this.mainContainer = null;
     this.modalContainer = null;
+    this.sqlMonacoInstance = null;
+    this.luaMonacoInstance = null;
+    this.luaSearchQuery = '';
 
     this.instances = [];
     this.pools = [];
+    this.recipes = [];
+    this.expandedPoolIds = new Set();
+    this.selectedStepId = null;
     this.selectedPoolId = null;
     this.selectedInstanceId = null;
 
@@ -55,23 +66,15 @@ export class DatapoolsView {
     this.activeMainView = 'grid'; // 'grid' oder 'sql_wizard'
     this.isEditingName = false;
 
-    // DB Verbindungen & SQL Wizard State
+    // DB Verbindungen & SQL Studio State
     this.dbConnections = [];
     this.wizardState = {
-      connMode: 'wizard', // 'wizard', 'saved', 'custom'
-      dbType: 'postgres', // 'postgres', 'mysql', 'sqlite', 'oracle', 'mssql', 'generic'
-      host: 'localhost',
-      port: '5432',
-      database: '',
-      user: 'postgres',
-      password: '',
-      oracleSid: 'XE',
-      filePath: './data.sqlite',
-      customUrl: '',
-      saveProfile: false,
-      profileName: '',
-      testResult: null,
-      isTesting: false,
+      selectedConnectionId: null,
+      schemas: {},
+      loadingSchemas: {},
+      schemaErrors: {},
+      expandedTables: true,
+      expandedViews: true,
       sqlQuery: '',
       previewData: null,
       isPreviewLoading: false,
@@ -80,6 +83,13 @@ export class DatapoolsView {
       newPoolName: '',
       isImporting: false
     };
+
+    // Lua Script Bibliothek State
+    this.luaScripts = [];
+    this.activeLuaScriptId = null;
+    this.isNewLuaScript = false;
+    this.luaTestResult = null;
+    this.activeLuaCategory = 'Alle';
   }
 
   mount(mainContainer, sidebarContainer) {
@@ -106,14 +116,18 @@ export class DatapoolsView {
   async loadData() {
     this.isLoading = true;
     try {
-      // 1. Instanzen & Pools laden
-      const [instRes, poolsRes] = await Promise.all([
+      // 1. Instanzen, Pools, Rezepte (Historie) & Lua-Skripte laden
+      const [instRes, poolsRes, luaRes, recipesRes] = await Promise.all([
         fetch('/api/v1/tdm/instances'),
-        fetch('/api/v1/tdm/pools')
+        fetch('/api/v1/tdm/pools'),
+        fetch('/api/v1/tdm/lua-scripts'),
+        fetch('/api/v1/tdm/recipes')
       ]);
 
       if (instRes.ok) this.instances = await instRes.json();
       if (poolsRes.ok) this.pools = await poolsRes.json();
+      if (luaRes.ok) this.luaScripts = await luaRes.json();
+      if (recipesRes && recipesRes.ok) this.recipes = await recipesRes.json();
 
       if (!this.selectedInstanceId && this.instances.length > 0) {
         const def = this.instances.find(i => i.is_default) || this.instances[0];
@@ -125,6 +139,7 @@ export class DatapoolsView {
       }
 
       if (this.selectedPoolId) {
+        this.expandedPoolIds.add(String(this.selectedPoolId));
         await this.loadGridData();
       }
     } catch (err) {
@@ -169,10 +184,13 @@ export class DatapoolsView {
     this.sidebarContainer.innerHTML = renderDatapoolsSidebarTemplate({
       instances: this.instances,
       pools: this.pools,
+      recipes: this.recipes,
       selectedPoolId: this.selectedPoolId,
       selectedInstanceId: this.selectedInstanceId,
+      selectedStepId: this.selectedStepId,
       searchQuery: this.searchQuery,
-      sidebarWidth: this.sidebarWidth
+      sidebarWidth: this.sidebarWidth,
+      expandedPoolIds: this.expandedPoolIds
     });
 
     this._bindSidebarEvents();
@@ -187,6 +205,11 @@ export class DatapoolsView {
       return;
     }
 
+    if (this.activeMainView === 'lua_library') {
+      this.renderLuaLibraryView(currentPool);
+      return;
+    }
+
     this.mainContainer.innerHTML = renderDatapoolsMainTemplate({
       pool: currentPool,
       gridData: this.gridData,
@@ -194,7 +217,8 @@ export class DatapoolsView {
       isInspectorOpen: this.isInspectorOpen,
       inspectorWidth: this.inspectorWidth,
       activeColumnName: this.activeColumnName,
-      isEditingName: this.isEditingName
+      isEditingName: this.isEditingName,
+      luaScripts: this.luaScripts || []
     });
 
     this._bindMainEvents(currentPool);
@@ -231,11 +255,43 @@ export class DatapoolsView {
       });
     }
 
+    // Pool Schritte ein-/ausklappen
+    this.sidebarContainer.querySelectorAll('.btn-toggle-pool-steps').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const poolId = String(btn.getAttribute('data-pool-id'));
+        if (this.expandedPoolIds.has(poolId)) {
+          this.expandedPoolIds.delete(poolId);
+        } else {
+          this.expandedPoolIds.add(poolId);
+        }
+        this.renderSidebar();
+        this.refreshIcons();
+      });
+    });
+
+    // Recipe Schritte ein-/ausklappen
+    this.sidebarContainer.querySelectorAll('.btn-toggle-recipe-steps').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const poolId = String(btn.getAttribute('data-pool-id'));
+        if (this.expandedPoolIds.has(poolId)) {
+          this.expandedPoolIds.delete(poolId);
+        } else {
+          this.expandedPoolIds.add(poolId);
+        }
+        this.renderSidebar();
+        this.refreshIcons();
+      });
+    });
+
     // Pool-Auswahl im Baum
     this.sidebarContainer.querySelectorAll('.tree-pool-item').forEach(el => {
-      el.addEventListener('click', async () => {
+      el.addEventListener('click', async (e) => {
+        if (e.target.closest('button')) return;
         const poolId = el.getAttribute('data-pool-id');
         this.selectedPoolId = poolId;
+        this.expandedPoolIds.add(String(poolId));
         this.page = 1;
         this.activeColumnName = null;
         this.isLoading = true;
@@ -243,6 +299,72 @@ export class DatapoolsView {
         await this.loadGridData();
         this.isLoading = false;
         this.render();
+      });
+    });
+
+    // Subnodes / Rezeptschritte Klick
+    this.sidebarContainer.querySelectorAll('.tree-step-item').forEach(el => {
+      el.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        const poolId = el.getAttribute('data-pool-id');
+        const stepId = el.getAttribute('data-step-id');
+        this.selectedStepId = stepId;
+        this.openStepDetail(poolId, stepId, false);
+      });
+    });
+
+    // Einzelschritt sofort ausführen
+    this.sidebarContainer.querySelectorAll('.btn-run-single-step').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const poolId = btn.getAttribute('data-pool-id');
+        const stepId = btn.getAttribute('data-step-id');
+        await this.runRecipeStep(poolId, stepId);
+      });
+    });
+
+    // Archivierten Rezept-Schritt inspizieren
+    this.sidebarContainer.querySelectorAll('.tree-recipe-step').forEach(el => {
+      el.addEventListener('click', (e) => {
+        const poolId = el.getAttribute('data-pool-id');
+        const stepId = el.getAttribute('data-step-id');
+        this.openStepDetail(poolId, stepId, true);
+      });
+    });
+
+    // Rebuild Button
+    this.sidebarContainer.querySelectorAll('.btn-rebuild-pool').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const poolId = btn.getAttribute('data-pool-id');
+        await this.rebuildPool(poolId);
+      });
+    });
+
+    // Archivierten Bauplan endgültig löschen
+    this.sidebarContainer.querySelectorAll('.btn-delete-recipe-permanent').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const poolId = btn.getAttribute('data-pool-id');
+        await this.deleteRecipePermanent(poolId);
+      });
+    });
+
+    // Gesamte Historie leeren
+    const clearHistoryBtn = this.sidebarContainer.querySelector('#btn-clear-recipe-history');
+    if (clearHistoryBtn) {
+      clearHistoryBtn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        await this.clearRecipeHistory();
+      });
+    }
+
+    // Tabelle löschen (aus dem Baum heraus)
+    this.sidebarContainer.querySelectorAll('.btn-tree-delete-pool').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const poolId = btn.getAttribute('data-pool-id');
+        await this.deletePool(poolId);
       });
     });
 
@@ -361,43 +483,74 @@ export class DatapoolsView {
       });
     }
 
-    // Header: SQL Import-Assistent öffnen (In-Place)
-    const sqlWizardBtn = this.mainContainer.querySelector('#btn-open-sql-wizard');
-    if (sqlWizardBtn) {
-      sqlWizardBtn.addEventListener('click', () => {
-        const poolId = sqlWizardBtn.getAttribute('data-pool-id');
+    // ==========================================
+    // TOOLBAR: DATA IMPORT DROPDOWN & AKTIONEN
+    // ==========================================
+
+    // 1. Data import Dropdown Toggle
+    const dataImportBtn = this.mainContainer.querySelector('#btn-data-import-dropdown');
+    const dataImportMenu = this.mainContainer.querySelector('#menu-data-import');
+    if (dataImportBtn && dataImportMenu) {
+      dataImportBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        dataImportMenu.classList.toggle('hidden');
+      });
+
+      // Schließen bei Klick außerhalb
+      const closeDropdown = (e) => {
+        if (!dataImportBtn.contains(e.target) && !dataImportMenu.contains(e.target)) {
+          dataImportMenu.classList.add('hidden');
+        }
+      };
+      document.addEventListener('click', closeDropdown);
+    }
+
+    // Dropdown Items
+    const optCsv = this.mainContainer.querySelector('#opt-import-csv');
+    if (optCsv) {
+      optCsv.addEventListener('click', () => {
+        dataImportMenu?.classList.add('hidden');
+        const pool = this.pools.find(p => String(p.id) === String(this.selectedPoolId)) || null;
+        this.openImportModal(pool, 'csv');
+      });
+    }
+
+    const optTsv = this.mainContainer.querySelector('#opt-import-tsv');
+    if (optTsv) {
+      optTsv.addEventListener('click', () => {
+        dataImportMenu?.classList.add('hidden');
+        const pool = this.pools.find(p => String(p.id) === String(this.selectedPoolId)) || null;
+        this.openImportModal(pool, 'tsv');
+      });
+    }
+
+    const optFixedWidth = this.mainContainer.querySelector('#opt-import-fixed-width');
+    if (optFixedWidth) {
+      optFixedWidth.addEventListener('click', () => {
+        dataImportMenu?.classList.add('hidden');
+        const pool = this.pools.find(p => String(p.id) === String(this.selectedPoolId)) || null;
+        this.openImportModal(pool, 'fixed_width');
+      });
+    }
+
+    const optSql = this.mainContainer.querySelector('#opt-import-sql');
+    if (optSql) {
+      optSql.addEventListener('click', () => {
+        dataImportMenu?.classList.add('hidden');
+        const poolId = optSql.getAttribute('data-pool-id') || this.selectedPoolId;
         this.openSqlWizard(poolId);
       });
     }
 
-    // Header: SQL Query / Import Modal öffnen (Kompatibilität)
-    const sqlQueryBtn = this.mainContainer.querySelector('#btn-open-sql-query-modal');
-    if (sqlQueryBtn) {
-      sqlQueryBtn.addEventListener('click', () => {
-        const poolId = sqlQueryBtn.getAttribute('data-pool-id');
-        this.openSqlWizard(poolId);
+    const optLua = this.mainContainer.querySelector('#opt-import-lua');
+    if (optLua) {
+      optLua.addEventListener('click', () => {
+        dataImportMenu?.classList.add('hidden');
+        this.openLuaLibraryView();
       });
     }
 
-    // Header: SQL Refresh (Query erneut ausführen)
-    const sqlRefreshBtn = this.mainContainer.querySelector('#btn-sql-refresh');
-    if (sqlRefreshBtn) {
-      sqlRefreshBtn.addEventListener('click', () => {
-        const poolId = sqlRefreshBtn.getAttribute('data-pool-id');
-        this.refreshPoolFromSql(poolId);
-      });
-    }
-
-    // Auf Prod replizieren
-    const replBtn = this.mainContainer.querySelector('#btn-replicate-to-prod');
-    if (replBtn) {
-      replBtn.addEventListener('click', () => {
-        const poolId = replBtn.getAttribute('data-pool-id');
-        this.replicatePool(poolId);
-      });
-    }
-
-    // Logische Zeile testen
+    // 2. Zeile testen
     const testRowBtn = this.mainContainer.querySelector('#btn-test-logical-row');
     if (testRowBtn) {
       testRowBtn.addEventListener('click', () => {
@@ -406,16 +559,16 @@ export class DatapoolsView {
       });
     }
 
-    // Importieren
-    const importBtn = this.mainContainer.querySelector('#btn-open-import-modal');
-    if (importBtn) {
-      importBtn.addEventListener('click', () => {
-        const pool = this.pools.find(p => String(p.id) === String(this.selectedPoolId)) || null;
-        this.openImportModal(pool);
+    // 3. Replicate Prod
+    const replBtn = this.mainContainer.querySelector('#btn-replicate-to-prod');
+    if (replBtn) {
+      replBtn.addEventListener('click', () => {
+        const poolId = replBtn.getAttribute('data-pool-id');
+        this.replicatePool(poolId);
       });
     }
 
-    // CSV Export
+    // 4. CSV Export
     const exportCsvBtn = this.mainContainer.querySelector('#btn-export-csv');
     if (exportCsvBtn) {
       exportCsvBtn.addEventListener('click', () => {
@@ -424,15 +577,54 @@ export class DatapoolsView {
       });
     }
 
-    // k6 Snippet Modal
+    // 5. Full Backup
+    const backupBtn = this.mainContainer.querySelector('#btn-export-full-backup');
+    if (backupBtn) {
+      backupBtn.addEventListener('click', () => {
+        this.downloadFullBackup();
+      });
+    }
+
+    // 6. k6 / JMeter Code Snippet Modal
     const k6SnippetBtn = this.mainContainer.querySelector('#btn-open-k6-snippet-modal');
     if (k6SnippetBtn) {
       k6SnippetBtn.addEventListener('click', () => {
-        const currentPool = this.pools.find(p => String(p.id) === String(this.selectedPoolId));
-        const cols = (this.gridData && this.gridData.columns) ? this.gridData.columns : (currentPool?.columns || []);
-        if (currentPool) {
-          this.openK6SnippetModal(currentPool, cols);
+        const pool = this.pools.find(p => String(p.id) === String(this.selectedPoolId)) || null;
+        if (pool) {
+          this.openK6SnippetModal(pool, pool.columns || []);
         }
+      });
+    }
+
+    // Kompatibilitäts-Buttons & Zusätzliche Aktionen
+    const sqlWizardBtn = this.mainContainer.querySelector('#btn-open-sql-wizard');
+    if (sqlWizardBtn) {
+      sqlWizardBtn.addEventListener('click', () => {
+        const poolId = sqlWizardBtn.getAttribute('data-pool-id');
+        this.openSqlWizard(poolId);
+      });
+    }
+
+    const sqlRefreshBtn = this.mainContainer.querySelector('#btn-sql-refresh');
+    if (sqlRefreshBtn) {
+      sqlRefreshBtn.addEventListener('click', () => {
+        const poolId = sqlRefreshBtn.getAttribute('data-pool-id');
+        this.refreshPoolFromSql(poolId);
+      });
+    }
+
+    const importBtn = this.mainContainer.querySelector('#btn-open-import-modal');
+    if (importBtn) {
+      importBtn.addEventListener('click', () => {
+        const pool = this.pools.find(p => String(p.id) === String(this.selectedPoolId)) || null;
+        this.openImportModal(pool, 'csv');
+      });
+    }
+
+    const luaLibBtn = this.mainContainer.querySelector('#btn-open-lua-library-modal');
+    if (luaLibBtn) {
+      luaLibBtn.addEventListener('click', () => {
+        this.openLuaLibraryView();
       });
     }
 
@@ -452,6 +644,13 @@ export class DatapoolsView {
         this.isInspectorOpen = false;
         this.renderMain();
         this.refreshIcons();
+      });
+    }
+
+    const inspectorSqlStudioBtn = this.mainContainer.querySelector('#btn-inspector-open-sql-studio');
+    if (inspectorSqlStudioBtn) {
+      inspectorSqlStudioBtn.addEventListener('click', () => {
+        this.openSqlWizard(this.selectedPoolId);
       });
     }
 
@@ -682,6 +881,64 @@ export class DatapoolsView {
       });
     });
 
+    // Spaltenauswahl über Tabellen-Header (öffnet Inspector & selektiert Spalte)
+    this.mainContainer.querySelectorAll('.col-header-cell').forEach(th => {
+      th.addEventListener('click', (e) => {
+        if (e.target.closest('button, input, select, a')) return;
+        const colName = th.getAttribute('data-column-name');
+        if (colName) {
+          this.activeColumnName = colName;
+          this.isInspectorOpen = true;
+          this.renderMain();
+          this.refreshIcons();
+        }
+      });
+    });
+
+    // Spaltenauswahl über Inspector-Liste "Spalten im Pool"
+    this.mainContainer.querySelectorAll('.btn-inspector-select-col').forEach(item => {
+      item.addEventListener('click', () => {
+        const colName = item.getAttribute('data-column-name');
+        if (colName) {
+          this.activeColumnName = colName;
+          this.renderMain();
+          this.refreshIcons();
+        }
+      });
+    });
+
+    // Virtuelle Spalte direkt im Lua Studio bearbeiten & testen
+    const editLuaBtn = this.mainContainer.querySelector('#btn-inspector-edit-lua');
+    if (editLuaBtn) {
+      editLuaBtn.addEventListener('click', () => {
+        const colName = editLuaBtn.getAttribute('data-column-name');
+        const used = this.getUsedVirtualFunctions();
+        const found = used.find(u => u.column_name === colName && (!currentPool || String(u.pool_id) === String(currentPool.id)));
+        this.openLuaLibraryView(found?.id || null);
+      });
+    }
+
+    // Redis Key in Zwischenablage kopieren
+    this.mainContainer.querySelectorAll('.btn-copy-text').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const text = btn.getAttribute('data-copy');
+        if (text && navigator.clipboard) {
+          navigator.clipboard.writeText(text).then(() => {
+            const orig = btn.innerHTML;
+            btn.innerHTML = '<i data-lucide="check" class="w-2.5 h-2.5 text-emerald-400"></i><span>Kopiert!</span>';
+            this.refreshIcons();
+            setTimeout(() => {
+              btn.innerHTML = orig;
+              this.refreshIcons();
+            }, 1500);
+          }).catch(err => {
+            console.error('Kopieren fehlgeschlagen:', err);
+          });
+        }
+      });
+    });
+
     // ==========================================
     // INSPECTOR EVENTS & SPLITTER
     // ==========================================
@@ -706,13 +963,20 @@ export class DatapoolsView {
       if (genSelect) {
         genSelect.addEventListener('change', () => {
           const val = genSelect.value;
-          ['seq', 'rnd_int', 'rnd_string', 'date_time'].forEach(g => {
+          ['seq', 'rnd_int', 'rnd_string', 'date_time', 'lua_lib'].forEach(g => {
             const el = formInspectorAddCol.querySelector(`#inspector-gen-${g}`);
             if (el) {
               if (g === val) el.classList.remove('hidden');
               else el.classList.add('hidden');
             }
           });
+        });
+      }
+
+      const btnOpenLuaLib = formInspectorAddCol.querySelector('#btn-inspector-open-lua-library');
+      if (btnOpenLuaLib) {
+        btnOpenLuaLib.addEventListener('click', () => {
+          this.openLuaLibraryModal();
         });
       }
 
@@ -745,6 +1009,12 @@ export class DatapoolsView {
             genConfig = {
               format: fd.get('gen_date_format') || '%Y-%m-%d %H:%M:%S',
               offset_days: parseInt(fd.get('gen_date_offset') || '0', 10)
+            };
+          } else if (genType === 'lua_lib') {
+            genConfig = {
+              script_name: fd.get('gen_lua_script_name') || 'atomic_counter',
+              keys: (fd.get('gen_lua_keys') || '').split(',').map(s => s.trim()).filter(Boolean),
+              argv: (fd.get('gen_lua_argv') || '').split(',').map(s => s.trim()).filter(Boolean)
             };
           }
         }
@@ -1010,17 +1280,150 @@ export class DatapoolsView {
 
   async deletePool(poolId) {
     const pool = this.pools.find(p => String(p.id) === String(poolId));
-    if (!confirm(`Tabelle "${pool ? pool.name : ''}" und alle zugehörigen Daten wirklich unwiderruflich löschen?`)) {
+    const name = pool ? pool.name : 'Tabelle';
+    if (!confirm(`Tabelle "${name}" aus Redis entfernen?\n\nDer Bauplan bleibt in der Historie gespeichert und kann jederzeit mit 1 Klick ("Rebuild") wiederhergestellt werden.`)) {
       return;
     }
     try {
       const res = await fetch(`/api/v1/tdm/pools/${poolId}`, { method: 'DELETE' });
       if (res.ok) {
-        this.selectedPoolId = null;
+        if (String(this.selectedPoolId) === String(poolId)) {
+          this.selectedPoolId = null;
+        }
         await this.loadData();
+      } else {
+        const err = await res.json();
+        alert(`Fehler beim Löschen: ${err.detail || 'Unbekannt'}`);
       }
     } catch (err) {
       alert(`Fehler beim Löschen: ${err.message}`);
+    }
+  }
+
+  async rebuildPool(poolId) {
+    const recipe = this.recipes.find(r => String(r.id) === String(poolId));
+    const name = recipe ? recipe.name : 'Tabelle';
+    if (!confirm(`Tabelle "${name}" anhand ihres gespeicherten Bauplans in Redis wieder aufbauen?`)) {
+      return;
+    }
+    this.isLoading = true;
+    this.renderMain();
+    try {
+      const res = await fetch(`/api/v1/tdm/pools/${poolId}/rebuild`, { method: 'POST' });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || 'Rebuild fehlgeschlagen');
+      }
+      this.selectedPoolId = poolId;
+      await this.loadData();
+    } catch (err) {
+      alert(`Fehler beim Rebuild: ${err.message}`);
+    } finally {
+      this.isLoading = false;
+      this.render();
+    }
+  }
+
+  async runRecipeStep(poolId, stepId) {
+    try {
+      const res = await fetch(`/api/v1/tdm/pools/${poolId}/steps/${stepId}/run`, { method: 'POST' });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || 'Ausführung fehlgeschlagen');
+      }
+      await this.loadGridData();
+      this.render();
+      alert('Rezept-Schritt erfolgreich ausgeführt.');
+    } catch (err) {
+      alert(`Fehler beim Ausführen des Schritts: ${err.message}`);
+    }
+  }
+
+  async deleteRecipePermanent(poolId) {
+    const recipe = this.recipes.find(r => String(r.id) === String(poolId));
+    const name = recipe ? recipe.name : 'Bauplan';
+    if (!confirm(`Bauplan "${name}" wirklich unwiderruflich aus der Historie löschen?`)) {
+      return;
+    }
+    try {
+      const res = await fetch(`/api/v1/tdm/recipes/${poolId}`, { method: 'DELETE' });
+      if (res.ok) {
+        await this.loadData();
+      } else {
+        const err = await res.json();
+        alert(`Fehler beim Löschen des Bauplans: ${err.detail || 'Unbekannt'}`);
+      }
+    } catch (err) {
+      alert(`Fehler beim Löschen des Bauplans: ${err.message}`);
+    }
+  }
+
+  async clearRecipeHistory() {
+    if (!confirm('Gesamte Historie aller archivierten Baupläne unwiderruflich leeren?')) {
+      return;
+    }
+    try {
+      const res = await fetch('/api/v1/tdm/recipes', { method: 'DELETE' });
+      if (res.ok) {
+        await this.loadData();
+      } else {
+        const err = await res.json();
+        alert(`Fehler beim Leeren der Historie: ${err.detail || 'Unbekannt'}`);
+      }
+    } catch (err) {
+      alert(`Fehler beim Leeren der Historie: ${err.message}`);
+    }
+  }
+
+  openStepDetail(poolId, stepId, isArchived = false) {
+    const sourceList = isArchived ? this.recipes : this.pools;
+    const pool = sourceList.find(p => String(p.id) === String(poolId));
+    if (!pool) return;
+    const steps = (pool.metadata_json || {}).recipe_steps || [];
+    const step = steps.find(s => String(s.id) === String(stepId));
+    if (!step) return;
+
+    this.modalContainer.innerHTML = renderRecipeStepDetailModalTemplate({ pool, step });
+    this.refreshIcons();
+
+    const closeBtn = this.modalContainer.querySelector('#btn-close-step-detail');
+    const closeXBtn = this.modalContainer.querySelector('#btn-close-step-detail-modal');
+    const closeModal = () => {
+      this.modalContainer.innerHTML = '';
+    };
+    if (closeBtn) closeBtn.addEventListener('click', closeModal);
+    if (closeXBtn) closeXBtn.addEventListener('click', closeModal);
+
+    const runBtn = this.modalContainer.querySelector('#btn-run-step-now');
+    if (runBtn) {
+      runBtn.addEventListener('click', async () => {
+        closeModal();
+        if (isArchived) {
+          await this.rebuildPool(poolId);
+        } else {
+          await this.runRecipeStep(poolId, stepId);
+        }
+      });
+    }
+
+    const wizardBtn = this.modalContainer.querySelector('#btn-step-open-wizard');
+    if (wizardBtn) {
+      wizardBtn.addEventListener('click', async () => {
+        closeModal();
+        await this.openSqlWizard();
+        if (step.params) {
+          if (step.params.connection_id) {
+            this.wizardState.selectedConnectionId = step.params.connection_id;
+          }
+          if (step.params.sql_query) {
+            this.wizardState.sqlQuery = step.params.sql_query;
+            if (this.sqlMonacoInstance) {
+              this.sqlMonacoInstance.setValue(step.params.sql_query);
+            }
+          }
+        }
+        this.renderSqlWizard(pool);
+      });
     }
   }
 
@@ -1167,10 +1570,11 @@ export class DatapoolsView {
     this._bindModalCloseEvents();
   }
 
-  openImportModal(pool = null) {
+  openImportModal(pool = null, initialFormat = 'csv') {
     this.modalContainer.innerHTML = renderImportCsvModalTemplate({
       pool: pool,
-      pools: this.pools
+      pools: this.pools,
+      initialFormat: initialFormat
     });
     this.refreshIcons();
 
@@ -1180,6 +1584,48 @@ export class DatapoolsView {
     const newPoolWrapper = this.modalContainer.querySelector('#wrapper-new-pool-name');
     const newPoolInput = this.modalContainer.querySelector('#input-new-pool-name');
     const radioChoices = form.querySelectorAll('input[name="target_choice"]');
+    const formatTabs = this.modalContainer.querySelectorAll('.btn-import-format-tab');
+    const activeFormatInput = this.modalContainer.querySelector('#input-active-format');
+    const fixedWidthWrapper = this.modalContainer.querySelector('#wrapper-fixed-width');
+    const modalTitle = this.modalContainer.querySelector('#import-modal-title');
+
+    // Format-Umschalter Tabs (CSV / TSV / Feste Breite)
+    formatTabs.forEach(tab => {
+      tab.addEventListener('click', () => {
+        const fmt = tab.getAttribute('data-format');
+        if (activeFormatInput) activeFormatInput.value = fmt;
+
+        formatTabs.forEach(t => {
+          t.className = 'btn-import-format-tab flex-1 py-1.5 px-2 rounded text-center text-xs font-semibold transition-all text-[var(--text-muted)] hover:text-[var(--text-main)]';
+        });
+
+        if (fmt === 'tsv') {
+          tab.className = 'btn-import-format-tab flex-1 py-1.5 px-2 rounded text-center text-xs font-semibold transition-all bg-cyan-600 text-white shadow-sm';
+          if (modalTitle) modalTitle.textContent = 'TSV Import (Tab-getrennt)';
+          if (filePicker) filePicker.setAttribute('accept', '.tsv,.txt');
+          if (textArea && (!textArea.value || textArea.value.includes(','))) {
+            textArea.placeholder = 'username\tpassword\ttoken\nuser_1\tsecret123\tTOK-9001\nuser_2\tsecret123\tTOK-9002';
+          }
+          if (fixedWidthWrapper) fixedWidthWrapper.classList.add('hidden');
+        } else if (fmt === 'fixed_width') {
+          tab.className = 'btn-import-format-tab flex-1 py-1.5 px-2 rounded text-center text-xs font-semibold transition-all bg-purple-600 text-white shadow-sm';
+          if (modalTitle) modalTitle.textContent = 'Feste Breite Import';
+          if (filePicker) filePicker.setAttribute('accept', '.txt,.dat');
+          if (textArea) {
+            textArea.placeholder = 'ID        NAME                ROLE\n1001      Max Mustermann      Admin\n1002      Erika Musterfrau    User\n1003      Thomas Schmidt      User';
+          }
+          if (fixedWidthWrapper) fixedWidthWrapper.classList.remove('hidden');
+        } else {
+          tab.className = 'btn-import-format-tab flex-1 py-1.5 px-2 rounded text-center text-xs font-semibold transition-all bg-emerald-600 text-white shadow-sm';
+          if (modalTitle) modalTitle.textContent = 'CSV Import';
+          if (filePicker) filePicker.setAttribute('accept', '.csv,.txt');
+          if (textArea) {
+            textArea.placeholder = 'username,password,token\nuser_1,secret123,TOK-9001\nuser_2,secret123,TOK-9002\nuser_3,secret123,TOK-9003';
+          }
+          if (fixedWidthWrapper) fixedWidthWrapper.classList.add('hidden');
+        }
+      });
+    });
 
     // Radio Umschalter: Bestehend vs. Neu
     radioChoices.forEach(radio => {
@@ -1193,11 +1639,13 @@ export class DatapoolsView {
     });
 
     // Dateiauswahl: Liest Datei & befüllt Tabellennamen automatisch!
+    let selectedFileName = null;
     if (filePicker) {
       filePicker.addEventListener('change', (e) => {
         const file = e.target.files[0];
         if (!file) return;
 
+        selectedFileName = file.name;
         // Dateiname ohne Endung als Tabellenvorschlag
         const baseName = file.name.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase();
         if (newPoolInput) {
@@ -1219,10 +1667,44 @@ export class DatapoolsView {
       const csvContent = fd.get('csv_content');
       const importMode = fd.get('import_mode');
       const hasHeader = form.querySelector('#checkbox-has-header').checked;
+      const currentFormat = activeFormatInput ? activeFormatInput.value : 'csv';
 
       if (!csvContent || csvContent.trim() === '') {
-        alert('Bitte geben Sie CSV-Inhalt an oder wählen Sie eine Datei.');
+        alert('Bitte geben Sie Daten an oder wählen Sie eine Datei.');
         return;
+      }
+
+      // Bei fester Breite: Automatische Konvertierung in tabellarisches CSV
+      let effectiveContent = csvContent;
+      if (currentFormat === 'fixed_width') {
+        const widthsStr = form.querySelector('#input-fixed-widths')?.value || '';
+        const rawLines = csvContent.split(/\r?\n/).filter(l => l.trim().length > 0);
+        if (widthsStr.trim()) {
+          const widths = widthsStr.split(',').map(w => parseInt(w.trim(), 10)).filter(n => !isNaN(n) && n > 0);
+          if (widths.length > 0) {
+            const parsedRows = rawLines.map(line => {
+              let cursor = 0;
+              const cols = [];
+              for (const w of widths) {
+                cols.push(line.slice(cursor, cursor + w).trim());
+                cursor += w;
+              }
+              if (cursor < line.length) {
+                const rest = line.slice(cursor).trim();
+                if (rest) cols.push(rest);
+              }
+              return cols.map(c => `"${c.replace(/"/g, '""')}"`).join(',');
+            });
+            effectiveContent = parsedRows.join('\n');
+          }
+        } else {
+          // Automatische Erkennung bei 2+ Leerzeichen oder Tabulatoren
+          const parsedRows = rawLines.map(line => {
+            const cols = line.split(/\s{2,}|\t/).map(c => c.trim()).filter(c => c.length > 0);
+            return cols.map(c => `"${c.replace(/"/g, '""')}"`).join(',');
+          });
+          effectiveContent = parsedRows.join('\n');
+        }
       }
 
       try {
@@ -1232,14 +1714,15 @@ export class DatapoolsView {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              csv_content: csvContent,
+              csv_content: effectiveContent,
               import_mode: importMode,
-              has_header: hasHeader
+              has_header: hasHeader,
+              source_file: selectedFileName || (pool.metadata_json?.source_file || null)
             })
           });
           if (res.ok) {
             const data = await res.json();
-            alert(`Import erfolgreich: ${data.items_imported} Datensätze importiert.`);
+            alert(`Import erfolgreich: ${data.items_imported || (data.stats ? Object.keys(data.stats).length + ' Spalten' : 'Daten')} importiert.`);
             this.closeModal();
             await this.loadData();
           } else {
@@ -1264,14 +1747,15 @@ export class DatapoolsView {
               new_pool_name: newName.trim(),
               scope: scope,
               target_script_name: targetScript,
-              csv_content: csvContent,
+              csv_content: effectiveContent,
               import_mode: importMode,
-              has_header: hasHeader
+              has_header: hasHeader,
+              source_file: selectedFileName || `${newName.trim()}.${currentFormat === 'tsv' ? 'tsv' : 'csv'}`
             })
           });
           if (res.ok) {
             const data = await res.json();
-            alert(`Import erfolgreich: Neue Tabelle '${data.pool_name}' mit ${data.items_imported} Datensätzen erstellt.`);
+            alert(`Import erfolgreich: Neue Tabelle '${data.pool_name}' angelegt.`);
             this.closeModal();
             this.selectedPoolId = data.pool_id;
             await this.loadData();
@@ -1327,8 +1811,15 @@ export class DatapoolsView {
             const data = await res.json();
             this.openTestFeedModal(poolId, data.rows || [], data.exhausted, data.exhausted_column);
           } else {
-            const err = await res.json();
-            alert(`Feed Fehler: ${err.detail || 'Unbekannt'}`);
+            let detail = `Status ${res.status}`;
+            try {
+              const err = await res.json();
+              detail = err.detail || detail;
+            } catch (_) {
+              const txt = await res.text();
+              if (txt) detail = txt;
+            }
+            alert(`Feed Fehler: ${detail}`);
           }
         } catch (err) {
           alert(`Fehler: ${err.message}`);
@@ -1879,57 +2370,25 @@ export class DatapoolsView {
     this.renderMain();
   }
 
-  getLiveWizardUrl() {
-    const s = this.wizardState;
-    if (s.connMode === 'saved') {
-      const saved = this.dbConnections.find(c => String(c.id) === String(s.selectedConnectionId));
-      return saved ? saved.connection_url : (this.dbConnections[0]?.connection_url || '');
-    } else if (s.connMode === 'custom') {
-      return s.customUrl;
-    } else {
-      const cleanHost = s.host || 'localhost';
-      const cleanUser = s.user || '';
-      const cleanPass = s.password ? encodeURIComponent(s.password) : '';
-      const authPart = cleanUser ? (cleanPass ? `${cleanUser}:${cleanPass}@` : `${cleanUser}@`) : '';
-
-      if (s.dbType === 'postgres') {
-        return `postgresql://${authPart}${cleanHost}:${s.port || '5432'}/${s.database || 'mydb'}`;
-      } else if (s.dbType === 'mysql') {
-        return `mysql+pymysql://${authPart}${cleanHost}:${s.port || '3306'}/${s.database || 'mydb'}`;
-      } else if (s.dbType === 'sqlite') {
-        return `sqlite:///${s.filePath || './data.sqlite'}`;
-      } else if (s.dbType === 'oracle') {
-        return `oracle+cx_oracle://${authPart}${cleanHost}:${s.port || '1521'}/?service_name=${s.oracleSid || 'XE'}`;
-      } else if (s.dbType === 'mssql') {
-        return `mssql+pyodbc://${authPart}${cleanHost}:${s.port || '1433'}/${s.database || 'mydb'}?driver=ODBC+Driver+17+for+SQL+Server`;
-      } else {
-        return s.customUrl || 'postgresql://user:pass@localhost:5432/mydb';
-      }
-    }
-  }
-
   renderSqlWizard(currentPool) {
     if (!this.mainContainer) return;
+
+    const activeConnId = this.wizardState.selectedConnectionId || (this.dbConnections[0]?.id || null);
+    const schema = activeConnId ? this.wizardState.schemas[activeConnId] : null;
+    const isSchemaLoading = activeConnId ? !!this.wizardState.loadingSchemas[activeConnId] : false;
+    const schemaError = activeConnId ? this.wizardState.schemaErrors[activeConnId] : null;
 
     this.mainContainer.innerHTML = renderDatapoolsSqlWizardTemplate({
       pool: currentPool,
       pools: this.pools,
       connections: this.dbConnections,
-      selectedConnectionId: this.wizardState.selectedConnectionId || (this.dbConnections[0]?.id || null),
-      connMode: this.wizardState.connMode,
-      dbType: this.wizardState.dbType,
-      host: this.wizardState.host,
-      port: this.wizardState.port,
-      database: this.wizardState.database,
-      user: this.wizardState.user,
-      password: this.wizardState.password,
-      oracleSid: this.wizardState.oracleSid,
-      filePath: this.wizardState.filePath,
-      customUrl: this.wizardState.customUrl,
-      saveProfile: this.wizardState.saveProfile,
-      profileName: this.wizardState.profileName,
-      testResult: this.wizardState.testResult,
-      isTesting: this.wizardState.isTesting,
+      selectedConnectionId: activeConnId,
+      schema: schema,
+      isSchemaLoading: isSchemaLoading,
+      schemaError: schemaError,
+      expandedTables: this.wizardState.expandedTables !== false,
+      expandedViews: this.wizardState.expandedViews !== false,
+      expandedTableColumns: this.wizardState.expandedTableColumns || {},
       sqlQuery: this.wizardState.sqlQuery || (currentPool?.metadata_json?.sql_query || ''),
       previewData: this.wizardState.previewData,
       isPreviewLoading: this.wizardState.isPreviewLoading,
@@ -1941,6 +2400,78 @@ export class DatapoolsView {
 
     this.refreshIcons();
     this._bindSqlWizardEvents(currentPool);
+
+    // Monaco SQL Editor initialisieren
+    if (window.monaco && window.monaco.editor) {
+      const sqlHost = this.mainContainer.querySelector('#sql-monaco-host');
+      const sqlTextarea = this.mainContainer.querySelector('#wizard-textarea-sql-query');
+      if (sqlHost) {
+        if (this.sqlMonacoInstance) {
+          this.sqlMonacoInstance.dispose();
+          this.sqlMonacoInstance = null;
+        }
+        const isDark = document.documentElement.classList.contains('dark') || !document.documentElement.classList.contains('light');
+        const qVal = this.wizardState.sqlQuery || (currentPool?.metadata_json?.sql_query || (sqlTextarea ? sqlTextarea.value : ''));
+        this.sqlMonacoInstance = window.monaco.editor.create(sqlHost, {
+          value: qVal,
+          language: 'sql',
+          theme: isDark ? 'vs-dark' : 'vs',
+          automaticLayout: true,
+          minimap: { enabled: false },
+          fontSize: 13,
+          lineNumbers: 'on',
+          scrollBeyondLastLine: false,
+          renderWhitespace: 'selection',
+          tabSize: 2
+        });
+
+        this.sqlMonacoInstance.onDidChangeModelContent(() => {
+          this.wizardState.sqlQuery = this.sqlMonacoInstance.getValue();
+          if (sqlTextarea) sqlTextarea.value = this.wizardState.sqlQuery;
+        });
+
+        this.sqlMonacoInstance.addCommand(window.monaco.KeyCode.F9, () => {
+          const runBtn = this.mainContainer.querySelector('#btn-wizard-run-preview');
+          if (runBtn) runBtn.click();
+        });
+
+        this.sqlMonacoInstance.addCommand(window.monaco.KeyMod.CtrlCmd | window.monaco.KeyCode.Enter, () => {
+          const runBtn = this.mainContainer.querySelector('#btn-wizard-run-preview');
+          if (runBtn) runBtn.click();
+        });
+      }
+    }
+
+    if (activeConnId && !schema && !isSchemaLoading && !schemaError) {
+      this.loadConnectionSchema(activeConnId, currentPool);
+    }
+  }
+
+  async loadConnectionSchema(connectionId, currentPool = null) {
+    if (!connectionId) return;
+    this.wizardState.loadingSchemas[connectionId] = true;
+    this.wizardState.schemaErrors[connectionId] = null;
+    const pool = currentPool || this.pools.find(p => String(p.id) === String(this.selectedPoolId)) || null;
+    this.renderSqlWizard(pool);
+
+    try {
+      const res = await fetch('/api/v1/tdm/connections/schema', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ connection_id: connectionId })
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || 'Fehler beim Laden des DB-Schemas');
+      }
+      const data = await res.json();
+      this.wizardState.schemas[connectionId] = data;
+    } catch (err) {
+      this.wizardState.schemaErrors[connectionId] = err.message;
+    } finally {
+      this.wizardState.loadingSchemas[connectionId] = false;
+      this.renderSqlWizard(pool);
+    }
   }
 
   _bindSqlWizardEvents(currentPool) {
@@ -1950,171 +2481,198 @@ export class DatapoolsView {
     const backBtn = this.mainContainer.querySelector('#btn-wizard-back-to-grid');
     if (backBtn) {
       backBtn.addEventListener('click', () => {
+        if (this.sqlMonacoInstance) {
+          this.sqlMonacoInstance.dispose();
+          this.sqlMonacoInstance = null;
+        }
         this.activeMainView = 'grid';
         this.renderMain();
       });
     }
 
-    // Verbindungsmodus wechseln (Wizard, Saved, Custom)
-    this.mainContainer.querySelectorAll('.btn-conn-mode').forEach(btn => {
-      btn.addEventListener('click', () => {
-        this.wizardState.connMode = btn.getAttribute('data-mode');
-        this.wizardState.testResult = null;
-        this.renderSqlWizard(currentPool);
-      });
-    });
-
-    // DB-Typ wählen (PostgreSQL, MySQL, SQLite, Oracle, MSSQL, Andere)
-    this.mainContainer.querySelectorAll('.btn-select-db-type').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const db = btn.getAttribute('data-db');
-        this.wizardState.dbType = db;
-        if (db === 'postgres') {
-          this.wizardState.port = '5432';
-          if (!this.wizardState.user) this.wizardState.user = 'postgres';
-        } else if (db === 'mysql') {
-          this.wizardState.port = '3306';
-          if (!this.wizardState.user) this.wizardState.user = 'root';
-        } else if (db === 'oracle') {
-          this.wizardState.port = '1521';
-          if (!this.wizardState.oracleSid) this.wizardState.oracleSid = 'XE';
-        } else if (db === 'mssql') {
-          this.wizardState.port = '1433';
-          if (!this.wizardState.user) this.wizardState.user = 'sa';
-        }
-        this.wizardState.testResult = null;
-        this.renderSqlWizard(currentPool);
-      });
-    });
-
-    // Input-Felder binden & Live Connect-String sofort aktualisieren
-    const updateLiveDisplay = () => {
-      const liveEl = this.mainContainer.querySelector('.select-all');
-      if (liveEl && liveEl.firstElementChild) {
-        liveEl.firstElementChild.textContent = this.getLiveWizardUrl();
-      }
-    };
-
-    const hostInput = this.mainContainer.querySelector('#wizard-input-host');
-    if (hostInput) {
-      hostInput.addEventListener('input', (e) => {
-        this.wizardState.host = e.target.value;
-        updateLiveDisplay();
+    // Neue Verbindung anlegen
+    const addConnBtn = this.mainContainer.querySelector('#btn-wizard-add-connection');
+    if (addConnBtn) {
+      addConnBtn.addEventListener('click', () => {
+        this.openDbConnectionsModal();
       });
     }
 
-    const portInput = this.mainContainer.querySelector('#wizard-input-port');
-    if (portInput) {
-      portInput.addEventListener('input', (e) => {
-        this.wizardState.port = e.target.value;
-        updateLiveDisplay();
-      });
-    }
-
-    const dbInput = this.mainContainer.querySelector('#wizard-input-db');
-    if (dbInput) {
-      dbInput.addEventListener('input', (e) => {
-        this.wizardState.database = e.target.value;
-        updateLiveDisplay();
-      });
-    }
-
-    const sidInput = this.mainContainer.querySelector('#wizard-input-sid');
-    if (sidInput) {
-      sidInput.addEventListener('input', (e) => {
-        this.wizardState.oracleSid = e.target.value;
-        updateLiveDisplay();
-      });
-    }
-
-    const userInput = this.mainContainer.querySelector('#wizard-input-user');
-    if (userInput) {
-      userInput.addEventListener('input', (e) => {
-        this.wizardState.user = e.target.value;
-        updateLiveDisplay();
-      });
-    }
-
-    const passInput = this.mainContainer.querySelector('#wizard-input-pass');
-    if (passInput) {
-      passInput.addEventListener('input', (e) => {
-        this.wizardState.password = e.target.value;
-        updateLiveDisplay();
-      });
-    }
-
-    const fileInput = this.mainContainer.querySelector('#wizard-input-file');
-    if (fileInput) {
-      fileInput.addEventListener('input', (e) => {
-        this.wizardState.filePath = e.target.value;
-        updateLiveDisplay();
-      });
-    }
-
-    const customUrlInput = this.mainContainer.querySelector('#wizard-input-custom-url');
-    if (customUrlInput) {
-      customUrlInput.addEventListener('input', (e) => {
-        this.wizardState.customUrl = e.target.value;
-      });
-    }
-
-    // Passwort Ein-/Ausblenden
-    const togglePassBtn = this.mainContainer.querySelector('#btn-wizard-toggle-pass');
-    if (togglePassBtn && passInput) {
-      togglePassBtn.addEventListener('click', () => {
-        passInput.type = passInput.type === 'password' ? 'text' : 'password';
-      });
-    }
-
-    // URL Kopieren
-    const copyUrlBtn = this.mainContainer.querySelector('#btn-wizard-copy-url');
-    if (copyUrlBtn) {
-      copyUrlBtn.addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(this.getLiveWizardUrl());
-          copyUrlBtn.innerHTML = '<i data-lucide="check" class="w-3.5 h-3.5 text-emerald-400"></i>';
-          this.refreshIcons();
-          setTimeout(() => {
-            copyUrlBtn.innerHTML = '<i data-lucide="copy" class="w-3.5 h-3.5"></i>';
-            this.refreshIcons();
-          }, 1500);
-        } catch (e) {
-          alert('Kopieren fehlgeschlagen.');
+    // Verbindungsauswahl über Dropdown
+    const connSelect = this.mainContainer.querySelector('#wizard-select-connection');
+    if (connSelect) {
+      connSelect.addEventListener('change', (e) => {
+        const id = e.target.value;
+        if (!id) return;
+        this.wizardState.selectedConnectionId = id;
+        if (!this.wizardState.schemas[id]) {
+          this.loadConnectionSchema(id, currentPool);
+        } else {
+          this.renderSqlWizard(currentPool);
         }
       });
     }
 
-    // Gespeichertes Profil auswählen
-    this.mainContainer.querySelectorAll('.btn-pick-saved-conn').forEach(card => {
-      card.addEventListener('click', () => {
+    // Verbindung im Tree auswählen
+    this.mainContainer.querySelectorAll('.btn-wizard-select-conn').forEach(card => {
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('.btn-wizard-refresh-schema')) return;
         const id = card.getAttribute('data-id');
         this.wizardState.selectedConnectionId = id;
-        this.wizardState.testResult = null;
+        if (!this.wizardState.schemas[id]) {
+          this.loadConnectionSchema(id, currentPool);
+        } else {
+          this.renderSqlWizard(currentPool);
+        }
+      });
+    });
+
+    // Schema neu laden Button
+    this.mainContainer.querySelectorAll('.btn-wizard-refresh-schema').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = btn.getAttribute('data-id') || this.wizardState.selectedConnectionId || (this.dbConnections[0]?.id || null);
+        this.loadConnectionSchema(id, currentPool);
+      });
+    });
+
+    // Ordner ein-/ausklappen
+    const toggleTables = this.mainContainer.querySelector('.btn-toggle-tables');
+    if (toggleTables) {
+      toggleTables.addEventListener('click', () => {
+        this.wizardState.expandedTables = !this.wizardState.expandedTables;
+        this.renderSqlWizard(currentPool);
+      });
+    }
+
+    const toggleViews = this.mainContainer.querySelector('.btn-toggle-views');
+    if (toggleViews) {
+      toggleViews.addEventListener('click', () => {
+        this.wizardState.expandedViews = !this.wizardState.expandedViews;
+        this.renderSqlWizard(currentPool);
+      });
+    }
+
+    // Spalten einer Tabelle ein-/ausklappen
+    this.mainContainer.querySelectorAll('.btn-toggle-table-cols').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const table = btn.getAttribute('data-table');
+        if (!table) return;
+        this.wizardState.expandedTableColumns = this.wizardState.expandedTableColumns || {};
+        this.wizardState.expandedTableColumns[table] = !this.wizardState.expandedTableColumns[table];
         this.renderSqlWizard(currentPool);
       });
     });
 
-    // Profil Speichern Checkbox & Name
-    const saveProfileCheckbox = this.mainContainer.querySelector('#wizard-checkbox-save-profile');
-    if (saveProfileCheckbox) {
-      saveProfileCheckbox.addEventListener('change', (e) => {
-        this.wizardState.saveProfile = e.target.checked;
-        this.renderSqlWizard(currentPool);
+    // Tabelle oder View auswählen -> SELECT * FROM ... LIMIT 1000;
+    this.mainContainer.querySelectorAll('.btn-wizard-pick-object').forEach(item => {
+      item.addEventListener('click', () => {
+        const objName = item.getAttribute('data-name');
+        this.wizardState.sqlQuery = `SELECT * FROM ${objName} LIMIT 1000;`;
+        if (this.sqlMonacoInstance) {
+          this.sqlMonacoInstance.setValue(this.wizardState.sqlQuery);
+        }
+        const txt = this.mainContainer.querySelector('#wizard-textarea-sql-query');
+        if (txt) txt.value = this.wizardState.sqlQuery;
+
+        // Direkt Vorschau ausführen
+        const previewBtn = this.mainContainer.querySelector('#btn-wizard-run-preview');
+        if (previewBtn) previewBtn.click();
+      });
+    });
+
+    // SQL-Vorlagen / Templates
+    this.mainContainer.querySelectorAll('.btn-sql-template').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tpl = btn.getAttribute('data-template');
+        if (tpl === 'join_customers_orders') {
+          this.wizardState.sqlQuery = `SELECT 
+    c.customer_number,
+    c.first_name,
+    c.last_name,
+    c.email,
+    c.country,
+    o.order_number,
+    o.amount,
+    o.currency,
+    o.status,
+    o.order_date
+FROM customers c
+JOIN orders o ON o.customer_id = c.id
+ORDER BY o.id DESC
+LIMIT 1000;`;
+        } else if (tpl === 'customers_limit') {
+          this.wizardState.sqlQuery = `SELECT id, customer_number, first_name, last_name, email, country, created_at\nFROM customers\nORDER BY id ASC\nLIMIT 1000;`;
+        } else if (tpl === 'orders_by_status') {
+          this.wizardState.sqlQuery = `SELECT status, currency, COUNT(*) AS total_orders, ROUND(SUM(amount), 2) AS total_revenue, ROUND(AVG(amount), 2) AS avg_amount\nFROM orders\nGROUP BY status, currency\nORDER BY total_orders DESC;`;
+        }
+        if (this.sqlMonacoInstance) {
+          this.sqlMonacoInstance.setValue(this.wizardState.sqlQuery);
+        }
+        const txt = this.mainContainer.querySelector('#wizard-textarea-sql-query');
+        if (txt) txt.value = this.wizardState.sqlQuery;
+        const runBtn = this.mainContainer.querySelector('#btn-wizard-run-preview');
+        if (runBtn) runBtn.click();
+      });
+    });
+
+    // Editor leeren
+    const clearBtn = this.mainContainer.querySelector('#btn-wizard-clear-sql');
+    if (clearBtn) {
+      clearBtn.addEventListener('click', () => {
+        this.wizardState.sqlQuery = '';
+        if (this.sqlMonacoInstance) {
+          this.sqlMonacoInstance.setValue('');
+        }
+        const txt = this.mainContainer.querySelector('#wizard-textarea-sql-query');
+        if (txt) {
+          txt.value = '';
+          txt.focus();
+        }
       });
     }
 
-    const profileNameInput = this.mainContainer.querySelector('#wizard-input-profile-name');
-    if (profileNameInput) {
-      profileNameInput.addEventListener('input', (e) => {
-        this.wizardState.profileName = e.target.value;
+    // Schnell-Filter Buttons (LIMIT 100, LIMIT 1000, LIMIT 10000, COUNT(*))
+    this.mainContainer.querySelectorAll('.btn-sql-snippet').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const snip = btn.getAttribute('data-snippet');
+        let currentQ = this.sqlMonacoInstance ? this.sqlMonacoInstance.getValue() : this.wizardState.sqlQuery;
+        let q = (currentQ || 'SELECT * FROM customers').trim();
+        q = q.replace(/;+\s*$/, '').trim();
+        if (snip === 'count') {
+          q = `SELECT COUNT(*) AS total_count FROM (${q}) AS sub_query;`;
+        } else {
+          q = q.replace(/LIMIT\s+\d+/i, '').trim();
+          if (snip === 'limit100') q += ' LIMIT 100;';
+          else if (snip === 'limit1000') q += ' LIMIT 1000;';
+          else if (snip === 'limit10000') q += ' LIMIT 10000;';
+        }
+        this.wizardState.sqlQuery = q;
+        if (this.sqlMonacoInstance) {
+          this.sqlMonacoInstance.setValue(q);
+        }
+        const txt = this.mainContainer.querySelector('#wizard-textarea-sql-query');
+        if (txt) txt.value = q;
       });
-    }
+    });
 
-    // Query Textarea
+    // Query Textarea & Tastatur-Shortcuts (F9 / Ctrl+Enter)
     const queryTextarea = this.mainContainer.querySelector('#wizard-textarea-sql-query');
     if (queryTextarea) {
       queryTextarea.addEventListener('input', (e) => {
         this.wizardState.sqlQuery = e.target.value;
+      });
+      queryTextarea.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+          e.preventDefault();
+          const previewBtn = this.mainContainer.querySelector('#btn-wizard-run-preview');
+          if (previewBtn) previewBtn.click();
+        } else if (e.key === 'F9') {
+          e.preventDefault();
+          const previewBtn = this.mainContainer.querySelector('#btn-wizard-run-preview');
+          if (previewBtn) previewBtn.click();
+        }
       });
     }
 
@@ -2122,6 +2680,22 @@ export class DatapoolsView {
     this.mainContainer.querySelectorAll('input[name="wizard_target_mode"]').forEach(r => {
       r.addEventListener('change', (e) => {
         this.wizardState.targetMode = e.target.value;
+        const newPoolInput = this.mainContainer.querySelector('#wizard-input-new-pool-name');
+        const writeModeBox = this.mainContainer.querySelector('#wizard-write-mode-box');
+        if (e.target.value === 'new') {
+          if (newPoolInput) {
+            newPoolInput.classList.remove('opacity-40', 'pointer-events-none');
+            newPoolInput.focus();
+            newPoolInput.select();
+            if (!this.wizardState.newPoolName) {
+              this.wizardState.newPoolName = newPoolInput.value.trim();
+            }
+          }
+          if (writeModeBox) writeModeBox.classList.add('hidden');
+        } else {
+          if (newPoolInput) newPoolInput.classList.add('opacity-40', 'pointer-events-none');
+          if (writeModeBox) writeModeBox.classList.remove('hidden');
+        }
       });
     });
 
@@ -2133,28 +2707,11 @@ export class DatapoolsView {
 
     const newPoolInput = this.mainContainer.querySelector('#wizard-input-new-pool-name');
     if (newPoolInput) {
+      if (!this.wizardState.newPoolName && newPoolInput.value) {
+        this.wizardState.newPoolName = newPoolInput.value.trim();
+      }
       newPoolInput.addEventListener('input', (e) => {
-        this.wizardState.newPoolName = e.target.value;
-      });
-    }
-
-    // Verbindung testen
-    const testBtn = this.mainContainer.querySelector('#btn-wizard-test-conn');
-    if (testBtn) {
-      testBtn.addEventListener('click', async () => {
-        const url = this.getLiveWizardUrl();
-        if (!url) {
-          alert('Bitte geben Sie die Verbindungsdaten an.');
-          return;
-        }
-
-        this.wizardState.isTesting = true;
-        this.renderSqlWizard(currentPool);
-
-        const res = await this.testDbConnection(url);
-        this.wizardState.isTesting = false;
-        this.wizardState.testResult = res;
-        this.renderSqlWizard(currentPool);
+        this.wizardState.newPoolName = e.target.value.trim();
       });
     }
 
@@ -2162,14 +2719,15 @@ export class DatapoolsView {
     const previewBtn = this.mainContainer.querySelector('#btn-wizard-run-preview');
     if (previewBtn) {
       previewBtn.addEventListener('click', async () => {
-        const url = this.getLiveWizardUrl();
-        const query = this.wizardState.sqlQuery || (currentPool?.metadata_json?.sql_query || '');
+        const activeConnId = this.wizardState.selectedConnectionId || (this.dbConnections[0]?.id || null);
+        const query = (this.sqlMonacoInstance ? this.sqlMonacoInstance.getValue() : this.wizardState.sqlQuery) || (currentPool?.metadata_json?.sql_query || '');
 
-        if (!url || !query.trim()) {
-          alert('Bitte Connect-String und SQL-Abfrage angeben.');
+        if (!activeConnId || !query.trim()) {
+          alert('Bitte wählen Sie eine Verbindung und geben Sie eine SQL-Abfrage an.');
           return;
         }
 
+        this.wizardState.sqlQuery = query;
         this.wizardState.isPreviewLoading = true;
         this.renderSqlWizard(currentPool);
 
@@ -2177,7 +2735,7 @@ export class DatapoolsView {
           const res = await fetch('/api/v1/tdm/sql/preview', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ connection_url: url, sql_query: query.trim(), limit: 20 })
+            body: JSON.stringify({ connection_id: activeConnId, sql_query: query.trim(), limit: 50 })
           });
 
           if (!res.ok) {
@@ -2195,20 +2753,29 @@ export class DatapoolsView {
       });
     }
 
-    // Import ausführen & in Redis / Metadaten sichern
+    // Import in Redis übernehmen & Query sichern
     const executeBtn = this.mainContainer.querySelector('#btn-wizard-execute-import');
     if (executeBtn) {
       executeBtn.addEventListener('click', async () => {
-        const url = this.getLiveWizardUrl();
-        const query = this.wizardState.sqlQuery || (currentPool?.metadata_json?.sql_query || '');
+        const activeConnId = this.wizardState.selectedConnectionId || (this.dbConnections[0]?.id || null);
+        const query = (this.sqlMonacoInstance ? this.sqlMonacoInstance.getValue() : this.wizardState.sqlQuery) || (currentPool?.metadata_json?.sql_query || '');
 
-        if (!url || !query.trim()) {
-          alert('Bitte Connect-String und SQL-Abfrage angeben.');
+        const targetRadio = this.mainContainer.querySelector('input[name="wizard_target_mode"]:checked');
+        const targetMode = targetRadio ? targetRadio.value : this.wizardState.targetMode;
+        const newPoolInputEl = this.mainContainer.querySelector('#wizard-input-new-pool-name');
+        const newPoolName = (newPoolInputEl ? newPoolInputEl.value.trim() : '') || (this.wizardState.newPoolName ? this.wizardState.newPoolName.trim() : '');
+
+        if (!activeConnId || !query.trim()) {
+          alert('Bitte wählen Sie eine Verbindung und geben Sie eine SQL-Abfrage an.');
           return;
         }
 
-        if (this.wizardState.targetMode === 'new' && !this.wizardState.newPoolName.trim()) {
-          alert('Bitte einen Tabellennamen für die neu anzulegende Tabelle eingeben.');
+        if (targetMode === 'new' && !newPoolName) {
+          alert('Bitte geben Sie einen Tabellennamen für die neu anzulegende Tabelle ein.');
+          if (newPoolInputEl) {
+            newPoolInputEl.classList.remove('opacity-40', 'pointer-events-none');
+            newPoolInputEl.focus();
+          }
           return;
         }
 
@@ -2216,39 +2783,15 @@ export class DatapoolsView {
         this.renderSqlWizard(currentPool);
 
         try {
-          // Profil speichern falls gewünscht
-          if (this.wizardState.connMode === 'wizard' && this.wizardState.saveProfile && this.wizardState.profileName.trim()) {
-            try {
-              await fetch('/api/v1/tdm/connections', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  name: this.wizardState.profileName.trim(),
-                  connection_url: url,
-                  db_type: this.wizardState.dbType,
-                  description: 'Vom SQL-Assistenten angelegt'
-                })
-              });
-              await this.loadDbConnections();
-            } catch (e) {
-              console.warn('Profil konnte nicht automatisch gesichert werden:', e);
-            }
-          }
-
-          const connName = this.wizardState.connMode === 'saved'
-            ? (this.dbConnections.find(c => String(c.id) === String(this.wizardState.selectedConnectionId))?.name || 'Gespeichertes Profil')
-            : (this.wizardState.profileName.trim() || `${this.wizardState.dbType.toUpperCase()} Verbindung`);
-
           const payload = {
-            db_connection_url: url,
-            connection_name: connName,
+            connection_id: activeConnId,
             sql_query: query.trim(),
             mode: this.wizardState.writeMode,
             max_rows: 50000
           };
 
-          if (this.wizardState.targetMode === 'new') {
-            payload.new_pool_name = this.wizardState.newPoolName.trim();
+          if (targetMode === 'new') {
+            payload.new_pool_name = newPoolName;
           } else if (currentPool) {
             payload.pool_id = currentPool.id;
           }
@@ -2276,6 +2819,510 @@ export class DatapoolsView {
           alert(`Import fehlgeschlagen: ${err.message}`);
           this.wizardState.isImporting = false;
           this.renderSqlWizard(currentPool);
+        }
+      });
+    }
+  }
+
+  async loadLuaScripts() {
+    try {
+      const res = await fetch('/api/v1/tdm/lua-scripts');
+      if (res.ok) {
+        this.luaScripts = await res.json();
+      }
+    } catch (e) {
+      console.warn('[TDM] loadLuaScripts failed:', e);
+    }
+  }
+
+  getUsedVirtualFunctions() {
+    const used = [];
+    const seen = new Set();
+    if (!this.pools) return used;
+
+    for (const pool of this.pools) {
+      const cols = pool.columns || [];
+      for (const col of cols) {
+        if (col.data_type === 'virtual') {
+          const cfg = col.generator_config_json || {};
+          let matched = null;
+          if (cfg.script_id) {
+            matched = (this.luaScripts || []).find(s => String(s.id) === String(cfg.script_id));
+          }
+          if (!matched && cfg.script_name) {
+            matched = (this.luaScripts || []).find(s => s.name === cfg.script_name);
+          }
+
+          if (matched) {
+            const key = `${matched.id}_${pool.name}_${col.column_name}`;
+            if (!seen.has(key)) {
+              seen.add(key);
+              used.push({
+                ...matched,
+                pool_id: pool.id,
+                pool_name: pool.name,
+                column_name: col.column_name,
+                gen_type: col.generator_type
+              });
+            }
+          } else if (cfg.lua_script) {
+            const customId = `custom_${pool.id}_${col.column_name}`;
+            if (!seen.has(customId)) {
+              seen.add(customId);
+              used.push({
+                id: customId,
+                name: `${pool.name}_${col.column_name}`,
+                display_name: `${col.column_name} (${pool.name})`,
+                category: 'Aktiv in Verwendung',
+                description: `Benutzerdefiniertes Inline-Skript für ${pool.name}.${col.column_name}`,
+                script_code: cfg.lua_script,
+                sample_params: { keys: cfg.keys || [], argv: cfg.argv || [] },
+                is_builtin: false,
+                pool_id: pool.id,
+                pool_name: pool.name,
+                column_name: col.column_name,
+                gen_type: 'custom_lua'
+              });
+            }
+          } else {
+            const genId = `gen_${pool.id}_${col.column_name}`;
+            if (!seen.has(genId)) {
+              seen.add(genId);
+
+              // Standard-Generatoren erhalten echten, lauffähigen und editierbaren Lua-Code
+              let code = '';
+              let keys = [];
+              let argv = [];
+
+              if (col.generator_type === 'seq') {
+                const redisKey = `tdm:${pool.name}:${col.column_name}`;
+                keys = [redisKey];
+                argv = ['1', '1'];
+                code = `-- Sequenz-Generator für ${pool.name}.${col.column_name}
+-- KEYS[1]: Redis Key für den Zähler (z. B. ${redisKey})
+-- ARGV[1]: Startwert (Standard: 1)
+-- ARGV[2]: Schrittweite (Standard: 1)
+
+local key = KEYS[1] or "${redisKey}"
+local start_val = tonumber(ARGV[1]) or 1
+local step = tonumber(ARGV[2]) or 1
+
+local current = redis.call('GET', key)
+if not current then
+    redis.call('SET', key, start_val)
+    return tostring(start_val)
+else
+    local next_val = redis.call('INCRBY', key, step)
+    return tostring(next_val)
+end`;
+              } else if (col.generator_type === 'rnd_string') {
+                const prefix = cfg.prefix || 'tok_';
+                const length = String(cfg.length || 8);
+                argv = [prefix, length];
+                code = `-- Zufalls-String Generator für ${pool.name}.${col.column_name}
+-- ARGV[1]: Präfix (z. B. "${prefix}")
+-- ARGV[2]: Länge des Zufallsteils (z. B. ${length})
+
+local prefix = ARGV[1] or "${prefix}"
+local length = tonumber(ARGV[2]) or ${length}
+
+local chars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+local str = ""
+for i = 1, length do
+    local rand_idx = math.random(1, #chars)
+    str = str .. string.sub(chars, rand_idx, rand_idx)
+end
+return prefix .. str`;
+              } else if (col.generator_type === 'rnd_int') {
+                const minVal = String(cfg.min !== undefined ? cfg.min : 1000);
+                const maxVal = String(cfg.max !== undefined ? cfg.max : 9999);
+                argv = [minVal, maxVal];
+                code = `-- Zufallszahlen Generator für ${pool.name}.${col.column_name}
+-- ARGV[1]: Minimalwert (z. B. ${minVal})
+-- ARGV[2]: Maximalwert (z. B. ${maxVal})
+
+local min_val = tonumber(ARGV[1]) or ${minVal}
+local max_val = tonumber(ARGV[2]) or ${maxVal}
+return tostring(math.random(min_val, max_val))`;
+              } else if (col.generator_type === 'date_time') {
+                code = `-- Zeitstempel Generator für ${pool.name}.${col.column_name}
+-- Liefert aktuelle Unix-Sekunden von Redis
+local t = redis.call('TIME')
+return tostring(t[1])`;
+              } else {
+                code = `-- Generator für ${pool.name}.${col.column_name} (${col.generator_type})
+local prefix = ARGV[1] or "val_"
+local t = redis.call('TIME')
+return prefix .. tostring(t[1])`;
+              }
+
+              used.push({
+                id: genId,
+                name: `${pool.name}_${col.column_name}`,
+                display_name: `${col.column_name} (${pool.name})`,
+                category: 'Aktiv in Verwendung',
+                description: `Generator (${col.generator_type}) für Tabelle ${pool.name}, Spalte ${col.column_name}`,
+                script_code: code,
+                sample_params: { keys, argv },
+                is_builtin: false,
+                pool_id: pool.id,
+                pool_name: pool.name,
+                column_name: col.column_name,
+                gen_type: col.generator_type
+              });
+            }
+          }
+        }
+      }
+    }
+    return used;
+  }
+
+  async openLuaLibraryView(selectScriptId = null) {
+    if (!this.luaScripts || this.luaScripts.length === 0) {
+      await this.loadLuaScripts();
+    }
+
+    if (selectScriptId) {
+      this.activeLuaScriptId = selectScriptId;
+      this.isNewLuaScript = false;
+    }
+
+    this.activeMainView = 'lua_library';
+    this.renderMain();
+  }
+
+  async openLuaLibraryModal(selectScriptId = null) {
+    // Weiterleitung auf die In-Place Workbench (ohne modale Box)
+    await this.openLuaLibraryView(selectScriptId);
+  }
+
+  async renderLuaLibraryView(currentPool) {
+    if (!this.mainContainer) return;
+
+    if (!this.luaScripts || this.luaScripts.length === 0) {
+      await this.loadLuaScripts();
+    }
+
+    const usedScripts = this.getUsedVirtualFunctions();
+    let activeScript = null;
+
+    if (this.activeLuaScriptId) {
+      activeScript = usedScripts.find(s => String(s.id) === String(this.activeLuaScriptId)) ||
+                     this.luaScripts.find(s => String(s.id) === String(this.activeLuaScriptId)) || null;
+    }
+    if (!activeScript && !this.isNewLuaScript) {
+      activeScript = usedScripts[0] || this.luaScripts[0] || null;
+      if (activeScript) this.activeLuaScriptId = activeScript.id;
+    }
+
+    const categories = Array.from(new Set(this.luaScripts.map(s => s.category).filter(Boolean)));
+
+    this.mainContainer.innerHTML = renderLuaLibraryViewTemplate({
+      scripts: this.luaScripts,
+      usedScripts,
+      activeScript,
+      isNew: this.isNewLuaScript,
+      testResult: this.luaTestResult,
+      activeCategory: this.activeLuaCategory || 'Alle',
+      categories,
+      searchQuery: this.luaSearchQuery || ''
+    });
+
+    this.refreshIcons();
+
+    // Monaco Editor für Lua mit hoher Kontrast-Darstellung initialisieren
+    if (window.monaco && window.monaco.editor) {
+      const host = this.mainContainer.querySelector('#lua-monaco-host');
+      const textarea = this.mainContainer.querySelector('#input-lua-code');
+      if (host) {
+        if (this.luaMonacoInstance) {
+          this.luaMonacoInstance.dispose();
+          this.luaMonacoInstance = null;
+        }
+        const isDark = document.documentElement.classList.contains('dark') || !document.documentElement.classList.contains('light');
+        const codeVal = this.isNewLuaScript ? LUA_BOILERPLATES.counter.code : (activeScript?.script_code || (textarea ? textarea.value : ''));
+        this.luaMonacoInstance = window.monaco.editor.create(host, {
+          value: codeVal,
+          language: 'lua',
+          theme: isDark ? 'vs-dark' : 'vs',
+          automaticLayout: true,
+          minimap: { enabled: false },
+          fontSize: 13,
+          lineNumbers: 'on',
+          scrollBeyondLastLine: false,
+          renderWhitespace: 'selection',
+          tabSize: 4
+        });
+
+        this.luaMonacoInstance.onDidChangeModelContent(() => {
+          if (textarea) textarea.value = this.luaMonacoInstance.getValue();
+        });
+      }
+    }
+
+    this._bindLuaLibraryViewEvents(activeScript, currentPool);
+  }
+
+  _bindLuaLibraryViewEvents(activeScript, currentPool) {
+    if (!this.mainContainer) return;
+
+    // 1. Zurück zur Daten-Tabelle
+    const backBtn = this.mainContainer.querySelector('#btn-lua-back-to-grid');
+    const cancelBtn = this.mainContainer.querySelector('#btn-lua-cancel');
+    const handleBack = () => {
+      if (this.luaMonacoInstance) {
+        this.luaMonacoInstance.dispose();
+        this.luaMonacoInstance = null;
+      }
+      this.activeMainView = 'grid';
+      this.renderMain();
+    };
+    if (backBtn) backBtn.addEventListener('click', handleBack);
+    if (cancelBtn) cancelBtn.addEventListener('click', handleBack);
+
+    // 2. Kategorie-Filter & Suche
+    const catFilter = this.mainContainer.querySelector('#select-lua-category-filter');
+    if (catFilter) {
+      catFilter.addEventListener('change', (e) => {
+        this.activeLuaCategory = e.target.value;
+        this.renderLuaLibraryView(currentPool);
+      });
+    }
+
+    const searchInput = this.mainContainer.querySelector('#input-lua-search');
+    if (searchInput) {
+      searchInput.addEventListener('input', (e) => {
+        this.luaSearchQuery = e.target.value;
+        this.renderLuaLibraryView(currentPool);
+      });
+    }
+
+    // 3. Klick auf Funktion (sowohl aktiv verwendete als auch Bibliotheks-Funktionen)
+    this.mainContainer.querySelectorAll('.lua-script-item').forEach(item => {
+      item.addEventListener('click', () => {
+        this.activeLuaScriptId = item.getAttribute('data-script-id');
+        this.isNewLuaScript = false;
+        this.luaTestResult = null;
+        this.renderLuaLibraryView(currentPool);
+      });
+    });
+
+    // 4. "Neue Funktion schreiben"
+    const newBtn = this.mainContainer.querySelector('#btn-lua-new-script');
+    const newEmptyBtn = this.mainContainer.querySelector('#btn-lua-new-script-empty');
+    const handleNew = () => {
+      this.isNewLuaScript = true;
+      this.activeLuaScriptId = null;
+      this.luaTestResult = null;
+      this.renderLuaLibraryView(currentPool);
+    };
+    if (newBtn) newBtn.addEventListener('click', handleNew);
+    if (newEmptyBtn) newEmptyBtn.addEventListener('click', handleNew);
+
+    // 5. Code-Editor & Boilerplate einfügen
+    const applyBpBtn = this.mainContainer.querySelector('#btn-lua-apply-boilerplate');
+    const bpSelect = this.mainContainer.querySelector('#select-lua-boilerplate');
+
+    if (applyBpBtn && bpSelect) {
+      applyBpBtn.addEventListener('click', () => {
+        const bpKey = bpSelect.value;
+        const bp = LUA_BOILERPLATES[bpKey] || LUA_BOILERPLATES.counter;
+        if (this.luaMonacoInstance) {
+          this.luaMonacoInstance.setValue(bp.code);
+        } else {
+          const codeArea = this.mainContainer.querySelector('#input-lua-code');
+          if (codeArea) codeArea.value = bp.code;
+        }
+
+        if (this.isNewLuaScript) {
+          const nameInput = this.mainContainer.querySelector('#input-lua-name');
+          const dispInput = this.mainContainer.querySelector('#input-lua-display-name');
+          const catInput = this.mainContainer.querySelector('#input-lua-category');
+          if (nameInput && !nameInput.value) nameInput.value = `${bp.name}_gen`;
+          if (dispInput && !dispInput.value) dispInput.value = bp.label;
+          if (catInput && (!catInput.value || catInput.value === 'Generatoren')) catInput.value = bp.category;
+        }
+      });
+    }
+
+    // 6. Testlauf ausführen (Redis Master)
+    const runTestBtn = this.mainContainer.querySelector('#btn-lua-run-test');
+    if (runTestBtn) {
+      runTestBtn.addEventListener('click', async () => {
+        const code = this.luaMonacoInstance 
+          ? this.luaMonacoInstance.getValue() 
+          : (this.mainContainer.querySelector('#input-lua-code')?.value || '');
+        const keysRaw = this.mainContainer.querySelector('#input-lua-test-keys')?.value || '';
+        const argvRaw = this.mainContainer.querySelector('#input-lua-test-argv')?.value || '';
+
+        const keys = keysRaw.split(',').map(s => s.trim()).filter(Boolean);
+        const argv = argvRaw.split(',').map(s => s.trim()).filter(Boolean);
+
+        const pool = currentPool || this.pools.find(p => String(p.id) === String(this.selectedPoolId));
+
+        runTestBtn.disabled = true;
+        runTestBtn.innerHTML = '<i data-lucide="refresh-cw" class="w-3.5 h-3.5 animate-spin"></i><span>Wird ausgeführt...</span>';
+        this.refreshIcons();
+
+        try {
+          const res = await fetch('/api/v1/tdm/lua-scripts/test', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              script_code: code,
+              keys,
+              argv,
+              instance_id: pool?.instance_id || this.selectedInstanceId
+            })
+          });
+          if (res.ok) {
+            this.luaTestResult = await res.json();
+          } else {
+            const err = await res.json();
+            this.luaTestResult = { success: false, error: err.detail || 'Fehler beim Testlauf', execution_time_ms: 0 };
+          }
+        } catch (e) {
+          this.luaTestResult = { success: false, error: e.message, execution_time_ms: 0 };
+        } finally {
+          const resBox = this.mainContainer.querySelector('#lua-test-result-container');
+          if (resBox) {
+            resBox.innerHTML = renderLuaTestResultTemplate(this.luaTestResult);
+          }
+          runTestBtn.disabled = false;
+          runTestBtn.innerHTML = '<i data-lucide="play" class="w-3.5 h-3.5"></i><span>Skript in Redis ausführen</span>';
+          this.refreshIcons();
+        }
+      });
+    }
+
+    // 7. Speichern
+    const saveBtn = this.mainContainer.querySelector('#btn-lua-save');
+    if (saveBtn) {
+      saveBtn.addEventListener('click', async () => {
+        const name = this.mainContainer.querySelector('#input-lua-name')?.value.trim();
+        const displayName = this.mainContainer.querySelector('#input-lua-display-name')?.value.trim();
+        const category = this.mainContainer.querySelector('#input-lua-category')?.value.trim();
+        const description = this.mainContainer.querySelector('#input-lua-description')?.value.trim();
+        const scriptCode = this.luaMonacoInstance 
+          ? this.luaMonacoInstance.getValue() 
+          : (this.mainContainer.querySelector('#input-lua-code')?.value || '');
+
+        const keysRaw = this.mainContainer.querySelector('#input-lua-test-keys')?.value || '';
+        const argvRaw = this.mainContainer.querySelector('#input-lua-test-argv')?.value || '';
+        const keys = keysRaw.split(',').map(s => s.trim()).filter(Boolean);
+        const argv = argvRaw.split(',').map(s => s.trim()).filter(Boolean);
+
+        if (!name || !displayName || !scriptCode) {
+          alert('Bitte füllen Sie Name, Anzeigename und Skriptcode aus.');
+          return;
+        }
+
+        const payload = {
+          name,
+          display_name: displayName,
+          category: category || 'Generatoren',
+          description,
+          script_code: scriptCode,
+          sample_params: { keys, argv }
+        };
+
+        saveBtn.disabled = true;
+        try {
+          let res;
+          const isRealCustom = activeScript && !String(activeScript.id).startsWith('custom_') && !String(activeScript.id).startsWith('gen_');
+          if (this.isNewLuaScript || !isRealCustom) {
+            res = await fetch('/api/v1/tdm/lua-scripts', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            });
+          } else {
+            res = await fetch(`/api/v1/tdm/lua-scripts/${activeScript.id}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            });
+          }
+
+          if (!res.ok) {
+            const err = await res.json();
+            throw new Error(err.detail || 'Fehler beim Speichern');
+          }
+
+          const saved = await res.json();
+
+          // Wenn das Skript zu einer Spalte eines Datenpools gehört, auch direkt den Spaltengenerator aktualisieren
+          if (activeScript && activeScript.pool_id && activeScript.column_name) {
+            try {
+              await fetch(`/api/v1/tdm/pools/${activeScript.pool_id}/columns/${activeScript.column_name}/generator`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  generator_type: 'custom_lua',
+                  generator_config: {
+                    script_id: saved.id,
+                    script_name: saved.name,
+                    lua_script: scriptCode,
+                    script_code: scriptCode,
+                    keys,
+                    argv
+                  }
+                })
+              });
+              const p = this.pools?.find(item => String(item.id) === String(activeScript.pool_id));
+              if (p) {
+                const c = p.columns?.find(col => col.column_name === activeScript.column_name);
+                if (c) {
+                  c.generator_type = 'custom_lua';
+                  c.generator_config_json = {
+                    script_id: saved.id,
+                    script_name: saved.name,
+                    lua_script: scriptCode,
+                    script_code: scriptCode,
+                    keys,
+                    argv
+                  };
+                }
+              }
+            } catch (colErr) {
+              console.error('Fehler beim Aktualisieren des Spaltengenerators:', colErr);
+            }
+          }
+
+          await this.loadLuaScripts();
+          this.activeLuaScriptId = saved.id;
+          this.isNewLuaScript = false;
+          alert(`Erfolg: Lua-Funktion "${saved.display_name}" gespeichert.`);
+          this.renderLuaLibraryView(currentPool);
+        } catch (err) {
+          alert(`Fehler beim Speichern des Lua-Skripts: ${err.message}`);
+          saveBtn.disabled = false;
+        }
+      });
+    }
+
+    // 8. Löschen
+    const delBtn = this.mainContainer.querySelector('#btn-lua-delete');
+    if (delBtn && activeScript) {
+      delBtn.addEventListener('click', async () => {
+        if (!confirm(`Möchten Sie die Lua-Funktion "${activeScript.display_name}" wirklich löschen?`)) {
+          return;
+        }
+        try {
+          const res = await fetch(`/api/v1/tdm/lua-scripts/${activeScript.id}`, {
+            method: 'DELETE'
+          });
+          if (!res.ok) {
+            const err = await res.json();
+            throw new Error(err.detail || 'Fehler beim Löschen');
+          }
+          await this.loadLuaScripts();
+          this.activeLuaScriptId = this.luaScripts.length > 0 ? this.luaScripts[0].id : null;
+          this.isNewLuaScript = false;
+          this.renderLuaLibraryView(currentPool);
+        } catch (err) {
+          alert(`Löschen fehlgeschlagen: ${err.message}`);
         }
       });
     }

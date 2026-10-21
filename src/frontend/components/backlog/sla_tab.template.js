@@ -17,19 +17,28 @@ export function escapeHtml(str) {
 export function renderSlaTabTemplate({
   slaClasses = [],
   selectedSla = null,
+  editingSlaId = null,
+  isCreatingSla = false,
   isEditing = false,
   isLoading = false,
   errorMessage = ''
 }) {
-  if (isEditing && selectedSla) {
-    return renderSlaInlineEditorTemplate({ sla: selectedSla, isNew: !selectedSla.id, errorMessage });
-  }
+  const activeEditId = editingSlaId || (isEditing && selectedSla ? selectedSla.id : null);
+  const activeIsCreating = isCreatingSla || (isEditing && selectedSla && !selectedSla.id);
 
-  return renderSlaOverviewTemplate({ slaClasses, isLoading, errorMessage });
+  return renderSlaOverviewTemplate({
+    slaClasses,
+    editingSlaId: activeEditId,
+    isCreatingSla: activeIsCreating,
+    isLoading,
+    errorMessage
+  });
 }
 
 export function renderSlaOverviewTemplate({
   slaClasses = [],
+  editingSlaId = null,
+  isCreatingSla = false,
   isLoading = false,
   errorMessage = ''
 }) {
@@ -64,7 +73,7 @@ export function renderSlaOverviewTemplate({
             <span class="badge badge-slate text-[10px] px-2 py-0.5">${slaClasses.length} Klassen</span>
           </h3>
           <p class="text-[11px] text-[var(--text-muted)] mt-0.5">
-            Zentral in der PostgreSQL-Datenbank verwaltet. Klicke auf eine Klasse, um sie direkt im Editor zu bearbeiten.
+            Zentral in der PostgreSQL-Datenbank verwaltet. Klicke auf eine Zeile oder das Stift-Symbol, um Werte direkt inline zu bearbeiten.
           </p>
         </div>
         <div class="flex items-center gap-2">
@@ -81,24 +90,36 @@ export function renderSlaOverviewTemplate({
           <table class="w-full text-left text-xs border-collapse">
             <thead>
               <tr class="bg-[var(--bg-subtle)] border-b border-[var(--border-color)] text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider">
-                <th class="py-2.5 px-3">Klasse / Name</th>
-                <th class="py-2.5 px-3">Gültigkeit</th>
-                <th class="py-2.5 px-3 font-mono">p(90)</th>
-                <th class="py-2.5 px-3 font-mono">p(95)</th>
-                <th class="py-2.5 px-3 font-mono">p(99)</th>
-                <th class="py-2.5 px-3 font-mono">Max / Avg</th>
-                <th class="py-2.5 px-3">Unschärfe / Toleranz</th>
-                <th class="py-2.5 px-3 text-right">Aktionen</th>
+                <th class="py-2.5 px-3 min-w-[200px]">Klasse / Name</th>
+                <th class="py-2.5 px-3 min-w-[90px]">Gültigkeit</th>
+                <th class="py-2.5 px-3 font-mono min-w-[80px]">p(90)</th>
+                <th class="py-2.5 px-3 font-mono min-w-[80px]">p(95)</th>
+                <th class="py-2.5 px-3 font-mono min-w-[80px]">p(99)</th>
+                <th class="py-2.5 px-3 font-mono min-w-[140px]">Max / Avg</th>
+                <th class="py-2.5 px-3 min-w-[130px]">Unschärfe / Toleranz</th>
+                <th class="py-2.5 px-3 text-right min-w-[150px]">Aktionen</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-[var(--border-subtle)] font-sans">
-              ${slaClasses.length === 0 ? `
+              ${isCreatingSla ? renderSlaInlineRow({
+                sla: {
+                  id: '',
+                  name: '',
+                  description: '',
+                  color: '#10b981',
+                  is_global: true,
+                  metrics: { p90_ms: 400, p95_ms: 500, p99_ms: 1200, max_ms: 2000, avg_ms: 300 },
+                  tolerance: { consecutive_breaches: 3, warmup_grace_seconds: 15 }
+                },
+                isNew: true
+              }) : ''}
+              ${slaClasses.length === 0 && !isCreatingSla ? `
                 <tr>
                   <td colspan="8" class="text-center py-8 text-[var(--text-muted)] italic text-xs">
                     Keine SLA-Klassen definiert. Klicke auf "+ Neue SLA-Klasse", um Qualitätsziele festzulegen.
                   </td>
                 </tr>
-              ` : slaClasses.map(sla => renderSlaRow(sla)).join('')}
+              ` : slaClasses.map(sla => String(editingSlaId) === String(sla.id) ? renderSlaInlineRow({ sla, isNew: false }) : renderSlaRow(sla)).join('')}
             </tbody>
           </table>
         </div>
@@ -125,6 +146,99 @@ export function renderSlaOverviewTemplate({
         </div>
       </div>
     </div>
+  `;
+}
+
+export function renderSlaInlineRow({ sla = {}, isNew = false }) {
+  const m = sla.metrics || {};
+  const t = sla.tolerance || {};
+  const isGlobal = sla.is_global !== undefined ? !!sla.is_global : true;
+  const color = escapeHtml(sla.color || '#10b981');
+  const name = escapeHtml(sla.name || '');
+  const description = escapeHtml(sla.description || '');
+
+  return `
+    <tr class="bg-[var(--bg-subtle)]/80 border-l-2 border-orange-500 transition sla-inline-edit-row" data-sla-edit-id="${sla.id || 'new'}">
+      <!-- NAME, FARBE & BESCHREIBUNG -->
+      <td class="py-2 px-3">
+        <div class="flex items-center gap-2">
+          <input type="color" class="field-inline-sla-color w-6 h-6 p-0 border border-[var(--border-color)] rounded cursor-pointer shrink-0 bg-transparent" value="${color}" title="Farbe wählen">
+          <div class="w-full min-w-[170px] space-y-1">
+            <input type="text" class="field-inline-sla-name w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2 py-1 text-xs font-semibold focus:outline-none focus:border-orange-500" value="${name}" placeholder="z. B. Gold (Kritische Kern-APIs)" autofocus>
+            <input type="text" class="field-inline-sla-desc w-full bg-[var(--field-bg)] border border-[var(--border-color)]/60 text-[var(--text-muted)] rounded px-2 py-0.5 text-[10px] focus:outline-none focus:border-orange-500" value="${description}" placeholder="Beschreibung (optional)">
+          </div>
+        </div>
+      </td>
+
+      <!-- GÜLTIGKEIT -->
+      <td class="py-2 px-3">
+        <select class="field-inline-sla-is-global bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-1.5 py-1 text-xs focus:outline-none focus:border-orange-500 font-sans cursor-pointer">
+          <option value="true" ${isGlobal ? 'selected' : ''}>Global</option>
+          <option value="false" ${!isGlobal ? 'selected' : ''}>Projekt</option>
+        </select>
+      </td>
+
+      <!-- P90 -->
+      <td class="py-2 px-3 font-mono">
+        <div class="flex items-center gap-1">
+          <span class="text-[var(--text-muted)] text-[11px]">&le;</span>
+          <input type="number" min="1" class="field-inline-sla-p90 w-16 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-1.5 py-1 text-xs font-mono text-right focus:outline-none focus:border-orange-500" value="${m.p90_ms || ''}" placeholder="400">
+          <span class="text-[var(--text-muted)] text-[10px]">ms</span>
+        </div>
+      </td>
+
+      <!-- P95 -->
+      <td class="py-2 px-3 font-mono">
+        <div class="flex items-center gap-1">
+          <span class="text-[var(--text-muted)] text-[11px]">&le;</span>
+          <input type="number" min="1" class="field-inline-sla-p95 w-16 bg-[var(--field-bg)] border border-orange-500/70 text-orange-400 font-bold rounded px-1.5 py-1 text-xs font-mono text-right focus:outline-none focus:border-orange-500" value="${m.p95_ms || 500}" placeholder="500">
+          <span class="text-[var(--text-muted)] text-[10px]">ms</span>
+        </div>
+      </td>
+
+      <!-- P99 -->
+      <td class="py-2 px-3 font-mono">
+        <div class="flex items-center gap-1">
+          <span class="text-[var(--text-muted)] text-[11px]">&le;</span>
+          <input type="number" min="1" class="field-inline-sla-p99 w-16 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-1.5 py-1 text-xs font-mono text-right focus:outline-none focus:border-orange-500" value="${m.p99_ms || ''}" placeholder="1200">
+          <span class="text-[var(--text-muted)] text-[10px]">ms</span>
+        </div>
+      </td>
+
+      <!-- MAX / AVG -->
+      <td class="py-2 px-3 font-mono">
+        <div class="flex items-center gap-1 text-[11px]">
+          <span class="text-[var(--text-muted)] text-[10px]">Max:</span>
+          <input type="number" min="1" class="field-inline-sla-max w-14 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-1 py-1 text-xs font-mono text-right focus:outline-none focus:border-orange-500" value="${m.max_ms || ''}" placeholder="2000">
+          <span class="text-[var(--text-muted)] text-[10px]">| Avg:</span>
+          <input type="number" min="1" class="field-inline-sla-avg w-14 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-1 py-1 text-xs font-mono text-right focus:outline-none focus:border-orange-500" value="${m.avg_ms || ''}" placeholder="300">
+        </div>
+      </td>
+
+      <!-- TOLERANZ -->
+      <td class="py-2 px-3">
+        <div class="flex items-center gap-1 text-[11px]">
+          <input type="number" min="1" max="20" class="field-inline-sla-breaches w-11 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-1 py-1 text-xs font-mono text-center focus:outline-none focus:border-orange-500" value="${t.consecutive_breaches !== undefined ? t.consecutive_breaches : 3}" title="Consecutive Breaches" placeholder="3">
+          <span class="text-[var(--text-muted)]">x</span>
+          <input type="number" min="0" max="300" class="field-inline-sla-warmup w-13 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-1 py-1 text-xs font-mono text-center focus:outline-none focus:border-orange-500" value="${t.warmup_grace_seconds !== undefined ? t.warmup_grace_seconds : 15}" title="Warmup Sekunden" placeholder="15">
+          <span class="text-[var(--text-muted)]">s</span>
+        </div>
+      </td>
+
+      <!-- AKTIONEN -->
+      <td class="py-2 px-3 text-right whitespace-nowrap">
+        <div class="flex items-center justify-end gap-1.5 shrink-0">
+          <button class="btn btn-primary btn-xs btn-inline-save-sla px-2.5 py-1 rounded flex items-center gap-1 shadow-sm shrink-0" data-sla-id="${sla.id || ''}" title="Speichern">
+            <i data-lucide="check" class="w-3.5 h-3.5"></i>
+            <span>Speichern</span>
+          </button>
+          <button class="btn btn-secondary btn-xs btn-inline-cancel-sla px-2.5 py-1 rounded flex items-center gap-1 text-[var(--text-muted)] hover:text-white shrink-0" title="Abbrechen">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            <span>Abbrechen</span>
+          </button>
+        </div>
+      </td>
+    </tr>
   `;
 }
 

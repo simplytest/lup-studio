@@ -304,6 +304,18 @@ class AgentBooking(Base):
     )
 
 
+class AgentClusterGroup(Base):
+    __tablename__ = "agent_cluster_groups"
+
+    name = Column(String(100), primary_key=True)
+    description = Column(Text, nullable=True)
+    network_speed = Column(String(64), default="1 Gbit/s LAN", nullable=False)
+    is_disabled = Column(Boolean, default=False, nullable=False)
+    disabled_reason = Column(String(255), nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+
+
+
 class LoadtestScenario(Base):
     __tablename__ = "loadtest_scenarios"
 
@@ -326,4 +338,87 @@ class LoadtestScenario(Base):
 
     project = relationship("Project")
 
+
+class LuaScriptFunction(Base):
+    __tablename__ = "lua_script_functions"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(100), unique=True, nullable=False, index=True)
+    display_name = Column(String(255), nullable=False)
+    description = Column(Text, nullable=True)
+    category = Column(String(64), default="Generatoren", nullable=False)
+    script_code = Column(Text, nullable=False)
+    sample_params_json = Column(JSONB, default=lambda: {"keys": [], "argv": []}, nullable=False)
+    is_builtin = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+
+
+class SystemUnderTest(Base):
+    __tablename__ = "systems_under_test"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(128), unique=True, nullable=False, index=True)
+    system_key = Column(String(64), unique=True, nullable=False, index=True)
+    base_url = Column(String(256), nullable=False)
+    environment = Column(String(32), default="TEST", nullable=False)  # DEV, TEST, STAGING, PROD
+    color = Column(String(32), default="#0284c7", nullable=False)    # Individuelle Farbe für Kalender
+    description = Column(Text, nullable=True)
+    is_locked = Column(Boolean, default=False, nullable=False)
+    locked_reason = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+
+
+class ResourceReservation(Base):
+    __tablename__ = "resource_reservations"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name = Column(String(256), nullable=False)
+
+    # Ressource & Typ (sut, agent, person, combined)
+    resource_type = Column(String(32), default="combined", nullable=False, index=True)
+    resource_id = Column(String(64), nullable=True, index=True)
+    resource_name = Column(String(128), nullable=False)
+    color = Column(String(32), default="#0284c7", nullable=False)
+
+    # Verknüpfte SUT & Agenten (Einzelfelder für Rückwärtskompatibilität)
+    sut_id = Column(UUID(as_uuid=True), ForeignKey("systems_under_test.id", ondelete="SET NULL"), nullable=True, index=True)
+    sut_name = Column(String(128), nullable=True)
+    agent_id = Column(String(64), ForeignKey("registered_agents.id", ondelete="SET NULL"), nullable=True, index=True)
+    person_name = Column(String(128), nullable=True)
+
+    # Mehrfach-Zuordnung (Personen, SUTs und Agenten gleichzeitig reservierbar)
+    sut_ids = Column(JSONB, default=list, nullable=False)        # ["uuid-1", "uuid-2"]
+    sut_names = Column(JSONB, default=list, nullable=False)      # ["CRM API", "Webshop"]
+    agent_ids = Column(JSONB, default=list, nullable=False)      # ["agent-docker-01", "agent-02"]
+    agent_names = Column(JSONB, default=list, nullable=False)    # ["Host A", "Host B"]
+    person_ids = Column(JSONB, default=list, nullable=False)     # ["user-uuid-1"]
+    person_names = Column(JSONB, default=list, nullable=False)   # ["Max Mustermann"]
+
+    # Zeitplanung & Dauer
+    start_time = Column(DateTime(timezone=True), nullable=False, index=True)
+    duration_minutes = Column(Integer, default=60, nullable=False)
+    end_time = Column(DateTime(timezone=True), nullable=False, index=True)
+
+    # Startart: manuell oder automatisch
+    start_type = Column(String(32), default="manuell", nullable=False)  # manuell, automatisch
+
+    # Status & Projekt
+    status = Column(String(32), default="PLANNED", nullable=False)  # PLANNED, ACTIVE, COMPLETED, CANCELLED
+    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="SET NULL"), nullable=True, index=True)
+    project_name = Column(String(128), nullable=True)
+    booked_by_user_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    notes = Column(Text, nullable=True)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+
+    sut = relationship("SystemUnderTest")
+    agent = relationship("RegisteredAgent")
+    project = relationship("Project")
+    user = relationship("User")
+
+    __table_args__ = (
+        Index("idx_res_reservation_times", "start_time", "end_time", "status"),
+    )
 
