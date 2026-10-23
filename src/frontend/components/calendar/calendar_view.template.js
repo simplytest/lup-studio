@@ -4,15 +4,7 @@
  * Strikte Clean-Code-Trennung: Reine Renderfunktionen ohne DOM-Zugriffe oder Business-Logik.
  */
 
-export function escapeHtml(str) {
-  if (str === null || str === undefined) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
+import { escapeHtml } from '../../utils/html.js';
 
 /**
  * Formatieren von Minuten in lesbare Dauer (z.B. "90 Min" -> "1h 30m" oder "45 Min")
@@ -119,16 +111,16 @@ export function renderCalendarViewTemplate({
 
         <!-- Mitte: Ansicht-Umschalter (Tag, Arbeitswoche, Monat, Jahr) -->
         <div class="flex items-center bg-[var(--bg-subtle)] p-0.5 rounded-lg border border-[var(--border-color)] text-xs font-medium">
-          <button class="px-3 py-1 rounded-md transition ${currentView === 'day' ? 'bg-sky-600 text-white font-bold shadow-xs' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-view-mode="day">
+          <button class="px-3 py-1 rounded-md transition ${currentView === 'day' ? 'tone-info-solid text-white font-bold shadow-xs' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-view-mode="day">
             Tag
           </button>
-          <button class="px-3 py-1 rounded-md transition ${currentView === 'workweek' ? 'bg-sky-600 text-white font-bold shadow-xs' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-view-mode="workweek">
+          <button class="px-3 py-1 rounded-md transition ${currentView === 'workweek' ? 'tone-info-solid text-white font-bold shadow-xs' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-view-mode="workweek">
             Arbeitswoche
           </button>
-          <button class="px-3 py-1 rounded-md transition ${currentView === 'month' ? 'bg-sky-600 text-white font-bold shadow-xs' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-view-mode="month">
+          <button class="px-3 py-1 rounded-md transition ${currentView === 'month' ? 'tone-info-solid text-white font-bold shadow-xs' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-view-mode="month">
             Monat
           </button>
-          <button class="px-3 py-1 rounded-md transition ${currentView === 'year' ? 'bg-sky-600 text-white font-bold shadow-xs' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-view-mode="year">
+          <button class="px-3 py-1 rounded-md transition ${currentView === 'year' ? 'tone-info-solid text-white font-bold shadow-xs' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-view-mode="year">
             Jahr
           </button>
         </div>
@@ -136,18 +128,18 @@ export function renderCalendarViewTemplate({
         <!-- Rechts: Aktionen (Neue Reservierung, SUT definieren, Inspector Toggle) -->
         <div class="flex items-center space-x-2">
           <button id="btn-open-sut-manager" class="px-2.5 py-1 text-xs font-semibold rounded bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)] text-[var(--text-main)] border border-[var(--border-color)] flex items-center space-x-1.5 transition" title="Anwendungen (SUT) verwalten">
-            <i data-lucide="app-window" class="w-3.5 h-3.5 text-cyan-400"></i>
+            <i data-lucide="app-window" class="w-3.5 h-3.5 tone-info-fg"></i>
             <span>SUTs</span>
           </button>
           
-          <button id="btn-create-reservation" class="px-3 py-1 text-xs font-bold rounded bg-sky-600 hover:bg-sky-500 text-white shadow-xs flex items-center space-x-1.5 transition" title="Neue Reservierung anlegen">
+          <button id="btn-create-reservation" class="px-3 py-1 text-xs font-bold rounded tone-info-solid hover-tone-info-solid text-white shadow-xs flex items-center space-x-1.5 transition" title="Neue Reservierung anlegen">
             <i data-lucide="plus" class="w-3.5 h-3.5"></i>
             <span>Reservieren</span>
           </button>
 
           <div class="h-4 w-px bg-[var(--border-color)] mx-1"></div>
 
-          <button id="btn-toggle-cal-inspector" class="btn btn-icon btn-xs p-1.5 rounded hover:bg-[var(--bg-hover)] ${inspectorOpen ? 'text-sky-400 bg-sky-500/10' : 'text-[var(--text-muted)]'}" title="${inspectorOpen ? 'Details ausblenden' : 'Details einblenden'}">
+          <button id="btn-toggle-cal-inspector" class="btn btn-icon btn-xs p-1.5 rounded hover:bg-[var(--bg-hover)] ${inspectorOpen ? 'tone-info-fg tone-info-bg' : 'text-[var(--text-muted)]'}" title="${inspectorOpen ? 'Details ausblenden' : 'Details einblenden'}">
             <i data-lucide="sidebar-open" class="w-4 h-4"></i>
           </button>
         </div>
@@ -163,7 +155,7 @@ export function renderCalendarViewTemplate({
 
         <!-- Inspector Splitter & Panel (Rechts) -->
         ${inspectorOpen ? `
-          <div id="calendar-inspector-splitter" class="w-1.5 h-full cursor-col-resize hover:bg-sky-500/50 bg-[var(--border-color)] transition-colors shrink-0 z-20" title="Inspector-Breite anpassen"></div>
+          <div id="calendar-inspector-splitter" class="w-1.5 h-full cursor-col-resize hover-tone-info-bg-strong bg-[var(--border-color)] transition-colors shrink-0 z-20" title="Inspector-Breite anpassen"></div>
           
           <div id="calendar-inspector-panel" class="border-l border-[var(--border-color)] bg-[var(--vscode-sidebar)] flex flex-col h-full shrink-0 overflow-y-auto" style="width: ${inspectorWidth}px;">
             ${renderReservationInspector({ reservation: selectedReservation, suts, agents, persons })}
@@ -252,9 +244,9 @@ export function renderMonthView({ currentDate, reservations = [], selectedReserv
           const dayReservations = reservations.filter(r => formatDateLocalYMD(r.start_time) === dateStr);
 
           return `
-            <div class="min-h-[105px] p-1.5 flex flex-col overflow-hidden transition relative group ${c.isCurrentMonth ? 'bg-[var(--vscode-editor)]' : 'bg-[var(--bg-subtle)]/40 opacity-60'} ${c.isToday ? 'bg-sky-500/5' : ''}" data-cal-date="${dateStr}">
+            <div class="min-h-[105px] p-1.5 flex flex-col overflow-hidden transition relative group ${c.isCurrentMonth ? 'bg-[var(--vscode-editor)]' : 'bg-[var(--bg-subtle)]/40 opacity-60'} ${c.isToday ? 'tone-info-bg' : ''}" data-cal-date="${dateStr}">
               <div class="flex items-center justify-between mb-1">
-                <span class="text-xs font-bold ${c.isToday ? 'w-5 h-5 rounded-full bg-sky-500 text-white flex items-center justify-center font-sans' : c.isCurrentMonth ? 'text-[var(--text-main)]' : 'text-[var(--text-muted)]'}">
+                <span class="text-xs font-bold ${c.isToday ? 'w-5 h-5 rounded-full tone-info-solid text-white flex items-center justify-center font-sans' : c.isCurrentMonth ? 'text-[var(--text-main)]' : 'text-[var(--text-muted)]'}">
                   ${c.dayNum}
                 </span>
                 ${dayReservations.length > 0 ? `
@@ -268,7 +260,7 @@ export function renderMonthView({ currentDate, reservations = [], selectedReserv
               </div>
 
               <!-- Quick-Add Button on Hover -->
-              <button class="absolute bottom-1 right-1 p-1 rounded bg-[var(--bg-subtle)] text-sky-400 hover:bg-sky-500 hover:text-white opacity-0 group-hover:opacity-100 transition shadow-xs" data-quick-add-date="${dateStr}" title="Reservierung anlegen am ${dateStr}">
+              <button class="absolute bottom-1 right-1 p-1 rounded bg-[var(--bg-subtle)] tone-info-fg hover-tone-info-solid hover:text-white opacity-0 group-hover:opacity-100 transition shadow-xs" data-quick-add-date="${dateStr}" title="Reservierung anlegen am ${dateStr}">
                 <i data-lucide="plus" class="w-3 h-3"></i>
               </button>
             </div>
@@ -321,9 +313,9 @@ export function renderWorkWeekView({ currentDate, reservations = [], selectedRes
         <div class="grid grid-cols-[60px_repeat(5,1fr)] border-b border-[var(--border-color)] bg-[var(--bg-subtle)] text-center text-xs font-semibold shrink-0">
           <div class="py-2.5 text-[var(--text-muted)] border-r border-[var(--border-color)] font-mono text-[10px] flex items-center justify-center">Zeit</div>
           ${days.map(dy => `
-            <div class="py-2.5 border-r border-[var(--border-color)] last:border-r-0 min-w-[180px] ${dy.isToday ? 'bg-sky-500/10 text-sky-400 font-bold' : 'text-[var(--text-main)]'}">
+            <div class="py-2.5 border-r border-[var(--border-color)] last:border-r-0 min-w-[180px] ${dy.isToday ? 'tone-info-bg tone-info-fg font-bold' : 'text-[var(--text-main)]'}">
               <span class="uppercase tracking-wider text-[11px]">${dy.name}</span>
-              <span class="ml-1.5 px-1.5 py-0.5 rounded text-[11px] ${dy.isToday ? 'bg-sky-500 text-white' : 'text-[var(--text-muted)]'}">${dy.dayNum}</span>
+              <span class="ml-1.5 px-1.5 py-0.5 rounded text-[11px] ${dy.isToday ? 'tone-info-solid text-white' : 'text-[var(--text-muted)]'}">${dy.dayNum}</span>
             </div>
           `).join('')}
         </div>
@@ -380,8 +372,8 @@ export function renderWorkWeekView({ currentDate, reservations = [], selectedRes
               return `
                 <div class="divide-y divide-[var(--border-color)] bg-[var(--vscode-editor)] relative min-h-[728px]" data-workweek-date="${dy.dateStr}">
                   ${hours.map(h => `
-                    <div class="h-14 hover:bg-sky-500/5 transition border-b border-[var(--border-color)]/50 relative group">
-                      <button class="absolute top-1 right-1 opacity-0 group-hover:opacity-100 p-0.5 rounded bg-[var(--bg-subtle)] text-sky-400 hover:bg-sky-500 hover:text-white transition shadow-xs text-[10px]" data-quick-add-slot="${dy.dateStr}T${h}:00" title="Slot buchen">+ Slot</button>
+                    <div class="h-14 hover-tone-info-bg transition border-b border-[var(--border-color)]/50 relative group">
+                      <button class="absolute top-1 right-1 opacity-0 group-hover:opacity-100 p-0.5 rounded bg-[var(--bg-subtle)] tone-info-fg hover-tone-info-solid hover:text-white transition shadow-xs text-[10px]" data-quick-add-slot="${dy.dateStr}T${h}:00" title="Slot buchen">+ Slot</button>
                     </div>
                   `).join('')}
                   
@@ -429,11 +421,11 @@ export function renderDayView({ currentDate, reservations = [], selectedReservat
             ${escapeHtml(formatDateGerman(currentDate))}
           </span>
           ${isToday ? `
-            <span class="badge bg-sky-500/20 text-sky-400 border border-sky-500/30 font-semibold text-xs px-2 py-0.5">HEUTE</span>
+            <span class="badge tone-info-bg-strong tone-info-fg border tone-info-bd font-semibold text-xs px-2 py-0.5">HEUTE</span>
           ` : ''}
           <span class="text-xs text-[var(--text-muted)] font-medium">(${dayRes.length} Reservierung${dayRes.length === 1 ? '' : 'en'})</span>
         </div>
-        <button class="btn btn-xs btn-outline text-sky-400 border-sky-500/40 hover:bg-sky-500/10" data-quick-add-date="${dateStr}">
+        <button class="btn btn-xs btn-outline tone-info-fg tone-info-bd hover-tone-info-bg" data-quick-add-date="${dateStr}">
           <i data-lucide="plus" class="w-3.5 h-3.5 mr-1"></i>
           Reservierung für diesen Tag anlegen
         </button>
@@ -452,14 +444,14 @@ export function renderDayView({ currentDate, reservations = [], selectedReservat
 
             return `
               <div class="flex items-start border-b border-[var(--border-color)] pb-3 pt-1 group">
-                <div class="w-20 shrink-0 font-mono text-xs font-semibold text-[var(--text-muted)] group-hover:text-sky-400 pt-1">
+                <div class="w-20 shrink-0 font-mono text-xs font-semibold text-[var(--text-muted)] group-hover-tone-info-fg pt-1">
                   ${hour}
                 </div>
                 <div class="flex-1 min-w-0 space-y-2">
                   ${hourRes.length === 0 ? `
                     <div class="h-7 border border-dashed border-transparent group-hover:border-[var(--border-color)] rounded px-3 flex items-center justify-between text-[11px] text-[var(--text-muted)] transition opacity-0 group-hover:opacity-100">
                       <span>Freier Zeitslot</span>
-                      <button class="text-sky-400 hover:underline font-semibold" data-quick-add-slot="${dateStr}T${hour}:00">+ Reservieren</button>
+                      <button class="tone-info-fg hover:underline font-semibold" data-quick-add-slot="${dateStr}T${hour}:00">+ Reservieren</button>
                     </div>
                   ` : hourRes.map(r => renderReservationDetailedCard(r, selectedReservation, true)).join('')}
                 </div>
@@ -502,11 +494,11 @@ export function renderYearView({ currentDate, reservations = [], selectedReserva
           </div>
           <div class="flex items-center space-x-3 text-xs text-[var(--text-muted)]">
             <span class="inline-flex items-center space-x-1.5 bg-[var(--bg-subtle)] px-2.5 py-1 rounded border border-[var(--border-color)]">
-              <span class="w-3 h-3 rounded-sm bg-sky-500 inline-block"></span>
+              <span class="w-3 h-3 rounded-sm tone-info-solid inline-block"></span>
               <span>SUT-Farbe = Buchungsbelegung</span>
             </span>
             <span class="inline-flex items-center space-x-1.5 bg-[var(--bg-subtle)] px-2.5 py-1 rounded border border-[var(--border-color)]">
-              <span class="w-3 h-3 rounded-full border border-sky-400 inline-block"></span>
+              <span class="w-3 h-3 rounded-full border tone-info-bd inline-block"></span>
               <span>Heute</span>
             </span>
           </div>
@@ -535,14 +527,14 @@ export function renderYearView({ currentDate, reservations = [], selectedReserva
             });
 
             return `
-              <div class="border border-[var(--border-color)] rounded-xl p-3 bg-[var(--bg-subtle)] hover:border-sky-500/40 transition flex flex-col justify-between shadow-xs">
+              <div class="border border-[var(--border-color)] rounded-xl p-3 bg-[var(--bg-subtle)] hover-tone-info-bd transition flex flex-col justify-between shadow-xs">
                 
                 <!-- Monats-Kopf -->
                 <div class="flex items-center justify-between mb-2">
                   <span class="font-bold text-xs uppercase tracking-wider text-[var(--text-main)] font-sans">
                     ${mName}
                   </span>
-                  <span class="badge ${monthRes.length > 0 ? 'bg-sky-500/20 text-sky-400 font-bold' : 'bg-transparent text-[var(--text-muted)]'} text-[10px] px-1.5 py-0.5">
+                  <span class="badge ${monthRes.length > 0 ? 'tone-info-bg-strong tone-info-fg font-bold' : 'bg-transparent text-[var(--text-muted)]'} text-[10px] px-1.5 py-0.5">
                     ${monthRes.length} Buchung${monthRes.length === 1 ? '' : 'en'}
                   </span>
                 </div>
@@ -578,7 +570,7 @@ export function renderYearView({ currentDate, reservations = [], selectedReserva
                       <div
                         class="h-6 w-full flex items-center justify-center rounded text-[11px] font-medium transition cursor-pointer select-none
                           ${isBooked ? 'shadow-xs font-bold text-white hover:brightness-110 active:scale-95' : 'text-[var(--text-main)] hover:bg-[var(--bg-hover)]'}
-                          ${isToday && !isBooked ? 'ring-1 ring-sky-400 font-bold text-sky-400' : ''}"
+                          ${isToday && !isBooked ? 'ring-1 tone-info-ring font-bold tone-info-fg' : ''}"
                         ${isBooked ? `style="background-color: ${resColor};" data-jump-res-week="${firstRes.id}" data-jump-date="${dateStr}"` : `data-jump-date-week="${dateStr}"`}
                         title="${escapeHtml(titleText)}"
                       >
@@ -605,14 +597,14 @@ export function renderYearView({ currentDate, reservations = [], selectedReserva
                       >
                         <div class="flex items-center space-x-1.5 truncate">
                           <span class="w-2 h-2 rounded-full shrink-0" style="background-color: ${sColor};"></span>
-                          <span class="font-semibold text-[var(--text-main)] group-hover:text-sky-400 truncate">${escapeHtml(r.name)}</span>
+                          <span class="font-semibold text-[var(--text-main)] group-hover-tone-info-fg truncate">${escapeHtml(r.name)}</span>
                         </div>
                         <span class="text-[9px] font-mono text-[var(--text-muted)] shrink-0 ml-1 font-bold">${dayPart}.</span>
                       </div>
                     `;
                   }).join('')}
                   ${monthRes.length > 2 ? `
-                    <div class="text-[9px] text-sky-400 font-semibold text-center cursor-pointer hover:underline" data-jump-to-month="${year}-${mIdx}">
+                    <div class="text-[9px] tone-info-fg font-semibold text-center cursor-pointer hover:underline" data-jump-to-month="${year}-${mIdx}">
                       + ${monthRes.length - 2} weitere im Monat anzeigen
                     </div>
                   ` : ''}
@@ -655,7 +647,7 @@ export function renderReservationPill(r, selectedReservation) {
 
   return `
     <div
-      class="p-1.5 rounded border text-[10px] cursor-pointer transition flex flex-col justify-between bg-[var(--vscode-editor)] ${isSelected ? 'ring-2 ring-sky-400 shadow-md font-bold' : 'hover:scale-[1.01]'}"
+      class="p-1.5 rounded border text-[10px] cursor-pointer transition flex flex-col justify-between bg-[var(--vscode-editor)] ${isSelected ? 'ring-2 tone-info-ring shadow-md font-bold' : 'hover:scale-[1.01]'}"
       style="border-left: 3.5px solid ${resColor}; border-top-color: var(--border-color); border-right-color: var(--border-color); border-bottom-color: var(--border-color);"
       data-res-id="${r.id}"
       title="${escapeHtml(r.name)}&#10;SUT: ${escapeHtml(sutDisplay)}&#10;Agenten: ${escapeHtml(agentDisplay)}&#10;Tester: ${escapeHtml(personDisplay)}&#10;Start: ${startTimeStr} Uhr (${durationStr})&#10;Startart: ${r.start_type || 'manuell'}"
@@ -706,7 +698,7 @@ export function renderReservationDetailedCard(r, selectedReservation, isFullWidt
   if (isCompact) {
     return `
       <div
-        class="p-1.5 rounded-lg border cursor-pointer transition shadow-xs bg-[var(--bg-subtle)] box-border overflow-hidden h-full flex flex-col justify-between ${isSelected ? 'ring-2 ring-sky-400 font-bold' : 'hover:border-sky-400'} ${isFullWidth ? 'w-full' : ''}"
+        class="p-1.5 rounded-lg border cursor-pointer transition shadow-xs bg-[var(--bg-subtle)] box-border overflow-hidden h-full flex flex-col justify-between ${isSelected ? 'ring-2 tone-info-ring font-bold' : 'hover-tone-info-bd'} ${isFullWidth ? 'w-full' : ''}"
         style="border-left: 3.5px solid ${resColor};"
         data-res-id="${r.id}"
         title="${tooltipText}"
@@ -718,7 +710,7 @@ export function renderReservationDetailedCard(r, selectedReservation, isFullWidt
               <span class="w-2 h-2 rounded-full shrink-0" style="background-color: ${resColor};"></span>
               <span class="font-bold text-[11px] text-[var(--text-main)] truncate">${escapeHtml(r.name)}</span>
             </div>
-            <span class="badge text-[8.5px] font-mono bg-sky-500/15 text-sky-400 border border-sky-500/30 px-1 py-0.2 shrink-0">${durationStr}</span>
+            <span class="badge text-[8.5px] font-mono tone-info-bg-strong tone-info-fg border tone-info-bd px-1 py-0.2 shrink-0">${durationStr}</span>
           </div>
 
           <!-- Uhrzeit: kompakt ohne 'Uhr' Ballast -->
@@ -732,21 +724,21 @@ export function renderReservationDetailedCard(r, selectedReservation, isFullWidt
         <div class="mt-1 pt-1 border-t border-[var(--border-color)]/50 space-y-0.5 overflow-hidden">
           ${sutList.slice(0, 1).map(s => `
             <div class="flex items-center space-x-1 px-1 py-0.5 rounded bg-[var(--vscode-editor)] border border-[var(--border-color)] text-[9px] text-[var(--text-main)] max-w-full truncate" title="SUT: ${escapeHtml(s)}">
-              <i data-lucide="app-window" class="w-2.5 h-2.5 text-cyan-400 shrink-0"></i>
+              <i data-lucide="app-window" class="w-2.5 h-2.5 tone-info-fg shrink-0"></i>
               <span class="font-semibold truncate">${escapeHtml(s)}</span>
             </div>
           `).join('')}
 
           ${agentList.slice(0, 1).map(a => `
             <div class="flex items-center space-x-1 px-1 py-0.5 rounded bg-[var(--vscode-editor)] border border-[var(--border-color)] text-[8.5px] font-mono text-[var(--text-muted)] max-w-full truncate" title="Agent: ${escapeHtml(a)}">
-              <i data-lucide="server" class="w-2.5 h-2.5 text-purple-400 shrink-0"></i>
+              <i data-lucide="server" class="w-2.5 h-2.5 tone-accent-fg shrink-0"></i>
               <span class="truncate">${escapeHtml(a)}</span>
             </div>
           `).join('')}
 
           ${personList.slice(0, 1).map(p => `
             <div class="flex items-center space-x-1 px-1 py-0.5 rounded bg-[var(--vscode-editor)] border border-[var(--border-color)] text-[8.5px] text-[var(--text-muted)] max-w-full truncate" title="Tester: ${escapeHtml(p)}">
-              <i data-lucide="user" class="w-2.5 h-2.5 text-amber-400 shrink-0"></i>
+              <i data-lucide="user" class="w-2.5 h-2.5 tone-warning-fg shrink-0"></i>
               <span class="truncate">${escapeHtml(p)}</span>
             </div>
           `).join('')}
@@ -758,7 +750,7 @@ export function renderReservationDetailedCard(r, selectedReservation, isFullWidt
   // Standard (nicht kompakt / ganzer Tag):
   return `
     <div
-      class="p-2.5 rounded-lg border cursor-pointer transition shadow-xs bg-[var(--bg-subtle)] box-border overflow-hidden ${isSelected ? 'ring-2 ring-sky-400 font-bold' : 'hover:border-sky-400'} ${isFullWidth ? 'w-full' : ''}"
+      class="p-2.5 rounded-lg border cursor-pointer transition shadow-xs bg-[var(--bg-subtle)] box-border overflow-hidden ${isSelected ? 'ring-2 tone-info-ring font-bold' : 'hover-tone-info-bd'} ${isFullWidth ? 'w-full' : ''}"
       style="border-left: 4px solid ${resColor};"
       data-res-id="${r.id}"
       title="${tooltipText}"
@@ -769,10 +761,10 @@ export function renderReservationDetailedCard(r, selectedReservation, isFullWidt
           <span class="font-bold text-xs text-[var(--text-main)] truncate">${escapeHtml(r.name)}</span>
         </div>
         <div class="flex items-center space-x-1.5 shrink-0">
-          <span class="text-[9px] font-mono px-1.5 py-0.5 rounded uppercase border font-semibold ${isAuto ? 'border-indigo-500/40 text-indigo-400 bg-indigo-500/10' : 'border-slate-500/40 text-slate-400 bg-slate-500/10'}">
+          <span class="text-[9px] font-mono px-1.5 py-0.5 rounded uppercase border font-semibold ${isAuto ? 'tone-primary-bd tone-primary-fg tone-primary-bg' : 'tone-neutral-bd tone-neutral-fg tone-neutral-bg'}">
             ${isAuto ? 'Auto' : 'Manuell'}
           </span>
-          <span class="badge text-[9px] font-mono bg-sky-500/15 text-sky-400 border border-sky-500/30">${durationStr}</span>
+          <span class="badge text-[9px] font-mono tone-info-bg-strong tone-info-fg border tone-info-bd">${durationStr}</span>
         </div>
       </div>
 
@@ -787,21 +779,21 @@ export function renderReservationDetailedCard(r, selectedReservation, isFullWidt
       <div class="mt-2 pt-1.5 border-t border-[var(--border-color)]/60 flex flex-wrap gap-1 text-[10px] overflow-hidden">
         ${sutList.map(s => `
           <span class="inline-flex items-center space-x-1 px-1.5 py-0.5 rounded bg-[var(--vscode-editor)] border border-[var(--border-color)] text-[var(--text-main)] max-w-full truncate">
-            <i data-lucide="app-window" class="w-3 h-3 text-cyan-400 shrink-0"></i>
+            <i data-lucide="app-window" class="w-3 h-3 tone-info-fg shrink-0"></i>
             <span class="font-semibold truncate">${escapeHtml(s)}</span>
           </span>
         `).join('')}
 
         ${agentList.map(a => `
           <span class="inline-flex items-center space-x-1 px-1.5 py-0.5 rounded bg-[var(--vscode-editor)] border border-[var(--border-color)] text-[var(--text-main)] max-w-full truncate">
-            <i data-lucide="server" class="w-3 h-3 text-purple-400 shrink-0"></i>
+            <i data-lucide="server" class="w-3 h-3 tone-accent-fg shrink-0"></i>
             <span class="truncate">${escapeHtml(a)}</span>
           </span>
         `).join('')}
 
         ${personList.map(p => `
           <span class="inline-flex items-center space-x-1 px-1.5 py-0.5 rounded bg-[var(--vscode-editor)] border border-[var(--border-color)] text-[var(--text-main)] max-w-full truncate">
-            <i data-lucide="user" class="w-3 h-3 text-amber-400 shrink-0"></i>
+            <i data-lucide="user" class="w-3 h-3 tone-warning-fg shrink-0"></i>
             <span class="truncate">${escapeHtml(p)}</span>
           </span>
         `).join('')}
@@ -821,13 +813,13 @@ export function renderReservationInspector({ reservation, suts = [], agents = []
     return `
       <div class="p-4 flex flex-col items-center justify-center h-full text-center text-[var(--text-muted)]">
         <div class="w-12 h-12 rounded-xl bg-[var(--bg-subtle)] flex items-center justify-center mb-3">
-          <i data-lucide="calendar" class="w-6 h-6 text-sky-400"></i>
+          <i data-lucide="calendar" class="w-6 h-6 tone-info-fg"></i>
         </div>
         <h4 class="text-xs font-bold text-[var(--text-main)] uppercase tracking-wider mb-1 font-sans">Keine Reservierung gewählt</h4>
         <p class="text-[11px] max-w-xs leading-relaxed mb-4">
           Wähle einen Eintrag im Kalender aus oder klicke auf "Reservieren", um einen neuen Zeitslot mit SUTs, Agenten und Personen zu buchen.
         </p>
-        <button id="btn-inspector-new-res" class="btn btn-sm bg-sky-600 hover:bg-sky-500 text-white font-bold px-3 py-1.5 rounded-lg shadow-xs flex items-center space-x-1.5">
+        <button id="btn-inspector-new-res" class="btn btn-sm tone-info-solid hover-tone-info-solid text-white font-bold px-3 py-1.5 rounded-lg shadow-xs flex items-center space-x-1.5">
           <i data-lucide="plus" class="w-3.5 h-3.5"></i>
           <span>Neue Reservierung</span>
         </button>
@@ -880,7 +872,7 @@ export function renderReservationInspector({ reservation, suts = [], agents = []
             <span class="badge ${r.status === 'ACTIVE' ? 'badge-rose animate-pulse' : r.status === 'COMPLETED' ? 'badge-emerald' : 'badge-sky'} text-[10px] uppercase font-bold">
               ${escapeHtml(r.status)}
             </span>
-            <span class="badge ${isAuto ? 'border-indigo-500 text-indigo-400 bg-indigo-500/10' : 'border-slate-500 text-slate-400 bg-slate-500/10'} text-[10px] font-semibold">
+            <span class="badge ${isAuto ? 'tone-primary-bd tone-primary-fg tone-primary-bg' : 'tone-neutral-bd tone-neutral-fg tone-neutral-bg'} text-[10px] font-semibold">
               Startart: ${isAuto ? 'Automatisch' : 'Manuell'}
             </span>
           </div>
@@ -889,7 +881,7 @@ export function renderReservationInspector({ reservation, suts = [], agents = []
         <!-- 1. Reservierte SUTs -->
         <div class="p-2.5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-subtle)] space-y-2">
           <div class="flex items-center justify-between">
-            <label class="text-[10px] font-bold uppercase tracking-wider text-cyan-400 flex items-center space-x-1.5">
+            <label class="text-[10px] font-bold uppercase tracking-wider tone-info-fg flex items-center space-x-1.5">
               <i data-lucide="app-window" class="w-3.5 h-3.5"></i>
               <span>Gesperrte SUTs (${sutList.length})</span>
             </label>
@@ -901,7 +893,7 @@ export function renderReservationInspector({ reservation, suts = [], agents = []
               <div class="flex items-center space-x-2 p-1.5 rounded bg-[var(--vscode-editor)] border border-[var(--border-color)]">
                 <span class="w-2 h-2 rounded-full shrink-0" style="background-color: ${resColor};"></span>
                 <span class="font-bold text-xs text-[var(--text-main)] truncate">${escapeHtml(s)}</span>
-                <span class="text-[9px] px-1 rounded bg-rose-500/20 text-rose-400 border border-rose-500/30 ml-auto font-mono">LOCKED</span>
+                <span class="text-[9px] px-1 rounded tone-danger-bg-strong tone-danger-fg border tone-danger-bd ml-auto font-mono">LOCKED</span>
               </div>
             `).join('')}
           </div>
@@ -910,7 +902,7 @@ export function renderReservationInspector({ reservation, suts = [], agents = []
         <!-- 2. Reservierte Agenten -->
         <div class="p-2.5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-subtle)] space-y-2">
           <div class="flex items-center justify-between">
-            <label class="text-[10px] font-bold uppercase tracking-wider text-purple-400 flex items-center space-x-1.5">
+            <label class="text-[10px] font-bold uppercase tracking-wider tone-accent-fg flex items-center space-x-1.5">
               <i data-lucide="server" class="w-3.5 h-3.5"></i>
               <span>Gebuchte Agenten (${agentList.length})</span>
             </label>
@@ -923,10 +915,10 @@ export function renderReservationInspector({ reservation, suts = [], agents = []
               const netSpeed = agentObj?.network_speed;
               return `
               <div class="flex items-center space-x-2 p-1.5 rounded bg-[var(--vscode-editor)] border border-[var(--border-color)]">
-                <i data-lucide="cpu" class="w-3 h-3 text-purple-400 shrink-0"></i>
+                <i data-lucide="cpu" class="w-3 h-3 tone-accent-fg shrink-0"></i>
                 <span class="font-medium text-xs text-[var(--text-main)] truncate">${escapeHtml(a)}</span>
                 ${netSpeed ? `
-                  <span class="text-[9px] px-1.5 py-0.2 rounded bg-sky-500/10 text-sky-400 border border-sky-500/20 ml-auto font-mono shrink-0">
+                  <span class="text-[9px] px-1.5 py-0.2 rounded tone-info-bg tone-info-fg border tone-info-bd ml-auto font-mono shrink-0">
                     ${escapeHtml(netSpeed)}
                   </span>
                 ` : ''}
@@ -938,7 +930,7 @@ export function renderReservationInspector({ reservation, suts = [], agents = []
         <!-- 3. Ausführende Personen / Tester -->
         <div class="p-2.5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-subtle)] space-y-2">
           <div class="flex items-center justify-between">
-            <label class="text-[10px] font-bold uppercase tracking-wider text-amber-400 flex items-center space-x-1.5">
+            <label class="text-[10px] font-bold uppercase tracking-wider tone-warning-fg flex items-center space-x-1.5">
               <i data-lucide="users" class="w-3.5 h-3.5"></i>
               <span>Ausführende Tester (${personList.length})</span>
             </label>
@@ -948,7 +940,7 @@ export function renderReservationInspector({ reservation, suts = [], agents = []
               <div class="text-[11px] text-[var(--text-muted)] italic">Keine Tester hinterlegt</div>
             ` : personList.map(p => `
               <div class="flex items-center space-x-2 p-1.5 rounded bg-[var(--vscode-editor)] border border-[var(--border-color)]">
-                <i data-lucide="user-check" class="w-3 h-3 text-amber-400 shrink-0"></i>
+                <i data-lucide="user-check" class="w-3 h-3 tone-warning-fg shrink-0"></i>
                 <span class="font-medium text-xs text-[var(--text-main)] truncate">${escapeHtml(p)}</span>
               </div>
             `).join('')}
@@ -972,7 +964,7 @@ export function renderReservationInspector({ reservation, suts = [], agents = []
 
           <div class="flex items-center justify-between text-xs p-2 rounded bg-[var(--bg-subtle)] border border-[var(--border-color)]">
             <span class="text-[var(--text-muted)]">Geplante Dauer:</span>
-            <span class="font-mono font-bold text-sky-400">${durationStr} (${r.duration_minutes} Minuten)</span>
+            <span class="font-mono font-bold tone-info-fg">${durationStr} (${r.duration_minutes} Minuten)</span>
           </div>
         </div>
 
@@ -990,18 +982,18 @@ export function renderReservationInspector({ reservation, suts = [], agents = []
 
       <!-- Footer Aktionen -->
       <div class="p-3 bg-[var(--bg-subtle)] flex items-center justify-between shrink-0 space-x-2">
-        <button id="btn-delete-reservation" class="btn btn-xs btn-outline text-rose-400 border-rose-500/40 hover:bg-rose-500/10 flex items-center space-x-1" data-res-id="${r.id}">
+        <button id="btn-delete-reservation" class="btn btn-xs btn-outline tone-danger-fg tone-danger-bd hover-tone-danger-bg flex items-center space-x-1" data-res-id="${r.id}">
           <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
           <span>Löschen</span>
         </button>
 
         <div class="flex items-center space-x-1.5">
           ${r.status === 'PLANNED' ? `
-            <button id="btn-activate-reservation" class="btn btn-xs bg-emerald-600 hover:bg-emerald-500 text-white font-semibold px-2.5 py-1 rounded" data-res-id="${r.id}">
+            <button id="btn-activate-reservation" class="btn btn-xs tone-success-solid hover-tone-success-solid text-white font-semibold px-2.5 py-1 rounded" data-res-id="${r.id}">
               Aktivieren
             </button>
           ` : r.status === 'ACTIVE' ? `
-            <button id="btn-complete-reservation" class="btn btn-xs bg-sky-600 hover:bg-sky-500 text-white font-semibold px-2.5 py-1 rounded" data-res-id="${r.id}">
+            <button id="btn-complete-reservation" class="btn btn-xs tone-info-solid hover-tone-info-solid text-white font-semibold px-2.5 py-1 rounded" data-res-id="${r.id}">
               Abschließen
             </button>
           ` : ''}
@@ -1068,7 +1060,7 @@ export function renderReservationModalTemplate({
         <!-- Modal Header -->
         <div class="px-4 py-3 bg-[var(--explorer-header-bg)] border-b border-[var(--border-color)] flex items-center justify-between shrink-0">
           <div class="flex items-center space-x-2">
-            <i data-lucide="calendar-plus" class="w-4 h-4 text-sky-400"></i>
+            <i data-lucide="calendar-plus" class="w-4 h-4 tone-info-fg"></i>
             <span class="font-bold uppercase tracking-wider text-[var(--text-main)] font-sans">
               ${isEdit ? 'Reservierung bearbeiten' : 'Neue Multi-Ressourcen-Reservierung'}
             </span>
@@ -1090,14 +1082,14 @@ export function renderReservationModalTemplate({
               </label>
               ${nameLru.length > 0 ? `
                 <span class="text-[10px] text-[var(--text-subtle)] flex items-center space-x-1">
-                  <i data-lucide="history" class="w-3 h-3 text-sky-400"></i>
+                  <i data-lucide="history" class="w-3 h-3 tone-info-fg"></i>
                   <span>LRU-Verlauf aktiv</span>
                 </span>
               ` : ''}
             </div>
             
             <div class="relative">
-              <input type="text" id="res-form-name" list="res-form-name-lru" autocomplete="off" required placeholder="z. B. Release-Abnahme Sprint 24, Stresstest Checkout" class="w-full px-3 py-1.5 rounded bg-[var(--vscode-editor)] border border-[var(--border-color)] text-xs text-[var(--text-main)] focus:border-sky-500 focus:outline-none" value="${escapeHtml(r.name || '')}">
+              <input type="text" id="res-form-name" list="res-form-name-lru" autocomplete="off" required placeholder="z. B. Release-Abnahme Sprint 24, Stresstest Checkout" class="w-full px-3 py-1.5 rounded bg-[var(--vscode-editor)] border border-[var(--border-color)] text-xs text-[var(--text-main)] focus-tone-info-bd focus:outline-none" value="${escapeHtml(r.name || '')}">
               <datalist id="res-form-name-lru">
                 ${nameLru.map(name => `<option value="${escapeHtml(name)}">`).join('')}
               </datalist>
@@ -1122,7 +1114,7 @@ export function renderReservationModalTemplate({
               <label class="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] block mb-1">
                 Startdatum & Uhrzeit *
               </label>
-              <input type="datetime-local" id="res-form-start" required class="w-full px-2.5 py-1.5 rounded bg-[var(--vscode-editor)] border border-[var(--border-color)] text-xs text-[var(--text-main)] focus:border-sky-500 focus:outline-none font-mono" value="${currentStart}">
+              <input type="datetime-local" id="res-form-start" required class="w-full px-2.5 py-1.5 rounded bg-[var(--vscode-editor)] border border-[var(--border-color)] text-xs text-[var(--text-main)] focus-tone-info-bd focus:outline-none font-mono" value="${currentStart}">
             </div>
 
             <div>
@@ -1130,7 +1122,7 @@ export function renderReservationModalTemplate({
                 Dauer (Minuten) *
               </label>
               <div class="flex items-center space-x-1">
-                <input type="number" id="res-form-duration" required min="5" max="10080" step="5" class="w-full px-2.5 py-1.5 rounded bg-[var(--vscode-editor)] border border-[var(--border-color)] text-xs text-[var(--text-main)] focus:border-sky-500 focus:outline-none font-mono" value="${currentDuration}">
+                <input type="number" id="res-form-duration" required min="5" max="10080" step="5" class="w-full px-2.5 py-1.5 rounded bg-[var(--vscode-editor)] border border-[var(--border-color)] text-xs text-[var(--text-main)] focus-tone-info-bd focus:outline-none font-mono" value="${currentDuration}">
                 <select id="res-form-duration-preset" class="px-2 py-1.5 rounded bg-[var(--bg-subtle)] border border-[var(--border-color)] text-[10px] text-[var(--text-muted)]">
                   <option value="">Presets</option>
                   <option value="30">30 Min</option>
@@ -1149,16 +1141,16 @@ export function renderReservationModalTemplate({
               Startart
             </label>
             <div class="grid grid-cols-2 gap-2">
-              <label class="flex items-center space-x-2 p-2 rounded border border-[var(--border-color)] bg-[var(--vscode-editor)] cursor-pointer hover:border-sky-400">
-                <input type="radio" name="start_type" value="manuell" ${currentStartType === 'manuell' ? 'checked' : ''} class="text-sky-500">
+              <label class="flex items-center space-x-2 p-2 rounded border border-[var(--border-color)] bg-[var(--vscode-editor)] cursor-pointer hover-tone-info-bd">
+                <input type="radio" name="start_type" value="manuell" ${currentStartType === 'manuell' ? 'checked' : ''} class="tone-info-fg">
                 <div>
                   <div class="font-bold text-xs text-[var(--text-main)]">Manuell</div>
                   <div class="text-[10px] text-[var(--text-muted)]">Tester startet den Lasttest selbst</div>
                 </div>
               </label>
 
-              <label class="flex items-center space-x-2 p-2 rounded border border-[var(--border-color)] bg-[var(--vscode-editor)] cursor-pointer hover:border-sky-400">
-                <input type="radio" name="start_type" value="automatisch" ${currentStartType === 'automatisch' ? 'checked' : ''} class="text-sky-500">
+              <label class="flex items-center space-x-2 p-2 rounded border border-[var(--border-color)] bg-[var(--vscode-editor)] cursor-pointer hover-tone-info-bd">
+                <input type="radio" name="start_type" value="automatisch" ${currentStartType === 'automatisch' ? 'checked' : ''} class="tone-info-fg">
                 <div>
                   <div class="font-bold text-xs text-[var(--text-main)]">Automatisch</div>
                   <div class="text-[10px] text-[var(--text-muted)]">Autopilot / Scheduler startet automatisch</div>
@@ -1168,13 +1160,13 @@ export function renderReservationModalTemplate({
           </div>
 
           <!-- Hinweis Multi-Ressourcen -->
-          <div class="p-2.5 rounded-lg border border-sky-500/30 bg-sky-500/10 text-[11px] text-[var(--text-main)] leading-relaxed">
+          <div class="p-2.5 rounded-lg border tone-info-bd tone-info-bg text-[11px] text-[var(--text-main)] leading-relaxed">
             <strong>Ressourcen-Zuweisung:</strong> Wähle nur die Komponenten aus, die für diesen Testlauf tatsächlich gesperrt werden sollen. Nicht ausgewählte SUTs und Lasttest-Agenten bleiben frei und können <strong>zeitgleich überlappend</strong> für andere Lasttests genutzt werden.
           </div>
 
           <!-- Kollisions-Warnbanner (wird dynamisch eingeblendet falls Ressourcen kollidieren) -->
-          <div id="res-tree-collision-banner" class="hidden p-2.5 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs flex items-center space-x-2">
-            <i data-lucide="alert-triangle" class="w-4 h-4 text-rose-400 shrink-0"></i>
+          <div id="res-tree-collision-banner" class="hidden p-2.5 rounded-lg tone-danger-bg-strong border tone-danger-bd tone-danger-fg text-xs flex items-center space-x-2">
+            <i data-lucide="alert-triangle" class="w-4 h-4 tone-danger-fg shrink-0"></i>
             <span id="res-tree-collision-banner-text" class="font-medium">Kollision erkannt: Eine oder mehrere Ressourcen sind im gewählten Zeitraum bereits belegt!</span>
           </div>
 
@@ -1182,20 +1174,20 @@ export function renderReservationModalTemplate({
           <div class="space-y-1.5">
             <div class="flex items-center justify-between">
               <label class="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] flex items-center space-x-1.5">
-                <i data-lucide="folder-tree" class="w-3.5 h-3.5 text-sky-400"></i>
+                <i data-lucide="folder-tree" class="w-3.5 h-3.5 tone-info-fg"></i>
                 <span>Ressourcen-Baum (SUTs, Agenten, Tester) *</span>
               </label>
               <div class="flex items-center space-x-2 text-[10px]">
-                <button type="button" id="btn-tree-expand-all" class="text-sky-400 hover:text-sky-300">Alle aufklappen</button>
+                <button type="button" id="btn-tree-expand-all" class="tone-info-fg hover-tone-info-fg">Alle aufklappen</button>
                 <span class="text-[var(--text-subtle)]">•</span>
-                <button type="button" id="btn-tree-collapse-all" class="text-sky-400 hover:text-sky-300">Alle einklappen</button>
+                <button type="button" id="btn-tree-collapse-all" class="tone-info-fg hover-tone-info-fg">Alle einklappen</button>
               </div>
             </div>
 
             <!-- Schnellsuch- / Filterfeld für den gesamten Baum -->
             <div class="relative">
               <i data-lucide="search" class="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-2.5 pointer-events-none"></i>
-              <input type="text" id="res-tree-filter" placeholder="Ressourcen suchen / filtern (z. B. Agent-1, SUT, IP, 1G, Tester)..." class="w-full pl-8 pr-7 py-1.5 rounded bg-[var(--vscode-editor)] border border-[var(--border-color)] text-xs text-[var(--text-main)] focus:border-sky-500 focus:outline-none">
+              <input type="text" id="res-tree-filter" placeholder="Ressourcen suchen / filtern (z. B. Agent-1, SUT, IP, 1G, Tester)..." class="w-full pl-8 pr-7 py-1.5 rounded bg-[var(--vscode-editor)] border border-[var(--border-color)] text-xs text-[var(--text-main)] focus-tone-info-bd focus:outline-none">
               <button type="button" id="btn-clear-tree-filter" class="hidden absolute right-2 top-2 text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer" title="Filter leeren">
                 <i data-lucide="x" class="w-3.5 h-3.5"></i>
               </button>
@@ -1208,17 +1200,17 @@ export function renderReservationModalTemplate({
               <div class="tree-category" data-cat="sut">
                 <div class="tree-cat-header sticky top-0 z-10 flex items-center justify-between px-3 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)] cursor-pointer transition border-b border-[var(--border-color)]">
                   <div class="flex items-center space-x-2 min-w-0">
-                    <i data-lucide="chevron-down" class="tree-cat-chevron w-3.5 h-3.5 text-cyan-400 transition-transform"></i>
-                    <i data-lucide="app-window" class="w-3.5 h-3.5 text-cyan-400 shrink-0"></i>
+                    <i data-lucide="chevron-down" class="tree-cat-chevron w-3.5 h-3.5 tone-info-fg transition-transform"></i>
+                    <i data-lucide="app-window" class="w-3.5 h-3.5 tone-info-fg shrink-0"></i>
                     <span class="font-bold text-xs text-[var(--text-main)] truncate">1. Anwendungen unter Test (SUT)</span>
-                    <span class="px-1.5 py-0.2 rounded text-[10px] font-mono bg-cyan-500/10 text-cyan-400 border border-cyan-500/20 tree-cat-badge-sut shrink-0">
+                    <span class="px-1.5 py-0.2 rounded text-[10px] font-mono tone-info-bg tone-info-fg border tone-info-bd tree-cat-badge-sut shrink-0">
                       ${selectedSutCount}/${suts.length}
                     </span>
                   </div>
                   <div class="flex items-center space-x-1.5 shrink-0 ml-2" onclick="event.stopPropagation()">
-                    <button type="button" class="btn-cat-select-all text-[10px] text-sky-400 hover:underline cursor-pointer" data-target="res-sut">Alle</button>
+                    <button type="button" class="btn-cat-select-all text-[10px] tone-info-fg hover:underline cursor-pointer" data-target="res-sut">Alle</button>
                     <span class="text-[var(--text-subtle)] text-[10px]">•</span>
-                    <button type="button" class="btn-cat-select-none text-[10px] text-sky-400 hover:underline cursor-pointer" data-target="res-sut">Keine</button>
+                    <button type="button" class="btn-cat-select-none text-[10px] tone-info-fg hover:underline cursor-pointer" data-target="res-sut">Keine</button>
                   </div>
                 </div>
 
@@ -1234,14 +1226,14 @@ export function renderReservationModalTemplate({
                     return `
                       <label class="tree-item flex items-center justify-between p-2 hover:bg-[var(--bg-hover)] cursor-pointer select-none transition" data-cat="sut" data-id="${escapeHtml(String(s.id))}" data-search="${escapeHtml(searchable)}">
                         <div class="flex items-center space-x-2 min-w-0">
-                          <input type="checkbox" name="res-sut" value="${s.id}" ${isChecked ? 'checked' : ''} class="rounded text-sky-600 focus:ring-0">
+                          <input type="checkbox" name="res-sut" value="${s.id}" ${isChecked ? 'checked' : ''} class="rounded tone-info-fg focus:ring-0">
                           <span class="w-3 h-3 rounded-full shrink-0" style="background-color: ${sColor};"></span>
                           <span class="font-semibold text-xs text-[var(--text-main)] truncate">${escapeHtml(s.name)}</span>
                           <span class="text-[10px] text-[var(--text-muted)] truncate font-mono">${escapeHtml(s.base_url)}</span>
                         </div>
                         <div class="flex items-center space-x-1.5 shrink-0 ml-2">
                           <span class="res-collision-tag hidden"></span>
-                          <span class="badge uppercase text-[9px] font-mono border ${s.environment === 'PROD' ? 'text-rose-400 border-rose-500/30' : 'text-sky-400 border-sky-500/30'}">
+                          <span class="badge uppercase text-[9px] font-mono border ${s.environment === 'PROD' ? 'tone-danger-fg tone-danger-bd' : 'tone-info-fg tone-info-bd'}">
                             ${escapeHtml(s.environment)}
                           </span>
                         </div>
@@ -1255,17 +1247,17 @@ export function renderReservationModalTemplate({
               <div class="tree-category" data-cat="agent">
                 <div class="tree-cat-header sticky top-0 z-10 flex items-center justify-between px-3 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)] cursor-pointer transition border-b border-[var(--border-color)]">
                   <div class="flex items-center space-x-2 min-w-0">
-                    <i data-lucide="chevron-down" class="tree-cat-chevron w-3.5 h-3.5 text-purple-400 transition-transform"></i>
-                    <i data-lucide="server" class="w-3.5 h-3.5 text-purple-400 shrink-0"></i>
+                    <i data-lucide="chevron-down" class="tree-cat-chevron w-3.5 h-3.5 tone-accent-fg transition-transform"></i>
+                    <i data-lucide="server" class="w-3.5 h-3.5 tone-accent-fg shrink-0"></i>
                     <span class="font-bold text-xs text-[var(--text-main)] truncate">2. Lasttest-Agenten & Gruppen</span>
-                    <span class="px-1.5 py-0.2 rounded text-[10px] font-mono bg-purple-500/10 text-purple-400 border border-purple-500/20 tree-cat-badge-agent shrink-0">
+                    <span class="px-1.5 py-0.2 rounded text-[10px] font-mono tone-accent-bg tone-accent-fg border tone-accent-bd tree-cat-badge-agent shrink-0">
                       ${selectedAgentCount}/${agents.length}
                     </span>
                   </div>
                   <div class="flex items-center space-x-1.5 shrink-0 ml-2" onclick="event.stopPropagation()">
-                    <button type="button" class="btn-cat-select-all text-[10px] text-sky-400 hover:underline cursor-pointer" data-target="res-agent">Alle</button>
+                    <button type="button" class="btn-cat-select-all text-[10px] tone-info-fg hover:underline cursor-pointer" data-target="res-agent">Alle</button>
                     <span class="text-[var(--text-subtle)] text-[10px]">•</span>
-                    <button type="button" class="btn-cat-select-none text-[10px] text-sky-400 hover:underline cursor-pointer" data-target="res-agent">Keine</button>
+                    <button type="button" class="btn-cat-select-none text-[10px] tone-info-fg hover:underline cursor-pointer" data-target="res-agent">Keine</button>
                   </div>
                 </div>
 
@@ -1297,25 +1289,25 @@ export function renderReservationModalTemplate({
                           <!-- Gruppen-Header mit Checkbox zur gemeinsamen Auswahl aller Agenten der Gruppe -->
                           <div class="agent-group-header flex items-center justify-between px-2.5 py-1.5 bg-[var(--bg-elevated)]/50 hover:bg-[var(--bg-hover)] cursor-pointer select-none transition border-b border-[var(--border-color)]/30">
                             <div class="flex items-center space-x-2 min-w-0 flex-1">
-                              <button type="button" class="btn-toggle-group-collapse p-0.5 text-purple-400 hover:text-white" data-group="${escapeHtml(grpName)}" title="Gruppe auf-/zuklappen">
+                              <button type="button" class="btn-toggle-group-collapse p-0.5 tone-accent-fg hover:text-white" data-group="${escapeHtml(grpName)}" title="Gruppe auf-/zuklappen">
                                 <i data-lucide="chevron-down" class="group-chevron w-3 h-3 transition-transform"></i>
                               </button>
                               <input 
                                 type="checkbox" 
-                                class="cb-res-agent-group rounded text-purple-600 focus:ring-0 cursor-pointer" 
+                                class="cb-res-agent-group rounded tone-accent-fg focus:ring-0 cursor-pointer" 
                                 data-group="${escapeHtml(grpName)}" 
                                 title="Gruppe '${escapeHtml(grpName)}' mit allen ${grpAgents.length} Agenten auswählen / abwählen"
                                 ${isAllChecked ? 'checked' : ''}
                                 ${isPartiallyChecked ? 'data-indeterminate="true"' : ''}
                               />
-                              <i data-lucide="folder-git-2" class="w-3.5 h-3.5 text-purple-400 shrink-0"></i>
+                              <i data-lucide="folder-git-2" class="w-3.5 h-3.5 tone-accent-fg shrink-0"></i>
                               <span class="font-bold text-xs text-[var(--text-main)] truncate">${escapeHtml(grpName)}</span>
-                              <span class="px-1.5 py-0.2 rounded text-[9px] font-mono bg-purple-500/10 text-purple-400 border border-purple-500/20 tree-group-badge" data-group="${escapeHtml(grpName)}">
+                              <span class="px-1.5 py-0.2 rounded text-[9px] font-mono tone-accent-bg tone-accent-fg border tone-accent-bd tree-group-badge" data-group="${escapeHtml(grpName)}">
                                 ${grpSelectedCount}/${grpAgents.length}
                               </span>
                             </div>
                             <div class="flex items-center space-x-2 shrink-0 ml-2 text-[10px] text-[var(--text-muted)] font-mono">
-                              <span class="px-1.5 py-0.5 rounded text-[9px] font-medium bg-purple-500/10 text-purple-300 border border-purple-500/20">
+                              <span class="px-1.5 py-0.5 rounded text-[9px] font-medium tone-accent-bg tone-accent-fg border tone-accent-bd">
                                 ⚡ ${escapeHtml(grpSpeed)}
                               </span>
                               <span>${grpTotalVus} VUs</span>
@@ -1332,13 +1324,13 @@ export function renderReservationModalTemplate({
                               return `
                                 <label class="tree-item flex items-center justify-between p-2 hover:bg-[var(--bg-hover)] cursor-pointer select-none transition" data-cat="agent" data-id="${escapeHtml(aId)}" data-group="${escapeHtml(grpName)}" data-search="${escapeHtml(searchable)}" data-vus="${a.max_vus || 0}">
                                   <div class="flex items-center space-x-2 min-w-0">
-                                    <input type="checkbox" name="res-agent" value="${escapeHtml(aId)}" data-group="${escapeHtml(grpName)}" ${isChecked ? 'checked' : ''} class="rounded text-purple-600 focus:ring-0 cursor-pointer">
+                                    <input type="checkbox" name="res-agent" value="${escapeHtml(aId)}" data-group="${escapeHtml(grpName)}" ${isChecked ? 'checked' : ''} class="rounded tone-accent-fg focus:ring-0 cursor-pointer">
                                     <span class="font-semibold text-xs text-[var(--text-main)] truncate">${escapeHtml(a.hostname || a.id)}</span>
                                     <span class="text-[10px] text-[var(--text-muted)] font-mono truncate">${escapeHtml(a.ip || '')}</span>
                                   </div>
                                   <div class="flex items-center space-x-1.5 shrink-0 ml-2">
                                     <span class="res-collision-tag hidden"></span>
-                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-medium bg-sky-500/10 text-sky-400 border border-sky-500/20 font-mono">
+                                    <span class="px-1.5 py-0.5 rounded text-[9px] font-medium tone-info-bg tone-info-fg border tone-info-bd font-mono">
                                       ${escapeHtml(netSpeed)}
                                     </span>
                                     <span class="text-[10px] font-mono text-[var(--text-muted)]">
@@ -1360,17 +1352,17 @@ export function renderReservationModalTemplate({
               <div class="tree-category" data-cat="person">
                 <div class="tree-cat-header sticky top-0 z-10 flex items-center justify-between px-3 py-2 bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)] cursor-pointer transition border-b border-[var(--border-color)]">
                   <div class="flex items-center space-x-2 min-w-0">
-                    <i data-lucide="chevron-down" class="tree-cat-chevron w-3.5 h-3.5 text-amber-400 transition-transform"></i>
-                    <i data-lucide="users" class="w-3.5 h-3.5 text-amber-400 shrink-0"></i>
+                    <i data-lucide="chevron-down" class="tree-cat-chevron w-3.5 h-3.5 tone-warning-fg transition-transform"></i>
+                    <i data-lucide="users" class="w-3.5 h-3.5 tone-warning-fg shrink-0"></i>
                     <span class="font-bold text-xs text-[var(--text-main)] truncate">3. Ausführende Person(en) / Tester</span>
-                    <span class="px-1.5 py-0.2 rounded text-[10px] font-mono bg-amber-500/10 text-amber-400 border border-amber-500/20 tree-cat-badge-person shrink-0">
+                    <span class="px-1.5 py-0.2 rounded text-[10px] font-mono tone-warning-bg tone-warning-fg border tone-warning-bd tree-cat-badge-person shrink-0">
                       ${selectedPersonCount}/${persons.length}
                     </span>
                   </div>
                   <div class="flex items-center space-x-1.5 shrink-0 ml-2" onclick="event.stopPropagation()">
-                    <button type="button" class="btn-cat-select-all text-[10px] text-sky-400 hover:underline cursor-pointer" data-target="res-person">Alle</button>
+                    <button type="button" class="btn-cat-select-all text-[10px] tone-info-fg hover:underline cursor-pointer" data-target="res-person">Alle</button>
                     <span class="text-[var(--text-subtle)] text-[10px]">•</span>
-                    <button type="button" class="btn-cat-select-none text-[10px] text-sky-400 hover:underline cursor-pointer" data-target="res-person">Keine</button>
+                    <button type="button" class="btn-cat-select-none text-[10px] tone-info-fg hover:underline cursor-pointer" data-target="res-person">Keine</button>
                   </div>
                 </div>
 
@@ -1386,7 +1378,7 @@ export function renderReservationModalTemplate({
                     return `
                       <label class="tree-item flex items-center justify-between p-2 hover:bg-[var(--bg-hover)] cursor-pointer select-none transition" data-cat="person" data-id="${escapeHtml(pId)}" data-name="${escapeHtml(p.name)}" data-search="${escapeHtml(searchable)}">
                         <div class="flex items-center space-x-2 min-w-0">
-                          <input type="checkbox" name="res-person" value="${escapeHtml(pId)}" ${isChecked ? 'checked' : ''} class="rounded text-amber-600 focus:ring-0">
+                          <input type="checkbox" name="res-person" value="${escapeHtml(pId)}" ${isChecked ? 'checked' : ''} class="rounded tone-warning-fg focus:ring-0">
                           <span class="font-semibold text-xs text-[var(--text-main)] truncate">${escapeHtml(p.name)}</span>
                           <span class="text-[10px] text-[var(--text-muted)] truncate">${escapeHtml(p.email || p.role)}</span>
                         </div>
@@ -1410,10 +1402,10 @@ export function renderReservationModalTemplate({
             <label class="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] block mb-1">
               Bemerkungen / Abstimmung
             </label>
-            <textarea id="res-form-notes" rows="2" placeholder="Zusätzliche Infos, Ansprechpartner, Ticket-ID..." class="w-full px-3 py-1.5 rounded bg-[var(--vscode-editor)] border border-[var(--border-color)] text-xs text-[var(--text-main)] focus:border-sky-500 focus:outline-none resize-none">${escapeHtml(r.notes || '')}</textarea>
+            <textarea id="res-form-notes" rows="2" placeholder="Zusätzliche Infos, Ansprechpartner, Ticket-ID..." class="w-full px-3 py-1.5 rounded bg-[var(--vscode-editor)] border border-[var(--border-color)] text-xs text-[var(--text-main)] focus-tone-info-bd focus:outline-none resize-none">${escapeHtml(r.notes || '')}</textarea>
           </div>
 
-          <div id="res-form-error" class="hidden p-2 rounded bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs"></div>
+          <div id="res-form-error" class="hidden p-2 rounded tone-danger-bg border tone-danger-bd tone-danger-fg text-xs"></div>
         </form>
 
         <!-- Modal Footer -->
@@ -1421,7 +1413,7 @@ export function renderReservationModalTemplate({
           <button id="btn-cancel-res-modal" class="btn btn-xs btn-outline px-3 py-1.5">
             Abbrechen
           </button>
-          <button id="btn-submit-res-modal" class="btn btn-xs bg-sky-600 hover:bg-sky-500 text-white font-bold px-4 py-1.5 rounded shadow-xs">
+          <button id="btn-submit-res-modal" class="btn btn-xs tone-info-solid hover-tone-info-solid text-white font-bold px-4 py-1.5 rounded shadow-xs">
             ${isEdit ? 'Änderungen speichern' : 'Reservierung buchen'}
           </button>
         </div>
@@ -1459,7 +1451,7 @@ export function renderSutManagerModalTemplate({ suts = [] }) {
         <!-- Header -->
         <div class="px-4 py-3 bg-[var(--explorer-header-bg)] border-b border-[var(--border-color)] flex items-center justify-between shrink-0">
           <div class="flex items-center space-x-2">
-            <i data-lucide="app-window" class="w-4 h-4 text-cyan-400"></i>
+            <i data-lucide="app-window" class="w-4 h-4 tone-info-fg"></i>
             <span class="font-bold uppercase tracking-wider text-[var(--text-main)] font-sans">
               Anwendungen unter Test (SUT) verwalten
             </span>
@@ -1473,8 +1465,8 @@ export function renderSutManagerModalTemplate({ suts = [] }) {
         <div class="p-4 space-y-4 flex-1 overflow-y-auto">
           
           <!-- Erklärung SUT Sperre -->
-          <div class="p-2.5 rounded-lg border border-cyan-500/30 bg-cyan-500/10 text-[11px] text-[var(--text-main)] flex items-start space-x-2">
-            <i data-lucide="shield-alert" class="w-4 h-4 text-cyan-400 shrink-0 mt-0.5"></i>
+          <div class="p-2.5 rounded-lg border tone-info-bd tone-info-bg text-[11px] text-[var(--text-main)] flex items-start space-x-2">
+            <i data-lucide="shield-alert" class="w-4 h-4 tone-info-fg shrink-0 mt-0.5"></i>
             <div class="leading-relaxed">
               <strong>Zentrale SUT-Verwaltung & Farbkennzeichnung:</strong> Jede hier definierte SUT erhält eine eigene Farbe. Alle zugehörigen Lasttest-Reservierungen im Kalender werden automatisch mit dieser Farbe dargestellt.
             </div>
@@ -1483,7 +1475,7 @@ export function renderSutManagerModalTemplate({ suts = [] }) {
           <!-- SUT anlegen / bearbeiten Formular -->
           <div class="p-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-subtle)] space-y-3">
             <h4 class="font-bold text-xs uppercase tracking-wider text-[var(--text-main)] font-sans flex items-center space-x-1.5" id="sut-form-heading">
-              <i data-lucide="plus-circle" class="w-3.5 h-3.5 text-sky-400"></i>
+              <i data-lucide="plus-circle" class="w-3.5 h-3.5 tone-info-fg"></i>
               <span>Neue SUT anlegen</span>
             </h4>
 
@@ -1492,11 +1484,11 @@ export function renderSutManagerModalTemplate({ suts = [] }) {
             <div class="grid grid-cols-3 gap-2">
               <div class="col-span-2">
                 <label class="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] block mb-0.5">Name *</label>
-                <input type="text" id="sut-form-name" required placeholder="z. B. CRM Backend API, Webshop Frontend" class="w-full px-2.5 py-1 rounded bg-[var(--vscode-editor)] border border-[var(--border-color)] text-xs text-[var(--text-main)] focus:border-sky-500 focus:outline-none">
+                <input type="text" id="sut-form-name" required placeholder="z. B. CRM Backend API, Webshop Frontend" class="w-full px-2.5 py-1 rounded bg-[var(--vscode-editor)] border border-[var(--border-color)] text-xs text-[var(--text-main)] focus-tone-info-bd focus:outline-none">
               </div>
               <div>
                 <label class="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] block mb-0.5">Umgebung *</label>
-                <select id="sut-form-env" class="w-full px-2 py-1 rounded bg-[var(--vscode-editor)] border border-[var(--border-color)] text-xs text-[var(--text-main)] focus:border-sky-500 focus:outline-none">
+                <select id="sut-form-env" class="w-full px-2 py-1 rounded bg-[var(--vscode-editor)] border border-[var(--border-color)] text-xs text-[var(--text-main)] focus-tone-info-bd focus:outline-none">
                   <option value="TEST">TEST</option>
                   <option value="STAGING">STAGING</option>
                   <option value="DEV">DEV</option>
@@ -1508,11 +1500,11 @@ export function renderSutManagerModalTemplate({ suts = [] }) {
             <div class="grid grid-cols-3 gap-2">
               <div class="col-span-2">
                 <label class="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] block mb-0.5">Base URL / Endpoint *</label>
-                <input type="text" id="sut-form-url" required placeholder="https://api-staging.example.com" class="w-full px-2.5 py-1 rounded bg-[var(--vscode-editor)] border border-[var(--border-color)] text-xs text-[var(--text-main)] font-mono focus:border-sky-500 focus:outline-none">
+                <input type="text" id="sut-form-url" required placeholder="https://api-staging.example.com" class="w-full px-2.5 py-1 rounded bg-[var(--vscode-editor)] border border-[var(--border-color)] text-xs text-[var(--text-main)] font-mono focus-tone-info-bd focus:outline-none">
               </div>
               <div>
                 <label class="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] block mb-0.5">System-Key</label>
-                <input type="text" id="sut-form-key" placeholder="crm-api" class="w-full px-2.5 py-1 rounded bg-[var(--vscode-editor)] border border-[var(--border-color)] text-xs text-[var(--text-main)] font-mono focus:border-sky-500 focus:outline-none">
+                <input type="text" id="sut-form-key" placeholder="crm-api" class="w-full px-2.5 py-1 rounded bg-[var(--vscode-editor)] border border-[var(--border-color)] text-xs text-[var(--text-main)] font-mono focus-tone-info-bd focus:outline-none">
               </div>
             </div>
 
@@ -1535,7 +1527,7 @@ export function renderSutManagerModalTemplate({ suts = [] }) {
               <button id="btn-reset-sut-form" class="btn btn-xs btn-outline text-[var(--text-muted)] hidden">
                 Bearbeiten abbrechen
               </button>
-              <button id="btn-save-sut" class="btn btn-xs bg-sky-600 hover:bg-sky-500 text-white font-bold px-3 py-1 rounded ml-auto">
+              <button id="btn-save-sut" class="btn btn-xs tone-info-solid hover-tone-info-solid text-white font-bold px-3 py-1 rounded ml-auto">
                 SUT speichern
               </button>
             </div>
@@ -1569,8 +1561,8 @@ export function renderSutManagerModalTemplate({ suts = [] }) {
                       </td>
                       <td class="py-2 px-3">
                         <span class="inline-flex items-center space-x-1.5">
-                          <span class="w-2 h-2 rounded-full ${s.is_locked ? 'bg-rose-500 animate-pulse' : 'bg-emerald-400'}"></span>
-                          <span class="text-[10px] font-bold ${s.is_locked ? 'text-rose-400' : 'text-emerald-400'}">
+                          <span class="w-2 h-2 rounded-full ${s.is_locked ? 'tone-danger-solid animate-pulse' : 'tone-success-bg-strong'}"></span>
+                          <span class="text-[10px] font-bold ${s.is_locked ? 'tone-danger-fg' : 'tone-success-fg'}">
                             ${s.is_locked ? 'GESPERRT' : 'FREI'}
                           </span>
                         </span>
@@ -1578,15 +1570,15 @@ export function renderSutManagerModalTemplate({ suts = [] }) {
                       <td class="py-2 px-3 font-semibold text-[var(--text-main)]">${escapeHtml(s.name)}</td>
                       <td class="py-2 px-3 font-mono text-[11px] text-[var(--text-muted)]">${escapeHtml(s.base_url)}</td>
                       <td class="py-2 px-3">
-                        <span class="badge uppercase text-[9px] font-mono border ${s.environment === 'PROD' ? 'text-rose-400 border-rose-500/30' : 'text-sky-400 border-sky-500/30'}">
+                        <span class="badge uppercase text-[9px] font-mono border ${s.environment === 'PROD' ? 'tone-danger-fg tone-danger-bd' : 'tone-info-fg tone-info-bd'}">
                           ${escapeHtml(s.environment)}
                         </span>
                       </td>
                       <td class="py-2 px-3 text-right space-x-1">
-                        <button class="btn btn-icon btn-xs p-1 text-sky-400 hover:text-sky-300" data-edit-sut="${s.id}" title="Bearbeiten">
+                        <button class="btn btn-icon btn-xs p-1 tone-info-fg hover-tone-info-fg" data-edit-sut="${s.id}" title="Bearbeiten">
                           <i data-lucide="edit-2" class="w-3.5 h-3.5"></i>
                         </button>
-                        <button class="btn btn-icon btn-xs p-1 text-rose-400 hover:text-rose-300" data-delete-sut="${s.id}" title="Löschen">
+                        <button class="btn btn-icon btn-xs p-1 tone-danger-fg hover-tone-danger-fg" data-delete-sut="${s.id}" title="Löschen">
                           <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                         </button>
                       </td>
@@ -1601,13 +1593,26 @@ export function renderSutManagerModalTemplate({ suts = [] }) {
 
         <!-- Footer -->
         <div class="px-4 py-2.5 bg-[var(--bg-subtle)] border-t border-[var(--border-color)] flex justify-end shrink-0">
-          <button id="btn-done-sut-modal" class="btn btn-xs bg-slate-700 hover:bg-slate-600 text-white font-semibold px-4 py-1.5 rounded">
+          <button id="btn-done-sut-modal" class="btn btn-xs tone-neutral-solid hover-tone-neutral-solid font-semibold px-4 py-1.5 rounded">
             Fertig
           </button>
         </div>
 
       </div>
     </div>
+  `;
+}
+
+/**
+ * Kollisions-Badge im Ressourcen-Tree (Reservierungsansicht).
+ * Zeigt an, dass eine Ressource im gewählten Zeitraum mit einer Buchung kollidiert.
+ */
+export function renderReservationCollisionTagTemplate({ name, time } = {}) {
+  return `
+    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold tone-danger-bg-strong tone-danger-fg border tone-danger-bd flex items-center space-x-1" title="Kollision mit: ${escapeHtml(name)} (${escapeHtml(time)})">
+      <i data-lucide="alert-triangle" class="w-3 h-3 tone-danger-fg shrink-0"></i>
+      <span class="truncate max-w-[140px]">Kollision: ${escapeHtml(name)}</span>
+    </span>
   `;
 }
 

@@ -4,6 +4,8 @@
  * Strikte Clean-Code-Trennung: Reines HTML ohne Event-Listener oder Business-Logik.
  */
 
+import { escapeHtml } from '../../utils/html.js';
+
 export function renderSlaModalTemplate({
   isEdit = false,
   sla = null
@@ -34,7 +36,7 @@ export function renderSlaModalTemplate({
         <!-- HEADER -->
         <div class="px-5 py-3.5 border-b border-[var(--border-color)] bg-[var(--bg-subtle)] flex items-center justify-between">
           <div class="flex items-center gap-2.5">
-            <div class="w-7 h-7 rounded-lg bg-orange-500/10 border border-orange-500/30 flex items-center justify-center text-orange-500">
+            <div class="w-7 h-7 rounded-lg tone-warning-bg border tone-warning-bd flex items-center justify-center tone-warning-fg">
               <i data-lucide="shield" class="w-4 h-4"></i>
             </div>
             <div>
@@ -60,7 +62,7 @@ export function renderSlaModalTemplate({
                      id="sla-name" 
                      value="${name}" 
                      placeholder="z. B. Gold (Kritische Kern-APIs)" 
-                     class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] placeholder:text-[var(--field-placeholder)] rounded px-3 py-1.5 text-xs focus:outline-none focus:border-orange-500 transition font-sans">
+                     class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] placeholder:text-[var(--field-placeholder)] rounded px-3 py-1.5 text-xs focus:outline-none focus-tone-warning-bd transition font-sans">
             </div>
             <div class="space-y-1">
               <label class="block text-[11px] font-semibold text-[var(--text-main)]">Farbe</label>
@@ -80,14 +82,14 @@ export function renderSlaModalTemplate({
                    id="sla-description" 
                    value="${description}" 
                    placeholder="z. B. Authentifizierung, Warenkorb, Zahlungs-Gateways..." 
-                   class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] placeholder:text-[var(--field-placeholder)] rounded px-3 py-1.5 text-xs focus:outline-none focus:border-orange-500 transition font-sans">
+                   class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] placeholder:text-[var(--field-placeholder)] rounded px-3 py-1.5 text-xs focus:outline-none focus-tone-warning-bd transition font-sans">
           </div>
 
           <!-- 3. SCOPE (GELTUNGSBEREICH) & PROJEKTÜBERGREIFEND -->
           <div class="grid grid-cols-2 gap-3">
             <div class="space-y-1">
               <label class="block text-[11px] font-semibold text-[var(--text-main)]">Geltungsbereich (Scope)</label>
-              <select id="sla-scope" class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1.5 text-xs focus:outline-none focus:border-orange-500 font-sans">
+              <select id="sla-scope" class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1.5 text-xs focus:outline-none focus-tone-warning-bd font-sans">
                 <option value="both" ${(m.scope === 'both' || !m.scope) ? 'selected' : ''}>Universell (Transaktionen & Requests)</option>
                 <option value="transaction" ${m.scope === 'transaction' ? 'selected' : ''}>Transaktionen (group_duration)</option>
                 <option value="request" ${m.scope === 'request' ? 'selected' : ''}>HTTP-Requests (http_req_duration)</option>
@@ -98,7 +100,7 @@ export function renderSlaModalTemplate({
                 <input type="checkbox" 
                        id="sla-is-global" 
                        ${isGlobal ? 'checked' : ''} 
-                       class="w-4 h-4 rounded border-[var(--field-border)] bg-[var(--field-bg)] text-orange-500 accent-orange-500 cursor-pointer">
+                       class="w-4 h-4 rounded border-[var(--field-border)] bg-[var(--field-bg)] tone-warning-fg tone-warning-accent cursor-pointer">
                 <span>Projektübergreifend</span>
               </label>
             </div>
@@ -107,7 +109,7 @@ export function renderSlaModalTemplate({
           <!-- 4. PERZENTILE & REAKTIONSZEITEN -->
           <div class="space-y-2 pt-1 border-t border-[var(--border-color)]">
             <div class="font-bold text-[var(--text-main)] text-[11px] uppercase tracking-wider flex items-center gap-1.5">
-              <i data-lucide="clock" class="w-3.5 h-3.5 text-emerald-400"></i>
+              <i data-lucide="clock" class="w-3.5 h-3.5 tone-success-fg"></i>
               <span>Reaktionszeiten & Perzentile (in ms)</span>
             </div>
             
@@ -118,15 +120,15 @@ export function renderSlaModalTemplate({
                        id="sla-p90" 
                        value="${p90}" 
                        placeholder="z.B. 300" 
-                       class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1 text-xs font-mono focus:outline-none focus:border-orange-500">
+                       class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1 text-xs font-mono focus:outline-none focus-tone-warning-bd">
               </div>
               <div class="space-y-1">
-                <label class="block text-[10px] font-mono font-semibold text-emerald-400">p(95) Ziel (Core)</label>
+                <label class="block text-[10px] font-mono font-semibold tone-success-fg">p(95) Ziel (Core)</label>
                 <input type="number" 
                        id="sla-p95" 
                        value="${p95}" 
                        placeholder="z.B. 500" 
-                       class="w-full bg-[var(--field-bg)] border border-emerald-500/40 text-[var(--field-fg)] rounded px-2.5 py-1 text-xs font-mono focus:outline-none focus:border-emerald-500 font-bold">
+                       class="w-full bg-[var(--field-bg)] border tone-success-bd text-[var(--field-fg)] rounded px-2.5 py-1 text-xs font-mono focus:outline-none focus-tone-success-bd font-bold">
               </div>
               <div class="space-y-1">
                 <label class="block text-[10px] font-mono text-[var(--text-muted)]">p(99) Ziel</label>
@@ -134,7 +136,7 @@ export function renderSlaModalTemplate({
                        id="sla-p99" 
                        value="${p99}" 
                        placeholder="z.B. 800" 
-                       class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1 text-xs font-mono focus:outline-none focus:border-orange-500">
+                       class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1 text-xs font-mono focus:outline-none focus-tone-warning-bd">
               </div>
             </div>
 
@@ -145,7 +147,7 @@ export function renderSlaModalTemplate({
                        id="sla-max" 
                        value="${max}" 
                        placeholder="z.B. 1500" 
-                       class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1 text-xs font-mono focus:outline-none focus:border-orange-500">
+                       class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1 text-xs font-mono focus:outline-none focus-tone-warning-bd">
               </div>
               <div class="space-y-1">
                 <label class="block text-[10px] font-mono text-[var(--text-muted)]">Durchschnitt (Avg)</label>
@@ -153,7 +155,7 @@ export function renderSlaModalTemplate({
                        id="sla-avg" 
                        value="${avg}" 
                        placeholder="z.B. 250" 
-                       class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1 text-xs font-mono focus:outline-none focus:border-orange-500">
+                       class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1 text-xs font-mono focus:outline-none focus-tone-warning-bd">
               </div>
               <div class="space-y-1">
                 <label class="block text-[10px] font-mono text-[var(--text-muted)]">TTFB Server (p95)</label>
@@ -161,7 +163,7 @@ export function renderSlaModalTemplate({
                        id="sla-ttfb" 
                        value="${ttfb}" 
                        placeholder="z.B. 200" 
-                       class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1 text-xs font-mono focus:outline-none focus:border-orange-500">
+                       class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1 text-xs font-mono focus:outline-none focus-tone-warning-bd">
               </div>
             </div>
           </div>
@@ -169,7 +171,7 @@ export function renderSlaModalTemplate({
           <!-- 5. UNSCHÄRFE & SPIKE-TOLERANZ -->
           <div class="space-y-2 pt-2 border-t border-[var(--border-color)]">
             <div class="font-bold text-[var(--text-main)] text-[11px] uppercase tracking-wider flex items-center gap-1.5">
-              <i data-lucide="sliders" class="w-3.5 h-3.5 text-amber-500"></i>
+              <i data-lucide="sliders" class="w-3.5 h-3.5 tone-warning-fg"></i>
               <span>Unschärfe & Spike-Toleranz (Flapping-Schutz)</span>
             </div>
 
@@ -182,7 +184,7 @@ export function renderSlaModalTemplate({
                        step="0.1" 
                        min="0" 
                        max="100" 
-                       class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1 text-xs font-mono focus:outline-none focus:border-orange-500">
+                       class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1 text-xs font-mono focus:outline-none focus-tone-warning-bd">
                 <p class="text-[9px] text-[var(--text-muted)]">z.B. 1.0 = max 1% Fehler</p>
               </div>
 
@@ -193,7 +195,7 @@ export function renderSlaModalTemplate({
                        value="${consecutive}" 
                        min="1" 
                        max="10" 
-                       class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1 text-xs font-mono focus:outline-none focus:border-orange-500">
+                       class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1 text-xs font-mono focus:outline-none focus-tone-warning-bd">
                 <p class="text-[9px] text-[var(--text-muted)]">Zyklen in Folge über SLA</p>
               </div>
 
@@ -203,7 +205,7 @@ export function renderSlaModalTemplate({
                        id="sla-warmup" 
                        value="${warmup}" 
                        min="0" 
-                       class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1 text-xs font-mono focus:outline-none focus:border-orange-500">
+                       class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1 text-xs font-mono focus:outline-none focus-tone-warning-bd">
                 <p class="text-[9px] text-[var(--text-muted)]">Schonfrist ohne Abbruch</p>
               </div>
             </div>
@@ -213,7 +215,7 @@ export function renderSlaModalTemplate({
                 <input type="checkbox" 
                        id="sla-abort-on-breach" 
                        ${abortOnBreach ? 'checked' : ''} 
-                       class="w-4 h-4 rounded border-[var(--field-border)] bg-[var(--field-bg)] text-rose-500 accent-rose-500 cursor-pointer">
+                       class="w-4 h-4 rounded border-[var(--field-border)] bg-[var(--field-bg)] tone-danger-fg tone-danger-accent cursor-pointer">
                 <span>Testlauf bei anhaltender Verletzung automatisch abbrechen (k6 abortOnFail)</span>
               </label>
             </div>
@@ -238,13 +240,4 @@ export function renderSlaModalTemplate({
       </div>
     </div>
   `;
-}
-
-function escapeHtml(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }

@@ -4,15 +4,7 @@
  * Strikte Clean-Code-Trennung: Reine Renderfunktionen, keine DOM-Zugriffe, keine Event-Listener.
  */
 
-export function escapeHtml(str) {
-  if (str === null || str === undefined) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
+import { escapeHtml } from '../../utils/html.js';
 
 export function renderGitSidebarTemplate({
   branch = 'main',
@@ -61,29 +53,29 @@ export function renderGitSidebarTemplate({
           <div class="flex items-center space-x-0.5 shrink-0">
             <!-- REFRESH -->
             <button id="btn-git-refresh" class="btn btn-icon p-1 hover:text-[var(--text-main)]" title="Git Status aktualisieren (Fetch/Refresh)">
-              <i data-lucide="refresh-cw" class="w-3.5 h-3.5 ${isLoading ? 'animate-spin text-indigo-400' : ''}"></i>
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5 ${isLoading ? 'animate-spin tone-primary-fg' : ''}"></i>
             </button>
 
             <!-- NEUER BRANCH SCHNELL-BUTTON -->
-            <button id="btn-git-top-new-branch" class="btn btn-icon p-1 hover:text-indigo-400" title="Neuen Branch erstellen...">
-              <i data-lucide="git-branch-plus" class="w-3.5 h-3.5 text-indigo-400"></i>
+            <button id="btn-git-top-new-branch" class="btn btn-icon p-1 hover-tone-primary-fg" title="Neuen Branch erstellen...">
+              <i data-lucide="git-branch-plus" class="w-3.5 h-3.5 tone-primary-fg"></i>
             </button>
 
             <!-- STASH POP SCHNELL-BUTTON (WENN STASHES VORHANDEN) -->
             ${stashesCount > 0 ? `
-              <button id="btn-git-top-stash-pop" class="btn btn-icon p-1 text-amber-400 hover:text-amber-300 relative" title="Neuesten Stash anwenden & löschen (Pop)">
+              <button id="btn-git-top-stash-pop" class="btn btn-icon p-1 tone-warning-fg hover-tone-warning-fg relative" title="Neuesten Stash anwenden & löschen (Pop)">
                 <i data-lucide="upload" class="w-3.5 h-3.5"></i>
-                <span class="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-500 text-[8px] flex items-center justify-center font-bold text-slate-900">${stashesCount}</span>
+                <span class="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full tone-warning-solid text-[8px] flex items-center justify-center font-bold tone-neutral-fg-subtle">${stashesCount}</span>
               </button>
             ` : ''}
 
             <!-- STASH ERSTELLEN -->
-            <button id="btn-git-stash-quick" class="btn btn-icon p-1 hover:text-amber-400" title="Stash erstellen (Put Stash)">
+            <button id="btn-git-stash-quick" class="btn btn-icon p-1 hover-tone-warning-fg" title="Stash erstellen (Put Stash)">
               <i data-lucide="archive" class="w-3.5 h-3.5"></i>
             </button>
 
             <!-- GIT LOG UNTEN ÖFFNEN -->
-            <button id="btn-git-open-log" class="btn btn-icon p-1 hover:text-indigo-400" title="Git Log Fenster unten öffnen">
+            <button id="btn-git-open-log" class="btn btn-icon p-1 hover-tone-primary-fg" title="Git Log Fenster unten öffnen">
               <i data-lucide="history" class="w-3.5 h-3.5"></i>
             </button>
 
@@ -98,30 +90,30 @@ export function renderGitSidebarTemplate({
             <div id="git-more-dropdown" class="absolute right-2 top-8 w-56 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-md shadow-xl py-1 z-50 text-xs font-sans">
               <div class="px-3 py-1 font-semibold text-[10px] uppercase text-[var(--text-subtle)] tracking-wider">Stash Aktionen</div>
               <button class="w-full text-left px-3 py-1.5 hover:bg-[var(--bg-hover)] flex items-center space-x-2 text-[var(--text-main)]" data-menu-action="stash-create">
-                <i data-lucide="archive" class="w-3.5 h-3.5 text-amber-400"></i>
+                <i data-lucide="archive" class="w-3.5 h-3.5 tone-warning-fg"></i>
                 <span>Stash erstellen (Put)...</span>
               </button>
               <button class="w-full text-left px-3 py-1.5 hover:bg-[var(--bg-hover)] flex items-center space-x-2 text-[var(--text-main)] ${stashesCount === 0 ? 'opacity-50 cursor-not-allowed' : ''}" data-menu-action="stash-pop">
-                <i data-lucide="upload" class="w-3.5 h-3.5 text-emerald-400"></i>
+                <i data-lucide="upload" class="w-3.5 h-3.5 tone-success-fg"></i>
                 <span>Neuesten Stash anwenden (Pop)</span>
               </button>
               <button class="w-full text-left px-3 py-1.5 hover:bg-[var(--bg-hover)] flex items-center space-x-2 text-[var(--text-main)] ${stashesCount === 0 ? 'opacity-50 cursor-not-allowed' : ''}" data-menu-action="stash-clear">
-                <i data-lucide="trash-2" class="w-3.5 h-3.5 text-rose-400"></i>
+                <i data-lucide="trash-2" class="w-3.5 h-3.5 tone-danger-fg"></i>
                 <span>Alle Stashes löschen...</span>
               </button>
               <div class="h-[1px] bg-[var(--border-color)] my-1"></div>
               <div class="px-3 py-1 font-semibold text-[10px] uppercase text-[var(--text-subtle)] tracking-wider">Branch Aktionen</div>
               <button class="w-full text-left px-3 py-1.5 hover:bg-[var(--bg-hover)] flex items-center space-x-2 text-[var(--text-main)]" data-menu-action="new-branch">
-                <i data-lucide="git-branch-plus" class="w-3.5 h-3.5 text-indigo-400"></i>
+                <i data-lucide="git-branch-plus" class="w-3.5 h-3.5 tone-primary-fg"></i>
                 <span>Neuen Branch erstellen...</span>
               </button>
               <button class="w-full text-left px-3 py-1.5 hover:bg-[var(--bg-hover)] flex items-center space-x-2 text-[var(--text-main)]" data-menu-action="show-branches">
-                <i data-lucide="git-branch" class="w-3.5 h-3.5 text-indigo-400"></i>
+                <i data-lucide="git-branch" class="w-3.5 h-3.5 tone-primary-fg"></i>
                 <span>Branch wechseln...</span>
               </button>
               <div class="h-[1px] bg-[var(--border-color)] my-1"></div>
               <button class="w-full text-left px-3 py-1.5 hover:bg-[var(--bg-hover)] flex items-center space-x-2 text-[var(--text-main)]" data-menu-action="open-log">
-                <i data-lucide="history" class="w-3.5 h-3.5 text-indigo-400"></i>
+                <i data-lucide="history" class="w-3.5 h-3.5 tone-primary-fg"></i>
                 <span>Git Log Historie anzeigen</span>
               </button>
             </div>
@@ -132,8 +124,8 @@ export function renderGitSidebarTemplate({
         <div class="px-3 py-1.5 border-b border-[var(--border-color)] bg-[var(--bg-subtle)] flex items-center justify-between text-xs flex-wrap gap-1">
           <!-- Aktiver Branch Chip -->
           <div class="flex items-center space-x-1.5 min-w-0 max-w-[70%]">
-            <button id="btn-git-branch-selector" class="flex items-center space-x-1 text-xs font-mono text-[var(--text-main)] hover:text-indigo-400 truncate" title="Branch: ${escapeHtml(branch)} (Klick zum Wechseln)">
-              <i data-lucide="git-branch" class="w-3.5 h-3.5 text-indigo-400 shrink-0"></i>
+            <button id="btn-git-branch-selector" class="flex items-center space-x-1 text-xs font-mono text-[var(--text-main)] hover-tone-primary-fg truncate" title="Branch: ${escapeHtml(branch)} (Klick zum Wechseln)">
+              <i data-lucide="git-branch" class="w-3.5 h-3.5 tone-primary-fg shrink-0"></i>
               <span class="font-bold truncate">${escapeHtml(branch)}</span>
               ${tracking ? `<span class="text-[10px] text-[var(--text-subtle)] truncate font-normal">(${escapeHtml(tracking)})</span>` : ''}
             </button>
@@ -142,7 +134,7 @@ export function renderGitSidebarTemplate({
           <!-- Schnelltasten: Neuer Branch & Clean/Dirty Badge -->
           <div class="flex items-center space-x-1 shrink-0">
             <button id="btn-git-bar-new-branch" class="btn btn-xs btn-secondary py-0.5 px-1.5 flex items-center space-x-1 text-[10px]" title="Neuen Branch von hier erstellen">
-              <i data-lucide="plus" class="w-2.5 h-2.5 text-indigo-400"></i>
+              <i data-lucide="plus" class="w-2.5 h-2.5 tone-primary-fg"></i>
               <span>Branch</span>
             </button>
             <span class="badge ${isClean ? 'badge-emerald' : 'badge-amber'} text-[10px] font-mono px-1.5 py-0.5">
@@ -155,13 +147,13 @@ export function renderGitSidebarTemplate({
         <div class="px-3 py-1 border-b border-[var(--border-color)]/60 bg-[var(--bg-app)] flex items-center justify-between text-[11px] text-[var(--text-subtle)]">
           <div class="flex items-center space-x-1.5">
             <span class="font-medium text-[var(--text-muted)] text-[10px] uppercase">Schnellaktionen:</span>
-            <button id="btn-bar-stash-push" class="hover:text-amber-400 hover:underline flex items-center space-x-1 cursor-pointer" title="Änderungen in Stash speichern">
-              <i data-lucide="archive" class="w-3 h-3 text-amber-400"></i>
+            <button id="btn-bar-stash-push" class="hover-tone-warning-fg hover:underline flex items-center space-x-1 cursor-pointer" title="Änderungen in Stash speichern">
+              <i data-lucide="archive" class="w-3 h-3 tone-warning-fg"></i>
               <span>Stash sichern</span>
             </button>
             ${stashesCount > 0 ? `
               <span>•</span>
-              <button id="btn-bar-stash-pop" class="hover:text-emerald-400 hover:underline flex items-center space-x-1 cursor-pointer font-bold text-emerald-400" title="Neuesten Stash anwenden und löschen">
+              <button id="btn-bar-stash-pop" class="hover-tone-success-fg hover:underline flex items-center space-x-1 cursor-pointer font-bold tone-success-fg" title="Neuesten Stash anwenden und löschen">
                 <i data-lucide="upload" class="w-3 h-3"></i>
                 <span>Stash Pop (${stashesCount})</span>
               </button>
@@ -171,7 +163,7 @@ export function renderGitSidebarTemplate({
 
         <!-- FEHLERMELDUNG BEI BEDARF -->
         ${error ? `
-          <div class="mx-3 my-2 p-2 rounded bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs flex items-start space-x-1.5">
+          <div class="mx-3 my-2 p-2 rounded tone-danger-bg border tone-danger-bd tone-danger-fg text-xs flex items-start space-x-1.5">
             <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0 mt-0.5"></i>
             <div class="flex-1 break-words">${escapeHtml(error)}</div>
           </div>
@@ -184,7 +176,7 @@ export function renderGitSidebarTemplate({
           <div class="flex flex-col space-y-2 bg-[var(--bg-subtle)] p-2.5 rounded-md border border-[var(--border-color)]">
             <div class="relative">
               <textarea id="git-commit-msg" 
-                class="field w-full text-xs font-mono p-2 resize-none h-18 focus:ring-1 focus:ring-indigo-500 focus:outline-none" 
+                class="field w-full text-xs font-mono p-2 resize-none h-18 focus:ring-1 focus-tone-primary-ring focus:outline-none" 
                 placeholder="Nachricht (Strg+Eingabe / Cmd+Enter zum Festschreiben)...">${escapeHtml(commitMessage)}</textarea>
             </div>
 
@@ -219,7 +211,7 @@ export function renderGitSidebarTemplate({
               
               <div class="flex items-center space-x-0.5" onclick="event.stopPropagation()">
                 ${stagedCount > 0 ? `
-                  <button id="btn-git-unstage-all" class="btn btn-icon p-1 hover:text-rose-400" title="Alle Bereitstellungen aufheben (-)">
+                  <button id="btn-git-unstage-all" class="btn btn-icon p-1 hover-tone-danger-fg" title="Alle Bereitstellungen aufheben (-)">
                     <i data-lucide="minus" class="w-3.5 h-3.5"></i>
                   </button>
                 ` : ''}
@@ -246,10 +238,10 @@ export function renderGitSidebarTemplate({
 
               <div class="flex items-center space-x-0.5" onclick="event.stopPropagation()">
                 ${unstagedCount > 0 ? `
-                  <button id="btn-git-discard-all" class="btn btn-icon p-1 hover:text-rose-400" title="Alle Änderungen verwerfen">
+                  <button id="btn-git-discard-all" class="btn btn-icon p-1 hover-tone-danger-fg" title="Alle Änderungen verwerfen">
                     <i data-lucide="undo-2" class="w-3.5 h-3.5"></i>
                   </button>
-                  <button id="btn-git-stage-all" class="btn btn-icon p-1 hover:text-emerald-400" title="Alle Änderungen bereitstellen (+)">
+                  <button id="btn-git-stage-all" class="btn btn-icon p-1 hover-tone-success-fg" title="Alle Änderungen bereitstellen (+)">
                     <i data-lucide="plus" class="w-3.5 h-3.5"></i>
                   </button>
                 ` : ''}
@@ -275,7 +267,7 @@ export function renderGitSidebarTemplate({
               </div>
 
               <div class="flex items-center space-x-1" onclick="event.stopPropagation()">
-                <button id="btn-git-show-new-branch" class="btn btn-icon p-1 hover:text-indigo-400" title="Neuen Branch erstellen (+)">
+                <button id="btn-git-show-new-branch" class="btn btn-icon p-1 hover-tone-primary-fg" title="Neuen Branch erstellen (+)">
                   <i data-lucide="plus" class="w-3.5 h-3.5"></i>
                 </button>
               </div>
@@ -286,7 +278,7 @@ export function renderGitSidebarTemplate({
                 ${showNewBranchInput ? `
                   <div class="p-2.5 bg-[var(--bg-app)] flex flex-col space-y-2 border-b border-[var(--border-color)]">
                     <div class="text-[11px] font-bold text-[var(--text-main)] flex items-center space-x-1">
-                      <i data-lucide="git-branch-plus" class="w-3.5 h-3.5 text-indigo-400"></i>
+                      <i data-lucide="git-branch-plus" class="w-3.5 h-3.5 tone-primary-fg"></i>
                       <span>Neuen Branch anlegen</span>
                     </div>
                     <input type="text" id="git-new-branch-name" class="field text-xs py-1 px-2 font-mono" placeholder="z. B. feature/login-step" autofocus>
@@ -303,10 +295,10 @@ export function renderGitSidebarTemplate({
                 ${branches.length === 0 ? `
                   <div class="px-3 py-2 text-[11px] text-[var(--text-muted)] italic">Keine Branches gefunden.</div>
                 ` : branches.map(br => `
-                  <div class="git-branch-item group flex items-center justify-between px-3 py-1.5 hover:bg-[var(--bg-hover)] cursor-pointer text-xs ${br.is_current ? 'bg-indigo-500/10 font-semibold text-indigo-400' : 'text-[var(--text-main)]'}" data-branch-name="${escapeHtml(br.name)}">
+                  <div class="git-branch-item group flex items-center justify-between px-3 py-1.5 hover:bg-[var(--bg-hover)] cursor-pointer text-xs ${br.is_current ? 'tone-primary-bg font-semibold tone-primary-fg' : 'text-[var(--text-main)]'}" data-branch-name="${escapeHtml(br.name)}">
                     <!-- Branch Name & Icon -->
                     <div class="flex items-center space-x-2 truncate min-w-0 flex-1 pr-1">
-                      <i data-lucide="${br.is_current ? 'check' : (br.is_remote ? 'cloud' : 'git-branch')}" class="w-3.5 h-3.5 shrink-0 ${br.is_current ? 'text-indigo-400' : 'text-[var(--text-muted)]'}"></i>
+                      <i data-lucide="${br.is_current ? 'check' : (br.is_remote ? 'cloud' : 'git-branch')}" class="w-3.5 h-3.5 shrink-0 ${br.is_current ? 'tone-primary-fg' : 'text-[var(--text-muted)]'}"></i>
                       <span class="truncate font-mono text-[11px]">${escapeHtml(br.name)}</span>
                       ${br.is_current ? `<span class="badge badge-indigo text-[9px] py-0 px-1 font-sans">Aktuell</span>` : ''}
                     </div>
@@ -319,19 +311,19 @@ export function renderGitSidebarTemplate({
                       <div class="hidden group-hover:flex items-center space-x-0.5">
                         ${!br.is_current ? `
                           <!-- Checkout -->
-                          <button class="btn btn-icon p-1 hover:text-indigo-400 btn-branch-checkout" data-branch="${escapeHtml(br.name)}" title="Zu '${escapeHtml(br.name)}' wechseln">
+                          <button class="btn btn-icon p-1 hover-tone-primary-fg btn-branch-checkout" data-branch="${escapeHtml(br.name)}" title="Zu '${escapeHtml(br.name)}' wechseln">
                             <i data-lucide="check" class="w-3 h-3"></i>
                           </button>
                           <!-- Merge -->
-                          <button class="btn btn-icon p-1 hover:text-amber-400 btn-branch-merge" data-branch="${escapeHtml(br.name)}" title="'${escapeHtml(br.name)}' in '${escapeHtml(branch)}' mergen">
+                          <button class="btn btn-icon p-1 hover-tone-warning-fg btn-branch-merge" data-branch="${escapeHtml(br.name)}" title="'${escapeHtml(br.name)}' in '${escapeHtml(branch)}' mergen">
                             <i data-lucide="git-merge" class="w-3 h-3"></i>
                           </button>
                           <!-- Delete -->
-                          <button class="btn btn-icon p-1 hover:text-rose-400 btn-branch-delete" data-branch="${escapeHtml(br.name)}" title="Branch '${escapeHtml(br.name)}' löschen">
+                          <button class="btn btn-icon p-1 hover-tone-danger-fg btn-branch-delete" data-branch="${escapeHtml(br.name)}" title="Branch '${escapeHtml(br.name)}' löschen">
                             <i data-lucide="trash-2" class="w-3 h-3"></i>
                           </button>
                         ` : `
-                          <span class="text-[10px] text-indigo-400 font-mono">checkout</span>
+                          <span class="text-[10px] tone-primary-fg font-mono">checkout</span>
                         `}
                       </div>
                     </div>
@@ -353,14 +345,14 @@ export function renderGitSidebarTemplate({
               <!-- Header Aktionen für Stash: Pop, New, Clear -->
               <div class="flex items-center space-x-1" onclick="event.stopPropagation()">
                 ${stashesCount > 0 ? `
-                  <button id="btn-git-header-stash-pop" class="btn btn-icon p-1 hover:text-emerald-400" title="Neuesten Stash anwenden und löschen (Pop)">
-                    <i data-lucide="upload" class="w-3.5 h-3.5 text-emerald-400"></i>
+                  <button id="btn-git-header-stash-pop" class="btn btn-icon p-1 hover-tone-success-fg" title="Neuesten Stash anwenden und löschen (Pop)">
+                    <i data-lucide="upload" class="w-3.5 h-3.5 tone-success-fg"></i>
                   </button>
-                  <button id="btn-git-header-stash-clear" class="btn btn-icon p-1 hover:text-rose-400" title="Alle Stashes löschen">
+                  <button id="btn-git-header-stash-clear" class="btn btn-icon p-1 hover-tone-danger-fg" title="Alle Stashes löschen">
                     <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                   </button>
                 ` : ''}
-                <button id="btn-git-show-new-stash" class="btn btn-icon p-1 hover:text-amber-400" title="Neuen Stash anlegen (Push)">
+                <button id="btn-git-show-new-stash" class="btn btn-icon p-1 hover-tone-warning-fg" title="Neuen Stash anlegen (Push)">
                   <i data-lucide="plus" class="w-3.5 h-3.5"></i>
                 </button>
               </div>
@@ -371,7 +363,7 @@ export function renderGitSidebarTemplate({
                 ${showNewStashInput ? `
                   <div class="p-2.5 bg-[var(--bg-app)] flex flex-col space-y-2 border-b border-[var(--border-color)]">
                     <div class="text-[11px] font-bold text-[var(--text-main)] flex items-center space-x-1">
-                      <i data-lucide="archive" class="w-3.5 h-3.5 text-amber-400"></i>
+                      <i data-lucide="archive" class="w-3.5 h-3.5 tone-warning-fg"></i>
                       <span>Stash anlegen (Änderungen zwischenspeichern)</span>
                     </div>
                     <input type="text" id="git-new-stash-msg" class="field text-xs py-1 px-2 font-mono" placeholder="Optionale Nachricht (z. B. WIP vor Branch-Wechsel)..." autofocus>
@@ -399,20 +391,20 @@ export function renderGitSidebarTemplate({
                     <!-- Explizite Stash Aktionen -->
                     <div class="flex items-center space-x-1 shrink-0">
                       <!-- POP: Anwenden & Löschen -->
-                      <button class="btn btn-icon p-1 hover:text-emerald-400 btn-stash-action" data-stash-index="${st.index}" data-action="pop" title="Pop: Anwenden & aus Stash löschen">
-                        <i data-lucide="upload" class="w-3.5 h-3.5 text-emerald-400"></i>
+                      <button class="btn btn-icon p-1 hover-tone-success-fg btn-stash-action" data-stash-index="${st.index}" data-action="pop" title="Pop: Anwenden & aus Stash löschen">
+                        <i data-lucide="upload" class="w-3.5 h-3.5 tone-success-fg"></i>
                       </button>
                       <!-- APPLY: Nur Anwenden -->
-                      <button class="btn btn-icon p-1 hover:text-indigo-400 btn-stash-action" data-stash-index="${st.index}" data-action="apply" title="Apply: Anwenden, aber im Stash behalten">
+                      <button class="btn btn-icon p-1 hover-tone-primary-fg btn-stash-action" data-stash-index="${st.index}" data-action="apply" title="Apply: Anwenden, aber im Stash behalten">
                         <i data-lucide="check" class="w-3.5 h-3.5"></i>
                       </button>
                       <!-- DIFF: Details anzeigen -->
-                      <button class="btn btn-icon p-1 hover:text-amber-400 btn-stash-action" data-stash-index="${st.index}" data-action="diff" title="Diff / Geänderte Dateien anzeigen">
+                      <button class="btn btn-icon p-1 hover-tone-warning-fg btn-stash-action" data-stash-index="${st.index}" data-action="diff" title="Diff / Geänderte Dateien anzeigen">
                         <i data-lucide="file-text" class="w-3.5 h-3.5"></i>
                       </button>
                       <!-- DROP: Löschen -->
-                      <button class="btn btn-icon p-1 hover:text-rose-400 btn-stash-action" data-stash-index="${st.index}" data-action="drop" title="Drop: Diesen Stash unwiderruflich löschen">
-                        <i data-lucide="trash-2" class="w-3.5 h-3.5 text-rose-400"></i>
+                      <button class="btn btn-icon p-1 hover-tone-danger-fg btn-stash-action" data-stash-index="${st.index}" data-action="drop" title="Drop: Diesen Stash unwiderruflich löschen">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5 tone-danger-fg"></i>
                       </button>
                     </div>
                   </div>
@@ -423,20 +415,20 @@ export function renderGitSidebarTemplate({
 
           <!-- F. STASH DETAILS MODAL / DRAWER (FALLS EIN STASH AUSGEWÄHLT WURDE) -->
           ${selectedStashDetails ? `
-            <div class="p-2.5 bg-[var(--bg-subtle)] border border-amber-500/30 rounded-md text-xs font-mono space-y-2">
+            <div class="p-2.5 bg-[var(--bg-subtle)] border tone-warning-bd rounded-md text-xs font-mono space-y-2">
               <div class="flex items-center justify-between">
-                <span class="font-bold text-amber-400 flex items-center gap-1">
+                <span class="font-bold tone-warning-fg flex items-center gap-1">
                   <i data-lucide="archive" class="w-3.5 h-3.5"></i>
                   Inhalt von ${escapeHtml(selectedStashDetails.target)}
                 </span>
-                <button id="btn-close-stash-details" class="btn btn-icon p-0.5 hover:text-rose-400">
+                <button id="btn-close-stash-details" class="btn btn-icon p-0.5 hover-tone-danger-fg">
                   <i data-lucide="x" class="w-3 h-3"></i>
                 </button>
               </div>
               <div class="space-y-1">
                 ${(selectedStashDetails.files || []).map(f => `
                   <div class="flex items-center space-x-1.5 text-[11px]">
-                    <span class="font-bold text-amber-400">[${escapeHtml(f.status)}]</span>
+                    <span class="font-bold tone-warning-fg">[${escapeHtml(f.status)}]</span>
                     <span class="truncate text-[var(--text-main)]">${escapeHtml(f.path)}</span>
                   </div>
                 `).join('')}
@@ -448,7 +440,7 @@ export function renderGitSidebarTemplate({
       </div>
 
       <!-- DYNAMISCHER SIDEBAR-SPLITTER (DRAG & DROP WIE IN VS CODE) -->
-      <div id="git-sidebar-splitter" class="w-1.5 h-full bg-transparent hover:bg-indigo-500/50 cursor-col-resize shrink-0 transition-colors" title="Ziehen zum Ändern der Breite"></div>
+      <div id="git-sidebar-splitter" class="w-1.5 h-full bg-transparent hover-tone-primary-bg-strong cursor-col-resize shrink-0 transition-colors" title="Ziehen zum Ändern der Breite"></div>
     </div>
   `;
 }
@@ -459,13 +451,13 @@ export function renderGitSidebarTemplate({
 export function renderGitFileItem(file, isStaged) {
   const code = file.status_code || (file.status === 'untracked' ? 'U' : 'M');
   const codeColor = {
-    'M': 'text-amber-400 bg-amber-500/10 border-amber-500/30',
-    'A': 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30',
-    'D': 'text-rose-400 bg-rose-500/10 border-rose-500/30',
-    'R': 'text-cyan-400 bg-cyan-500/10 border-cyan-500/30',
-    'U': 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30',
-    '?': 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30'
-  }[code] || 'text-slate-400 bg-slate-500/10 border-slate-500/30';
+    'M': 'tone-warning-fg tone-warning-bg tone-warning-bd',
+    'A': 'tone-success-fg tone-success-bg tone-success-bd',
+    'D': 'tone-danger-fg tone-danger-bg tone-danger-bd',
+    'R': 'tone-info-fg tone-info-bg tone-info-bd',
+    'U': 'tone-success-fg tone-success-bg tone-success-bd',
+    '?': 'tone-success-fg tone-success-bg tone-success-bd'
+  }[code] || 'tone-neutral-fg tone-neutral-bg tone-neutral-bd';
 
   const displayCode = code === '?' ? 'U' : code;
 
@@ -492,7 +484,7 @@ export function renderGitFileItem(file, isStaged) {
       <!-- Hover Aktionen -->
       <div class="flex items-center space-x-0.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" onclick="event.stopPropagation()">
         <!-- Diff Ansehen -->
-        <button class="btn btn-icon p-1 hover:text-indigo-400 btn-view-diff" 
+        <button class="btn btn-icon p-1 hover-tone-primary-fg btn-view-diff" 
                 data-file-path="${escapeHtml(file.path)}" 
                 data-is-staged="${isStaged ? 'true' : 'false'}" 
                 title="Änderungen vergleichen (Diff ansehen)">
@@ -501,20 +493,20 @@ export function renderGitFileItem(file, isStaged) {
 
         ${isStaged ? `
           <!-- Unstage File -->
-          <button class="btn btn-icon p-1 hover:text-amber-400 btn-unstage-file" 
+          <button class="btn btn-icon p-1 hover-tone-warning-fg btn-unstage-file" 
                   data-file-path="${escapeHtml(file.path)}" 
                   title="Bereitstellung aufheben (-)">
             <i data-lucide="minus" class="w-3.5 h-3.5"></i>
           </button>
         ` : `
           <!-- Discard Changes -->
-          <button class="btn btn-icon p-1 hover:text-rose-400 btn-discard-file" 
+          <button class="btn btn-icon p-1 hover-tone-danger-fg btn-discard-file" 
                   data-file-path="${escapeHtml(file.path)}" 
                   title="Änderungen verwerfen">
             <i data-lucide="undo-2" class="w-3.5 h-3.5"></i>
           </button>
           <!-- Stage File -->
-          <button class="btn btn-icon p-1 hover:text-emerald-400 btn-stage-file" 
+          <button class="btn btn-icon p-1 hover-tone-success-fg btn-stage-file" 
                   data-file-path="${escapeHtml(file.path)}" 
                   title="Änderungen bereitstellen (+)">
             <i data-lucide="plus" class="w-3.5 h-3.5"></i>

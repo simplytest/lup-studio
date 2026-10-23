@@ -186,9 +186,9 @@ export class CommandPalette {
         title: `${cat.prefix}  ${cat.name}`,
         subtitle: cat.description,
         icon: cat.icon,
-        iconColor: 'text-indigo-400',
+        iconColor: 'tone-primary-fg',
         badge: cat.prefix,
-        badgeClass: 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30',
+        badgeClass: 'tone-primary-bg-strong tone-primary-fg border tone-primary-bd',
         data: { catId: cat.id }
       }));
       this.selectedIndex = Math.min(this.selectedIndex, Math.max(0, this.filteredResults.length - 1));
@@ -212,9 +212,9 @@ export class CommandPalette {
             title,
             subtitle,
             icon: 'file-code-2',
-            iconColor: 'text-indigo-400',
+            iconColor: 'tone-primary-fg',
             badge: engine,
-            badgeClass: 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/30',
+            badgeClass: 'tone-primary-bg-strong tone-primary-fg border tone-primary-bd',
             data: { script: s }
           });
         }
@@ -237,9 +237,9 @@ export class CommandPalette {
             title,
             subtitle,
             icon: 'server',
-            iconColor: status === 'IDLE' ? 'text-emerald-400' : 'text-amber-400',
+            iconColor: status === 'IDLE' ? 'tone-success-fg' : 'tone-warning-fg',
             badge: status,
-            badgeClass: status === 'IDLE' ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30' : 'bg-amber-500/20 text-amber-300 border border-amber-500/30',
+            badgeClass: status === 'IDLE' ? 'tone-success-bg-strong tone-success-fg border tone-success-bd' : 'tone-warning-bg-strong tone-warning-fg border tone-warning-bd',
             data: { agent: a }
           });
         }
@@ -259,9 +259,9 @@ export class CommandPalette {
             title,
             subtitle,
             icon: 'folder-git-2',
-            iconColor: 'text-purple-400',
+            iconColor: 'tone-accent-fg',
             badge: '1:1',
-            badgeClass: 'bg-purple-500/20 text-purple-300 border border-purple-500/30',
+            badgeClass: 'tone-accent-bg-strong tone-accent-fg border tone-accent-bd',
             data: { groupName: gName }
           });
         }
@@ -283,9 +283,9 @@ export class CommandPalette {
             title,
             subtitle,
             icon: 'check-square',
-            iconColor: 'text-blue-400',
+            iconColor: 'tone-info-fg',
             badge: prio,
-            badgeClass: 'bg-blue-500/20 text-blue-300 border border-blue-500/30',
+            badgeClass: 'tone-info-bg-strong tone-info-fg border tone-info-bd',
             data: { task: t }
           });
         }
@@ -315,9 +315,9 @@ export class CommandPalette {
             title: v.name,
             subtitle: v.subtitle,
             icon: v.icon,
-            iconColor: 'text-cyan-400',
+            iconColor: 'tone-info-fg',
             badge: 'VIEW',
-            badgeClass: 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/30',
+            badgeClass: 'tone-info-bg-strong tone-info-fg border tone-info-bd',
             data: { viewId: v.id }
           });
         }
@@ -346,9 +346,9 @@ export class CommandPalette {
             title: cmd.name,
             subtitle: cmd.subtitle,
             icon: cmd.icon,
-            iconColor: 'text-amber-400',
+            iconColor: 'tone-warning-fg',
             badge: 'CMD',
-            badgeClass: 'bg-amber-500/20 text-amber-300 border border-amber-500/30',
+            badgeClass: 'tone-warning-bg-strong tone-warning-fg border tone-warning-bd',
             data: { commandId: cmd.id }
           });
         }

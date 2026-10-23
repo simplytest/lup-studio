@@ -3,14 +3,7 @@
  * Reine Render-Funktion ohne DOM-Zugriffe, Logik oder Event-Listener.
  */
 
-export function escapeHtml(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
+import { escapeHtml } from '../../utils/html.js';
 
 export function renderTabBarTemplate({
   tabs = [],
@@ -41,18 +34,18 @@ export function renderTabBarTemplate({
       ? 'sliders'
       : (isRecorder ? 'video' : isDiff ? 'git-compare' : isFile ? 'file-text' : (isJmx ? 'feather' : isEventDriven ? 'activity' : isBrowser ? 'globe' : 'zap'));
     const iconClass = isRecorder
-      ? 'text-rose-400'
+      ? 'tone-danger-fg'
       : isDiff
-        ? 'text-amber-400'
+        ? 'tone-warning-fg'
         : isFile
-          ? (tab.active ? 'text-emerald-400' : 'text-slate-500')
+          ? (tab.active ? 'tone-success-fg' : 'tone-neutral-fg')
           : isJmx
-            ? (tab.active ? 'text-amber-400 font-bold' : 'text-amber-500')
+            ? (tab.active ? 'tone-warning-fg font-bold' : 'tone-warning-fg')
             : isEventDriven
-              ? (tab.active ? 'text-purple-400 font-bold' : 'text-purple-400/80')
+              ? (tab.active ? 'tone-accent-fg font-bold' : 'tone-accent-fg')
               : isBrowser
-                ? (tab.active ? 'text-cyan-400 font-bold' : 'text-cyan-500')
-                : (tab.active ? 'text-emerald-400 font-bold' : 'text-emerald-500/80');
+                ? (tab.active ? 'tone-info-fg font-bold' : 'tone-info-fg')
+                : (tab.active ? 'tone-success-fg font-bold' : 'tone-success-fg');
 
     return `
       <div class="tab editor-tab ${isRecorder ? 'editor-tab-recorder' : ''} ${tab.active ? 'is-active' : ''} group" 
@@ -61,7 +54,7 @@ export function renderTabBarTemplate({
         <i data-lucide="${iconName}" 
            class="w-3.5 h-3.5 ${iconClass} mr-1.5"></i>
         <span class="font-mono text-xs truncate max-w-[140px]">${isRecorder ? (safeName || 'Recorder') : safeName}</span>
-        ${tab.isDirty ? '<span class="w-2 h-2 rounded-full bg-amber-400 ml-1.5" title="Ungespeicherte Änderungen"></span>' : ''}
+        ${tab.isDirty ? '<span class="w-2 h-2 rounded-full tone-warning-bg-strong ml-1.5" title="Ungespeicherte Änderungen"></span>' : ''}
         <button class="btn btn-icon btn-close-tab ml-1.5 p-0.5 opacity-60 hover:opacity-100" data-tab-id="${escapeHtml(tab.id)}" title="Tab schließen">
           <i data-lucide="x" class="w-3 h-3"></i>
         </button>
@@ -71,14 +64,14 @@ export function renderTabBarTemplate({
 
   const recordBtnHtml = isRecording
     ? `
-      <button id="btn-debug-record" class="btn btn-icon bg-rose-600/20 text-rose-300 border border-rose-500/40 px-2 py-0.5 flex items-center space-x-1.5 rounded" title="Aufnahme läuft (Klick zum Stoppen)">
-        <span class="w-2 h-2 rounded-full bg-rose-500 animate-pulse"></span>
+      <button id="btn-debug-record" class="btn btn-icon tone-danger-bg-strong tone-danger-fg border tone-danger-bd px-2 py-0.5 flex items-center space-x-1.5 rounded" title="Aufnahme läuft (Klick zum Stoppen)">
+        <span class="w-2 h-2 rounded-full tone-danger-solid animate-pulse"></span>
         <span class="font-mono text-[10px] font-bold">REC ${escapeHtml(recordingTimer || '')}</span>
       </button>
     `
     : `
-      <button id="btn-debug-record" class="btn btn-icon text-slate-300 hover:text-rose-400 hover:bg-rose-500/10" title="User Flow Recorder öffnen (Browser-Aufzeichnung)">
-        <i data-lucide="video" class="w-3.5 h-3.5 text-rose-400"></i>
+      <button id="btn-debug-record" class="btn btn-icon tone-neutral-fg-strong hover-tone-danger-fg hover-tone-danger-bg" title="User Flow Recorder öffnen (Browser-Aufzeichnung)">
+        <i data-lucide="video" class="w-3.5 h-3.5 tone-danger-fg"></i>
       </button>
     `;
 
@@ -92,7 +85,7 @@ export function renderTabBarTemplate({
       <!-- Rechte VS Code Debug / Execution Toolbar -->
       <div class="flex items-center space-x-2 px-3 shrink-0" id="debug-toolbar">
         <div class="flex items-center space-x-0.5 panel px-1 py-0.5 shadow-sm">
-          <span class="text-slate-400 p-0.5 cursor-grab opacity-50 flex items-center" title="Debug Toolbar">
+          <span class="tone-neutral-fg p-0.5 cursor-grab opacity-50 flex items-center" title="Debug Toolbar">
             <i data-lucide="grip-vertical" class="w-3.5 h-3.5"></i>
           </span>
 

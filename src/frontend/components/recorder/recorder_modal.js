@@ -118,10 +118,10 @@ export class RecorderModal {
           // Visual card highlights aktualisieren
           modal.querySelectorAll('.recorder-engine-card').forEach(card => {
             const isSelected = card.contains(e.target);
-            card.classList.toggle('border-indigo-500', isSelected);
-            card.classList.toggle('bg-indigo-500/10', isSelected);
+            card.classList.toggle('tone-primary-bd', isSelected);
+            card.classList.toggle('tone-primary-bg', isSelected);
             card.classList.toggle('shadow-sm', isSelected);
-            card.classList.toggle('shadow-indigo-500/10', isSelected);
+            card.classList.toggle('tone-primary-shadow', isSelected);
             card.classList.toggle('border-[#3f3f46]/60', !isSelected);
             card.classList.toggle('bg-[#141418]', !isSelected);
           });

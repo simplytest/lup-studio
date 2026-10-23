@@ -14,7 +14,7 @@ export function renderRuleModal(view) {
         
         <div class="panel-header">
           <div class="flex items-center space-x-2">
-            <i data-lucide="key" class="w-4 h-4 text-indigo-400"></i>
+            <i data-lucide="key" class="w-4 h-4 tone-primary-fg"></i>
             <span class="text-sm font-bold text-[var(--text-main)]">${isEdit ? 'Korrelations-Regel bearbeiten' : 'Neue Korrelations-Regel definieren'}</span>
           </div>
           <button id="btn-close-corr-modal" class="btn btn-icon">

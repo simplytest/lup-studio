@@ -3,6 +3,8 @@
  * Trennung nach Option A: Reines HTML ohne Logik.
  */
 
+import { escapeHtml } from '../../utils/html.js';
+
 export function renderProfileMenuTemplate({ user, isDark }) {
   const initial = (user?.name || 'U').charAt(0).toUpperCase();
   const userName = escapeHtml(user?.name || '');
@@ -11,17 +13,17 @@ export function renderProfileMenuTemplate({ user, isDark }) {
 
   return `
     <div class="flex items-center space-x-3 pb-3 border-b border-[var(--border-color)]">
-      <div class="w-9 h-9 rounded-full bg-indigo-600 flex items-center justify-center text-white font-bold text-sm shrink-0">
+      <div class="w-9 h-9 rounded-full tone-primary-solid flex items-center justify-center text-white font-bold text-sm shrink-0">
         ${initial}
       </div>
       <div class="overflow-hidden">
-        <div class="font-bold text-slate-200 truncate">${userName}</div>
-        <div class="text-[11px] text-slate-400 truncate">${userEmail}</div>
+        <div class="font-bold tone-neutral-fg-strong truncate">${userName}</div>
+        <div class="text-[11px] tone-neutral-fg truncate">${userEmail}</div>
       </div>
     </div>
 
     <div class="py-2.5 space-y-1 text-[11px]">
-      <span class="text-slate-500 block uppercase tracking-wider text-[10px] font-semibold">Lokaler Workspace:</span>
+      <span class="tone-neutral-fg block uppercase tracking-wider text-[10px] font-semibold">Lokaler Workspace:</span>
       <div class="field font-mono text-[11px] py-1 truncate cursor-default select-all" title="${workspacePath}">
         ${workspacePath}
       </div>
@@ -30,14 +32,14 @@ export function renderProfileMenuTemplate({ user, isDark }) {
     <!-- DESIGN & LAYOUT THEME UMSCHALTER -->
     <div class="py-2 border-t border-[var(--border-color)] flex items-center justify-between">
       <div class="flex items-center space-x-2">
-        <i data-lucide="${isDark ? 'moon' : 'sun'}" class="w-4 h-4 text-indigo-400"></i>
+        <i data-lucide="${isDark ? 'moon' : 'sun'}" class="w-4 h-4 tone-primary-fg"></i>
         <div>
-          <div class="font-medium text-slate-200 text-[11px]">Layout / Design</div>
-          <div class="text-[10px] text-slate-400">${isDark ? 'Dunkel (Dark)' : 'Hell (Light)'}</div>
+          <div class="font-medium tone-neutral-fg-strong text-[11px]">Layout / Design</div>
+          <div class="text-[10px] tone-neutral-fg">${isDark ? 'Dunkel (Dark)' : 'Hell (Light)'}</div>
         </div>
       </div>
       <button id="btn-toggle-theme" class="btn btn-secondary btn-sm" title="Zwischen hellem und dunklem Design umschalten">
-        <i data-lucide="${isDark ? 'sun' : 'moon'}" class="w-3.5 h-3.5 ${isDark ? 'text-amber-400' : 'text-indigo-500'}"></i>
+        <i data-lucide="${isDark ? 'sun' : 'moon'}" class="w-3.5 h-3.5 ${isDark ? 'tone-warning-fg' : 'tone-primary-fg'}"></i>
         <span>${isDark ? 'Hell' : 'Dunkel'}</span>
       </button>
     </div>
@@ -45,13 +47,13 @@ export function renderProfileMenuTemplate({ user, isDark }) {
     <div class="pt-2 border-t border-[var(--border-color)] flex flex-col space-y-1">
       <!-- PERSÖNLICHE EINSTELLUNGEN -->
       <button id="btn-open-settings" class="btn btn-ghost btn-sm w-full justify-start text-xs">
-        <i data-lucide="settings" class="w-3.5 h-3.5 text-slate-400"></i>
+        <i data-lucide="settings" class="w-3.5 h-3.5 tone-neutral-fg"></i>
         <span>Persönliche Einstellungen</span>
       </button>
 
       <!-- KONTO WECHSELN -->
       <button id="btn-switch-account" class="btn btn-ghost btn-sm w-full justify-start text-xs">
-        <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-slate-400"></i>
+        <i data-lucide="refresh-cw" class="w-3.5 h-3.5 tone-neutral-fg"></i>
         <span>Konto wechseln</span>
       </button>
 
@@ -83,8 +85,8 @@ export function renderAuthModalTemplate({ mode }) {
                width="32" 
                height="32">
           <div>
-            <span class="modal-title font-bold text-slate-100 text-sm">LuP Studio</span>
-            <span class="text-[10px] text-slate-400 block">${isLogin ? 'Willkommen zurück – Anmelden' : 'Neues Benutzerkonto erstellen'}</span>
+            <span class="modal-title font-bold tone-neutral-fg-strong text-sm">LuP Studio</span>
+            <span class="text-[10px] tone-neutral-fg block">${isLogin ? 'Willkommen zurück – Anmelden' : 'Neues Benutzerkonto erstellen'}</span>
           </div>
         </div>
         <button id="btn-close-auth" class="btn btn-icon">
@@ -104,34 +106,34 @@ export function renderAuthModalTemplate({ mode }) {
 
       <!-- FORMULAR CONTENT -->
       <div class="panel-body space-y-3.5">
-        <div id="auth-error-box" class="hidden p-2 rounded bg-rose-500/10 border border-rose-500/30 text-rose-400 text-[11px]"></div>
+        <div id="auth-error-box" class="hidden p-2 rounded tone-danger-bg border tone-danger-bd tone-danger-fg text-[11px]"></div>
 
         <!-- Nur bei Registrierung: Name -->
         ${!isLogin ? `
           <div>
-            <label class="text-slate-300 block mb-1 font-medium">Vollständiger Name:</label>
+            <label class="tone-neutral-fg-strong block mb-1 font-medium">Vollständiger Name:</label>
             <input type="text" id="auth-name" placeholder="z. B. Alexey Ziganow" class="field">
           </div>
         ` : ''}
 
         <!-- E-Mail -->
         <div>
-          <label class="text-slate-300 block mb-1 font-medium">E-Mail-Adresse:</label>
+          <label class="tone-neutral-fg-strong block mb-1 font-medium">E-Mail-Adresse:</label>
           <input type="email" id="auth-email" placeholder="name@company.de" class="field">
         </div>
 
         <!-- Passwort -->
         <div>
-          <label class="text-slate-300 block mb-1 font-medium">Passwort:</label>
+          <label class="tone-neutral-fg-strong block mb-1 font-medium">Passwort:</label>
           <input type="password" id="auth-password" placeholder="••••••••" class="field">
         </div>
 
         <!-- Nur bei Registrierung: Lokaler Workspace Pfad -->
         ${!isLogin ? `
           <div>
-            <label class="text-slate-300 block mb-1 font-medium">Lokaler Workspace-Pfad (Festplatte):</label>
+            <label class="tone-neutral-fg-strong block mb-1 font-medium">Lokaler Workspace-Pfad (Festplatte):</label>
             <input type="text" id="auth-workspace" value="~/.luprunner/workspaces" placeholder="~/.luprunner/workspaces" class="field font-mono text-[11px]">
-            <span class="text-[10px] text-slate-500 mt-0.5 block">Hier initialisiert luprunner automatisch Ihre lokalen Git-Repositories.</span>
+            <span class="text-[10px] tone-neutral-fg mt-0.5 block">Hier initialisiert luprunner automatisch Ihre lokalen Git-Repositories.</span>
           </div>
         ` : ''}
       </div>
@@ -147,13 +149,4 @@ export function renderAuthModalTemplate({ mode }) {
       </div>
     </div>
   `;
-}
-
-function escapeHtml(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }

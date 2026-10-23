@@ -6,15 +6,7 @@
  */
 
 import { renderJMeterPaletteTemplate } from './jmeter_palette.template.js';
-
-function escapeHtml(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
+import { escapeHtml } from '../../utils/html.js';
 
 export function renderEditorTemplate({
   isHelperCollapsed = false,
@@ -51,13 +43,13 @@ export function renderEditorTemplate({
           <i data-lucide="chevron-left" class="w-4 h-4"></i>
         </div>
         <!-- ICON -->
-        <i data-lucide="${isJmxMode ? 'layers' : 'code-2'}" class="w-4 h-4 ${isJmxMode ? 'text-amber-500' : 'text-indigo-500'} shrink-0"></i>
+        <i data-lucide="${isJmxMode ? 'layers' : 'code-2'}" class="w-4 h-4 ${isJmxMode ? 'tone-warning-fg' : 'tone-primary-fg'} shrink-0"></i>
         <!-- VERTIKALER TEXT -->
         <span class="text-xs font-bold tracking-wide whitespace-nowrap" style="writing-mode: vertical-rl; transform: rotate(180deg);">
           ${isJmxMode ? 'Komponenten' : 'Hilfe & Snippets'}
         </span>
         ${!isJmxMode && totalSnippetsCount > 0 ? `
-          <span class="mt-1 px-1 py-0.5 rounded text-[9px] font-bold bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 font-mono">
+          <span class="mt-1 px-1 py-0.5 rounded text-[9px] font-bold tone-primary-bg-strong tone-primary-fg border tone-primary-bd font-mono">
             ${totalSnippetsCount}
           </span>
         ` : ''}
@@ -77,16 +69,16 @@ export function renderEditorTemplate({
       <!-- PANEL HEADER -->
       <div class="h-10 px-3 border-b border-[var(--border-color)] flex items-center justify-between shrink-0 bg-[var(--bg-subtle)]">
         <div class="flex items-center space-x-2 min-w-0">
-          <i data-lucide="code-2" class="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0"></i>
+          <i data-lucide="code-2" class="w-4 h-4 tone-primary-fg dark-tone-primary-fg shrink-0"></i>
           ${!hasActiveScript ? `
-            <select id="select-no-script-helper-mode" class="h-6 text-[11px] font-semibold bg-[var(--bg-app)] border border-[var(--border-color)] rounded px-1.5 py-0 text-[var(--text-main)] cursor-pointer hover:border-indigo-500 focus:outline-none focus:border-indigo-500 transition shadow-xs" title="Auswahl was angezeigt wird, wenn kein Skript geöffnet ist">
+            <select id="select-no-script-helper-mode" class="h-6 text-[11px] font-semibold bg-[var(--bg-app)] border border-[var(--border-color)] rounded px-1.5 py-0 text-[var(--text-main)] cursor-pointer hover-tone-primary-bd focus:outline-none focus-tone-primary-bd transition shadow-xs" title="Auswahl was angezeigt wird, wenn kein Skript geöffnet ist">
               <option value="k6" ${noScriptHelperMode === 'k6' ? 'selected' : ''}>⚡ k6 / JS Funktionen</option>
               <option value="jmeter" ${noScriptHelperMode === 'jmeter' ? 'selected' : ''}>📦 JMeter Komponenten</option>
             </select>
           ` : `
             <span class="text-xs font-bold text-[var(--text-main)] truncate">Hilfe & Snippets</span>
           `}
-          <span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-indigo-500/15 text-indigo-600 dark:text-indigo-300 border border-indigo-500/30">
+          <span class="px-1.5 py-0.2 rounded text-[10px] font-bold tone-primary-bg-strong tone-primary-fg dark-tone-primary-fg border tone-primary-bd">
             ${totalSnippetsCount}
           </span>
         </div>
@@ -114,7 +106,7 @@ export function renderEditorTemplate({
             type="text"
             placeholder="Funktion, SLA oder Task suchen..."
             value="${safeSearch}"
-            class="w-full pl-8 pr-7 py-1 text-xs bg-[var(--bg-app)] border border-[var(--border-color)] rounded text-[var(--text-main)] font-medium placeholder-[var(--text-muted)] focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 transition"
+            class="w-full pl-8 pr-7 py-1 text-xs bg-[var(--bg-app)] border border-[var(--border-color)] rounded text-[var(--text-main)] font-medium placeholder-[var(--text-muted)] focus:outline-none focus-tone-primary-bd focus:ring-1 focus-tone-primary-ring transition"
           />
           ${searchQuery ? `
             <button id="btn-clear-helper-search" class="absolute right-2 text-[var(--text-muted)] hover:text-[var(--text-main)] p-0.5">
@@ -125,19 +117,19 @@ export function renderEditorTemplate({
       </div>
 
       <!-- HINWEIS-INFO, SMART GENERATOR & TASK BACKLINK -->
-      <div class="px-2.5 py-1.5 bg-indigo-500/10 border-b border-indigo-500/20 text-[10px] text-indigo-700 dark:text-indigo-300 font-medium flex items-center justify-between gap-1 shrink-0">
+      <div class="px-2.5 py-1.5 tone-primary-bg border-b tone-primary-bd text-[10px] tone-primary-fg dark-tone-primary-fg font-medium flex items-center justify-between gap-1 shrink-0">
         <div class="flex items-center gap-1.5 min-w-0">
           ${linkedTasks.length > 0 ? `
-            <button id="btn-editor-jump-tasks" class="px-1.5 py-0.5 rounded bg-emerald-600/20 hover:bg-emerald-600/30 text-emerald-400 border border-emerald-500/30 font-bold flex items-center gap-1 text-[10px] shadow-xs transition shrink-0 cursor-pointer" title="Verknüpfte Tasks im Backlog/Kanban öffnen">
-              <i data-lucide="check-square" class="w-3 h-3 text-emerald-400"></i>
+            <button id="btn-editor-jump-tasks" class="px-1.5 py-0.5 rounded tone-success-bg-strong hover-tone-success-bg-strong tone-success-fg border tone-success-bd font-bold flex items-center gap-1 text-[10px] shadow-xs transition shrink-0 cursor-pointer" title="Verknüpfte Tasks im Backlog/Kanban öffnen">
+              <i data-lucide="check-square" class="w-3 h-3 tone-success-fg"></i>
               <span>${linkedTasks.length} ${linkedTasks.length === 1 ? 'Task' : 'Tasks'}</span>
               <i data-lucide="arrow-up-right" class="w-2.5 h-2.5 opacity-80"></i>
             </button>
           ` : ''}
           <span class="truncate text-[10px] text-[var(--text-muted)]"><b>?</b> Hilfe</span>
         </div>
-        <button id="btn-generate-thresholds" class="px-2 py-0.5 rounded bg-indigo-600 hover:bg-indigo-700 text-white font-bold flex items-center gap-1 text-[10px] shadow-sm transition shrink-0 cursor-pointer" title="Analysiert group() Transaktionen und sla_class Tags im Skript und generiert/aktualisiert options.thresholds">
-          <i data-lucide="zap" class="w-3 h-3 text-amber-300"></i>
+        <button id="btn-generate-thresholds" class="px-2 py-0.5 rounded tone-primary-solid hover-tone-primary-solid text-white font-bold flex items-center gap-1 text-[10px] shadow-sm transition shrink-0 cursor-pointer" title="Analysiert group() Transaktionen und sla_class Tags im Skript und generiert/aktualisiert options.thresholds">
+          <i data-lucide="zap" class="w-3 h-3 tone-warning-fg"></i>
           <span>⚡ Thresholds sync</span>
         </button>
       </div>
@@ -165,7 +157,7 @@ export function renderEditorTemplate({
               >
                 <div class="flex items-center space-x-1.5 min-w-0">
                   <i data-lucide="${isCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0 transition-transform"></i>
-                  ${cat.icon ? `<i data-lucide="${escapeHtml(cat.icon)}" class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400 shrink-0"></i>` : ''}
+                  ${cat.icon ? `<i data-lucide="${escapeHtml(cat.icon)}" class="w-3.5 h-3.5 tone-primary-fg dark-tone-primary-fg shrink-0"></i>` : ''}
                   <span class="truncate tracking-tight">${escapeHtml(cat.name)}</span>
                 </div>
                 <span class="px-1.5 py-0.2 rounded text-[10px] font-semibold text-[var(--text-main)] bg-[var(--bg-subtle)] border border-[var(--border-color)]">
@@ -205,7 +197,7 @@ export function renderEditorTemplate({
 
       <!-- 2. VERTIKALER SPLITTER (RESIZER) - NUR WENN AUSGEKLAPPT -->
       <div id="editor-helper-splitter" 
-           class="w-1.5 bg-[var(--border-color)] hover:bg-indigo-500 cursor-ew-resize shrink-0 transition-colors relative z-20 ${isHelperCollapsed ? 'hidden' : ''}" 
+           class="w-1.5 bg-[var(--border-color)] hover-tone-primary-solid cursor-ew-resize shrink-0 transition-colors relative z-20 ${isHelperCollapsed ? 'hidden' : ''}" 
            title="Klicken & ziehen, um Breite anzupassen"></div>
 
       <!-- 3. RECHTES TREE-HILFE-PANEL - IMMER AM RECHTEN RAND ANGEDOCKT -->
@@ -231,9 +223,9 @@ function renderSnippetTreeItem(snippet) {
     >
       <!-- TITEL, ICON & ROLLE -->
       <div class="flex items-center space-x-1.5 min-w-0 flex-1">
-        <i data-lucide="${snippet.isTask ? 'check-square' : snippet.isCreateTaskAction ? 'plus-circle' : 'code'}" class="w-3 h-3 text-[var(--text-muted)] group-hover:text-indigo-600 dark:group-hover:text-indigo-400 shrink-0 transition-colors"></i>
+        <i data-lucide="${snippet.isTask ? 'check-square' : snippet.isCreateTaskAction ? 'plus-circle' : 'code'}" class="w-3 h-3 text-[var(--text-muted)] group-hover-tone-primary-fg dark-group-hover-tone-primary-fg shrink-0 transition-colors"></i>
         <span class="font-mono text-[11px] font-semibold truncate text-[var(--text-main)]">${safeTitle}</span>
-        <span class="px-1 py-0.2 rounded text-[9px] font-bold uppercase bg-indigo-500/15 text-indigo-700 dark:text-indigo-300 border border-indigo-500/30 shrink-0">
+        <span class="px-1 py-0.2 rounded text-[9px] font-bold uppercase tone-primary-bg-strong tone-primary-fg dark-tone-primary-fg border tone-primary-bd shrink-0">
           ${safeRole}
         </span>
       </div>
@@ -246,7 +238,7 @@ function renderSnippetTreeItem(snippet) {
             type="button"
             data-action="jump-task"
             data-task-id="${snippet.taskId}"
-            class="p-1 rounded text-indigo-400 hover:text-white hover:bg-indigo-600 transition cursor-pointer"
+            class="p-1 rounded tone-primary-fg hover:text-white hover-tone-primary-solid transition cursor-pointer"
             title="Diesen Task im Backlog/Kanban öffnen"
           >
             <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i>
@@ -256,7 +248,7 @@ function renderSnippetTreeItem(snippet) {
           <button
             type="button"
             data-action="create-task"
-            class="p-1 rounded text-emerald-400 hover:text-white hover:bg-emerald-600 transition cursor-pointer"
+            class="p-1 rounded tone-success-fg hover:text-white hover-tone-success-solid transition cursor-pointer"
             title="Neuen Task für dieses Skript anlegen"
           >
             <i data-lucide="plus" class="w-3.5 h-3.5"></i>
@@ -267,7 +259,7 @@ function renderSnippetTreeItem(snippet) {
             type="button"
             data-action="help"
             data-snippet-id="${safeId}"
-            class="p-1 rounded text-[var(--text-muted)] hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-indigo-500/15 transition cursor-help"
+            class="p-1 rounded text-[var(--text-muted)] hover-tone-primary-fg dark-hover-tone-primary-fg hover-tone-primary-bg-strong transition cursor-help"
             title="Hilfe, Beschreibung & Parameter-Template anzeigen"
           >
             <i data-lucide="help-circle" class="w-3.5 h-3.5"></i>
@@ -279,7 +271,7 @@ function renderSnippetTreeItem(snippet) {
               type="button"
               data-action="insert"
               data-snippet-id="${safeId}"
-              class="p-1 rounded text-indigo-600 dark:text-indigo-400 hover:text-white hover:bg-indigo-600 transition"
+              class="p-1 rounded tone-primary-fg dark-tone-primary-fg hover:text-white hover-tone-primary-solid transition"
               title="An Cursor-Position einfügen"
             >
               <i data-lucide="plus" class="w-3 h-3"></i>
@@ -315,34 +307,34 @@ export function renderSnippetTooltipHtml(snippet) {
   const hasParams = Array.isArray(snippet.params) && snippet.params.length > 0;
 
   return `
-    <div class="font-sans space-y-2.5 text-xs text-zinc-100">
+    <div class="font-sans space-y-2.5 text-xs tone-neutral-fg-strong">
       <!-- HEADER -->
       <div class="pb-1.5 border-b border-[#3f3f46] flex items-center justify-between gap-2">
         <div class="min-w-0">
           <div class="font-bold text-white font-mono text-xs flex items-center gap-1.5">
             <span>${safeTitle}</span>
-            <span class="px-1 py-0.2 rounded text-[9px] font-bold uppercase bg-indigo-500/25 text-indigo-300 border border-indigo-500/40">
+            <span class="px-1 py-0.2 rounded text-[9px] font-bold uppercase tone-primary-bg-strong tone-primary-fg border tone-primary-bd">
               ${safeRole}
             </span>
           </div>
-          ${safeSignature ? `<div class="text-[10px] text-zinc-300 font-mono mt-0.5">${safeSignature}</div>` : ''}
+          ${safeSignature ? `<div class="text-[10px] tone-neutral-fg-strong font-mono mt-0.5">${safeSignature}</div>` : ''}
         </div>
       </div>
 
       <!-- BESCHREIBUNG -->
-      <div class="text-zinc-200 text-[11px] leading-relaxed">
+      <div class="tone-neutral-fg-strong text-[11px] leading-relaxed">
         ${safeDesc}
       </div>
 
       <!-- PARAMETER DETAILS -->
       ${hasParams ? `
         <div class="space-y-1 bg-[#121214] p-2 rounded border border-[#27272a] text-[10px]">
-          <div class="font-bold text-zinc-300 uppercase text-[9px] tracking-wider mb-1">Parameter:</div>
+          <div class="font-bold tone-neutral-fg-strong uppercase text-[9px] tracking-wider mb-1">Parameter:</div>
           ${snippet.params.map(p => `
             <div class="flex items-start gap-1.5">
-              <code class="font-mono text-indigo-300 font-bold shrink-0">${escapeHtml(p.name)}</code>
-              <span class="text-[9px] text-zinc-400 font-mono shrink-0">(${escapeHtml(p.type)}${p.optional ? ', optional' : ''})</span>
-              <span class="text-zinc-300 flex-1 leading-tight">${escapeHtml(p.desc || '')}</span>
+              <code class="font-mono tone-primary-fg font-bold shrink-0">${escapeHtml(p.name)}</code>
+              <span class="text-[9px] tone-neutral-fg font-mono shrink-0">(${escapeHtml(p.type)}${p.optional ? ', optional' : ''})</span>
+              <span class="tone-neutral-fg-strong flex-1 leading-tight">${escapeHtml(p.desc || '')}</span>
             </div>
           `).join('')}
         </div>
@@ -350,16 +342,16 @@ export function renderSnippetTooltipHtml(snippet) {
 
       <!-- CODE BEISPIEL -->
       <div class="space-y-1">
-        <div class="font-bold text-zinc-300 uppercase text-[9px] tracking-wider">Beispiel / Vorlage:</div>
-        <div class="bg-[#121214] border border-[#27272a] rounded p-2 overflow-x-auto text-[11px] font-mono text-emerald-400 select-text leading-tight max-h-48">
+        <div class="font-bold tone-neutral-fg-strong uppercase text-[9px] tracking-wider">Beispiel / Vorlage:</div>
+        <div class="bg-[#121214] border border-[#27272a] rounded p-2 overflow-x-auto text-[11px] font-mono tone-success-fg select-text leading-tight max-h-48">
           <pre class="whitespace-pre">${safeCode}</pre>
         </div>
       </div>
 
       <!-- RÜCKGABEWERT & FOOTER -->
-      <div class="pt-1.5 border-t border-[#27272a] flex items-center justify-between text-[10px] text-zinc-400">
-        ${safeReturn ? `<span>↪ Rückgabe: <span class="text-zinc-200 font-medium">${safeReturn}</span></span>` : '<span></span>'}
-        <span class="text-indigo-400 font-bold">💡 Doppelklick zum Einfügen</span>
+      <div class="pt-1.5 border-t border-[#27272a] flex items-center justify-between text-[10px] tone-neutral-fg">
+        ${safeReturn ? `<span>↪ Rückgabe: <span class="tone-neutral-fg-strong font-medium">${safeReturn}</span></span>` : '<span></span>'}
+        <span class="tone-primary-fg font-bold">💡 Doppelklick zum Einfügen</span>
       </div>
     </div>
   `;
@@ -376,7 +368,7 @@ export function renderReplaceWithTestdataModalTemplate({ pools = [], selectedTex
         <!-- Header -->
         <div class="px-5 py-4 border-b border-[var(--border-color)] flex items-center justify-between shrink-0 bg-[var(--bg-elevated)]">
           <div class="flex items-center space-x-2.5">
-            <div class="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+            <div class="p-1.5 rounded-lg tone-success-bg tone-success-fg border tone-success-bd">
               <i data-lucide="database" class="w-4 h-4"></i>
             </div>
             <div>
@@ -394,7 +386,7 @@ export function renderReplaceWithTestdataModalTemplate({ pools = [], selectedTex
           <!-- Markierter Wert Preview -->
           <div>
             <label class="block text-[11px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1">Markierter Wert im Code:</label>
-            <div class="p-2.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] font-mono text-emerald-400 text-xs truncate">
+            <div class="p-2.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)] font-mono tone-success-fg text-xs truncate">
               "${safeText}"
             </div>
           </div>
@@ -402,7 +394,7 @@ export function renderReplaceWithTestdataModalTemplate({ pools = [], selectedTex
           <!-- Pool Auswahl -->
           <div>
             <label for="select-tdm-pool" class="block text-[11px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1">Testdaten-Pool (Tabelle):</label>
-            <select id="select-tdm-pool" class="w-full bg-[var(--bg-elevated)] border border-[var(--border-color)] text-[var(--text-main)] rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-emerald-500">
+            <select id="select-tdm-pool" class="w-full bg-[var(--bg-elevated)] border border-[var(--border-color)] text-[var(--text-main)] rounded-lg px-3 py-2 text-xs focus:outline-none focus-tone-success-bd">
               ${pools.length === 0 ? '<option value="" disabled selected>Keine Pools vorhanden (zuerst in TDM anlegen)</option>' : ''}
               ${pools.map(p => `
                 <option value="${escapeHtml(p.name)}" data-pool-id="${escapeHtml(p.id)}">
@@ -415,7 +407,7 @@ export function renderReplaceWithTestdataModalTemplate({ pools = [], selectedTex
           <!-- Spalten Auswahl -->
           <div>
             <label for="select-tdm-col" class="block text-[11px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1">Spalte:</label>
-            <select id="select-tdm-col" class="w-full bg-[var(--bg-elevated)] border border-[var(--border-color)] text-[var(--text-main)] rounded-lg px-3 py-2 text-xs focus:outline-none focus:border-emerald-500 font-mono">
+            <select id="select-tdm-col" class="w-full bg-[var(--bg-elevated)] border border-[var(--border-color)] text-[var(--text-main)] rounded-lg px-3 py-2 text-xs focus:outline-none focus-tone-success-bd font-mono">
               <!-- Dynamisch befüllt -->
             </select>
           </div>
@@ -425,29 +417,29 @@ export function renderReplaceWithTestdataModalTemplate({ pools = [], selectedTex
             <label class="block text-[11px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-2">Zugriffs-Modus:</label>
             <div class="grid grid-cols-2 gap-2.5">
               <!-- Option 1: Iterationsweit -->
-              <label class="flex flex-col p-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] hover:border-emerald-500/50 cursor-pointer transition select-none has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-500/5">
+              <label class="flex flex-col p-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] hover-tone-success-bd cursor-pointer transition select-none has-[:checked]:tone-success-bd has-[:checked]:tone-success-bg">
                 <div class="flex items-center space-x-2 mb-1.5">
-                  <input type="radio" name="tdm-mode" value="iteration" checked class="text-emerald-500 focus:ring-0">
+                  <input type="radio" name="tdm-mode" value="iteration" checked class="tone-success-fg focus:ring-0">
                   <span class="font-bold text-[var(--text-main)] text-xs">Iterationsweit</span>
                 </div>
                 <p class="text-[10px] text-[var(--text-muted)] leading-tight">
                   Bleibt während der gesamten VU-Iteration stabil. Neuer Wert erst im nächsten Durchlauf.
                 </p>
-                <div class="mt-2 pt-1.5 border-t border-[var(--border-color)] font-mono text-[10px] text-emerald-400 font-semibold" id="preview-iteration-syntax">
+                <div class="mt-2 pt-1.5 border-t border-[var(--border-color)] font-mono text-[10px] tone-success-fg font-semibold" id="preview-iteration-syntax">
                   \${vars.SPALTE}
                 </div>
               </label>
 
               <!-- Option 2: Bei jedem Zugriff neu -->
-              <label class="flex flex-col p-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] hover:border-emerald-500/50 cursor-pointer transition select-none has-[:checked]:border-emerald-500 has-[:checked]:bg-emerald-500/5">
+              <label class="flex flex-col p-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] hover-tone-success-bd cursor-pointer transition select-none has-[:checked]:tone-success-bd has-[:checked]:tone-success-bg">
                 <div class="flex items-center space-x-2 mb-1.5">
-                  <input type="radio" name="tdm-mode" value="next" class="text-emerald-500 focus:ring-0">
+                  <input type="radio" name="tdm-mode" value="next" class="tone-success-fg focus:ring-0">
                   <span class="font-bold text-[var(--text-main)] text-xs">Bei jedem Zugriff neu</span>
                 </div>
                 <p class="text-[10px] text-[var(--text-muted)] leading-tight">
                   Holt bei jedem Aufruf sofort den nächsten Wert (z.B. für Bestell-IDs oder Einmal-Token).
                 </p>
-                <div class="mt-2 pt-1.5 border-t border-[var(--border-color)] font-mono text-[10px] text-emerald-400 font-semibold" id="preview-next-syntax">
+                <div class="mt-2 pt-1.5 border-t border-[var(--border-color)] font-mono text-[10px] tone-success-fg font-semibold" id="preview-next-syntax">
                   \${vars.next.SPALTE}
                 </div>
               </label>
@@ -457,7 +449,7 @@ export function renderReplaceWithTestdataModalTemplate({ pools = [], selectedTex
           <!-- Format Option (Template-String vs Direkt) -->
           <div class="flex items-center justify-between p-2.5 rounded-lg bg-[var(--bg-elevated)] border border-[var(--border-color)]">
             <div class="flex items-center space-x-2">
-              <input type="checkbox" id="chk-use-template-interpolation" checked class="rounded text-emerald-500 focus:ring-0">
+              <input type="checkbox" id="chk-use-template-interpolation" checked class="rounded tone-success-fg focus:ring-0">
               <label for="chk-use-template-interpolation" class="text-[11px] text-[var(--text-main)] cursor-pointer select-none">
                 Als Template-Platzhalter einfügen: <code>\${vars...}</code>
               </label>
@@ -467,7 +459,7 @@ export function renderReplaceWithTestdataModalTemplate({ pools = [], selectedTex
 
           <!-- Boilerplate Checkbox -->
           <div class="flex items-center space-x-2 text-[11px] text-[var(--text-muted)]">
-            <input type="checkbox" id="chk-auto-inject-boilerplate" checked class="rounded text-emerald-500 focus:ring-0">
+            <input type="checkbox" id="chk-auto-inject-boilerplate" checked class="rounded tone-success-fg focus:ring-0">
             <label for="chk-auto-inject-boilerplate" class="cursor-pointer select-none">
               TDM-Verbindung & <code>vars.bind()</code> automatisch im Skript sicherstellen
             </label>
@@ -479,7 +471,7 @@ export function renderReplaceWithTestdataModalTemplate({ pools = [], selectedTex
           <button class="btn-close-modal px-3.5 py-1.5 rounded bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-[var(--text-main)] font-medium text-xs">
             Abbrechen
           </button>
-          <button id="btn-confirm-replace-testdata" class="px-4 py-1.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-xs flex items-center space-x-1.5 transition-colors shadow-sm">
+          <button id="btn-confirm-replace-testdata" class="px-4 py-1.5 rounded tone-success-solid hover-tone-success-solid text-white font-medium text-xs flex items-center space-x-1.5 transition-colors shadow-sm">
             <i data-lucide="check" class="w-3.5 h-3.5"></i>
             <span>Ersetzen & Verknüpfen</span>
           </button>

@@ -91,12 +91,12 @@ export function renderCorrelationsTab(view) {
           return `
             <div class="panel p-4 flex items-start justify-between space-x-4 transition shadow-sm ${!isApproved ? 'opacity-60' : ''}">
               <div class="flex items-start space-x-3.5 min-w-0 flex-1">
-                <input type="checkbox" class="corr-chk mt-1 rounded text-indigo-600 focus:ring-0 cursor-pointer" data-corr-id="${c.id}" ${isApproved ? 'checked' : ''}>
+                <input type="checkbox" class="corr-chk mt-1 rounded tone-primary-fg focus:ring-0 cursor-pointer" data-corr-id="${c.id}" ${isApproved ? 'checked' : ''}>
                 <div class="min-w-0 flex-1">
                   <div class="flex items-center space-x-2 flex-wrap gap-y-1">
-                    <span class="text-xs font-bold text-amber-500 font-mono">${view.escape(c.token_name || c.var_name)}</span>
+                    <span class="text-xs font-bold tone-warning-fg font-mono">${view.escape(c.token_name || c.var_name)}</span>
                     <span class="text-[var(--text-muted)]">→</span>
-                    <span class="text-xs font-bold text-emerald-500 font-mono">let ${view.escape(c.var_name)}</span>
+                    <span class="text-xs font-bold tone-success-fg font-mono">let ${view.escape(c.var_name)}</span>
                     ${extractorBadge}
                     ${isCustom ? '<span class="badge badge-indigo">Benutzerdefiniert</span>' : ''}
                     ${(c.locations || []).length > 0 ? `<span class="badge badge-slate">${c.locations.join(', ')}</span>` : ''}
@@ -129,7 +129,7 @@ export function renderCorrelationsTab(view) {
                     <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
                   </button>
                   ${isCustom ? `
-                    <button class="btn btn-icon btn-delete-corr-rule text-rose-500 hover:text-rose-600" data-corr-id="${c.id}" title="Regel löschen">
+                    <button class="btn btn-icon btn-delete-corr-rule tone-danger-fg hover-tone-danger-fg" data-corr-id="${c.id}" title="Regel löschen">
                       <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                     </button>
                   ` : ''}

@@ -22,11 +22,11 @@ export function renderDomainsTab(view) {
         <div class="flex items-center justify-between flex-wrap gap-3">
           <div class="space-y-0.5">
             <div class="text-xs font-bold text-[var(--text-main)] flex items-center gap-2">
-              <i data-lucide="filter" class="w-3.5 h-3.5 text-indigo-400"></i>
+              <i data-lucide="filter" class="w-3.5 h-3.5 tone-primary-fg"></i>
               <span>Filter-Einstellungen (Eindeutige Auswahl)</span>
             </div>
             <div class="text-[11px] text-[var(--text-muted)]">
-              <strong class="text-indigo-400">☑️ Angecheckt</strong> = Bleibt im Testlauf enthalten &nbsp;|&nbsp; 
+              <strong class="tone-primary-fg">☑️ Angecheckt</strong> = Bleibt im Testlauf enthalten &nbsp;|&nbsp; 
               <strong class="text-[var(--text-subtle)]">⬜ Ausgecheckt</strong> = Wird herausgefiltert
             </div>
           </div>
@@ -49,8 +49,8 @@ export function renderDomainsTab(view) {
           <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2">
             
             <!-- HTML Dokumente -->
-            <label class="flex items-center space-x-2 p-2 rounded border ${view.includeHtml ? 'bg-indigo-500/10 border-indigo-500 text-indigo-500' : 'bg-[var(--bg-subtle)] border-[var(--border-color)] text-[var(--text-muted)]'} cursor-pointer hover:border-indigo-500 transition">
-              <input type="checkbox" id="chk-inc-html" class="rounded text-indigo-600 focus:ring-0 cursor-pointer" ${view.includeHtml ? 'checked' : ''}>
+            <label class="flex items-center space-x-2 p-2 rounded border ${view.includeHtml ? 'tone-primary-bg tone-primary-bd tone-primary-fg' : 'bg-[var(--bg-subtle)] border-[var(--border-color)] text-[var(--text-muted)]'} cursor-pointer hover-tone-primary-bd transition">
+              <input type="checkbox" id="chk-inc-html" class="rounded tone-primary-fg focus:ring-0 cursor-pointer" ${view.includeHtml ? 'checked' : ''}>
               <div class="min-w-0">
                 <span class="text-xs font-semibold block text-[var(--text-main)] truncate">HTML</span>
                 <span class="text-[9px] text-[var(--text-muted)] block truncate">Webseiten</span>
@@ -58,8 +58,8 @@ export function renderDomainsTab(view) {
             </label>
 
             <!-- APIs & JSON -->
-            <label class="flex items-center space-x-2 p-2 rounded border ${view.includeApi ? 'bg-indigo-500/10 border-indigo-500 text-indigo-500' : 'bg-[var(--bg-subtle)] border-[var(--border-color)] text-[var(--text-muted)]'} cursor-pointer hover:border-indigo-500 transition">
-              <input type="checkbox" id="chk-inc-api" class="rounded text-indigo-600 focus:ring-0 cursor-pointer" ${view.includeApi ? 'checked' : ''}>
+            <label class="flex items-center space-x-2 p-2 rounded border ${view.includeApi ? 'tone-primary-bg tone-primary-bd tone-primary-fg' : 'bg-[var(--bg-subtle)] border-[var(--border-color)] text-[var(--text-muted)]'} cursor-pointer hover-tone-primary-bd transition">
+              <input type="checkbox" id="chk-inc-api" class="rounded tone-primary-fg focus:ring-0 cursor-pointer" ${view.includeApi ? 'checked' : ''}>
               <div class="min-w-0">
                 <span class="text-xs font-semibold block text-[var(--text-main)] truncate">APIs / XHR</span>
                 <span class="text-[9px] text-[var(--text-muted)] block truncate">JSON, REST</span>
@@ -67,8 +67,8 @@ export function renderDomainsTab(view) {
             </label>
 
             <!-- Bilder -->
-            <label class="flex items-center space-x-2 p-2 rounded border ${view.includeImages ? 'bg-indigo-500/10 border-indigo-500 text-indigo-500' : 'bg-[var(--bg-subtle)] border-[var(--border-color)] text-[var(--text-muted)]'} cursor-pointer hover:border-indigo-500 transition">
-              <input type="checkbox" id="chk-inc-images" class="rounded text-indigo-600 focus:ring-0 cursor-pointer" ${view.includeImages ? 'checked' : ''}>
+            <label class="flex items-center space-x-2 p-2 rounded border ${view.includeImages ? 'tone-primary-bg tone-primary-bd tone-primary-fg' : 'bg-[var(--bg-subtle)] border-[var(--border-color)] text-[var(--text-muted)]'} cursor-pointer hover-tone-primary-bd transition">
+              <input type="checkbox" id="chk-inc-images" class="rounded tone-primary-fg focus:ring-0 cursor-pointer" ${view.includeImages ? 'checked' : ''}>
               <div class="min-w-0">
                 <span class="text-xs font-semibold block ${view.includeImages ? 'text-[var(--text-main)]' : 'text-[var(--text-muted)]'} truncate">Bilder</span>
                 <span class="text-[9px] text-[var(--text-subtle)] block truncate">PNG, JPG, SVG</span>
@@ -76,8 +76,8 @@ export function renderDomainsTab(view) {
             </label>
 
             <!-- Fonts -->
-            <label class="flex items-center space-x-2 p-2 rounded border ${view.includeFonts ? 'bg-indigo-500/10 border-indigo-500 text-indigo-500' : 'bg-[var(--bg-subtle)] border-[var(--border-color)] text-[var(--text-muted)]'} cursor-pointer hover:border-indigo-500 transition">
-              <input type="checkbox" id="chk-inc-fonts" class="rounded text-indigo-600 focus:ring-0 cursor-pointer" ${view.includeFonts ? 'checked' : ''}>
+            <label class="flex items-center space-x-2 p-2 rounded border ${view.includeFonts ? 'tone-primary-bg tone-primary-bd tone-primary-fg' : 'bg-[var(--bg-subtle)] border-[var(--border-color)] text-[var(--text-muted)]'} cursor-pointer hover-tone-primary-bd transition">
+              <input type="checkbox" id="chk-inc-fonts" class="rounded tone-primary-fg focus:ring-0 cursor-pointer" ${view.includeFonts ? 'checked' : ''}>
               <div class="min-w-0">
                 <span class="text-xs font-semibold block ${view.includeFonts ? 'text-[var(--text-main)]' : 'text-[var(--text-muted)]'} truncate">Fonts</span>
                 <span class="text-[9px] text-[var(--text-subtle)] block truncate">WOFF, WOFF2</span>
@@ -85,8 +85,8 @@ export function renderDomainsTab(view) {
             </label>
 
             <!-- Stylesheets -->
-            <label class="flex items-center space-x-2 p-2 rounded border ${view.includeStyles ? 'bg-indigo-500/10 border-indigo-500 text-indigo-500' : 'bg-[var(--bg-subtle)] border-[var(--border-color)] text-[var(--text-muted)]'} cursor-pointer hover:border-indigo-500 transition">
-              <input type="checkbox" id="chk-inc-styles" class="rounded text-indigo-600 focus:ring-0 cursor-pointer" ${view.includeStyles ? 'checked' : ''}>
+            <label class="flex items-center space-x-2 p-2 rounded border ${view.includeStyles ? 'tone-primary-bg tone-primary-bd tone-primary-fg' : 'bg-[var(--bg-subtle)] border-[var(--border-color)] text-[var(--text-muted)]'} cursor-pointer hover-tone-primary-bd transition">
+              <input type="checkbox" id="chk-inc-styles" class="rounded tone-primary-fg focus:ring-0 cursor-pointer" ${view.includeStyles ? 'checked' : ''}>
               <div class="min-w-0">
                 <span class="text-xs font-semibold block ${view.includeStyles ? 'text-[var(--text-main)]' : 'text-[var(--text-muted)]'} truncate">CSS</span>
                 <span class="text-[9px] text-[var(--text-subtle)] block truncate">Stylesheets</span>
@@ -94,8 +94,8 @@ export function renderDomainsTab(view) {
             </label>
 
             <!-- Medien / Sonstiges -->
-            <label class="flex items-center space-x-2 p-2 rounded border ${view.includeMedia ? 'bg-indigo-500/10 border-indigo-500 text-indigo-500' : 'bg-[var(--bg-subtle)] border-[var(--border-color)] text-[var(--text-muted)]'} cursor-pointer hover:border-indigo-500 transition">
-              <input type="checkbox" id="chk-inc-media" class="rounded text-indigo-600 focus:ring-0 cursor-pointer" ${view.includeMedia ? 'checked' : ''}>
+            <label class="flex items-center space-x-2 p-2 rounded border ${view.includeMedia ? 'tone-primary-bg tone-primary-bd tone-primary-fg' : 'bg-[var(--bg-subtle)] border-[var(--border-color)] text-[var(--text-muted)]'} cursor-pointer hover-tone-primary-bd transition">
+              <input type="checkbox" id="chk-inc-media" class="rounded tone-primary-fg focus:ring-0 cursor-pointer" ${view.includeMedia ? 'checked' : ''}>
               <div class="min-w-0">
                 <span class="text-xs font-semibold block ${view.includeMedia ? 'text-[var(--text-main)]' : 'text-[var(--text-muted)]'} truncate">Sonstige</span>
                 <span class="text-[9px] text-[var(--text-subtle)] block truncate">Audio, Video</span>
@@ -119,7 +119,7 @@ export function renderDomainsTab(view) {
               <i data-lucide="check-check" class="w-3.5 h-3.5"></i>
               <span>Alle an</span>
             </button>
-            <button id="btn-deselect-trackers" class="btn btn-sm btn-secondary hover:border-rose-500 text-rose-400" title="Analytics & Werbedienste ausschließen">
+            <button id="btn-deselect-trackers" class="btn btn-sm btn-secondary hover-tone-danger-bd tone-danger-fg" title="Analytics & Werbedienste ausschließen">
               <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
               <span>Tracker abwählen</span>
             </button>
@@ -142,7 +142,7 @@ export function renderDomainsTab(view) {
             return `
               <div class="px-4 py-2.5 flex items-center justify-between hover:bg-[var(--bg-hover)] transition ${isIncluded ? '' : 'opacity-60 bg-[var(--bg-subtle)]'}">
                 <label class="flex items-center space-x-3 cursor-pointer select-none">
-                  <input type="checkbox" class="domain-chk rounded text-indigo-600 focus:ring-0 cursor-pointer" data-domain="${view.escape(d.domain)}" ${isIncluded ? 'checked' : ''}>
+                  <input type="checkbox" class="domain-chk rounded tone-primary-fg focus:ring-0 cursor-pointer" data-domain="${view.escape(d.domain)}" ${isIncluded ? 'checked' : ''}>
                   <div>
                     <div class="text-xs font-mono font-medium ${isIncluded ? 'text-[var(--text-main)]' : 'text-[var(--text-muted)] line-through'}">
                       ${view.escape(d.domain)}

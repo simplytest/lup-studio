@@ -6,15 +6,7 @@
  * Verwendet identische Pastellfarben für ausgewählte Elemente wie im Projekt-Explorer.
  */
 
-function escapeHtml(str) {
-  if (str === null || str === undefined) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
+import { escapeHtml } from '../../utils/html.js';
 
 export function renderBacklogSidebarTemplate({
   projectName = 'Projekt',
@@ -44,7 +36,7 @@ export function renderBacklogSidebarTemplate({
       <!-- 1. HAUPT-HEADER GANZ OBEN -->
       <div class="h-9 px-3 border-b border-[var(--border-color)] bg-[var(--explorer-header-bg)] flex items-center justify-between shrink-0">
         <div class="flex items-center space-x-2 min-w-0">
-          <i data-lucide="check-square" class="w-4 h-4 text-orange-500 shrink-0"></i>
+          <i data-lucide="check-square" class="w-4 h-4 tone-warning-fg shrink-0"></i>
           <span class="text-xs font-semibold uppercase tracking-wider text-[var(--text-main)] truncate font-sans">
             BACKLOG &amp; SLA
           </span>
@@ -63,7 +55,7 @@ export function renderBacklogSidebarTemplate({
       </div>
 
       ${error ? `
-        <div class="p-2 text-xs text-rose-400 bg-rose-950/20 border-b border-rose-800/40 shrink-0">
+        <div class="p-2 text-xs tone-danger-fg tone-danger-bg-strong border-b tone-danger-bd shrink-0">
           ${escapeHtml(error)}
         </div>
       ` : ''}
@@ -79,14 +71,14 @@ export function renderBacklogSidebarTemplate({
           <div class="h-7 px-2.5 flex items-center justify-between bg-[var(--panel-header-bg)] border-b border-[var(--border-color)] cursor-pointer select-none group sec-header" data-toggle-sec="slas" title="${isSlasCollapsed ? 'SLA-Klassen aufklappen' : 'SLA-Klassen einklappen'}">
             <div class="flex items-center space-x-1.5 min-w-0">
               <i data-lucide="${isSlasCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-3.5 h-3.5 text-[var(--text-muted)] group-hover:text-[var(--text-main)] transition-transform"></i>
-              <i data-lucide="activity" class="w-3.5 h-3.5 text-indigo-400"></i>
+              <i data-lucide="activity" class="w-3.5 h-3.5 tone-primary-fg"></i>
               <span class="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] group-hover:text-[var(--text-main)] font-sans">
                 SLA-Klassen (${slaClasses.length})
               </span>
             </div>
             <div class="flex items-center space-x-1 shrink-0">
               <button id="btn-sidebar-add-sla" class="btn btn-icon btn-xs text-[var(--text-muted)] hover:text-[var(--text-main)] p-1 rounded" title="Neue SLA-Klasse anlegen">
-                <i data-lucide="plus" class="w-3 h-3 text-orange-500"></i>
+                <i data-lucide="plus" class="w-3 h-3 tone-warning-fg"></i>
               </button>
             </div>
           </div>
@@ -97,7 +89,7 @@ export function renderBacklogSidebarTemplate({
               ${slaClasses.length === 0 && !isLoading ? `
                 <div class="px-3 py-2.5 text-xs text-[var(--text-muted)] italic text-center border border-dashed border-[var(--border-color)] rounded">
                   Keine SLAs vorhanden.<br>
-                  <button id="btn-sidebar-create-first-sla" class="text-orange-500 hover:underline mt-1 font-semibold text-[11px]">+ Erste SLA anlegen</button>
+                  <button id="btn-sidebar-create-first-sla" class="tone-warning-fg hover:underline mt-1 font-semibold text-[11px]">+ Erste SLA anlegen</button>
                 </div>
               ` : ''}
 
@@ -136,14 +128,14 @@ export function renderBacklogSidebarTemplate({
           <div class="h-7 px-2.5 flex items-center justify-between bg-[var(--panel-header-bg)] border-b border-[var(--border-color)] cursor-pointer select-none group sec-header" data-toggle-sec="criteria" title="${isCritCollapsed ? 'Testziele aufklappen' : 'Testziele einklappen'}">
             <div class="flex items-center space-x-1.5 min-w-0">
               <i data-lucide="${isCritCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-3.5 h-3.5 text-[var(--text-muted)] group-hover:text-[var(--text-main)] transition-transform"></i>
-              <i data-lucide="target" class="w-3.5 h-3.5 text-amber-500"></i>
+              <i data-lucide="target" class="w-3.5 h-3.5 tone-warning-fg"></i>
               <span class="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] group-hover:text-[var(--text-main)] font-sans">
                 Testziele &amp; Profile (${criteriaList.length})
               </span>
             </div>
             <div class="flex items-center space-x-1 shrink-0">
               <button id="btn-sidebar-add-criteria" class="btn btn-icon btn-xs text-[var(--text-muted)] hover:text-[var(--text-main)] p-1 rounded" title="Neues Profil erstellen">
-                <i data-lucide="plus" class="w-3 h-3 text-amber-500"></i>
+                <i data-lucide="plus" class="w-3 h-3 tone-warning-fg"></i>
               </button>
             </div>
           </div>
@@ -178,14 +170,14 @@ export function renderBacklogSidebarTemplate({
           <div class="h-7 px-2.5 flex items-center justify-between bg-[var(--panel-header-bg)] border-b border-[var(--border-color)] cursor-pointer select-none group sec-header" data-toggle-sec="tasks" title="${isTasksCollapsed ? 'Kanban Tasks aufklappen' : 'Kanban Tasks einklappen'}">
             <div class="flex items-center space-x-1.5 min-w-0">
               <i data-lucide="${isTasksCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-3.5 h-3.5 text-[var(--text-muted)] group-hover:text-[var(--text-main)] transition-transform"></i>
-              <i data-lucide="kanban" class="w-3.5 h-3.5 text-orange-500"></i>
+              <i data-lucide="kanban" class="w-3.5 h-3.5 tone-warning-fg"></i>
               <span class="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] group-hover:text-[var(--text-main)] font-sans">
                 Kanban Tasks (${tasks.length})
               </span>
             </div>
             <div class="flex items-center space-x-1 shrink-0">
               <button id="btn-sidebar-add-task" class="btn btn-icon btn-xs text-[var(--text-muted)] hover:text-[var(--text-main)] p-1 rounded" title="Neuen Task anlegen">
-                <i data-lucide="plus" class="w-3 h-3 text-orange-500"></i>
+                <i data-lucide="plus" class="w-3 h-3 tone-warning-fg"></i>
               </button>
             </div>
           </div>

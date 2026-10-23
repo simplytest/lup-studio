@@ -926,7 +926,7 @@ export class BacklogView {
       card.addEventListener('dragend', () => {
         card.classList.remove('opacity-40', 'scale-95');
         this.container.querySelectorAll('.kanban-dropzone').forEach(dz => {
-          dz.classList.remove('bg-indigo-500/10', 'border', 'border-dashed', 'border-indigo-500/50');
+          dz.classList.remove('tone-primary-bg', 'border', 'border-dashed', 'tone-primary-bd');
         });
       });
 
@@ -942,18 +942,18 @@ export class BacklogView {
       dropzone.addEventListener('dragover', (e) => {
         e.preventDefault();
         e.dataTransfer.dropEffect = 'move';
-        dropzone.classList.add('bg-indigo-500/10', 'border', 'border-dashed', 'border-indigo-500/50');
+        dropzone.classList.add('tone-primary-bg', 'border', 'border-dashed', 'tone-primary-bd');
       });
 
       dropzone.addEventListener('dragleave', (e) => {
         if (!dropzone.contains(e.relatedTarget)) {
-          dropzone.classList.remove('bg-indigo-500/10', 'border', 'border-dashed', 'border-indigo-500/50');
+          dropzone.classList.remove('tone-primary-bg', 'border', 'border-dashed', 'tone-primary-bd');
         }
       });
 
       dropzone.addEventListener('drop', async (e) => {
         e.preventDefault();
-        dropzone.classList.remove('bg-indigo-500/10', 'border', 'border-dashed', 'border-indigo-500/50');
+        dropzone.classList.remove('tone-primary-bg', 'border', 'border-dashed', 'tone-primary-bd');
         const taskId = e.dataTransfer.getData('text/plain') || draggedTaskId;
         const targetStatus = dropzone.getAttribute('data-status');
         if (taskId && targetStatus) {

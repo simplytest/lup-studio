@@ -5,6 +5,8 @@
  * Verwendet strikt Design-System-Variablen für konsistente Darstellung in Light & Dark Mode.
  */
 
+import { escapeHtml } from '../../utils/html.js';
+
 export function renderMetadataModalTemplate({
   scriptName = '',
   displayName = '',
@@ -27,7 +29,7 @@ export function renderMetadataModalTemplate({
         <!-- HEADER -->
         <div class="px-5 py-3.5 border-b border-[var(--border-color)] bg-[var(--bg-subtle)] flex items-center justify-between">
           <div class="flex items-center gap-2.5">
-            <div class="w-7 h-7 rounded-lg bg-orange-500/10 border border-orange-500/30 flex items-center justify-center text-orange-500">
+            <div class="w-7 h-7 rounded-lg tone-warning-bg border tone-warning-bd flex items-center justify-center tone-warning-fg">
               <i data-lucide="${isHar ? 'video' : 'file-text'}" class="w-4 h-4"></i>
             </div>
             <div>
@@ -51,7 +53,7 @@ export function renderMetadataModalTemplate({
                    id="meta-display-name" 
                    value="${safeDisplayName}" 
                    placeholder="z. B. Checkout Funnel 2026-10-13" 
-                   class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] placeholder:text-[var(--field-placeholder)] rounded px-3 py-2 text-xs focus:outline-none focus:border-orange-500 transition font-sans">
+                   class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] placeholder:text-[var(--field-placeholder)] rounded px-3 py-2 text-xs focus:outline-none focus-tone-warning-bd transition font-sans">
           </div>
 
           <!-- 2. NOTIZEN / BESCHREIBUNG -->
@@ -61,7 +63,7 @@ export function renderMetadataModalTemplate({
             <textarea id="meta-description" 
                       rows="4" 
                       placeholder="z. B. Getestet mit Gast-Account. Schritt 3 benötigt Coupon 'AUTUMN26'..." 
-                      class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] placeholder:text-[var(--field-placeholder)] rounded px-3 py-2 text-xs focus:outline-none focus:border-orange-500 transition font-sans resize-y">${safeDescription}</textarea>
+                      class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] placeholder:text-[var(--field-placeholder)] rounded px-3 py-2 text-xs focus:outline-none focus-tone-warning-bd transition font-sans resize-y">${safeDescription}</textarea>
           </div>
 
           <!-- 3. TAGS -->
@@ -72,7 +74,7 @@ export function renderMetadataModalTemplate({
                    id="meta-tags" 
                    value="${safeTags}" 
                    placeholder="checkout, staging, critical-path" 
-                   class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] placeholder:text-[var(--field-placeholder)] rounded px-3 py-2 text-xs focus:outline-none focus:border-orange-500 transition font-sans">
+                   class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] placeholder:text-[var(--field-placeholder)] rounded px-3 py-2 text-xs focus:outline-none focus-tone-warning-bd transition font-sans">
           </div>
 
           <!-- 4. TICKET / REFERENZ-URL -->
@@ -84,14 +86,14 @@ export function renderMetadataModalTemplate({
                      id="meta-ticket-url" 
                      value="${safeTicket}" 
                      placeholder="https://jira.company.com/browse/PERF-123" 
-                     class="flex-1 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] placeholder:text-[var(--field-placeholder)] rounded px-3 py-1.5 text-xs focus:outline-none focus:border-orange-500 transition font-mono">
+                     class="flex-1 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] placeholder:text-[var(--field-placeholder)] rounded px-3 py-1.5 text-xs focus:outline-none focus-tone-warning-bd transition font-mono">
             </div>
           </div>
 
           <!-- 5. QUELL-REFERENZ (NUR WENN ABGELEITET) -->
           ${sourceReference ? `
-            <div class="p-3 rounded bg-indigo-500/10 border border-indigo-500/20 text-indigo-600 dark:text-indigo-300 text-xs flex items-center gap-2">
-              <i data-lucide="git-branch" class="w-4 h-4 text-indigo-500 shrink-0"></i>
+            <div class="p-3 rounded tone-primary-bg border tone-primary-bd tone-primary-fg dark-tone-primary-fg text-xs flex items-center gap-2">
+              <i data-lucide="git-branch" class="w-4 h-4 tone-primary-fg shrink-0"></i>
               <div class="min-w-0">
                 <span class="font-semibold">Basiert auf HAR-Aufnahme:</span>
                 <span class="font-mono text-[var(--text-main)] ml-1 truncate">${escapeHtml(sourceReference.source_har_file || sourceReference.source_har_id || '')}</span>
@@ -108,7 +110,7 @@ export function renderMetadataModalTemplate({
             <button id="btn-cancel-meta-modal" class="px-3.5 py-1.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-main)] text-xs transition">
               Abbrechen
             </button>
-            <button id="btn-save-meta-modal" class="px-4 py-1.5 rounded bg-orange-500 hover:bg-orange-600 text-white font-medium text-xs flex items-center gap-1.5 transition shadow-sm">
+            <button id="btn-save-meta-modal" class="px-4 py-1.5 rounded tone-warning-solid hover-tone-warning-solid text-white font-medium text-xs flex items-center gap-1.5 transition shadow-sm">
               <i data-lucide="check" class="w-3.5 h-3.5"></i>
               <span>Speichern</span>
             </button>
@@ -118,13 +120,4 @@ export function renderMetadataModalTemplate({
       </div>
     </div>
   `;
-}
-
-export function escapeHtml(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }

@@ -4,15 +4,7 @@
  * Strikte Clean-Code-Trennung: Reine Renderfunktionen, keine DOM-Zugriffe, keine Event-Listener.
  */
 
-export function escapeHtml(str) {
-  if (str === null || str === undefined) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
+import { escapeHtml } from '../../utils/html.js';
 
 export function renderGitLogTemplate({
   commits = [],
@@ -32,12 +24,12 @@ export function renderGitLogTemplate({
         
         <div class="flex items-center space-x-2">
           <div class="flex items-center space-x-1.5">
-            <i data-lucide="git-commit" class="w-4 h-4 text-indigo-400"></i>
+            <i data-lucide="git-commit" class="w-4 h-4 tone-primary-fg"></i>
             <span class="font-bold text-[var(--text-main)] uppercase tracking-wider text-[11px]">Git Verlauf & Commits</span>
           </div>
           <span class="badge badge-indigo font-mono text-[10px]">${commits.length} Commits</span>
           <span class="badge badge-slate font-mono text-[10px] flex items-center gap-1">
-            <i data-lucide="git-branch" class="w-3 h-3 text-indigo-400"></i>
+            <i data-lucide="git-branch" class="w-3 h-3 tone-primary-fg"></i>
             ${escapeHtml(currentBranch)}
           </span>
         </div>
@@ -68,7 +60,7 @@ export function renderGitLogTemplate({
 
       <!-- FEHLERMELDUNG -->
       ${error ? `
-        <div class="m-2 p-2 rounded bg-rose-500/10 border border-rose-500/20 text-rose-400 text-xs flex items-center space-x-2">
+        <div class="m-2 p-2 rounded tone-danger-bg border tone-danger-bd tone-danger-fg text-xs flex items-center space-x-2">
           <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
           <span>${escapeHtml(error)}</span>
         </div>
@@ -78,7 +70,7 @@ export function renderGitLogTemplate({
       <div class="flex-1 overflow-y-auto overflow-x-hidden flex flex-col divide-y divide-[var(--border-color)]/50">
         ${isLoading && commits.length === 0 ? `
           <div class="flex items-center justify-center py-12 text-[var(--text-muted)] space-x-2">
-            <i data-lucide="loader-2" class="w-4 h-4 animate-spin text-indigo-400"></i>
+            <i data-lucide="loader-2" class="w-4 h-4 animate-spin tone-primary-fg"></i>
             <span>Lade Commit-Historie...</span>
           </div>
         ` : commits.length === 0 ? `
@@ -102,7 +94,7 @@ function renderCommitRow(commit, isSelected) {
   const refsList = (commit.refs || '').split(',').map(r => r.trim()).filter(Boolean);
 
   return `
-    <div class="git-log-row flex flex-col px-3 py-2 hover:bg-[var(--bg-hover)] cursor-pointer transition-colors ${isSelected ? 'bg-indigo-500/10 border-l-2 border-indigo-500' : ''}" 
+    <div class="git-log-row flex flex-col px-3 py-2 hover:bg-[var(--bg-hover)] cursor-pointer transition-colors ${isSelected ? 'tone-primary-bg border-l-2 tone-primary-bd' : ''}" 
          data-commit-hash="${escapeHtml(commit.hash)}">
       
       <!-- OBERE ZEILE: COMMIT MESSAGE & HASH -->
@@ -111,13 +103,13 @@ function renderCommitRow(commit, isSelected) {
         <!-- LINKS: ICON + MESSAGE + REFS -->
         <div class="flex items-start space-x-2 min-w-0 flex-1">
           <!-- Graph Dot / Icon -->
-          <div class="w-5 h-5 rounded-full bg-indigo-500/15 border border-indigo-500/30 text-indigo-400 flex items-center justify-center shrink-0 mt-0.5">
+          <div class="w-5 h-5 rounded-full tone-primary-bg-strong border tone-primary-bd tone-primary-fg flex items-center justify-center shrink-0 mt-0.5">
             <i data-lucide="git-commit" class="w-3 h-3"></i>
           </div>
 
           <div class="flex flex-col min-w-0 flex-1">
             <div class="flex items-center space-x-2 flex-wrap gap-y-0.5">
-              <span class="font-semibold text-xs text-[var(--text-main)] truncate max-w-[600px] hover:text-indigo-400" title="${escapeHtml(commit.message)}">
+              <span class="font-semibold text-xs text-[var(--text-main)] truncate max-w-[600px] hover-tone-primary-fg" title="${escapeHtml(commit.message)}">
                 ${escapeHtml(commit.message)}
               </span>
 
@@ -137,7 +129,7 @@ function renderCommitRow(commit, isSelected) {
             <div class="flex items-center space-x-2.5 text-[11px] text-[var(--text-subtle)] mt-1 flex-wrap">
               <!-- Autor Avatar + Name -->
               <span class="flex items-center space-x-1.5 text-[var(--text-muted)] font-medium">
-                <span class="w-4 h-4 rounded-full bg-slate-700 text-slate-200 text-[9px] font-bold flex items-center justify-center">
+                <span class="w-4 h-4 rounded-full tone-neutral-solid tone-neutral-fg-strong text-[9px] font-bold flex items-center justify-center">
                   ${escapeHtml(authorInitial)}
                 </span>
                 <span>${escapeHtml(commit.author_name)}</span>
@@ -152,8 +144,8 @@ function renderCommitRow(commit, isSelected) {
               ${(commit.files_changed > 0 || commit.insertions > 0 || commit.deletions > 0) ? `
                 <span>•</span>
                 <span class="font-mono text-[10px] flex items-center space-x-1">
-                  <span class="text-emerald-400 font-semibold">+${commit.insertions || 0}</span>
-                  <span class="text-rose-400 font-semibold">-${commit.deletions || 0}</span>
+                  <span class="tone-success-fg font-semibold">+${commit.insertions || 0}</span>
+                  <span class="tone-danger-fg font-semibold">-${commit.deletions || 0}</span>
                   <span class="text-[var(--text-muted)]">in ${commit.files_changed || 0} Datei(en)</span>
                 </span>
               ` : ''}
@@ -163,7 +155,7 @@ function renderCommitRow(commit, isSelected) {
 
         <!-- RECHTS: COMMIT HASH + KOPIEREN -->
         <div class="flex items-center space-x-1 shrink-0 pt-0.5">
-          <span class="font-mono text-[11px] text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded border border-indigo-500/20" title="Vollständiger Hash: ${escapeHtml(commit.hash)}">
+          <span class="font-mono text-[11px] tone-primary-fg tone-primary-bg px-1.5 py-0.5 rounded border tone-primary-bd" title="Vollständiger Hash: ${escapeHtml(commit.hash)}">
             ${escapeHtml(commit.short_hash)}
           </span>
           <button class="btn btn-icon p-1 hover:text-[var(--text-main)] btn-copy-hash" data-hash="${escapeHtml(commit.hash)}" title="Commit-Hash kopieren">
@@ -178,7 +170,7 @@ function renderCommitRow(commit, isSelected) {
         <div class="mt-2.5 pt-2 border-t border-[var(--border-color)]/60 bg-[var(--bg-subtle)] p-2 rounded text-xs font-mono space-y-1 text-[var(--text-main)]">
           <div class="flex items-center space-x-2 text-[11px] text-[var(--text-subtle)]">
             <span>Commit:</span>
-            <span class="select-all text-indigo-400 font-bold">${escapeHtml(commit.hash)}</span>
+            <span class="select-all tone-primary-fg font-bold">${escapeHtml(commit.hash)}</span>
           </div>
           <div class="text-[11px] text-[var(--text-subtle)]">
             <span>Autor:</span> ${escapeHtml(commit.author_name)} &lt;${escapeHtml(commit.author_email)}&gt; am ${escapeHtml(commit.date)}

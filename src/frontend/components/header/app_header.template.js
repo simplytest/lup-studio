@@ -2,6 +2,9 @@
  * Pure HTML Template für die AppHeader Komponente.
  * Enthält keinerlei Geschäftslogik oder State.
  */
+
+import { escapeHtml } from '../../utils/html.js';
+
 export function renderAppHeaderTemplate({ projectName = 'Kein Projekt geöffnet', engineType = '', isDark = true, canGoBack = false, canGoForward = false }) {
   const safeProjectName = escapeHtml(projectName);
 
@@ -17,7 +20,7 @@ export function renderAppHeaderTemplate({ projectName = 'Kein Projekt geöffnet'
         <div class="flex items-center space-x-2">
           <span class="font-bold text-[13px] tracking-tight text-[var(--text-main)] font-sans flex items-center gap-1.5">
             <span>LuP Studio</span>
-            <span class="badge text-[9px] py-0 px-1 font-mono uppercase tracking-normal bg-amber-500/15 text-amber-400 border-amber-500/30">DEV</span>
+            <span class="badge text-[9px] py-0 px-1 font-mono uppercase tracking-normal tone-warning-bg-strong tone-warning-fg tone-warning-bd">DEV</span>
           </span>
         </div>
       </div>
@@ -28,21 +31,21 @@ export function renderAppHeaderTemplate({ projectName = 'Kein Projekt geöffnet'
         <div id="header-command-center-wrap" class="flex items-center space-x-1.5 max-w-xl w-full justify-center">
           
           <!-- Navigation Vor / Zurück -->
-          <div class="flex items-center space-x-0.5 shrink-0 bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded px-0.5 py-0.5 shadow-xs">
-            <button id="header-btn-nav-back" class="btn btn-icon p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-main)] disabled:opacity-25 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-all cursor-pointer" title="Zurück (Alt+Links / ⌘[)" ${!canGoBack ? 'disabled' : ''}>
+          <div class="h-7 flex items-center space-x-0.5 shrink-0 bg-[var(--bg-elevated)] border border-[var(--border-color)] rounded px-0.5 shadow-xs">
+            <button id="header-btn-nav-back" class="h-5 w-5 flex items-center justify-center rounded hover:bg-[var(--bg-hover)] text-[var(--text-main)] disabled:opacity-25 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-all cursor-pointer" title="Zurück (Alt+Links / ⌘[)" ${!canGoBack ? 'disabled' : ''}>
               <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
             </button>
-            <button id="header-btn-nav-forward" class="btn btn-icon p-1 rounded hover:bg-[var(--bg-hover)] text-[var(--text-main)] disabled:opacity-25 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-all cursor-pointer" title="Vorwärts (Alt+Rechts / ⌘])" ${!canGoForward ? 'disabled' : ''}>
+            <button id="header-btn-nav-forward" class="h-5 w-5 flex items-center justify-center rounded hover:bg-[var(--bg-hover)] text-[var(--text-main)] disabled:opacity-25 disabled:hover:bg-transparent disabled:cursor-not-allowed transition-all cursor-pointer" title="Vorwärts (Alt+Rechts / ⌘])" ${!canGoForward ? 'disabled' : ''}>
               <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
             </button>
           </div>
 
           <!-- Zentrale Such- und Befehlsleiste (Command Center) -->
-          <button id="header-btn-command-palette" class="flex-1 max-w-lg flex items-center justify-between px-3 py-1 bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] border border-[var(--border-color)] hover:border-indigo-500/50 rounded text-xs text-[var(--text-main)] shadow-inner transition-all cursor-pointer group select-none" title="Quick Open / Befehlspalette öffnen (⌘P oder : für Kategorien)">
+          <button id="header-btn-command-palette" class="h-7 flex-1 max-w-lg flex items-center justify-between px-2.5 bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] border border-[var(--border-color)] hover-tone-primary-bd rounded text-xs text-[var(--text-main)] shadow-inner transition-all cursor-pointer group select-none" title="Quick Open / Befehlspalette öffnen (⌘P oder : für Kategorien)">
             <div class="flex items-center space-x-2 truncate min-w-0">
-              <i data-lucide="search" class="w-3.5 h-3.5 text-[var(--text-muted)] group-hover:text-indigo-400 shrink-0"></i>
+              <i data-lucide="search" class="w-3.5 h-3.5 text-[var(--text-muted)] group-hover-tone-primary-fg shrink-0"></i>
               <span class="truncate text-[var(--text-muted)] group-hover:text-[var(--text-main)]" id="header-project-name">
-                ${projectName && projectName !== 'Kein Projekt geöffnet' ? `<span class="text-indigo-400 font-semibold">${safeProjectName}</span> <span class="opacity-40">›</span> ` : ''}Suchen oder <span class="font-mono text-indigo-400 font-bold">:</span> für Kategorien...
+                ${projectName && projectName !== 'Kein Projekt geöffnet' ? `<span class="tone-primary-fg font-semibold">${safeProjectName}</span> <span class="opacity-40">›</span> ` : ''}Suchen oder <span class="font-mono tone-primary-fg font-bold">:</span> für Kategorien...
               </span>
               ${engineType ? `
                 <span class="badge text-[9px] py-0 px-1 font-mono uppercase shrink-0">${escapeHtml(engineType)}</span>
@@ -70,23 +73,14 @@ export function renderAppHeaderTemplate({ projectName = 'Kein Projekt geöffnet'
       <div class="flex items-center space-x-1.5 text-xs shrink-0 z-10">
         <!-- THEME SWITCHER -->
         <button id="header-btn-theme" class="btn btn-icon p-1.5" title="Design wechseln (${isDark ? 'Zu Hell wechseln' : 'Zu Dunkel wechseln'})">
-          <i data-lucide="${isDark ? 'sun' : 'moon'}" class="w-4 h-4 ${isDark ? 'text-amber-400' : 'text-indigo-400'}"></i>
+          <i data-lucide="${isDark ? 'sun' : 'moon'}" class="w-4 h-4 ${isDark ? 'tone-warning-fg' : 'tone-primary-fg'}"></i>
         </button>
 
         <!-- HILFE & TASTENKÜRZEL (?) -->
         <button id="header-btn-help" class="btn btn-icon p-1.5" title="Hilfe & Dokumentation (?)">
-          <i data-lucide="help-circle" class="w-4 h-4 text-slate-400 hover:text-indigo-400"></i>
+          <i data-lucide="help-circle" class="w-4 h-4 tone-neutral-fg hover-tone-primary-fg"></i>
         </button>
       </div>
     </header>
   `;
-}
-
-function escapeHtml(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }

@@ -23,7 +23,7 @@ export function renderRequestsTab(view) {
         <div class="flex items-center space-x-3">
           <span>Aufrufe: <strong class="text-[var(--text-main)]">${entries.length}</strong>${q ? ` (gefiltert von ${allEntries.length})` : ''}</span>
           <span>•</span>
-          <span>Aktiviert: <strong class="text-indigo-400">${view.selectedEntryIds.size}</strong></span>
+          <span>Aktiviert: <strong class="tone-primary-fg">${view.selectedEntryIds.size}</strong></span>
         </div>
         <div class="flex items-center space-x-2">
           <button id="btn-select-all-requests" class="btn btn-secondary btn-sm">Alle anhaken</button>
@@ -57,9 +57,9 @@ export function renderRequestsTab(view) {
               const methodBadge = e.method === 'GET' ? 'badge-indigo' : e.method === 'POST' ? 'badge-emerald' : 'badge-amber';
 
               return `
-                <div class="req-row px-3 py-2 flex items-center justify-between hover:bg-[var(--bg-hover)] transition cursor-pointer ${isActiveRow ? 'is-active bg-indigo-500/15' : ''}" data-entry-id="${e.id}">
+                <div class="req-row px-3 py-2 flex items-center justify-between hover:bg-[var(--bg-hover)] transition cursor-pointer ${isActiveRow ? 'is-active tone-primary-bg-strong' : ''}" data-entry-id="${e.id}">
                   <div class="flex items-center space-x-2.5 min-w-0 mr-2 flex-1">
-                    <input type="checkbox" class="entry-chk rounded text-indigo-600 focus:ring-0 cursor-pointer shrink-0" data-entry-id="${e.id}" ${isSelected ? 'checked' : ''}>
+                    <input type="checkbox" class="entry-chk rounded tone-primary-fg focus:ring-0 cursor-pointer shrink-0" data-entry-id="${e.id}" ${isSelected ? 'checked' : ''}>
                     <span class="badge ${methodBadge} w-11 justify-center shrink-0 font-bold">${e.method}</span>
                     <span class="truncate text-xs ${isSelected ? 'text-[var(--text-main)]' : 'text-[var(--text-subtle)] line-through'}" title="${view.escape(e.url)}">
                       ${view.escape(e.path)}
@@ -79,9 +79,9 @@ export function renderRequestsTab(view) {
         <!-- RECHTE SPALTE: REQUEST DETAIL INSPEKTOR -->
         <div class="lg:col-span-7 panel overflow-hidden flex flex-col req-inspector-pane">
           ${selectedEntry ? renderRequestInspector(view, selectedEntry) : `
-            <div class="h-full flex items-center justify-center p-8 text-center text-slate-500 text-xs">
+            <div class="h-full flex items-center justify-center p-8 text-center tone-neutral-fg text-xs">
               <div>
-                <i data-lucide="mouse-pointer-click" class="w-8 h-8 mx-auto mb-2 text-slate-600"></i>
+                <i data-lucide="mouse-pointer-click" class="w-8 h-8 mx-auto mb-2 tone-neutral-fg-subtle"></i>
                 <span>Klicke auf einen Request in der Liste links, um Header, Payload, Cookies und Response-Daten einzusehen.</span>
               </div>
             </div>
@@ -105,7 +105,7 @@ export function bindRequestsTabEvents(view) {
       } else {
         view.selectedEntryIds.delete(id);
       }
-      const badge = view.container.querySelector('.har-studio-header span.text-indigo-400');
+      const badge = view.container.querySelector('.har-studio-header span.tone-primary-fg');
       if (badge) badge.textContent = view.selectedEntryIds.size;
     });
   });

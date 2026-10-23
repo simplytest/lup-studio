@@ -101,16 +101,16 @@ export class AppHeader {
 
     let iconName = 'check-circle-2';
     if (type === 'success') {
-      pill.classList.add('bg-emerald-100', 'border-emerald-300', 'text-emerald-900', 'dark:bg-emerald-950/90', 'dark:border-emerald-500/40', 'dark:text-emerald-300');
+      pill.classList.add('tone-success-bg-strong', 'tone-success-bd', 'tone-success-fg', 'dark-tone-success-bg-strong', 'dark-tone-success-bd', 'dark-tone-success-fg');
       iconName = 'check-circle-2';
     } else if (type === 'warning') {
-      pill.classList.add('bg-amber-100', 'border-amber-300', 'text-amber-900', 'dark:bg-amber-950/90', 'dark:border-amber-500/40', 'dark:text-amber-300');
+      pill.classList.add('tone-warning-bg-strong', 'tone-warning-bd', 'tone-warning-fg', 'dark-tone-warning-bg-strong', 'dark-tone-warning-bd', 'dark-tone-warning-fg');
       iconName = 'alert-triangle';
     } else if (type === 'error') {
-      pill.classList.add('bg-rose-100', 'border-rose-300', 'text-rose-900', 'dark:bg-rose-950/90', 'dark:border-rose-500/40', 'dark:text-rose-300');
+      pill.classList.add('tone-danger-bg-strong', 'tone-danger-bd', 'tone-danger-fg', 'dark-tone-danger-bg-strong', 'dark-tone-danger-bd', 'dark-tone-danger-fg');
       iconName = 'alert-circle';
     } else {
-      pill.classList.add('bg-indigo-100', 'border-indigo-300', 'text-indigo-900', 'dark:bg-indigo-950/90', 'dark:border-indigo-500/40', 'dark:text-indigo-300');
+      pill.classList.add('tone-primary-bg-strong', 'tone-primary-bd', 'tone-primary-fg', 'dark-tone-primary-bg-strong', 'dark-tone-primary-bd', 'dark-tone-primary-fg');
       iconName = 'info';
     }
 

@@ -18,21 +18,14 @@
  * Strikte Clean-Code-Trennung (AGENTS.md Regel 1).
  */
 
-export function escapeHtml(str) {
-  if (str === null || str === undefined) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
+import { escapeHtml } from '../../utils/html.js';
 
 export const JMETER_PALETTE_CATEGORIES = [
   {
     id: 'threads',
     name: 'Threads (Users)',
     icon: 'users',
-    color: 'text-emerald-400',
+    color: 'tone-success-fg',
     elements: [
       { tag: 'ThreadGroup', name: 'Thread Gruppe', desc: 'Standard Benutzer-Szenario & VU Steuerung', isImplemented: true, icon: 'users' },
       { tag: 'SetupThreadGroup', name: 'setUp Thread Gruppe', desc: 'Wird vor dem eigentlichen Lasttest ausgeführt', isImplemented: true, icon: 'play' },
@@ -44,7 +37,7 @@ export const JMETER_PALETTE_CATEGORIES = [
     id: 'samplers',
     name: 'Sampler',
     icon: 'globe',
-    color: 'text-sky-400',
+    color: 'tone-info-fg',
     elements: [
       { tag: 'HTTPSamplerProxy', name: 'HTTP Request', desc: 'GET, POST, PUT, DELETE REST/Web-Aufruf', isImplemented: true, icon: 'globe' },
       { tag: 'TestAction', name: 'Flow Control Action', desc: 'Pausieren, Verzögern oder Stoppen von Threads', isImplemented: true, icon: 'pause-circle' },
@@ -69,7 +62,7 @@ export const JMETER_PALETTE_CATEGORIES = [
     id: 'controllers',
     name: 'Logic Controller',
     icon: 'folder-git-2',
-    color: 'text-amber-400',
+    color: 'tone-warning-fg',
     elements: [
       { tag: 'TransactionController', name: 'Transaction Controller', desc: 'Klammert Einzelschritte zu einer Transaktion', isImplemented: true, icon: 'folder-git-2' },
       { tag: 'LoopController', name: 'Loop Controller', desc: 'Schleife für eine feste Anzahl von Durchläufen', isImplemented: true, icon: 'repeat' },
@@ -94,7 +87,7 @@ export const JMETER_PALETTE_CATEGORIES = [
     id: 'assertions',
     name: 'Assertions',
     icon: 'check-circle-2',
-    color: 'text-green-400',
+    color: 'tone-success-fg',
     elements: [
       { tag: 'ResponseAssertion', name: 'Response Assertion', desc: 'Prüft Statuscode, Header oder Response-Body', isImplemented: true, icon: 'check-circle-2' },
       { tag: 'JSONPathAssertion', name: 'JSON Assertion', desc: 'Prüft Werte in JSON-Antworten per JSONPath', isImplemented: true, icon: 'brackets' },
@@ -115,7 +108,7 @@ export const JMETER_PALETTE_CATEGORIES = [
     id: 'timers',
     name: 'Timer',
     icon: 'clock',
-    color: 'text-yellow-400',
+    color: 'tone-warning-fg',
     elements: [
       { tag: 'ConstantTimer', name: 'Constant Timer', desc: 'Statische Denkzeit zwischen Anfragen (ms)', isImplemented: true, icon: 'clock' },
       { tag: 'UniformRandomTimer', name: 'Uniform Random Timer', desc: 'Zufällige Pause mit gleichmäßiger Verteilung', isImplemented: true, icon: 'clock-4' },
@@ -132,7 +125,7 @@ export const JMETER_PALETTE_CATEGORIES = [
     id: 'preprocessors',
     name: 'Pre Processors',
     icon: 'arrow-left-right',
-    color: 'text-violet-400',
+    color: 'tone-accent-fg',
     elements: [
       { tag: 'UserParameters', name: 'User Parameters', desc: 'Definiert benutzerspezifische Parameter für Threads', isImplemented: true, icon: 'sliders' },
       { tag: 'JSR223PreProcessor', name: 'JSR223 PreProcessor', desc: 'Modifiziert Sampler vor Absenden mit Groovy', isImplemented: true, icon: 'code-2' },
@@ -148,7 +141,7 @@ export const JMETER_PALETTE_CATEGORIES = [
     id: 'postprocessors',
     name: 'Post Processors',
     icon: 'regex',
-    color: 'text-pink-400',
+    color: 'tone-accent-fg',
     elements: [
       { tag: 'RegexExtractor', name: 'Regular Expression Extractor', desc: 'Extrahiert Token/IDs per regulärem Ausdruck', isImplemented: true, icon: 'regex' },
       { tag: 'JSONPostProcessor', name: 'JSON Extractor', desc: 'Extrahiert Werte per JSONPath (z.B. Bearer Token)', isImplemented: true, icon: 'brackets' },
@@ -168,7 +161,7 @@ export const JMETER_PALETTE_CATEGORIES = [
     id: 'config',
     name: 'Config Element',
     icon: 'sliders',
-    color: 'text-indigo-400',
+    color: 'tone-primary-fg',
     elements: [
       { tag: 'HeaderManager', name: 'HTTP Header Manager', desc: 'Verwaltet globale oder lokale HTTP-Header', isImplemented: true, icon: 'sliders' },
       { tag: 'CookieManager', name: 'HTTP Cookie Manager', desc: 'Automatisches Cookie- und Session-Handling', isImplemented: true, icon: 'cookie' },
@@ -193,7 +186,7 @@ export const JMETER_PALETTE_CATEGORIES = [
     id: 'listeners',
     name: 'Listener',
     icon: 'bar-chart-3',
-    color: 'text-teal-400',
+    color: 'tone-info-fg',
     elements: [
       { tag: 'ResultCollector', name: 'View Results Tree', desc: 'Detaillierter Anfrage- und Antwortbaum in JMeter', isImplemented: true, icon: 'list-tree' },
       { tag: 'SummaryReport', name: 'Summary Report', desc: 'Tabellarische Übersicht mit TPS, Fehlern und Zeiten', isImplemented: false, icon: 'table' },
@@ -234,16 +227,16 @@ export function renderJMeterPaletteTemplate({
       <!-- HEADER -->
       <div class="h-10 px-3 border-b border-[var(--border-color)] flex items-center justify-between shrink-0 bg-[var(--bg-subtle)]">
         <div class="flex items-center space-x-2 min-w-0">
-          <i data-lucide="layers" class="w-4 h-4 text-amber-500 shrink-0"></i>
+          <i data-lucide="layers" class="w-4 h-4 tone-warning-fg shrink-0"></i>
           ${!hasActiveScript ? `
-            <select id="select-no-script-helper-mode" class="h-6 text-[11px] font-semibold bg-[var(--bg-app)] border border-[var(--border-color)] rounded px-1.5 py-0 text-[var(--text-main)] cursor-pointer hover:border-amber-500 focus:outline-none focus:border-amber-500 transition shadow-xs" title="Auswahl was angezeigt wird, wenn kein Skript geöffnet ist">
+            <select id="select-no-script-helper-mode" class="h-6 text-[11px] font-semibold bg-[var(--bg-app)] border border-[var(--border-color)] rounded px-1.5 py-0 text-[var(--text-main)] cursor-pointer hover-tone-warning-bd focus:outline-none focus-tone-warning-bd transition shadow-xs" title="Auswahl was angezeigt wird, wenn kein Skript geöffnet ist">
               <option value="k6" ${noScriptHelperMode === 'k6' ? 'selected' : ''}>⚡ k6 / JS Funktionen</option>
               <option value="jmeter" ${noScriptHelperMode === 'jmeter' ? 'selected' : ''}>📦 JMeter Komponenten</option>
             </select>
           ` : `
             <span class="text-xs font-bold text-[var(--text-main)] truncate">JMeter Komponenten</span>
           `}
-          <span class="px-1.5 py-0.2 rounded text-[10px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30" title="${implementedCount} implementiert, ${totalCount - implementedCount} geplant">
+          <span class="px-1.5 py-0.2 rounded text-[10px] font-bold tone-warning-bg-strong tone-warning-fg border tone-warning-bd" title="${implementedCount} implementiert, ${totalCount - implementedCount} geplant">
             ${implementedCount}/${totalCount}
           </span>
         </div>
@@ -266,18 +259,18 @@ export function renderJMeterPaletteTemplate({
       <div class="p-2 border-b border-[var(--border-color)] bg-[var(--bg-subtle)] shrink-0">
         <div class="flex items-center justify-between text-[10px] font-semibold text-[var(--text-muted)] mb-1 px-0.5">
           <span>Einfügen:</span>
-          <span class="text-[9px] text-amber-500 font-mono">${hasSelection ? 'relativ zur Auswahl' : 'an Testplan'}</span>
+          <span class="text-[9px] tone-warning-fg font-mono">${hasSelection ? 'relativ zur Auswahl' : 'an Testplan'}</span>
         </div>
         <div class="grid grid-cols-3 gap-1 bg-[var(--bg-app)] p-0.5 rounded border border-[var(--border-color)]">
-          <button type="button" class="btn-palette-pos px-1.5 py-1 rounded text-[10px] font-bold transition flex items-center justify-center gap-1 ${insertPosition === 'after' ? 'bg-amber-600 text-white shadow-xs' : 'text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-hover)]'}" data-pos="after" title="Unterhalb des aktuell ausgewählten Elements einfügen">
+          <button type="button" class="btn-palette-pos px-1.5 py-1 rounded text-[10px] font-bold transition flex items-center justify-center gap-1 ${insertPosition === 'after' ? 'tone-warning-solid text-white shadow-xs' : 'text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-hover)]'}" data-pos="after" title="Unterhalb des aktuell ausgewählten Elements einfügen">
             <i data-lucide="arrow-down" class="w-3 h-3"></i>
             <span>Danach</span>
           </button>
-          <button type="button" class="btn-palette-pos px-1.5 py-1 rounded text-[10px] font-bold transition flex items-center justify-center gap-1 ${insertPosition === 'before' ? 'bg-amber-600 text-white shadow-xs' : 'text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-hover)]'}" data-pos="before" title="Oberhalb des aktuell ausgewählten Elements einfügen">
+          <button type="button" class="btn-palette-pos px-1.5 py-1 rounded text-[10px] font-bold transition flex items-center justify-center gap-1 ${insertPosition === 'before' ? 'tone-warning-solid text-white shadow-xs' : 'text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-hover)]'}" data-pos="before" title="Oberhalb des aktuell ausgewählten Elements einfügen">
             <i data-lucide="arrow-up" class="w-3 h-3"></i>
             <span>Davor</span>
           </button>
-          <button type="button" class="btn-palette-pos px-1.5 py-1 rounded text-[10px] font-bold transition flex items-center justify-center gap-1 ${insertPosition === 'child' ? 'bg-amber-600 text-white shadow-xs' : 'text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-hover)]'}" data-pos="child" title="Als Kind in das ausgewählte Element einfügen">
+          <button type="button" class="btn-palette-pos px-1.5 py-1 rounded text-[10px] font-bold transition flex items-center justify-center gap-1 ${insertPosition === 'child' ? 'tone-warning-solid text-white shadow-xs' : 'text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-hover)]'}" data-pos="child" title="Als Kind in das ausgewählte Element einfügen">
             <i data-lucide="corner-down-right" class="w-3 h-3"></i>
             <span>Hinein</span>
           </button>
@@ -331,7 +324,7 @@ export function renderJMeterPaletteTemplate({
                   <span class="truncate tracking-tight">${escapeHtml(cat.name)}</span>
                 </div>
                 <div class="flex items-center space-x-1 shrink-0 font-mono text-[10px]">
-                  <span class="px-1.5 py-0.2 rounded font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20" title="${activeInCat} aktiv">
+                  <span class="px-1.5 py-0.2 rounded font-semibold tone-success-fg tone-success-bg border tone-success-bd" title="${activeInCat} aktiv">
                     ${activeInCat}
                   </span>
                   <span class="text-[var(--text-muted)]">/ ${matchingElements.length}</span>
@@ -352,11 +345,11 @@ export function renderJMeterPaletteTemplate({
       <!-- FOOTER STATUS -->
       <div class="px-3 py-1.5 bg-[var(--bg-subtle)] border-t border-[var(--border-color)] text-[10px] text-[var(--text-muted)] flex items-center justify-between shrink-0">
         <span class="flex items-center gap-1.5">
-          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block"></span>
+          <span class="w-1.5 h-1.5 rounded-full tone-success-bg-strong inline-block"></span>
           <span>Aktiv (Klick zum Einfügen)</span>
         </span>
-        <span class="flex items-center gap-1.5 text-slate-500">
-          <span class="w-1.5 h-1.5 rounded-full bg-slate-500 inline-block"></span>
+        <span class="flex items-center gap-1.5 tone-neutral-fg">
+          <span class="w-1.5 h-1.5 rounded-full tone-neutral-solid inline-block"></span>
           <span>Geplant</span>
         </span>
       </div>
@@ -373,18 +366,18 @@ function renderPaletteElementItem(el) {
   if (isImpl) {
     return `
       <div
-        class="group relative px-2 py-1.5 rounded cursor-pointer flex items-center justify-between text-xs hover:bg-[var(--bg-hover)] transition select-none border border-transparent hover:border-amber-500/30"
+        class="group relative px-2 py-1.5 rounded cursor-pointer flex items-center justify-between text-xs hover:bg-[var(--bg-hover)] transition select-none border border-transparent hover-tone-warning-bd"
         data-jmeter-add-tag="${safeTag}"
         title="Klick: '${safeName}' in den JMX-Baum einfügen"
       >
         <div class="flex items-start space-x-2 min-w-0 flex-1">
-          <i data-lucide="${escapeHtml(el.icon || 'file-code')}" class="w-3.5 h-3.5 text-amber-500 shrink-0 mt-0.5 group-hover:scale-110 transition-transform"></i>
+          <i data-lucide="${escapeHtml(el.icon || 'file-code')}" class="w-3.5 h-3.5 tone-warning-fg shrink-0 mt-0.5 group-hover:scale-110 transition-transform"></i>
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-1.5">
-              <span class="font-semibold text-xs text-[var(--text-main)] group-hover:text-amber-400 transition-colors truncate">
+              <span class="font-semibold text-xs text-[var(--text-main)] group-hover-tone-warning-fg transition-colors truncate">
                 ${safeName}
               </span>
-              <span class="px-1 py-0.2 rounded text-[9px] font-mono font-medium text-amber-500/80 bg-amber-500/10 shrink-0">
+              <span class="px-1 py-0.2 rounded text-[9px] font-mono font-medium tone-warning-fg tone-warning-bg shrink-0">
                 &lt;${safeTag}&gt;
               </span>
             </div>
@@ -394,7 +387,7 @@ function renderPaletteElementItem(el) {
 
         <button
           type="button"
-          class="btn btn-secondary btn-icon btn-xs text-amber-400 hover:bg-amber-600 hover:text-white shrink-0 ml-1.5 opacity-80 group-hover:opacity-100 transition shadow-xs"
+          class="btn btn-secondary btn-icon btn-xs tone-warning-fg hover-tone-warning-solid hover:text-white shrink-0 ml-1.5 opacity-80 group-hover:opacity-100 transition shadow-xs"
           title="Element einfügen"
         >
           <i data-lucide="plus" class="w-3 h-3"></i>
@@ -410,19 +403,19 @@ function renderPaletteElementItem(el) {
       title="Dieses Element ist in Apache JMeter Standard, aber in LuP Studio noch nicht aktiv. Geplant für ein nächstes Update."
     >
       <div class="flex items-start space-x-2 min-w-0 flex-1">
-        <i data-lucide="${escapeHtml(el.icon || 'file-code')}" class="w-3.5 h-3.5 text-slate-500 shrink-0 mt-0.5"></i>
+        <i data-lucide="${escapeHtml(el.icon || 'file-code')}" class="w-3.5 h-3.5 tone-neutral-fg shrink-0 mt-0.5"></i>
         <div class="min-w-0 flex-1">
           <div class="flex items-center gap-1.5">
-            <span class="font-medium text-xs text-slate-400 truncate">${safeName}</span>
-            <span class="px-1 py-0.2 rounded text-[8px] font-mono text-slate-500 bg-slate-800 shrink-0">
+            <span class="font-medium text-xs tone-neutral-fg truncate">${safeName}</span>
+            <span class="px-1 py-0.2 rounded text-[8px] font-mono tone-neutral-fg tone-neutral-solid shrink-0">
               &lt;${safeTag}&gt;
             </span>
           </div>
-          <div class="text-[10px] text-slate-500 truncate">${safeDesc}</div>
+          <div class="text-[10px] tone-neutral-fg truncate">${safeDesc}</div>
         </div>
       </div>
 
-      <span class="px-1.5 py-0.5 rounded text-[8px] font-semibold text-slate-500 border border-slate-700 uppercase tracking-wider shrink-0 ml-1">
+      <span class="px-1.5 py-0.5 rounded text-[8px] font-semibold tone-neutral-fg border tone-neutral-bd uppercase tracking-wider shrink-0 ml-1">
         Geplant
       </span>
     </div>

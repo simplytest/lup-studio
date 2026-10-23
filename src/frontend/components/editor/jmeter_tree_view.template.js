@@ -5,83 +5,76 @@
  * Keine DOM-Zugriffe, keine Event-Listener, reine Renderfunktionen.
  */
 
-export function escapeHtml(str) {
-  if (str === null || str === undefined) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
+import { escapeHtml } from '../../utils/html.js';
 
 export function getJMeterElementMeta(tag) {
   switch (tag) {
     case 'TestPlan':
-      return { icon: 'book-open', color: 'text-purple-400', badgeBg: 'bg-purple-500/15 text-purple-300 border-purple-500/30', label: 'Test Plan' };
+      return { icon: 'book-open', color: 'tone-accent-fg', badgeBg: 'tone-accent-bg-strong tone-accent-fg tone-accent-bd', label: 'Test Plan' };
     case 'ThreadGroup':
     case 'SetupThreadGroup':
     case 'PostThreadGroup':
-      return { icon: 'users', color: 'text-emerald-400', badgeBg: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30', label: tag === 'SetupThreadGroup' ? 'setUp Thread Gruppe' : (tag === 'PostThreadGroup' ? 'tearDown Thread Gruppe' : 'Thread Gruppe') };
+      return { icon: 'users', color: 'tone-success-fg', badgeBg: 'tone-success-bg-strong tone-success-fg tone-success-bd', label: tag === 'SetupThreadGroup' ? 'setUp Thread Gruppe' : (tag === 'PostThreadGroup' ? 'tearDown Thread Gruppe' : 'Thread Gruppe') };
     case 'TransactionController':
-      return { icon: 'folder-git-2', color: 'text-amber-400', badgeBg: 'bg-amber-500/15 text-amber-300 border-amber-500/30', label: 'Transaktion' };
+      return { icon: 'folder-git-2', color: 'tone-warning-fg', badgeBg: 'tone-warning-bg-strong tone-warning-fg tone-warning-bd', label: 'Transaktion' };
     case 'LoopController':
-      return { icon: 'repeat', color: 'text-amber-400', badgeBg: 'bg-amber-500/15 text-amber-300 border-amber-500/30', label: 'Loop Controller' };
+      return { icon: 'repeat', color: 'tone-warning-fg', badgeBg: 'tone-warning-bg-strong tone-warning-fg tone-warning-bd', label: 'Loop Controller' };
     case 'IfController':
-      return { icon: 'git-branch', color: 'text-amber-400', badgeBg: 'bg-amber-500/15 text-amber-300 border-amber-500/30', label: 'If Controller' };
+      return { icon: 'git-branch', color: 'tone-warning-fg', badgeBg: 'tone-warning-bg-strong tone-warning-fg tone-warning-bd', label: 'If Controller' };
     case 'WhileController':
-      return { icon: 'refresh-cw', color: 'text-amber-400', badgeBg: 'bg-amber-500/15 text-amber-300 border-amber-500/30', label: 'While Controller' };
+      return { icon: 'refresh-cw', color: 'tone-warning-fg', badgeBg: 'tone-warning-bg-strong tone-warning-fg tone-warning-bd', label: 'While Controller' };
     case 'ForeachController':
-      return { icon: 'list-ordered', color: 'text-amber-400', badgeBg: 'bg-amber-500/15 text-amber-300 border-amber-500/30', label: 'ForEach Controller' };
+      return { icon: 'list-ordered', color: 'tone-warning-fg', badgeBg: 'tone-warning-bg-strong tone-warning-fg tone-warning-bd', label: 'ForEach Controller' };
     case 'OnceOnlyController':
-      return { icon: 'check-circle', color: 'text-amber-400', badgeBg: 'bg-amber-500/15 text-amber-300 border-amber-500/30', label: 'Once Only Controller' };
+      return { icon: 'check-circle', color: 'tone-warning-fg', badgeBg: 'tone-warning-bg-strong tone-warning-fg tone-warning-bd', label: 'Once Only Controller' };
     case 'GenericController':
-      return { icon: 'folder', color: 'text-amber-400', badgeBg: 'bg-amber-500/15 text-amber-300 border-amber-500/30', label: 'Simple Controller' };
+      return { icon: 'folder', color: 'tone-warning-fg', badgeBg: 'tone-warning-bg-strong tone-warning-fg tone-warning-bd', label: 'Simple Controller' };
     case 'HTTPSamplerProxy':
-      return { icon: 'globe', color: 'text-sky-400', badgeBg: 'bg-sky-500/15 text-sky-300 border-sky-500/30', label: 'HTTP Request' };
+      return { icon: 'globe', color: 'tone-info-fg', badgeBg: 'tone-info-bg-strong tone-info-fg tone-info-bd', label: 'HTTP Request' };
     case 'TestAction':
-      return { icon: 'pause-circle', color: 'text-sky-400', badgeBg: 'bg-sky-500/15 text-sky-300 border-sky-500/30', label: 'Flow Control Action' };
+      return { icon: 'pause-circle', color: 'tone-info-fg', badgeBg: 'tone-info-bg-strong tone-info-fg tone-info-bd', label: 'Flow Control Action' };
     case 'JSR223Sampler':
-      return { icon: 'code-2', color: 'text-sky-400', badgeBg: 'bg-sky-500/15 text-sky-300 border-sky-500/30', label: 'JSR223 Sampler' };
+      return { icon: 'code-2', color: 'tone-info-fg', badgeBg: 'tone-info-bg-strong tone-info-fg tone-info-bd', label: 'JSR223 Sampler' };
     case 'DebugSampler':
-      return { icon: 'bug', color: 'text-sky-400', badgeBg: 'bg-sky-500/15 text-sky-300 border-sky-500/30', label: 'Debug Sampler' };
+      return { icon: 'bug', color: 'tone-info-fg', badgeBg: 'tone-info-bg-strong tone-info-fg tone-info-bd', label: 'Debug Sampler' };
     case 'HeaderManager':
-      return { icon: 'sliders', color: 'text-indigo-400', badgeBg: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30', label: 'Header Manager' };
+      return { icon: 'sliders', color: 'tone-primary-fg', badgeBg: 'tone-primary-bg-strong tone-primary-fg tone-primary-bd', label: 'Header Manager' };
     case 'CookieManager':
-      return { icon: 'cookie', color: 'text-orange-400', badgeBg: 'bg-orange-500/15 text-orange-300 border-orange-500/30', label: 'Cookie Manager' };
+      return { icon: 'cookie', color: 'tone-warning-fg', badgeBg: 'tone-warning-bg-strong tone-warning-fg tone-warning-bd', label: 'Cookie Manager' };
     case 'CacheManager':
-      return { icon: 'database', color: 'text-teal-400', badgeBg: 'bg-teal-500/15 text-teal-300 border-teal-500/30', label: 'Cache Manager' };
+      return { icon: 'database', color: 'tone-info-fg', badgeBg: 'tone-info-bg-strong tone-info-fg tone-info-bd', label: 'Cache Manager' };
     case 'CSVDataSet':
-      return { icon: 'file-spreadsheet', color: 'text-indigo-400', badgeBg: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30', label: 'CSV Data Set Config' };
+      return { icon: 'file-spreadsheet', color: 'tone-primary-fg', badgeBg: 'tone-primary-bg-strong tone-primary-fg tone-primary-bd', label: 'CSV Data Set Config' };
     case 'ConfigTestElement':
-      return { icon: 'settings-2', color: 'text-indigo-400', badgeBg: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30', label: 'HTTP Request Defaults' };
+      return { icon: 'settings-2', color: 'tone-primary-fg', badgeBg: 'tone-primary-bg-strong tone-primary-fg tone-primary-bd', label: 'HTTP Request Defaults' };
     case 'ConstantTimer':
     case 'UniformRandomTimer':
     case 'GaussianRandomTimer':
-      return { icon: 'clock', color: 'text-yellow-400', badgeBg: 'bg-yellow-500/15 text-yellow-300 border-yellow-500/30', label: tag };
+      return { icon: 'clock', color: 'tone-warning-fg', badgeBg: 'tone-warning-bg-strong tone-warning-fg tone-warning-bd', label: tag };
     case 'ResponseAssertion':
-      return { icon: 'check-circle-2', color: 'text-green-400', badgeBg: 'bg-green-500/15 text-green-300 border-green-500/30', label: 'Response Assertion' };
+      return { icon: 'check-circle-2', color: 'tone-success-fg', badgeBg: 'tone-success-bg-strong tone-success-fg tone-success-bd', label: 'Response Assertion' };
     case 'JSONPathAssertion':
-      return { icon: 'brackets', color: 'text-green-400', badgeBg: 'bg-green-500/15 text-green-300 border-green-500/30', label: 'JSON Assertion' };
+      return { icon: 'brackets', color: 'tone-success-fg', badgeBg: 'tone-success-bg-strong tone-success-fg tone-success-bd', label: 'JSON Assertion' };
     case 'DurationAssertion':
-      return { icon: 'hourglass', color: 'text-green-400', badgeBg: 'bg-green-500/15 text-green-300 border-green-500/30', label: 'Duration Assertion' };
+      return { icon: 'hourglass', color: 'tone-success-fg', badgeBg: 'tone-success-bg-strong tone-success-fg tone-success-bd', label: 'Duration Assertion' };
     case 'RegexExtractor':
-      return { icon: 'regex', color: 'text-pink-400', badgeBg: 'bg-pink-500/15 text-pink-300 border-pink-500/30', label: 'Regex Extractor' };
+      return { icon: 'regex', color: 'tone-accent-fg', badgeBg: 'tone-accent-bg-strong tone-accent-fg tone-accent-bd', label: 'Regex Extractor' };
     case 'JSONPostProcessor':
-      return { icon: 'brackets', color: 'text-pink-400', badgeBg: 'bg-pink-500/15 text-pink-300 border-pink-500/30', label: 'JSON Extractor' };
+      return { icon: 'brackets', color: 'tone-accent-fg', badgeBg: 'tone-accent-bg-strong tone-accent-fg tone-accent-bd', label: 'JSON Extractor' };
     case 'BoundaryExtractor':
-      return { icon: 'scissors', color: 'text-pink-400', badgeBg: 'bg-pink-500/15 text-pink-300 border-pink-500/30', label: 'Boundary Extractor' };
+      return { icon: 'scissors', color: 'tone-accent-fg', badgeBg: 'tone-accent-bg-strong tone-accent-fg tone-accent-bd', label: 'Boundary Extractor' };
     case 'JSR223PostProcessor':
-      return { icon: 'code-2', color: 'text-pink-400', badgeBg: 'bg-pink-500/15 text-pink-300 border-pink-500/30', label: 'JSR223 PostProcessor' };
+      return { icon: 'code-2', color: 'tone-accent-fg', badgeBg: 'tone-accent-bg-strong tone-accent-fg tone-accent-bd', label: 'JSR223 PostProcessor' };
     case 'UserParameters':
-      return { icon: 'sliders', color: 'text-violet-400', badgeBg: 'bg-violet-500/15 text-violet-300 border-violet-500/30', label: 'User Parameters' };
+      return { icon: 'sliders', color: 'tone-accent-fg', badgeBg: 'tone-accent-bg-strong tone-accent-fg tone-accent-bd', label: 'User Parameters' };
     case 'JSR223PreProcessor':
-      return { icon: 'code-2', color: 'text-violet-400', badgeBg: 'bg-violet-500/15 text-violet-300 border-violet-500/30', label: 'JSR223 PreProcessor' };
+      return { icon: 'code-2', color: 'tone-accent-fg', badgeBg: 'tone-accent-bg-strong tone-accent-fg tone-accent-bd', label: 'JSR223 PreProcessor' };
     case 'Arguments':
-      return { icon: 'variable', color: 'text-violet-400', badgeBg: 'bg-violet-500/15 text-violet-300 border-violet-500/30', label: 'Variablen' };
+      return { icon: 'variable', color: 'tone-accent-fg', badgeBg: 'tone-accent-bg-strong tone-accent-fg tone-accent-bd', label: 'Variablen' };
     case 'ResultCollector':
-      return { icon: 'list-tree', color: 'text-teal-400', badgeBg: 'bg-teal-500/15 text-teal-300 border-teal-500/30', label: 'View Results Tree' };
+      return { icon: 'list-tree', color: 'tone-info-fg', badgeBg: 'tone-info-bg-strong tone-info-fg tone-info-bd', label: 'View Results Tree' };
     default:
-      return { icon: 'file-code', color: 'text-slate-400', badgeBg: 'bg-slate-500/15 text-slate-300 border-slate-500/30', label: tag };
+      return { icon: 'file-code', color: 'tone-neutral-fg', badgeBg: 'tone-neutral-bg-strong tone-neutral-fg-strong tone-neutral-bd', label: tag };
   }
 }
 
@@ -101,11 +94,11 @@ export function renderJMeterToolbarTemplate({
       <div class="flex items-center space-x-3 min-w-0">
         <!-- MODUS TOGGLE: VISUELLER BAUM vs CODE -->
         <div class="flex items-center space-x-1 p-0.5 bg-[var(--bg-app)] rounded border border-[var(--border-color)]">
-          <button id="btn-jmx-toggle-tree" class="px-2.5 py-1 rounded text-xs font-semibold flex items-center gap-1.5 transition ${isTree ? 'bg-amber-600 text-white shadow-xs' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}">
+          <button id="btn-jmx-toggle-tree" class="px-2.5 py-1 rounded text-xs font-semibold flex items-center gap-1.5 transition ${isTree ? 'tone-warning-solid text-white shadow-xs' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}">
             <i data-lucide="network" class="w-3.5 h-3.5"></i>
             <span>JMeter Baum (Visual)</span>
           </button>
-          <button id="btn-jmx-toggle-code" class="px-2.5 py-1 rounded text-xs font-semibold flex items-center gap-1.5 transition ${!isTree ? 'bg-indigo-600 text-white shadow-xs' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}">
+          <button id="btn-jmx-toggle-code" class="px-2.5 py-1 rounded text-xs font-semibold flex items-center gap-1.5 transition ${!isTree ? 'tone-primary-solid text-white shadow-xs' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'}">
             <i data-lucide="code-2" class="w-3.5 h-3.5"></i>
             <span>Code (XML)</span>
           </button>
@@ -118,14 +111,14 @@ export function renderJMeterToolbarTemplate({
 
       <div class="flex items-center space-x-2 shrink-0">
         <!-- IN EXTERNER JMETER GUI ÖFFNEN -->
-        <button id="btn-jmx-launch-gui" class="btn btn-secondary btn-xs flex items-center gap-1.5 text-amber-500 dark:text-amber-400 border-amber-500/40 hover:bg-amber-500/15 transition shadow-xs" title="Apache JMeter GUI auf diesem Computer mit dem aktuellen Testplan starten">
+        <button id="btn-jmx-launch-gui" class="btn btn-secondary btn-xs flex items-center gap-1.5 tone-warning-fg dark-tone-warning-fg tone-warning-bd hover-tone-warning-bg-strong transition shadow-xs" title="Apache JMeter GUI auf diesem Computer mit dem aktuellen Testplan starten">
           <i data-lucide="${isLaunching ? 'loader' : 'external-link'}" class="w-3.5 h-3.5 ${isLaunching ? 'animate-spin' : ''}"></i>
           <span>${isLaunching ? 'Startet...' : 'In JMeter GUI öffnen'}</span>
         </button>
 
         <!-- VOM DATENTRÄGER NEU LADEN -->
         <button id="btn-jmx-reload-from-disk" class="btn btn-secondary btn-xs flex items-center gap-1 text-[var(--text-main)] hover:bg-[var(--bg-hover)]" title="Aktuellen Stand von Festplatte neu laden (nachdem er in JMeter GUI gespeichert wurde)">
-          <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-sky-400"></i>
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5 tone-info-fg"></i>
           <span>Neu laden</span>
         </button>
       </div>
@@ -144,18 +137,18 @@ export function renderAddElementDropdownTemplate({ insertPosition = 'after', has
       <div class="p-2 bg-[var(--bg-subtle)] border-b border-[var(--border-color)]">
         <div class="flex items-center justify-between text-[10px] font-semibold text-[var(--text-muted)] mb-1.5 px-0.5">
           <span>Einfügen:</span>
-          <span class="text-[9px] text-amber-500 font-mono">${hasSelection ? 'relativ zur Auswahl' : 'an Testplan anfügen'}</span>
+          <span class="text-[9px] tone-warning-fg font-mono">${hasSelection ? 'relativ zur Auswahl' : 'an Testplan anfügen'}</span>
         </div>
         <div class="grid grid-cols-3 gap-1 bg-[var(--bg-app)] p-0.5 rounded border border-[var(--border-color)]">
-          <button type="button" class="btn-select-insert-pos px-1.5 py-1 rounded text-[10px] font-bold transition flex items-center justify-center gap-1 ${insertPosition === 'after' ? 'bg-amber-600 text-white shadow-xs' : 'text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-hover)]'}" data-pos="after" title="Unterhalb des aktuell ausgewählten Elements einfügen">
+          <button type="button" class="btn-select-insert-pos px-1.5 py-1 rounded text-[10px] font-bold transition flex items-center justify-center gap-1 ${insertPosition === 'after' ? 'tone-warning-solid text-white shadow-xs' : 'text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-hover)]'}" data-pos="after" title="Unterhalb des aktuell ausgewählten Elements einfügen">
             <i data-lucide="arrow-down" class="w-3 h-3"></i>
             <span>Danach</span>
           </button>
-          <button type="button" class="btn-select-insert-pos px-1.5 py-1 rounded text-[10px] font-bold transition flex items-center justify-center gap-1 ${insertPosition === 'before' ? 'bg-amber-600 text-white shadow-xs' : 'text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-hover)]'}" data-pos="before" title="Oberhalb des aktuell ausgewählten Elements einfügen">
+          <button type="button" class="btn-select-insert-pos px-1.5 py-1 rounded text-[10px] font-bold transition flex items-center justify-center gap-1 ${insertPosition === 'before' ? 'tone-warning-solid text-white shadow-xs' : 'text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-hover)]'}" data-pos="before" title="Oberhalb des aktuell ausgewählten Elements einfügen">
             <i data-lucide="arrow-up" class="w-3 h-3"></i>
             <span>Davor</span>
           </button>
-          <button type="button" class="btn-select-insert-pos px-1.5 py-1 rounded text-[10px] font-bold transition flex items-center justify-center gap-1 ${insertPosition === 'child' ? 'bg-amber-600 text-white shadow-xs' : 'text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-hover)]'}" data-pos="child" title="Als Kind in den Container des Elements einfügen">
+          <button type="button" class="btn-select-insert-pos px-1.5 py-1 rounded text-[10px] font-bold transition flex items-center justify-center gap-1 ${insertPosition === 'child' ? 'tone-warning-solid text-white shadow-xs' : 'text-[var(--text-muted)] hover:text-[var(--text-main)] hover:bg-[var(--bg-hover)]'}" data-pos="child" title="Als Kind in den Container des Elements einfügen">
             <i data-lucide="corner-down-right" class="w-3 h-3"></i>
             <span>Hinein</span>
           </button>
@@ -163,7 +156,7 @@ export function renderAddElementDropdownTemplate({ insertPosition = 'after', has
       </div>
 
       <button data-add-element="ThreadGroup" class="w-full text-left px-3 py-2 hover:bg-[var(--bg-hover)] flex items-center gap-2.5 transition">
-        <i data-lucide="users" class="w-4 h-4 shrink-0 text-emerald-500"></i>
+        <i data-lucide="users" class="w-4 h-4 shrink-0 tone-success-fg"></i>
         <div>
           <div class="font-semibold text-[var(--text-main)]">Thread Gruppe</div>
           <div class="text-[10px] text-[var(--text-muted)]">Benutzer-Szenario / VU Steuerung</div>
@@ -171,7 +164,7 @@ export function renderAddElementDropdownTemplate({ insertPosition = 'after', has
       </button>
 
       <button data-add-element="TransactionController" class="w-full text-left px-3 py-2 hover:bg-[var(--bg-hover)] flex items-center gap-2.5 transition">
-        <i data-lucide="folder-git-2" class="w-4 h-4 shrink-0 text-amber-500"></i>
+        <i data-lucide="folder-git-2" class="w-4 h-4 shrink-0 tone-warning-fg"></i>
         <div>
           <div class="font-semibold text-[var(--text-main)]">Transaktion (Controller)</div>
           <div class="text-[10px] text-[var(--text-muted)]">Klammert logische Schritte / Seiten</div>
@@ -179,7 +172,7 @@ export function renderAddElementDropdownTemplate({ insertPosition = 'after', has
       </button>
 
       <button data-add-element="HTTPSamplerProxy" class="w-full text-left px-3 py-2 hover:bg-[var(--bg-hover)] flex items-center gap-2.5 transition">
-        <i data-lucide="globe" class="w-4 h-4 shrink-0 text-sky-500"></i>
+        <i data-lucide="globe" class="w-4 h-4 shrink-0 tone-info-fg"></i>
         <div>
           <div class="font-semibold text-[var(--text-main)]">HTTP Request (Sampler)</div>
           <div class="text-[10px] text-[var(--text-muted)]">GET, POST, PUT, DELETE Aufruf</div>
@@ -187,7 +180,7 @@ export function renderAddElementDropdownTemplate({ insertPosition = 'after', has
       </button>
 
       <button data-add-element="ConstantTimer" class="w-full text-left px-3 py-2 hover:bg-[var(--bg-hover)] flex items-center gap-2.5 transition">
-        <i data-lucide="clock" class="w-4 h-4 shrink-0 text-yellow-500"></i>
+        <i data-lucide="clock" class="w-4 h-4 shrink-0 tone-warning-fg"></i>
         <div>
           <div class="font-semibold text-[var(--text-main)]">Denkzeit (Timer)</div>
           <div class="text-[10px] text-[var(--text-muted)]">Feste Pause / Think Time in ms</div>
@@ -195,7 +188,7 @@ export function renderAddElementDropdownTemplate({ insertPosition = 'after', has
       </button>
 
       <button data-add-element="ResponseAssertion" class="w-full text-left px-3 py-2 hover:bg-[var(--bg-hover)] flex items-center gap-2.5 transition">
-        <i data-lucide="check-circle-2" class="w-4 h-4 shrink-0 text-emerald-500"></i>
+        <i data-lucide="check-circle-2" class="w-4 h-4 shrink-0 tone-success-fg"></i>
         <div>
           <div class="font-semibold text-[var(--text-main)]">Response Assertion</div>
           <div class="text-[10px] text-[var(--text-muted)]">HTTP-Status oder Text validieren</div>
@@ -203,7 +196,7 @@ export function renderAddElementDropdownTemplate({ insertPosition = 'after', has
       </button>
 
       <button data-add-element="RegexExtractor" class="w-full text-left px-3 py-2 hover:bg-[var(--bg-hover)] flex items-center gap-2.5 transition">
-        <i data-lucide="regex" class="w-4 h-4 shrink-0 text-pink-500"></i>
+        <i data-lucide="regex" class="w-4 h-4 shrink-0 tone-accent-fg"></i>
         <div>
           <div class="font-semibold text-[var(--text-main)]">Regex Extractor</div>
           <div class="text-[10px] text-[var(--text-muted)]">Dynamisches Token / Korrelation</div>
@@ -213,7 +206,7 @@ export function renderAddElementDropdownTemplate({ insertPosition = 'after', has
       <div class="my-1 border-t border-[var(--border-color)]"></div>
 
       <button data-add-element="HeaderManager" class="w-full text-left px-3 py-2 hover:bg-[var(--bg-hover)] flex items-center gap-2.5 transition">
-        <i data-lucide="sliders" class="w-4 h-4 shrink-0 text-indigo-500"></i>
+        <i data-lucide="sliders" class="w-4 h-4 shrink-0 tone-primary-fg"></i>
         <div>
           <div class="font-semibold text-[var(--text-main)]">HTTP Header Manager</div>
           <div class="text-[10px] text-[var(--text-muted)]">Benutzerdefinierte Request-Header</div>
@@ -221,7 +214,7 @@ export function renderAddElementDropdownTemplate({ insertPosition = 'after', has
       </button>
 
       <button data-add-element="CookieManager" class="w-full text-left px-3 py-2 hover:bg-[var(--bg-hover)] flex items-center gap-2.5 transition">
-        <i data-lucide="cookie" class="w-4 h-4 shrink-0 text-orange-500"></i>
+        <i data-lucide="cookie" class="w-4 h-4 shrink-0 tone-warning-fg"></i>
         <div>
           <div class="font-semibold text-[var(--text-main)]">HTTP Cookie Manager</div>
           <div class="text-[10px] text-[var(--text-muted)]">Session- & Cookie-Verwaltung</div>
@@ -250,7 +243,7 @@ export function renderJMeterTreeNodeTemplate(node, selectedNodeId, collapsedNode
   return `
     <div class="flex flex-col select-none">
       <div 
-        class="jmeter-tree-row group flex items-center h-7 px-2 cursor-pointer transition rounded ${isSelected ? 'bg-indigo-600/20 text-white border-l-2 border-indigo-500' : 'hover:bg-[var(--bg-hover)] text-[var(--text-main)]'}"
+        class="jmeter-tree-row group flex items-center h-7 px-2 cursor-pointer transition rounded ${isSelected ? 'tone-primary-bg-strong text-white border-l-2 tone-primary-bd' : 'hover:bg-[var(--bg-hover)] text-[var(--text-main)]'}"
         data-node-id="${escapeHtml(node.id)}"
         style="padding-left: ${indentPx + 8}px;"
       >
@@ -274,18 +267,18 @@ export function renderJMeterTreeNodeTemplate(node, selectedNodeId, collapsedNode
         <!-- ACTIONS ON HOVER: MOVE UP, MOVE DOWN, DUPLICATE, DELETE -->
         <div class="opacity-0 group-hover:opacity-100 flex items-center space-x-0.5 shrink-0 ml-1">
           ${node.tag !== 'TestPlan' ? `
-            <button class="btn-tree-move-up p-1 text-[var(--text-muted)] hover:text-amber-400 rounded hover:bg-[var(--bg-hover)]" data-node-id="${escapeHtml(node.id)}" title="Nach oben verschieben (Alt+↑)">
+            <button class="btn-tree-move-up p-1 text-[var(--text-muted)] hover-tone-warning-fg rounded hover:bg-[var(--bg-hover)]" data-node-id="${escapeHtml(node.id)}" title="Nach oben verschieben (Alt+↑)">
               <i data-lucide="arrow-up" class="w-3 h-3"></i>
             </button>
-            <button class="btn-tree-move-down p-1 text-[var(--text-muted)] hover:text-amber-400 rounded hover:bg-[var(--bg-hover)]" data-node-id="${escapeHtml(node.id)}" title="Nach unten verschieben (Alt+↓)">
+            <button class="btn-tree-move-down p-1 text-[var(--text-muted)] hover-tone-warning-fg rounded hover:bg-[var(--bg-hover)]" data-node-id="${escapeHtml(node.id)}" title="Nach unten verschieben (Alt+↓)">
               <i data-lucide="arrow-down" class="w-3 h-3"></i>
             </button>
           ` : ''}
-          <button class="btn-tree-duplicate p-1 text-[var(--text-muted)] hover:text-indigo-400 rounded hover:bg-[var(--bg-hover)]" data-node-id="${escapeHtml(node.id)}" title="Element duplizieren">
+          <button class="btn-tree-duplicate p-1 text-[var(--text-muted)] hover-tone-primary-fg rounded hover:bg-[var(--bg-hover)]" data-node-id="${escapeHtml(node.id)}" title="Element duplizieren">
             <i data-lucide="copy" class="w-3 h-3"></i>
           </button>
           ${node.tag !== 'TestPlan' ? `
-            <button class="btn-tree-delete p-1 text-[var(--text-muted)] hover:text-rose-400 rounded hover:bg-[var(--bg-hover)]" data-node-id="${escapeHtml(node.id)}" title="Element löschen (Entf)">
+            <button class="btn-tree-delete p-1 text-[var(--text-muted)] hover-tone-danger-fg rounded hover:bg-[var(--bg-hover)]" data-node-id="${escapeHtml(node.id)}" title="Element löschen (Entf)">
               <i data-lucide="trash-2" class="w-3 h-3"></i>
             </button>
           ` : ''}
@@ -331,7 +324,7 @@ export function renderJMeterPropertiesPanelTemplate(selectedNode) {
         </div>
 
         <label class="flex items-center gap-1.5 text-xs text-[var(--text-main)] cursor-pointer select-none">
-          <input type="checkbox" id="prop-enabled" class="rounded text-indigo-600 focus:ring-0 cursor-pointer" ${selectedNode.enabled !== false ? 'checked' : ''}>
+          <input type="checkbox" id="prop-enabled" class="rounded tone-primary-fg focus:ring-0 cursor-pointer" ${selectedNode.enabled !== false ? 'checked' : ''}>
           <span>Aktiviert</span>
         </label>
       </div>
@@ -362,7 +355,7 @@ function renderSpecificPropsHtml(node) {
     case 'HTTPSamplerProxy':
       return `
         <div class="space-y-4 pt-2 border-t border-[var(--border-color)]">
-          <div class="text-xs font-bold uppercase tracking-wider text-sky-400 flex items-center gap-1.5">
+          <div class="text-xs font-bold uppercase tracking-wider tone-info-fg flex items-center gap-1.5">
             <i data-lucide="globe" class="w-4 h-4"></i>
             <span>Web Server & HTTP Request Parameter</span>
           </div>
@@ -402,18 +395,18 @@ function renderSpecificPropsHtml(node) {
 
           <div class="flex items-center space-x-5 py-2 text-xs">
             <label class="flex items-center gap-1.5 cursor-pointer">
-              <input type="checkbox" id="prop-HTTPSampler-follow_redirects" class="rounded text-sky-600" ${p['HTTPSampler.follow_redirects'] !== 'false' ? 'checked' : ''}>
+              <input type="checkbox" id="prop-HTTPSampler-follow_redirects" class="rounded tone-info-fg" ${p['HTTPSampler.follow_redirects'] !== 'false' ? 'checked' : ''}>
               <span>Follow Redirects</span>
             </label>
             <label class="flex items-center gap-1.5 cursor-pointer">
-              <input type="checkbox" id="prop-HTTPSampler-use_keepalive" class="rounded text-sky-600" ${p['HTTPSampler.use_keepalive'] !== 'false' ? 'checked' : ''}>
+              <input type="checkbox" id="prop-HTTPSampler-use_keepalive" class="rounded tone-info-fg" ${p['HTTPSampler.use_keepalive'] !== 'false' ? 'checked' : ''}>
               <span>Use KeepAlive</span>
             </label>
           </div>
 
           <div>
             <label class="block text-xs font-semibold text-[var(--text-muted)] mb-1">Body Data (POST Payload):</label>
-            <textarea id="prop-body-data" rows="5" placeholder="Payload / JSON Text..." class="field font-mono text-xs focus:border-sky-500">${escapeHtml(p['body_text'] || '')}</textarea>
+            <textarea id="prop-body-data" rows="5" placeholder="Payload / JSON Text..." class="field font-mono text-xs focus-tone-info-bd">${escapeHtml(p['body_text'] || '')}</textarea>
           </div>
         </div>
       `;
@@ -421,7 +414,7 @@ function renderSpecificPropsHtml(node) {
     case 'ThreadGroup':
       return `
         <div class="space-y-4 pt-2 border-t border-[var(--border-color)]">
-          <div class="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5">
+          <div class="text-xs font-bold uppercase tracking-wider tone-success-fg flex items-center gap-1.5">
             <i data-lucide="users" class="w-4 h-4"></i>
             <span>Thread Eigenschaften (Lastprofil)</span>
           </div>
@@ -458,19 +451,19 @@ function renderSpecificPropsHtml(node) {
     case 'TransactionController':
       return `
         <div class="space-y-4 pt-2 border-t border-[var(--border-color)]">
-          <div class="text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+          <div class="text-xs font-bold uppercase tracking-wider tone-warning-fg flex items-center gap-1.5">
             <i data-lucide="folder-git-2" class="w-4 h-4"></i>
             <span>Transaktions-Optionen</span>
           </div>
 
           <div class="space-y-2 text-xs">
             <label class="flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" id="prop-TransactionController-parent" class="rounded text-amber-600" ${p['TransactionController.parent'] !== 'false' ? 'checked' : ''}>
+              <input type="checkbox" id="prop-TransactionController-parent" class="rounded tone-warning-fg" ${p['TransactionController.parent'] !== 'false' ? 'checked' : ''}>
               <span><strong>Generate parent sample</strong> (Aggregierte Gesamtdauer als Haupt-Sample erfassen)</span>
             </label>
 
             <label class="flex items-center gap-2 cursor-pointer">
-              <input type="checkbox" id="prop-TransactionController-includeTimers" class="rounded text-amber-600" ${p['TransactionController.includeTimers'] === 'true' ? 'checked' : ''}>
+              <input type="checkbox" id="prop-TransactionController-includeTimers" class="rounded tone-warning-fg" ${p['TransactionController.includeTimers'] === 'true' ? 'checked' : ''}>
               <span><strong>Include duration of timer</strong> (Denkzeiten in die gemessene Transaktionsdauer einrechnen)</span>
             </label>
           </div>
@@ -480,7 +473,7 @@ function renderSpecificPropsHtml(node) {
     case 'ConstantTimer':
       return `
         <div class="space-y-4 pt-2 border-t border-[var(--border-color)]">
-          <div class="text-xs font-bold uppercase tracking-wider text-yellow-400 flex items-center gap-1.5">
+          <div class="text-xs font-bold uppercase tracking-wider tone-warning-fg flex items-center gap-1.5">
             <i data-lucide="clock" class="w-4 h-4"></i>
             <span>Denkzeit-Konfiguration</span>
           </div>
@@ -498,7 +491,7 @@ function renderSpecificPropsHtml(node) {
     case 'ResponseAssertion':
       return `
         <div class="space-y-4 pt-2 border-t border-[var(--border-color)]">
-          <div class="text-xs font-bold uppercase tracking-wider text-green-400 flex items-center gap-1.5">
+          <div class="text-xs font-bold uppercase tracking-wider tone-success-fg flex items-center gap-1.5">
             <i data-lucide="check-circle-2" class="w-4 h-4"></i>
             <span>Assertion Regeln</span>
           </div>
@@ -524,7 +517,7 @@ function renderSpecificPropsHtml(node) {
     case 'RegexExtractor':
       return `
         <div class="space-y-4 pt-2 border-t border-[var(--border-color)]">
-          <div class="text-xs font-bold uppercase tracking-wider text-pink-400 flex items-center gap-1.5">
+          <div class="text-xs font-bold uppercase tracking-wider tone-accent-fg flex items-center gap-1.5">
             <i data-lucide="regex" class="w-4 h-4"></i>
             <span>Regulärer Ausdruck Extraktor (Korrelation)</span>
           </div>
@@ -565,11 +558,11 @@ function renderSpecificPropsHtml(node) {
       return `
         <div class="space-y-4 pt-2 border-t border-[var(--border-color)]">
           <div class="flex items-center justify-between">
-            <div class="text-xs font-bold uppercase tracking-wider text-indigo-400 flex items-center gap-1.5">
+            <div class="text-xs font-bold uppercase tracking-wider tone-primary-fg flex items-center gap-1.5">
               <i data-lucide="sliders" class="w-4 h-4"></i>
               <span>HTTP Header Tabelle</span>
             </div>
-            <button id="btn-add-header-row" class="btn btn-secondary btn-xs flex items-center gap-1 text-indigo-400">
+            <button id="btn-add-header-row" class="btn btn-secondary btn-xs flex items-center gap-1 tone-primary-fg">
               <i data-lucide="plus" class="w-3 h-3"></i>
               <span>Header hinzufügen</span>
             </button>
@@ -598,7 +591,7 @@ function renderSpecificPropsHtml(node) {
                       <input type="text" class="header-value-input field font-mono" value="${escapeHtml(h.value)}" placeholder="z.B. Bearer ...">
                     </td>
                     <td class="p-1 text-center">
-                      <button class="btn-remove-header-row p-1 text-rose-400 hover:text-rose-300" data-row-idx="${i}">
+                      <button class="btn-remove-header-row p-1 tone-danger-fg hover-tone-danger-fg" data-row-idx="${i}">
                         <i data-lucide="trash-2" class="w-3 h-3"></i>
                       </button>
                     </td>
@@ -613,13 +606,13 @@ function renderSpecificPropsHtml(node) {
     case 'CookieManager':
       return `
         <div class="space-y-4 pt-2 border-t border-[var(--border-color)]">
-          <div class="text-xs font-bold uppercase tracking-wider text-orange-400 flex items-center gap-1.5">
+          <div class="text-xs font-bold uppercase tracking-wider tone-warning-fg flex items-center gap-1.5">
             <i data-lucide="cookie" class="w-4 h-4"></i>
             <span>Cookie Manager Optionen</span>
           </div>
 
           <label class="flex items-center gap-2 text-xs cursor-pointer">
-            <input type="checkbox" id="prop-CookieManager-clearEachIteration" class="rounded text-orange-600" ${p['CookieManager.clearEachIteration'] !== 'false' ? 'checked' : ''}>
+            <input type="checkbox" id="prop-CookieManager-clearEachIteration" class="rounded tone-warning-fg" ${p['CookieManager.clearEachIteration'] !== 'false' ? 'checked' : ''}>
             <span><strong>Clear cookies each iteration</strong> (Cookies bei jeder VU-Iteration neu initialisieren)</span>
           </label>
         </div>
@@ -628,7 +621,7 @@ function renderSpecificPropsHtml(node) {
     case 'TestPlan':
       return `
         <div class="space-y-3 pt-2 border-t border-[var(--border-color)] text-xs text-[var(--text-muted)]">
-          <div class="text-xs font-bold uppercase tracking-wider text-purple-400 flex items-center gap-1.5">
+          <div class="text-xs font-bold uppercase tracking-wider tone-accent-fg flex items-center gap-1.5">
             <i data-lucide="book-open" class="w-4 h-4"></i>
             <span>Test Plan Wurzel</span>
           </div>
@@ -664,19 +657,19 @@ export function renderJMeterTreeViewTemplate({
               type="text" 
               placeholder="Elemente suchen..." 
               value="${safeSearch}"
-              class="w-full pl-8 pr-2 py-1 text-xs bg-[var(--bg-app)] border border-[var(--border-color)] rounded text-[var(--text-main)] placeholder-[var(--text-muted)] focus:outline-none focus:border-amber-500"
+              class="w-full pl-8 pr-2 py-1 text-xs bg-[var(--bg-app)] border border-[var(--border-color)] rounded text-[var(--text-main)] placeholder-[var(--text-muted)] focus:outline-none focus-tone-warning-bd"
             />
           </div>
 
           <div class="flex items-center space-x-0.5 shrink-0">
             <!-- KNOTEN VERSCHIEBEN ACTIONS -->
-            <button id="btn-jmx-tree-move-up" class="btn btn-icon btn-xs ${selectedNode && selectedNode.tag !== 'TestPlan' ? 'text-[var(--text-main)] hover:bg-[var(--bg-hover)] hover:text-amber-400' : 'text-[var(--text-muted)] opacity-35 cursor-not-allowed'}" title="Ausgewähltes Element nach oben verschieben (Alt+↑)" ${!selectedNode || selectedNode.tag === 'TestPlan' ? 'disabled' : ''}>
+            <button id="btn-jmx-tree-move-up" class="btn btn-icon btn-xs ${selectedNode && selectedNode.tag !== 'TestPlan' ? 'text-[var(--text-main)] hover:bg-[var(--bg-hover)] hover-tone-warning-fg' : 'text-[var(--text-muted)] opacity-35 cursor-not-allowed'}" title="Ausgewähltes Element nach oben verschieben (Alt+↑)" ${!selectedNode || selectedNode.tag === 'TestPlan' ? 'disabled' : ''}>
               <i data-lucide="arrow-up" class="w-3.5 h-3.5"></i>
             </button>
-            <button id="btn-jmx-tree-move-down" class="btn btn-icon btn-xs ${selectedNode && selectedNode.tag !== 'TestPlan' ? 'text-[var(--text-main)] hover:bg-[var(--bg-hover)] hover:text-amber-400' : 'text-[var(--text-muted)] opacity-35 cursor-not-allowed'}" title="Ausgewähltes Element nach unten verschieben (Alt+↓)" ${!selectedNode || selectedNode.tag === 'TestPlan' ? 'disabled' : ''}>
+            <button id="btn-jmx-tree-move-down" class="btn btn-icon btn-xs ${selectedNode && selectedNode.tag !== 'TestPlan' ? 'text-[var(--text-main)] hover:bg-[var(--bg-hover)] hover-tone-warning-fg' : 'text-[var(--text-muted)] opacity-35 cursor-not-allowed'}" title="Ausgewähltes Element nach unten verschieben (Alt+↓)" ${!selectedNode || selectedNode.tag === 'TestPlan' ? 'disabled' : ''}>
               <i data-lucide="arrow-down" class="w-3.5 h-3.5"></i>
             </button>
-            <button id="btn-jmx-tree-delete" class="btn btn-icon btn-xs ${selectedNode && selectedNode.tag !== 'TestPlan' ? 'text-rose-400 hover:bg-rose-500/15' : 'text-[var(--text-muted)] opacity-35 cursor-not-allowed'}" title="Ausgewähltes Element löschen (Entf)" ${!selectedNode || selectedNode.tag === 'TestPlan' ? 'disabled' : ''}>
+            <button id="btn-jmx-tree-delete" class="btn btn-icon btn-xs ${selectedNode && selectedNode.tag !== 'TestPlan' ? 'tone-danger-fg hover-tone-danger-bg-strong' : 'text-[var(--text-muted)] opacity-35 cursor-not-allowed'}" title="Ausgewähltes Element löschen (Entf)" ${!selectedNode || selectedNode.tag === 'TestPlan' ? 'disabled' : ''}>
               <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
             </button>
 
@@ -702,7 +695,7 @@ export function renderJMeterTreeViewTemplate({
       </div>
 
       <!-- 2. SPLITTER ZWISCHEN BAUM UND EIGENSCHAFTEN -->
-      <div id="jmeter-tree-splitter" class="w-1.5 bg-[var(--border-color)] hover:bg-amber-500 cursor-ew-resize shrink-0 transition-colors z-10" title="Ziehen zum Anpassen der Baum-Breite"></div>
+      <div id="jmeter-tree-splitter" class="w-1.5 bg-[var(--border-color)] hover-tone-warning-solid cursor-ew-resize shrink-0 transition-colors z-10" title="Ziehen zum Anpassen der Baum-Breite"></div>
 
       <!-- 3. RECHTER EIGENSCHAFTEN BEREICH -->
       <div class="flex-1 min-w-0 h-full overflow-hidden bg-[var(--bg-app)]" id="jmeter-properties-container">

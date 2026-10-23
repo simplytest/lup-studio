@@ -4,15 +4,7 @@
  * Strikte Clean-Code-Trennung: Reines Markup mit escapeHtml, keinerlei DOM-Zugriff oder Event-Listener.
  */
 
-export function escapeHtml(str) {
-  if (str === null || str === undefined) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;');
-}
+import { escapeHtml } from '../../utils/html.js';
 
 /**
  * Linker Sidebar Tree View für Kategorien
@@ -27,7 +19,7 @@ export function renderSettingsSidebarTemplate({ activeCategory, userCount, sessi
       <!-- SIDEBAR HEADER (farblich neutral, etwas dunkler gemäß AGENTS.md Rule 4.1) -->
       <div class="h-9 px-3.5 flex items-center justify-between border-b border-[var(--border-color)] bg-[var(--bg-darkest)] shrink-0">
         <div class="flex items-center space-x-2">
-          <i data-lucide="settings" class="w-4 h-4 text-slate-400"></i>
+          <i data-lucide="settings" class="w-4 h-4 tone-neutral-fg"></i>
           <span class="font-bold text-[var(--text-main)] uppercase tracking-wider text-[11px]">Einstellungen</span>
         </div>
         <button id="btn-settings-refresh-sidebar" class="btn btn-icon p-1 hover:text-[var(--text-main)] text-[var(--text-muted)]" title="Neu laden">
@@ -47,24 +39,24 @@ export function renderSettingsSidebarTemplate({ activeCategory, userCount, sessi
           </div>
 
           <div class="space-y-0.5 mt-0.5 pl-1 ${isSecurityCollapsed ? 'hidden' : ''}">
-            <button class="settings-nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition ${activeCategory === 'users' ? 'bg-indigo-500/15 text-indigo-400 font-semibold' : 'text-[var(--text-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]'}" data-category="users">
+            <button class="settings-nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition ${activeCategory === 'users' ? 'tone-primary-bg-strong tone-primary-fg font-semibold' : 'text-[var(--text-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]'}" data-category="users">
               <div class="flex items-center space-x-2 truncate">
-                <i data-lucide="users" class="w-3.5 h-3.5 shrink-0 ${activeCategory === 'users' ? 'text-indigo-400' : 'text-slate-400'}"></i>
+                <i data-lucide="users" class="w-3.5 h-3.5 shrink-0 ${activeCategory === 'users' ? 'tone-primary-fg' : 'tone-neutral-fg'}"></i>
                 <span class="truncate">Benutzerverwaltung</span>
               </div>
               ${userCount !== undefined ? `<span class="badge badge-indigo text-[10px] px-1.5 py-0 rounded-full font-mono shrink-0">${userCount}</span>` : ''}
             </button>
 
-            <button class="settings-nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition ${activeCategory === 'profile' ? 'bg-indigo-500/15 text-indigo-400 font-semibold' : 'text-[var(--text-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]'}" data-category="profile">
+            <button class="settings-nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition ${activeCategory === 'profile' ? 'tone-primary-bg-strong tone-primary-fg font-semibold' : 'text-[var(--text-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]'}" data-category="profile">
               <div class="flex items-center space-x-2 truncate">
-                <i data-lucide="user-check" class="w-3.5 h-3.5 shrink-0 ${activeCategory === 'profile' ? 'text-indigo-400' : 'text-slate-400'}"></i>
+                <i data-lucide="user-check" class="w-3.5 h-3.5 shrink-0 ${activeCategory === 'profile' ? 'tone-primary-fg' : 'tone-neutral-fg'}"></i>
                 <span class="truncate">Mein Profil &amp; Konto</span>
               </div>
             </button>
 
-            <button class="settings-nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition ${activeCategory === 'sessions' ? 'bg-indigo-500/15 text-indigo-400 font-semibold' : 'text-[var(--text-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]'}" data-category="sessions">
+            <button class="settings-nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition ${activeCategory === 'sessions' ? 'tone-primary-bg-strong tone-primary-fg font-semibold' : 'text-[var(--text-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]'}" data-category="sessions">
               <div class="flex items-center space-x-2 truncate">
-                <i data-lucide="shield-check" class="w-3.5 h-3.5 shrink-0 ${activeCategory === 'sessions' ? 'text-indigo-400' : 'text-slate-400'}"></i>
+                <i data-lucide="shield-check" class="w-3.5 h-3.5 shrink-0 ${activeCategory === 'sessions' ? 'tone-primary-fg' : 'tone-neutral-fg'}"></i>
                 <span class="truncate">Aktive Sitzungen</span>
               </div>
               ${sessionCount !== undefined ? `<span class="badge badge-slate text-[10px] px-1.5 py-0 rounded-full font-mono shrink-0">${sessionCount}</span>` : ''}
@@ -82,23 +74,23 @@ export function renderSettingsSidebarTemplate({ activeCategory, userCount, sessi
           </div>
 
           <div class="space-y-0.5 mt-0.5 pl-1 ${isSystemCollapsed ? 'hidden' : ''}">
-            <button class="settings-nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition ${activeCategory === 'appearance' ? 'bg-indigo-500/15 text-indigo-400 font-semibold' : 'text-[var(--text-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]'}" data-category="appearance">
+            <button class="settings-nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition ${activeCategory === 'appearance' ? 'tone-primary-bg-strong tone-primary-fg font-semibold' : 'text-[var(--text-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]'}" data-category="appearance">
               <div class="flex items-center space-x-2 truncate">
-                <i data-lucide="palette" class="w-3.5 h-3.5 shrink-0 ${activeCategory === 'appearance' ? 'text-indigo-400' : 'text-slate-400'}"></i>
+                <i data-lucide="palette" class="w-3.5 h-3.5 shrink-0 ${activeCategory === 'appearance' ? 'tone-primary-fg' : 'tone-neutral-fg'}"></i>
                 <span class="truncate">Design &amp; Theme</span>
               </div>
             </button>
 
-            <button class="settings-nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition ${activeCategory === 'engines' ? 'bg-indigo-500/15 text-indigo-400 font-semibold' : 'text-[var(--text-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]'}" data-category="engines">
+            <button class="settings-nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition ${activeCategory === 'engines' ? 'tone-primary-bg-strong tone-primary-fg font-semibold' : 'text-[var(--text-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]'}" data-category="engines">
               <div class="flex items-center space-x-2 truncate">
-                <i data-lucide="cpu" class="w-3.5 h-3.5 shrink-0 ${activeCategory === 'engines' ? 'text-indigo-400' : 'text-slate-400'}"></i>
+                <i data-lucide="cpu" class="w-3.5 h-3.5 shrink-0 ${activeCategory === 'engines' ? 'tone-primary-fg' : 'tone-neutral-fg'}"></i>
                 <span class="truncate">Lasttest-Engines</span>
               </div>
             </button>
 
-            <button class="settings-nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition ${activeCategory === 'recording' ? 'bg-indigo-500/15 text-indigo-400 font-semibold' : 'text-[var(--text-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]'}" data-category="recording">
+            <button class="settings-nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition ${activeCategory === 'recording' ? 'tone-primary-bg-strong tone-primary-fg font-semibold' : 'text-[var(--text-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]'}" data-category="recording">
               <div class="flex items-center space-x-2 truncate">
-                <i data-lucide="video" class="w-3.5 h-3.5 shrink-0 ${activeCategory === 'recording' ? 'text-indigo-400' : 'text-slate-400'}"></i>
+                <i data-lucide="video" class="w-3.5 h-3.5 shrink-0 ${activeCategory === 'recording' ? 'tone-primary-fg' : 'tone-neutral-fg'}"></i>
                 <span class="truncate">HAR &amp; Aufzeichnung</span>
               </div>
             </button>
@@ -115,9 +107,9 @@ export function renderSettingsSidebarTemplate({ activeCategory, userCount, sessi
           </div>
 
           <div class="space-y-0.5 mt-0.5 pl-1 ${isInfraCollapsed ? 'hidden' : ''}">
-            <button class="settings-nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition ${activeCategory === 'infrastructure' ? 'bg-indigo-500/15 text-indigo-400 font-semibold' : 'text-[var(--text-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]'}" data-category="infrastructure">
+            <button class="settings-nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition ${activeCategory === 'infrastructure' ? 'tone-primary-bg-strong tone-primary-fg font-semibold' : 'text-[var(--text-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]'}" data-category="infrastructure">
               <div class="flex items-center space-x-2 truncate">
-                <i data-lucide="server" class="w-3.5 h-3.5 shrink-0 ${activeCategory === 'infrastructure' ? 'text-indigo-400' : 'text-slate-400'}"></i>
+                <i data-lucide="server" class="w-3.5 h-3.5 shrink-0 ${activeCategory === 'infrastructure' ? 'tone-primary-fg' : 'tone-neutral-fg'}"></i>
                 <span class="truncate">Dienste &amp; Cluster</span>
               </div>
             </button>
@@ -132,6 +124,32 @@ export function renderSettingsSidebarTemplate({ activeCategory, userCount, sessi
           <span class="font-mono">v2.0.0</span>
         </div>
       </div>
+    </div>
+  `;
+}
+
+/**
+ * Äußeres Layout des Arbeitsbereichs: Editor (Mitte) plus optionaler Inspector (rechts).
+ * Haupt- und Inspector-Markup sind absichtlich bereits gerenderte HTML-Strings und werden
+ * daher nicht erneut escaped (kein escapeHtml).
+ */
+export function renderSettingsLayoutTemplate({
+  mainMarkup = '',
+  inspectorMarkup = '',
+  isInspectorOpen = false,
+  inspectorWidth = 280
+}) {
+  return `
+    <div class="h-full flex overflow-hidden">
+      <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
+        ${mainMarkup}
+      </div>
+      ${isInspectorOpen ? `
+        <div id="settings-inspector-splitter" class="w-1 cursor-col-resize hover-tone-primary-bg-strong transition-colors shrink-0 bg-[var(--border-color)]"></div>
+        <div id="settings-inspector-panel" class="shrink-0 overflow-hidden" style="width: ${escapeHtml(inspectorWidth)}px;">
+          ${inspectorMarkup}
+        </div>
+      ` : ''}
     </div>
   `;
 }
@@ -168,7 +186,7 @@ export function renderSettingsMainTemplate({ activeCategory, state, currentUser 
           <div class="text-[10px] text-[var(--text-muted)] uppercase tracking-wider font-semibold">
             ${breadcrumbs[activeCategory] || 'Einstellungen'}
           </div>
-          <span class="text-slate-600">/</span>
+          <span class="tone-neutral-fg-subtle">/</span>
           <h2 class="text-xs font-bold text-[var(--text-main)]">${escapeHtml(titles[activeCategory] || 'Konfiguration')}</h2>
         </div>
 
@@ -190,8 +208,8 @@ export function renderSettingsMainTemplate({ activeCategory, state, currentUser 
       ${state.notification ? `
         <div class="shrink-0 mx-4 mt-3 p-2.5 rounded border text-xs flex items-center justify-between ${
           state.notification.type === 'success' 
-            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400' 
-            : 'bg-rose-500/10 border-rose-500/30 text-rose-400'
+            ? 'tone-success-bg tone-success-bd tone-success-fg' 
+            : 'tone-danger-bg tone-danger-bd tone-danger-fg'
         }">
           <div class="flex items-center space-x-2">
             <i data-lucide="${state.notification.type === 'success' ? 'check-circle' : 'alert-triangle'}" class="w-4 h-4"></i>
@@ -312,7 +330,7 @@ export function renderUsersEditor(state) {
                 <tr class="hover:bg-[var(--bg-hover)] transition group">
                   <td class="py-2.5 px-3.5">
                     <div class="flex items-center space-x-2.5">
-                      <div class="w-7 h-7 rounded-full bg-indigo-500/20 text-indigo-400 flex items-center justify-center font-bold text-[11px] border border-indigo-500/30 shrink-0">
+                      <div class="w-7 h-7 rounded-full tone-primary-bg-strong tone-primary-fg flex items-center justify-center font-bold text-[11px] border tone-primary-bd shrink-0">
                         ${escapeHtml(initials)}
                       </div>
                       <div class="min-w-0">
@@ -342,13 +360,13 @@ export function renderUsersEditor(state) {
                   </td>
                   <td class="py-2.5 px-3.5 text-right">
                     <div class="flex items-center justify-end space-x-1">
-                      <button class="btn btn-icon p-1 hover:text-indigo-400 btn-edit-user" data-user-id="${escapeHtml(user.id)}" title="Benutzer bearbeiten">
+                      <button class="btn btn-icon p-1 hover-tone-primary-fg btn-edit-user" data-user-id="${escapeHtml(user.id)}" title="Benutzer bearbeiten">
                         <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
                       </button>
-                      <button class="btn btn-icon p-1 hover:text-amber-400 btn-reset-password" data-user-id="${escapeHtml(user.id)}" title="Passwort neu setzen">
+                      <button class="btn btn-icon p-1 hover-tone-warning-fg btn-reset-password" data-user-id="${escapeHtml(user.id)}" title="Passwort neu setzen">
                         <i data-lucide="key" class="w-3.5 h-3.5"></i>
                       </button>
-                      <button class="btn btn-icon p-1 hover:text-rose-400 btn-delete-user" data-user-id="${escapeHtml(user.id)}" data-user-name="${escapeHtml(user.name)}" ${isCurrentUser ? 'disabled opacity-30 cursor-not-allowed' : ''} title="${isCurrentUser ? 'Eigenes Konto kann nicht gelöscht werden' : 'Benutzer löschen'}">
+                      <button class="btn btn-icon p-1 hover-tone-danger-fg btn-delete-user" data-user-id="${escapeHtml(user.id)}" data-user-name="${escapeHtml(user.name)}" ${isCurrentUser ? 'disabled opacity-30 cursor-not-allowed' : ''} title="${isCurrentUser ? 'Eigenes Konto kann nicht gelöscht werden' : 'Benutzer löschen'}">
                         <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                       </button>
                     </div>
@@ -371,10 +389,10 @@ function renderUserForm(state) {
   const formData = state.userFormData || {};
 
   return `
-    <div class="p-4 rounded-lg border border-indigo-500/30 bg-indigo-500/5 space-y-4 mb-4">
-      <div class="flex items-center justify-between border-b border-indigo-500/20 pb-2">
+    <div class="p-4 rounded-lg border tone-primary-bd tone-primary-bg space-y-4 mb-4">
+      <div class="flex items-center justify-between border-b tone-primary-bd pb-2">
         <div class="flex items-center space-x-2">
-          <i data-lucide="${isEdit ? 'user-cog' : 'user-plus'}" class="w-4 h-4 text-indigo-400"></i>
+          <i data-lucide="${isEdit ? 'user-cog' : 'user-plus'}" class="w-4 h-4 tone-primary-fg"></i>
           <span class="font-bold text-xs text-[var(--text-main)]">
             ${isEdit ? `Benutzer bearbeiten: ${escapeHtml(state.editingUser.name)}` : 'Neuen Benutzer anlegen'}
           </span>
@@ -409,7 +427,7 @@ function renderUserForm(state) {
         </div>
       </div>
 
-      <div class="flex items-center justify-end space-x-2 pt-2 border-t border-indigo-500/20">
+      <div class="flex items-center justify-end space-x-2 pt-2 border-t tone-primary-bd">
         <button id="btn-cancel-user-form-bottom" class="btn btn-secondary btn-sm py-1.5 px-3">
           Abbrechen
         </button>
@@ -436,7 +454,7 @@ export function renderProfileEditor(state, currentUser) {
     <div class="max-w-2xl space-y-6">
       <div class="panel p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-4">
         <div class="flex items-center space-x-2 border-b border-[var(--border-color)] pb-3">
-          <i data-lucide="user" class="w-4 h-4 text-indigo-400"></i>
+          <i data-lucide="user" class="w-4 h-4 tone-primary-fg"></i>
           <h3 class="font-bold text-xs text-[var(--text-main)]">Persönliche Stammdaten</h3>
         </div>
 
@@ -469,7 +487,7 @@ export function renderProfileEditor(state, currentUser) {
       <!-- PASSWORT ÄNDERN -->
       <div class="panel p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-4">
         <div class="flex items-center space-x-2 border-b border-[var(--border-color)] pb-3">
-          <i data-lucide="key" class="w-4 h-4 text-amber-400"></i>
+          <i data-lucide="key" class="w-4 h-4 tone-warning-fg"></i>
           <h3 class="font-bold text-xs text-[var(--text-main)]">Passwort ändern</h3>
         </div>
 
@@ -572,19 +590,19 @@ export function renderAppearanceEditor(state) {
     <div class="max-w-2xl space-y-6">
       <div class="panel p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-4">
         <div class="flex items-center space-x-2 border-b border-[var(--border-color)] pb-3">
-          <i data-lucide="palette" class="w-4 h-4 text-indigo-400"></i>
+          <i data-lucide="palette" class="w-4 h-4 tone-primary-fg"></i>
           <h3 class="font-bold text-xs text-[var(--text-main)]">Farbschema &amp; Benutzeroberfläche</h3>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <!-- DARK THEME CARD -->
           <div id="card-theme-dark" class="theme-card p-4 rounded-lg border-2 cursor-pointer transition flex flex-col justify-between ${
-            isDark ? 'border-indigo-500 bg-indigo-500/10' : 'border-[var(--border-color)] hover:border-indigo-400/40 bg-[var(--bg-darkest)]'
+            isDark ? 'tone-primary-bd tone-primary-bg' : 'border-[var(--border-color)] hover-tone-primary-bd bg-[var(--bg-darkest)]'
           }">
             <div class="space-y-3">
               <div class="flex items-center justify-between">
                 <div class="flex items-center space-x-2">
-                  <i data-lucide="moon" class="w-5 h-5 text-indigo-400"></i>
+                  <i data-lucide="moon" class="w-5 h-5 tone-primary-fg"></i>
                   <span class="font-bold text-xs">Dunkel (Dark Mode)</span>
                 </div>
                 ${isDark ? '<span class="badge badge-indigo text-[10px] px-1.5 py-0 font-mono">Aktiv</span>' : ''}
@@ -602,12 +620,12 @@ export function renderAppearanceEditor(state) {
 
           <!-- LIGHT THEME CARD -->
           <div id="card-theme-light" class="theme-card p-4 rounded-lg border-2 cursor-pointer transition flex flex-col justify-between ${
-            !isDark ? 'border-indigo-500 bg-indigo-500/10' : 'border-[var(--border-color)] hover:border-indigo-400/40 bg-[var(--bg-subtle)]'
+            !isDark ? 'tone-primary-bd tone-primary-bg' : 'border-[var(--border-color)] hover-tone-primary-bd bg-[var(--bg-subtle)]'
           }">
             <div class="space-y-3">
               <div class="flex items-center justify-between">
                 <div class="flex items-center space-x-2">
-                  <i data-lucide="sun" class="w-5 h-5 text-amber-500"></i>
+                  <i data-lucide="sun" class="w-5 h-5 tone-warning-fg"></i>
                   <span class="font-bold text-xs">Hell (Light Mode)</span>
                 </div>
                 ${!isDark ? '<span class="badge badge-indigo text-[10px] px-1.5 py-0 font-mono">Aktiv</span>' : ''}
@@ -628,7 +646,7 @@ export function renderAppearanceEditor(state) {
       <!-- CODE-EDITOR SCHRIFTART & DYNAMISCHE SPLITTER -->
       <div class="panel p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-3">
         <div class="flex items-center space-x-2 border-b border-[var(--border-color)] pb-3">
-          <i data-lucide="layout" class="w-4 h-4 text-slate-400"></i>
+          <i data-lucide="layout" class="w-4 h-4 tone-neutral-fg"></i>
           <h3 class="font-bold text-xs text-[var(--text-main)]">Layout &amp; Stil-Richtlinien (AGENTS.md)</h3>
         </div>
         <ul class="text-[11px] text-[var(--text-subtle)] space-y-1.5 list-disc list-inside">
@@ -659,7 +677,7 @@ export function renderEnginesEditor(state) {
         <div class="panel p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-3">
           <div class="flex items-center justify-between">
             <div class="flex items-center space-x-2">
-              <i data-lucide="zap" class="w-4 h-4 text-purple-400"></i>
+              <i data-lucide="zap" class="w-4 h-4 tone-accent-fg"></i>
               <h4 class="font-bold text-xs text-[var(--text-main)]">Grafana k6 Engine</h4>
             </div>
             <span class="badge ${k6.installed ? 'badge-emerald' : 'badge-amber'} text-[10px] font-mono px-2 py-0.5">
@@ -677,7 +695,7 @@ export function renderEnginesEditor(state) {
         <div class="panel p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-3">
           <div class="flex items-center justify-between">
             <div class="flex items-center space-x-2">
-              <i data-lucide="cpu" class="w-4 h-4 text-red-400"></i>
+              <i data-lucide="cpu" class="w-4 h-4 tone-danger-fg"></i>
               <h4 class="font-bold text-xs text-[var(--text-main)]">Apache JMeter Engine</h4>
             </div>
             <span class="badge ${jmeter.installed ? 'badge-emerald' : 'badge-amber'} text-[10px] font-mono px-2 py-0.5">
@@ -695,7 +713,7 @@ export function renderEnginesEditor(state) {
       <!-- ENGINE KONFIGURATION -->
       <div class="panel p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-4">
         <div class="flex items-center space-x-2 border-b border-[var(--border-color)] pb-3">
-          <i data-lucide="sliders" class="w-4 h-4 text-indigo-400"></i>
+          <i data-lucide="sliders" class="w-4 h-4 tone-primary-fg"></i>
           <h3 class="font-bold text-xs text-[var(--text-main)]">Standardwerte für neue Projekte &amp; Testläufe</h3>
         </div>
 
@@ -719,7 +737,7 @@ export function renderEnginesEditor(state) {
       <!-- RESSOURCEN-GEWICHTUNG & KAPAZITÄTSKALKULATION -->
       <div class="panel p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-4">
         <div class="flex items-center space-x-2 border-b border-[var(--border-color)] pb-3">
-          <i data-lucide="scale" class="w-4 h-4 text-emerald-400"></i>
+          <i data-lucide="scale" class="w-4 h-4 tone-success-fg"></i>
           <div>
             <h3 class="font-bold text-xs text-[var(--text-main)]">Ressourcen-Gewichtung &amp; Kapazitätskalkulation</h3>
             <p class="text-[10px] text-[var(--text-muted)]">Konfigurierbare Parameter zur Berechnung von RAM/CPU-Bedarf und Testdaten-Pacing im Lasttest-Szenario.</p>
@@ -730,7 +748,7 @@ export function renderEnginesEditor(state) {
           <!-- k6 Gewichtung -->
           <div class="p-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] space-y-2.5">
             <div class="flex items-center space-x-2">
-              <i data-lucide="zap" class="w-3.5 h-3.5 text-purple-400"></i>
+              <i data-lucide="zap" class="w-3.5 h-3.5 tone-accent-fg"></i>
               <span class="font-bold text-[11px] text-[var(--text-main)]">k6 Engine Ressourcen-Gewichtung</span>
             </div>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -756,7 +774,7 @@ export function renderEnginesEditor(state) {
           <!-- JMeter Gewichtung -->
           <div class="p-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)] space-y-2.5">
             <div class="flex items-center space-x-2">
-              <i data-lucide="cpu" class="w-3.5 h-3.5 text-red-400"></i>
+              <i data-lucide="cpu" class="w-3.5 h-3.5 tone-danger-fg"></i>
               <span class="font-bold text-[11px] text-[var(--text-main)]">JMeter Engine Ressourcen-Gewichtung</span>
             </div>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -820,13 +838,13 @@ export function renderRecordingEditor(state) {
     <div class="max-w-2xl space-y-6">
       <div class="panel p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-4">
         <div class="flex items-center space-x-2 border-b border-[var(--border-color)] pb-3">
-          <i data-lucide="video" class="w-4 h-4 text-indigo-400"></i>
+          <i data-lucide="video" class="w-4 h-4 tone-primary-fg"></i>
           <h3 class="font-bold text-xs text-[var(--text-main)]">Aufzeichnung &amp; Proxy-Einstellungen</h3>
         </div>
 
         <div class="space-y-4 text-xs">
           <label class="flex items-start space-x-3 cursor-pointer p-3 rounded border border-[var(--border-color)] hover:bg-[var(--bg-hover)] transition">
-            <input type="checkbox" id="check-show-har-guide" ${rec.showHarGuide ? 'checked' : ''} class="mt-0.5 rounded text-indigo-600 focus:ring-0">
+            <input type="checkbox" id="check-show-har-guide" ${rec.showHarGuide ? 'checked' : ''} class="mt-0.5 rounded tone-primary-fg focus:ring-0">
             <div>
               <span class="font-semibold block text-[var(--text-main)]">HAR-Leitfaden im Aufzeichnungsfenster anzeigen</span>
               <span class="text-[11px] text-[var(--text-muted)] block mt-0.5">Erklärt Einsteigern die Chrome/Edge F12 Netzwerk-Aufzeichnung und den HAR-Export.</span>
@@ -834,7 +852,7 @@ export function renderRecordingEditor(state) {
           </label>
 
           <label class="flex items-start space-x-3 cursor-pointer p-3 rounded border border-[var(--border-color)] hover:bg-[var(--bg-hover)] transition">
-            <input type="checkbox" id="check-auto-save" ${rec.autoSave ? 'checked' : ''} class="mt-0.5 rounded text-indigo-600 focus:ring-0">
+            <input type="checkbox" id="check-auto-save" ${rec.autoSave ? 'checked' : ''} class="mt-0.5 rounded tone-primary-fg focus:ring-0">
             <div>
               <span class="font-semibold block text-[var(--text-main)]">Automatisches Speichern vor Probelauf</span>
               <span class="text-[11px] text-[var(--text-muted)] block mt-0.5">Speichert offene Änderungen im Monaco Editor automatisch vor dem Starten eines k6/JMeter Laufs.</span>
@@ -885,7 +903,7 @@ export function renderInfrastructureEditor(state) {
         <div class="p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-3">
           <div class="flex items-center justify-between">
             <div class="flex items-center space-x-2">
-              <i data-lucide="database" class="w-4 h-4 text-blue-400"></i>
+              <i data-lucide="database" class="w-4 h-4 tone-info-fg"></i>
               <span class="font-bold text-xs text-[var(--text-main)]">PostgreSQL (Single Point of Truth)</span>
             </div>
             <span class="badge ${pg.connected ? 'badge-emerald' : 'badge-rose'} text-[10px] font-mono px-2 py-0.5">
@@ -895,11 +913,11 @@ export function renderInfrastructureEditor(state) {
           <div class="text-[11px] space-y-1 text-[var(--text-subtle)] font-mono">
             <div>Ziel: ${escapeHtml(pg.target)}</div>
             ${pg.connected ? `
-              <div class="text-emerald-400 flex items-center gap-1">
+              <div class="tone-success-fg flex items-center gap-1">
                 <i data-lucide="check" class="w-3 h-3"></i> Latenz: ${pg.latency_ms} ms
               </div>
             ` : `
-              <div class="text-rose-400 text-[10px] mt-1">
+              <div class="tone-danger-fg text-[10px] mt-1">
                 Fehler: ${escapeHtml(pg.error || 'Port 5434 Connection refused. Bitte Docker/OrbStack starten: docker compose up -d')}
               </div>
             `}
@@ -910,7 +928,7 @@ export function renderInfrastructureEditor(state) {
         <div class="p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-3">
           <div class="flex items-center justify-between">
             <div class="flex items-center space-x-2">
-              <i data-lucide="server" class="w-4 h-4 text-rose-400"></i>
+              <i data-lucide="server" class="w-4 h-4 tone-danger-fg"></i>
               <span class="font-bold text-xs text-[var(--text-main)]">Redis Master (:6382 AOF)</span>
             </div>
             <span class="badge ${(infra.redis_master?.connected ?? redis.connected) ? 'badge-emerald' : 'badge-rose'} text-[10px] font-mono px-2 py-0.5">
@@ -920,11 +938,11 @@ export function renderInfrastructureEditor(state) {
           <div class="text-[11px] space-y-1 text-[var(--text-subtle)] font-mono">
             <div>Ziel: ${escapeHtml(infra.redis_master?.target || 'Redis Master (:6382 AOF)')}</div>
             ${(infra.redis_master?.connected ?? redis.connected) ? `
-              <div class="text-emerald-400 flex items-center gap-1">
+              <div class="tone-success-fg flex items-center gap-1">
                 <i data-lucide="check" class="w-3 h-3"></i> Latenz: ${infra.redis_master?.latency_ms ?? redis.latency_ms} ms
               </div>
             ` : `
-              <div class="text-rose-400 text-[10px] mt-1">
+              <div class="tone-danger-fg text-[10px] mt-1">
                 ${escapeHtml(infra.redis_master?.error || 'Port 6382 nicht erreichbar.')}
               </div>
             `}
@@ -935,7 +953,7 @@ export function renderInfrastructureEditor(state) {
         <div class="p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-3">
           <div class="flex items-center justify-between">
             <div class="flex items-center space-x-2">
-              <i data-lucide="database" class="w-4 h-4 text-amber-400"></i>
+              <i data-lucide="database" class="w-4 h-4 tone-warning-fg"></i>
               <span class="font-bold text-xs text-[var(--text-main)]">Redis Prod (:6380 Runtime)</span>
             </div>
             <span class="badge ${(infra.redis_prod?.connected ?? redis.connected) ? 'badge-emerald' : 'badge-rose'} text-[10px] font-mono px-2 py-0.5">
@@ -945,11 +963,11 @@ export function renderInfrastructureEditor(state) {
           <div class="text-[11px] space-y-1 text-[var(--text-subtle)] font-mono">
             <div>Ziel: ${escapeHtml(infra.redis_prod?.target || 'Redis Prod (:6380 Runtime)')}</div>
             ${(infra.redis_prod?.connected ?? redis.connected) ? `
-              <div class="text-emerald-400 flex items-center gap-1">
+              <div class="tone-success-fg flex items-center gap-1">
                 <i data-lucide="check" class="w-3 h-3"></i> Latenz: ${infra.redis_prod?.latency_ms ?? redis.latency_ms} ms
               </div>
             ` : `
-              <div class="text-rose-400 text-[10px] mt-1">
+              <div class="tone-danger-fg text-[10px] mt-1">
                 ${escapeHtml(infra.redis_prod?.error || 'Port 6380 nicht erreichbar.')}
               </div>
             `}
@@ -959,14 +977,14 @@ export function renderInfrastructureEditor(state) {
 
       <!-- DOCKER START HILFE -->
       <div class="p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-darkest)] space-y-2">
-        <div class="flex items-center space-x-2 text-indigo-400 text-xs font-bold">
+        <div class="flex items-center space-x-2 tone-primary-fg text-xs font-bold">
           <i data-lucide="terminal" class="w-4 h-4"></i>
           <span>Container-Infrastruktur starten</span>
         </div>
         <p class="text-[11px] text-[var(--text-muted)]">
           Falls PostgreSQL oder Redis als offline angezeigt werden, starten Sie OrbStack / Docker und führen Sie folgenden Befehl im Projektverzeichnis aus:
         </p>
-        <pre class="p-2 rounded bg-black/40 text-[11px] font-mono text-emerald-400 select-all">docker compose up -d</pre>
+        <pre class="p-2 rounded bg-black/40 text-[11px] font-mono tone-success-fg select-all">docker compose up -d</pre>
       </div>
     </div>
   `;
@@ -1050,7 +1068,7 @@ export function renderSettingsInspectorTemplate({ activeCategory, state }) {
       <!-- HEADER RECHTS (farblich neutral, etwas dunkler gemäß AGENTS.md Rule 4.1) -->
       <div class="h-9 px-3.5 flex items-center justify-between border-b border-[var(--border-color)] bg-[var(--bg-darkest)] shrink-0">
         <div class="flex items-center space-x-2">
-          <i data-lucide="${currentDoc.icon}" class="w-3.5 h-3.5 text-indigo-400"></i>
+          <i data-lucide="${currentDoc.icon}" class="w-3.5 h-3.5 tone-primary-fg"></i>
           <span class="font-bold text-[var(--text-main)] uppercase tracking-wider text-[11px]">${escapeHtml(currentDoc.title)}</span>
         </div>
       </div>
@@ -1059,7 +1077,7 @@ export function renderSettingsInspectorTemplate({ activeCategory, state }) {
       <div class="flex-1 overflow-y-auto p-4 space-y-4">
         <div class="p-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-2">
           <h4 class="font-semibold text-xs text-[var(--text-main)] flex items-center gap-1.5">
-            <i data-lucide="info" class="w-3.5 h-3.5 text-indigo-400"></i>
+            <i data-lucide="info" class="w-3.5 h-3.5 tone-primary-fg"></i>
             Wichtige Hinweise
           </h4>
           <ul class="text-[11px] text-[var(--text-subtle)] space-y-2 list-disc list-inside">

@@ -4,15 +4,7 @@
  * Strikte Clean-Code-Trennung: Reines HTML, keine DOM-Zugriffe, keine Event-Listener.
  */
 
-export function escapeHtml(str) {
-  if (str === null || str === undefined) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
+import { escapeHtml } from '../../utils/html.js';
 
 export function renderCommandPaletteTemplate({
   isOpen = false,
@@ -33,12 +25,12 @@ export function renderCommandPaletteTemplate({
         
         <!-- INPUT HEADER -->
         <div class="px-3.5 py-2.5 border-b border-[var(--border-color)] flex items-center space-x-2.5 bg-[var(--bg-elevated)]">
-          <i data-lucide="search" class="w-4 h-4 text-indigo-500 shrink-0"></i>
+          <i data-lucide="search" class="w-4 h-4 tone-primary-fg shrink-0"></i>
           
           ${activeCategory ? `
-            <span class="badge text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 shrink-0 flex items-center gap-1 font-semibold">
+            <span class="badge text-[10px] font-mono uppercase px-2 py-0.5 rounded tone-primary-bg-strong tone-primary-fg border tone-primary-bd shrink-0 flex items-center gap-1 font-semibold">
               <span>${escapeHtml(activeCategory.prefix)}</span>
-              <button id="btn-palette-clear-category" class="hover:text-indigo-200 cursor-pointer ml-0.5 font-bold" title="Kategorie aufheben">×</button>
+              <button id="btn-palette-clear-category" class="hover-tone-primary-fg cursor-pointer ml-0.5 font-bold" title="Kategorie aufheben">×</button>
             </span>
           ` : ''}
 
@@ -64,15 +56,15 @@ export function renderCommandPaletteTemplate({
               <button 
                 class="btn-palette-category-chip px-2 py-0.5 rounded border transition-colors cursor-pointer shrink-0 flex items-center space-x-1 ${
                   isActive 
-                    ? 'bg-indigo-600 text-white border-indigo-500 font-semibold shadow-xs' 
+                    ? 'tone-primary-solid text-white tone-primary-bd font-semibold shadow-xs' 
                     : 'bg-[var(--bg-elevated)] hover:bg-[var(--bg-hover)] text-[var(--text-main)] border-[var(--border-color)]'
                 }"
                 data-category-id="${escapeHtml(cat.id)}"
                 data-category-prefix="${escapeHtml(cat.prefix)}"
                 title="${escapeHtml(cat.description)}"
               >
-                <i data-lucide="${escapeHtml(cat.icon)}" class="w-3 h-3 ${isActive ? 'text-white' : 'text-indigo-400'}"></i>
-                <span class="font-mono text-[10px] ${isActive ? 'text-white' : 'text-indigo-400 font-bold'}">${escapeHtml(cat.prefix)}</span>
+                <i data-lucide="${escapeHtml(cat.icon)}" class="w-3 h-3 ${isActive ? 'text-white' : 'tone-primary-fg'}"></i>
+                <span class="font-mono text-[10px] ${isActive ? 'text-white' : 'tone-primary-fg font-bold'}">${escapeHtml(cat.prefix)}</span>
                 <span>${escapeHtml(cat.name)}</span>
               </button>
             `;
@@ -93,7 +85,7 @@ export function renderCommandPaletteTemplate({
               <div 
                 class="palette-result-item px-3.5 py-2 cursor-pointer flex items-center justify-between transition-colors ${
                   isSelected 
-                    ? 'bg-indigo-600 text-white' 
+                    ? 'tone-primary-solid text-white' 
                     : 'bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] text-[var(--text-main)]'
                 }"
                 data-result-index="${idx}"
@@ -101,7 +93,7 @@ export function renderCommandPaletteTemplate({
                 <!-- LINKS: Icon + Titel + Subtitle -->
                 <div class="flex items-center space-x-2.5 min-w-0 flex-1">
                   <div class="w-6 h-6 rounded flex items-center justify-center shrink-0 ${
-                    isSelected ? 'bg-white/20 text-white' : 'bg-[var(--bg-elevated)] border border-[var(--border-color)] ' + (item.iconColor || 'text-indigo-400')
+                    isSelected ? 'bg-white/20 text-white' : 'bg-[var(--bg-elevated)] border border-[var(--border-color)] ' + (item.iconColor || 'tone-primary-fg')
                   }">
                     <i data-lucide="${escapeHtml(item.icon || 'file')}" class="w-3.5 h-3.5"></i>
                   </div>
@@ -110,7 +102,7 @@ export function renderCommandPaletteTemplate({
                       ${escapeHtml(item.title)}
                     </div>
                     ${item.subtitle ? `
-                      <div class="text-[11px] truncate ${isSelected ? 'text-indigo-100' : 'text-[var(--text-muted)]'}">
+                      <div class="text-[11px] truncate ${isSelected ? 'tone-primary-fg' : 'text-[var(--text-muted)]'}">
                         ${escapeHtml(item.subtitle)}
                       </div>
                     ` : ''}
@@ -122,7 +114,7 @@ export function renderCommandPaletteTemplate({
                   ${item.badge ? `
                     <span class="badge text-[10px] font-mono px-1.5 py-0.2 rounded ${
                       isSelected 
-                        ? 'bg-indigo-800 text-white border-white/20' 
+                        ? 'tone-primary-solid text-white border-white/20' 
                         : (item.badgeClass || 'bg-[var(--bg-elevated)] text-[var(--text-main)] border-[var(--border-color)]')
                     }">
                       ${escapeHtml(item.badge)}
@@ -149,7 +141,7 @@ export function renderCommandPaletteTemplate({
             <span><kbd class="font-mono text-[9px] bg-[var(--bg-surface)] border border-[var(--border-color)] px-1 rounded text-[var(--text-main)]">ESC</kbd> Schließen</span>
           </div>
           <div class="hidden sm:block">
-            <span>Tippe <span class="font-mono font-bold text-indigo-500">:</span> für Schnellkategorien</span>
+            <span>Tippe <span class="font-mono font-bold tone-primary-fg">:</span> für Schnellkategorien</span>
           </div>
         </div>
 

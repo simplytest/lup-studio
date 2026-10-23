@@ -7,6 +7,8 @@
  * Keine Inline-Styles, automatische Dark- & Light-Theme Unterstützung über CSS-Variablen.
  */
 
+import { escapeHtml } from '../../utils/html.js';
+
 export function renderRecordingInspectorTemplate({
   recordingName = 'recording',
   displayName = '',
@@ -59,19 +61,19 @@ export function renderRecordingInspectorTemplate({
       </div>
       ${hasManualEdits ? `
       <!-- DRIFT / MANUELLE ÄNDERUNGEN BANNER -->
-      <div class="bg-amber-500/15 border-b border-amber-500/30 px-5 py-2.5 flex items-center justify-between text-xs text-amber-200 shrink-0">
+      <div class="tone-warning-bg-strong border-b tone-warning-bd px-5 py-2.5 flex items-center justify-between text-xs tone-warning-fg shrink-0">
         <div class="flex items-center gap-2.5 min-w-0 mr-4">
-          <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-400 shrink-0"></i>
+          <i data-lucide="alert-triangle" class="w-4 h-4 tone-warning-fg shrink-0"></i>
           <span class="truncate">
-            <strong>Manuelle Code-Änderungen erkannt:</strong> Das Zielskript <code class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono text-[11px]">${escapeHtml(targetScriptName)}</code> wurde manuell im Editor angepasst.
+            <strong>Manuelle Code-Änderungen erkannt:</strong> Das Zielskript <code class="px-1.5 py-0.5 rounded tone-warning-bg-strong tone-warning-fg font-mono text-[11px]">${escapeHtml(targetScriptName)}</code> wurde manuell im Editor angepasst.
           </span>
         </div>
         <div class="flex items-center gap-2 shrink-0">
-          <button id="btn-inspector-view-script" class="btn btn-secondary btn-xs text-amber-300 border-amber-500/40 hover:bg-amber-500/20 flex items-center gap-1" title="Im Code-Editor öffnen">
+          <button id="btn-inspector-view-script" class="btn btn-secondary btn-xs tone-warning-fg tone-warning-bd hover-tone-warning-bg-strong flex items-center gap-1" title="Im Code-Editor öffnen">
             <i data-lucide="external-link" class="w-3 h-3"></i>
             <span>Im Editor öffnen</span>
           </button>
-          <button id="btn-inspector-save-as" class="btn btn-primary btn-xs bg-amber-600 hover:bg-amber-500 text-white flex items-center gap-1" title="Als neues Skript speichern unter...">
+          <button id="btn-inspector-save-as" class="btn btn-primary btn-xs tone-warning-solid hover-tone-warning-solid text-white flex items-center gap-1" title="Als neues Skript speichern unter...">
             <i data-lucide="file-plus" class="w-3 h-3"></i>
             <span>Speichern unter...</span>
           </button>
@@ -275,9 +277,9 @@ function renderSplitInspectorDetail({
   return `
     <div class="h-full flex flex-col overflow-hidden bg-[var(--bg-surface)] text-[var(--text-main)]">
       ${(entry.note || entry.comment) ? `
-        <div class="px-4 py-2 bg-amber-500/10 border-b border-amber-500/30 flex items-center space-x-2 text-xs text-amber-300">
-          <i data-lucide="message-square" class="w-3.5 h-3.5 text-amber-400 shrink-0"></i>
-          <span class="font-bold text-amber-400">Notiz:</span>
+        <div class="px-4 py-2 tone-warning-bg border-b tone-warning-bd flex items-center space-x-2 text-xs tone-warning-fg">
+          <i data-lucide="message-square" class="w-3.5 h-3.5 tone-warning-fg shrink-0"></i>
+          <span class="font-bold tone-warning-fg">Notiz:</span>
           <span class="italic font-mono">${escapeHtml(entry.note || entry.comment)}</span>
         </div>
       ` : ''}
@@ -353,7 +355,7 @@ function renderReqTabContent(entry, tab) {
       <div class="space-y-1">
         ${cookies.map(c => `
           <div class="flex items-start gap-2 py-0.5 border-b border-[var(--border-subtle)]">
-            <span class="text-indigo-400 font-bold shrink-0">${escapeHtml(c.name)}:</span>
+            <span class="tone-primary-fg font-bold shrink-0">${escapeHtml(c.name)}:</span>
             <span class="text-[var(--text-main)] break-all select-all font-mono">${escapeHtml(c.value)}</span>
           </div>
         `).join('')}
@@ -368,7 +370,7 @@ function renderReqTabContent(entry, tab) {
       <div class="space-y-1">
         ${params.map(p => `
           <div class="flex items-start gap-2 py-0.5 border-b border-[var(--border-subtle)]">
-            <span class="text-amber-500 font-bold shrink-0">${escapeHtml(p.name)}:</span>
+            <span class="tone-warning-fg font-bold shrink-0">${escapeHtml(p.name)}:</span>
             <span class="text-[var(--text-main)] break-all select-all font-mono">${escapeHtml(p.value)}</span>
           </div>
         `).join('')}
@@ -527,11 +529,11 @@ function renderBrowserEventsView({ events }) {
               return `
                 <div class="panel p-3 flex items-center justify-between">
                   <div class="flex items-center space-x-3">
-                    <div class="w-7 h-7 rounded-full bg-indigo-500/10 border border-indigo-500/30 text-indigo-400 flex items-center justify-center shrink-0">
+                    <div class="w-7 h-7 rounded-full tone-primary-bg border tone-primary-bd tone-primary-fg flex items-center justify-center shrink-0">
                       <i data-lucide="globe" class="w-3.5 h-3.5"></i>
                     </div>
                     <div>
-                      <div class="text-[var(--text-main)] font-bold select-all">Navigated to <strong class="text-indigo-400 font-mono">${escapeHtml(p.url)}</strong></div>
+                      <div class="text-[var(--text-main)] font-bold select-all">Navigated to <strong class="tone-primary-fg font-mono">${escapeHtml(p.url)}</strong></div>
                       ${txName ? `<div class="text-[10px] text-[var(--text-muted)] mt-0.5">Gruppe: ${escapeHtml(txName)}</div>` : ''}
                     </div>
                   </div>
@@ -544,7 +546,7 @@ function renderBrowserEventsView({ events }) {
               return `
                 <div class="panel p-3 flex items-center justify-between">
                   <div class="flex items-center space-x-3">
-                    <div class="w-7 h-7 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-500 flex items-center justify-center shrink-0">
+                    <div class="w-7 h-7 rounded-full tone-warning-bg border tone-warning-bd tone-warning-fg flex items-center justify-center shrink-0">
                       <i data-lucide="mouse-pointer" class="w-3.5 h-3.5"></i>
                     </div>
                     <div>
@@ -565,7 +567,7 @@ function renderBrowserEventsView({ events }) {
               return `
                 <div class="panel p-3 flex items-center justify-between">
                   <div class="flex items-center space-x-3">
-                    <div class="w-7 h-7 rounded-full bg-cyan-500/10 border border-cyan-500/30 text-cyan-500 flex items-center justify-center shrink-0">
+                    <div class="w-7 h-7 rounded-full tone-info-bg border tone-info-bd tone-info-fg flex items-center justify-center shrink-0">
                       <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
                     </div>
                     <div>
@@ -584,9 +586,9 @@ function renderBrowserEventsView({ events }) {
 
             if (ev.type === 'assertion_add') {
               return `
-                <div class="panel p-3 border-emerald-500/30 flex items-center justify-between">
+                <div class="panel p-3 tone-success-bd flex items-center justify-between">
                   <div class="flex items-center space-x-3">
-                    <div class="w-7 h-7 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-500 flex items-center justify-center shrink-0">
+                    <div class="w-7 h-7 rounded-full tone-success-bg border tone-success-bd tone-success-fg flex items-center justify-center shrink-0">
                       <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
                     </div>
                     <div>
@@ -605,15 +607,15 @@ function renderBrowserEventsView({ events }) {
 
             if (ev.type === 'note_add') {
               return `
-                <div class="panel p-3 border-amber-500/30 flex items-center justify-between bg-amber-500/5">
+                <div class="panel p-3 tone-warning-bd flex items-center justify-between tone-warning-bg">
                   <div class="flex items-center space-x-3">
-                    <div class="w-7 h-7 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-500 flex items-center justify-center shrink-0">
+                    <div class="w-7 h-7 rounded-full tone-warning-bg border tone-warning-bd tone-warning-fg flex items-center justify-center shrink-0">
                       <i data-lucide="message-square" class="w-3.5 h-3.5"></i>
                     </div>
                     <div>
                       <div class="flex items-center space-x-2">
                         <span class="badge badge-amber text-[10px]">Notiz / Kommentar</span>
-                        <span class="text-amber-200 font-mono text-[11px] font-medium">"${escapeHtml(p.note || '')}"</span>
+                        <span class="tone-warning-fg font-mono text-[11px] font-medium">"${escapeHtml(p.note || '')}"</span>
                       </div>
                       ${txName ? `<div class="text-[10px] text-[var(--text-muted)] mt-0.5">Gruppe: ${escapeHtml(txName)}</div>` : ''}
                     </div>
@@ -625,7 +627,7 @@ function renderBrowserEventsView({ events }) {
 
             if (ev.type === 'recording_pause') {
               return `
-                <div class="panel p-2.5 border-amber-500/20 flex items-center justify-between text-amber-400 text-xs">
+                <div class="panel p-2.5 tone-warning-bd flex items-center justify-between tone-warning-fg text-xs">
                   <div class="flex items-center space-x-2">
                     <i data-lucide="pause-circle" class="w-3.5 h-3.5"></i>
                     <span class="font-medium">Aufzeichnung pausiert</span>
@@ -637,7 +639,7 @@ function renderBrowserEventsView({ events }) {
 
             if (ev.type === 'recording_resume') {
               return `
-                <div class="panel p-2.5 border-emerald-500/20 flex items-center justify-between text-emerald-400 text-xs">
+                <div class="panel p-2.5 tone-success-bd flex items-center justify-between tone-success-fg text-xs">
                   <div class="flex items-center space-x-2">
                     <i data-lucide="play-circle" class="w-3.5 h-3.5"></i>
                     <span class="font-medium">Aufzeichnung fortgesetzt</span>
@@ -677,13 +679,4 @@ function getStatusBadgeClass(status) {
   if (s >= 400 && s < 500) return 'badge-amber';
   if (s >= 500) return 'badge-rose';
   return 'badge-slate';
-}
-
-function escapeHtml(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }

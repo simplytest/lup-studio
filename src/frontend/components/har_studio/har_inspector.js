@@ -101,7 +101,7 @@ function renderInspectorHeaders(view, entry) {
         </div>
         ${resHeaders.length === 0 ? '<div class="text-[var(--text-muted)] text-xs font-sans">Keine Response-Header im HAR hinterlegt.</div>' : resHeaders.map(h => `
           <div class="flex items-baseline py-0.5 border-b border-[var(--border-color)] last:border-none">
-            <span class="text-indigo-400 font-bold w-48 shrink-0 truncate">${view.escape(h.name)}:</span>
+            <span class="tone-primary-fg font-bold w-48 shrink-0 truncate">${view.escape(h.name)}:</span>
             <span class="text-[var(--text-muted)] select-all break-all flex-1">${view.escape(h.value)}</span>
           </div>
         `).join('')}
@@ -114,7 +114,7 @@ function renderInspectorHeaders(view, entry) {
         </div>
         ${reqHeaders.length === 0 ? '<div class="text-[var(--text-muted)] text-xs font-sans">Keine Request-Header im HAR hinterlegt.</div>' : reqHeaders.map(h => `
           <div class="flex items-baseline py-0.5 border-b border-[var(--border-color)] last:border-none">
-            <span class="text-sky-400 font-bold w-48 shrink-0 truncate">${view.escape(h.name)}:</span>
+            <span class="tone-info-fg font-bold w-48 shrink-0 truncate">${view.escape(h.name)}:</span>
             <span class="text-[var(--text-muted)] select-all break-all flex-1">${view.escape(h.value)}</span>
           </div>
         `).join('')}
@@ -126,10 +126,10 @@ function renderInspectorHeaders(view, entry) {
 function renderInspectorPayload(view, entry) {
   if (!entry.post_data) {
     return `
-      <div class="p-8 text-center text-slate-500 text-xs">
-        <i data-lucide="file-x" class="w-8 h-8 mx-auto mb-2 text-slate-600"></i>
+      <div class="p-8 text-center tone-neutral-fg text-xs">
+        <i data-lucide="file-x" class="w-8 h-8 mx-auto mb-2 tone-neutral-fg-subtle"></i>
         <div>Kein POST/PUT Payload für diesen Request vorhanden.</div>
-        <div class="text-[10px] text-slate-600 mt-1">Dieser Aufruf wurde als GET oder ohne Request-Body abgesetzt.</div>
+        <div class="text-[10px] tone-neutral-fg-subtle mt-1">Dieser Aufruf wurde als GET oder ohne Request-Body abgesetzt.</div>
       </div>
     `;
   }
@@ -199,14 +199,14 @@ function renderInspectorCookies(view, entry) {
         ${resCookies.length === 0 ? '<div class="text-[var(--text-muted)] text-xs font-sans">Keine Set-Cookie Header in diesem Response.</div>' : resCookies.map(c => `
           <div class="py-1 border-b border-[var(--border-color)] last:border-none">
             <div class="flex items-baseline space-x-2">
-              <span class="text-amber-400 font-bold">${view.escape(c.name || '')}:</span>
+              <span class="tone-warning-fg font-bold">${view.escape(c.name || '')}:</span>
               <span class="text-[var(--text-main)] select-all break-all">${view.escape(c.value || '')}</span>
             </div>
             <div class="text-[10px] text-[var(--text-muted)] mt-0.5 space-x-2 font-sans">
               ${c.domain ? `<span>Domain: ${view.escape(c.domain)}</span>` : ''}
               ${c.path ? `<span>Path: ${view.escape(c.path)}</span>` : ''}
-              ${c.httpOnly ? '<span class="text-indigo-400">HttpOnly</span>' : ''}
-              ${c.secure ? '<span class="text-emerald-400">Secure</span>' : ''}
+              ${c.httpOnly ? '<span class="tone-primary-fg">HttpOnly</span>' : ''}
+              ${c.secure ? '<span class="tone-success-fg">Secure</span>' : ''}
             </div>
           </div>
         `).join('')}
@@ -219,7 +219,7 @@ function renderInspectorCookies(view, entry) {
         </div>
         ${reqCookies.length === 0 ? '<div class="text-[var(--text-muted)] text-xs font-sans">Keine Cookies in der Anfrage übermittelt.</div>' : reqCookies.map(c => `
           <div class="flex items-baseline py-1 border-b border-[var(--border-color)] last:border-none">
-            <span class="text-sky-400 font-bold w-48 shrink-0 truncate">${view.escape(c.name || '')}:</span>
+            <span class="tone-info-fg font-bold w-48 shrink-0 truncate">${view.escape(c.name || '')}:</span>
             <span class="text-[var(--text-main)] select-all break-all flex-1">${view.escape(c.value || '')}</span>
           </div>
         `).join('')}
@@ -242,7 +242,7 @@ function renderInspectorParams(view, entry) {
         <div class="border border-[var(--border-color)] rounded-lg overflow-hidden bg-[var(--bg-subtle)] divide-y divide-[var(--border-color)]">
           ${params.map(p => `
             <div class="px-3.5 py-2 flex items-baseline space-x-3">
-              <span class="text-indigo-400 font-bold w-44 shrink-0 truncate">${view.escape(p.name)}:</span>
+              <span class="tone-primary-fg font-bold w-44 shrink-0 truncate">${view.escape(p.name)}:</span>
               <span class="text-[var(--text-main)] select-all break-all flex-1">${view.escape(p.value)}</span>
             </div>
           `).join('')}
@@ -274,7 +274,7 @@ function renderInspectorTimings(view, entry) {
               <span class="text-[var(--text-main)] font-bold">${wait} ms</span>
             </div>
             <div class="w-full bg-[var(--bg-app)] border border-[var(--border-color)] h-2 rounded-full overflow-hidden">
-              <div class="bg-indigo-500 h-full" style="width: ${total > 0 ? (wait / total) * 100 : 0}%"></div>
+              <div class="tone-primary-solid h-full" style="width: ${total > 0 ? (wait / total) * 100 : 0}%"></div>
             </div>
           </div>
 
@@ -284,7 +284,7 @@ function renderInspectorTimings(view, entry) {
               <span class="text-[var(--text-main)] font-bold">${receive} ms</span>
             </div>
             <div class="w-full bg-[var(--bg-app)] border border-[var(--border-color)] h-2 rounded-full overflow-hidden">
-              <div class="bg-emerald-500 h-full" style="width: ${total > 0 ? (receive / total) * 100 : 0}%"></div>
+              <div class="tone-success-solid h-full" style="width: ${total > 0 ? (receive / total) * 100 : 0}%"></div>
             </div>
           </div>
 
@@ -294,7 +294,7 @@ function renderInspectorTimings(view, entry) {
               <span class="text-[var(--text-main)] font-bold">${send} ms</span>
             </div>
             <div class="w-full bg-[var(--bg-app)] border border-[var(--border-color)] h-2 rounded-full overflow-hidden">
-              <div class="bg-amber-500 h-full" style="width: ${total > 0 ? (send / total) * 100 : 0}%"></div>
+              <div class="tone-warning-solid h-full" style="width: ${total > 0 ? (send / total) * 100 : 0}%"></div>
             </div>
           </div>
 

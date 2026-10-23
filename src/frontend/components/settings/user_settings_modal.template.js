@@ -1,14 +1,17 @@
 /**
  * Pure HTML Template für das UserSettingsModal.
  */
+
+import { escapeHtml } from '../../utils/html.js';
+
 export function renderUserSettingsTemplate({ activeTab, currentUser, showHarGuide, autoSave, defaultEngine, defaultVus, isDark }) {
   return `
     <div class="panel max-w-xl w-full shadow-2xl flex flex-col max-h-[85vh] overflow-hidden text-xs select-none">
       <!-- HEADER -->
       <div class="panel-header shrink-0">
         <div class="flex items-center space-x-2">
-          <i data-lucide="settings" class="w-4 h-4 text-indigo-400"></i>
-          <span class="modal-title font-bold text-slate-200">Persönliche Einstellungen</span>
+          <i data-lucide="settings" class="w-4 h-4 tone-primary-fg"></i>
+          <span class="modal-title font-bold tone-neutral-fg-strong">Persönliche Einstellungen</span>
         </div>
         <button id="btn-close-settings-modal" class="btn btn-icon" title="Schließen">
           <i data-lucide="x" class="w-4 h-4"></i>
@@ -37,7 +40,7 @@ export function renderUserSettingsTemplate({ activeTab, currentUser, showHarGuid
 
       <!-- BODY -->
       <div class="panel-body flex-1 overflow-y-auto p-4 space-y-4">
-        <div id="settings-save-success" class="hidden p-2 rounded bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-[11px] flex items-center gap-2">
+        <div id="settings-save-success" class="hidden p-2 rounded tone-success-bg border tone-success-bd tone-success-fg text-[11px] flex items-center gap-2">
           <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
           <span>Einstellungen erfolgreich in Datenbank gespeichert.</span>
         </div>
@@ -64,19 +67,19 @@ function renderSettingsTabBody(tab, { currentUser, showHarGuide, autoSave, defau
     return `
       <div class="space-y-3.5">
         <div>
-          <label class="text-slate-300 block mb-1 font-medium">Benutzername:</label>
+          <label class="tone-neutral-fg-strong block mb-1 font-medium">Benutzername:</label>
           <input type="text" id="setting-user-name" value="${escapeHtml(currentUser?.name || '')}" class="field" disabled title="Über Profil-Verwaltung änderbar">
         </div>
 
         <div>
-          <label class="text-slate-300 block mb-1 font-medium">E-Mail-Adresse:</label>
+          <label class="tone-neutral-fg-strong block mb-1 font-medium">E-Mail-Adresse:</label>
           <input type="email" id="setting-user-email" value="${escapeHtml(currentUser?.email || '')}" class="field" disabled>
         </div>
 
         <div>
-          <label class="text-slate-300 block mb-1 font-medium">Lokaler Workspace-Basispfad:</label>
+          <label class="tone-neutral-fg-strong block mb-1 font-medium">Lokaler Workspace-Basispfad:</label>
           <input type="text" id="setting-workspace-path" value="${escapeHtml(currentUser?.local_workspace_path || '~/.luprunner/workspaces')}" class="field font-mono text-[11px]">
-          <span class="text-[10px] text-slate-500 mt-0.5 block">Standardverzeichnis auf Ihrer Festplatte für neue Git-Repositories.</span>
+          <span class="text-[10px] tone-neutral-fg mt-0.5 block">Standardverzeichnis auf Ihrer Festplatte für neue Git-Repositories.</span>
         </div>
       </div>
     `;
@@ -86,26 +89,26 @@ function renderSettingsTabBody(tab, { currentUser, showHarGuide, autoSave, defau
     return `
       <div class="space-y-4">
         <div>
-          <label class="text-slate-300 block mb-1.5 font-medium">Farbschema & Benutzeroberfläche:</label>
+          <label class="tone-neutral-fg-strong block mb-1.5 font-medium">Farbschema & Benutzeroberfläche:</label>
           <div class="grid grid-cols-2 gap-3">
-            <label class="panel p-3 cursor-pointer flex items-center space-x-3 border ${isDark ? 'border-indigo-500 bg-indigo-500/10' : 'border-[#27272a]'} hover:border-indigo-400/50 transition">
-              <input type="radio" name="setting-theme-choice" value="dark" ${isDark ? 'checked' : ''} class="text-indigo-600 focus:ring-0">
+            <label class="panel p-3 cursor-pointer flex items-center space-x-3 border ${isDark ? 'tone-primary-bd tone-primary-bg' : 'border-[#27272a]'} hover-tone-primary-bd transition">
+              <input type="radio" name="setting-theme-choice" value="dark" ${isDark ? 'checked' : ''} class="tone-primary-fg focus:ring-0">
               <div class="flex items-center space-x-2">
-                <i data-lucide="moon" class="w-4 h-4 text-indigo-400"></i>
+                <i data-lucide="moon" class="w-4 h-4 tone-primary-fg"></i>
                 <div>
                   <div class="font-medium">Dunkel (Dark Mode)</div>
-                  <div class="text-[10px] text-slate-400">Optimiert für lichtarme Umgebungen</div>
+                  <div class="text-[10px] tone-neutral-fg">Optimiert für lichtarme Umgebungen</div>
                 </div>
               </div>
             </label>
 
-            <label class="panel p-3 cursor-pointer flex items-center space-x-3 border ${!isDark ? 'border-indigo-500 bg-indigo-500/10' : 'border-[#27272a]'} hover:border-indigo-400/50 transition">
-              <input type="radio" name="setting-theme-choice" value="light" ${!isDark ? 'checked' : ''} class="text-indigo-600 focus:ring-0">
+            <label class="panel p-3 cursor-pointer flex items-center space-x-3 border ${!isDark ? 'tone-primary-bd tone-primary-bg' : 'border-[#27272a]'} hover-tone-primary-bd transition">
+              <input type="radio" name="setting-theme-choice" value="light" ${!isDark ? 'checked' : ''} class="tone-primary-fg focus:ring-0">
               <div class="flex items-center space-x-2">
-                <i data-lucide="sun" class="w-4 h-4 text-amber-500"></i>
+                <i data-lucide="sun" class="w-4 h-4 tone-warning-fg"></i>
                 <div>
                   <div class="font-medium">Hell (Light Mode)</div>
-                  <div class="text-[10px] text-slate-400">Hoher Kontrast & Helligkeit</div>
+                  <div class="text-[10px] tone-neutral-fg">Hoher Kontrast & Helligkeit</div>
                 </div>
               </div>
             </label>
@@ -120,20 +123,20 @@ function renderSettingsTabBody(tab, { currentUser, showHarGuide, autoSave, defau
       <div class="space-y-3.5">
         <div class="panel p-3 space-y-2">
           <label class="flex items-start space-x-2.5 cursor-pointer">
-            <input type="checkbox" id="setting-show-har-guide" ${showHarGuide ? 'checked' : ''} class="mt-0.5 rounded border-slate-700 text-indigo-600 focus:ring-0">
+            <input type="checkbox" id="setting-show-har-guide" ${showHarGuide ? 'checked' : ''} class="mt-0.5 rounded tone-neutral-bd tone-primary-fg focus:ring-0">
             <div>
               <span class="font-medium block">HAR-Leitfaden im Aufzeichnungs-Fenster anzeigen</span>
-              <span class="text-[10px] text-slate-400 block mt-0.5">Zeigt im Dialogfenster "Browser-Aufzeichnung" die Schritt-für-Schritt-Anleitung zur Netzwerkaufzeichnung an.</span>
+              <span class="text-[10px] tone-neutral-fg block mt-0.5">Zeigt im Dialogfenster "Browser-Aufzeichnung" die Schritt-für-Schritt-Anleitung zur Netzwerkaufzeichnung an.</span>
             </div>
           </label>
         </div>
 
         <div class="panel p-3 space-y-2">
           <label class="flex items-start space-x-2.5 cursor-pointer">
-            <input type="checkbox" id="setting-auto-save" ${autoSave ? 'checked' : ''} class="mt-0.5 rounded border-slate-700 text-indigo-600 focus:ring-0">
+            <input type="checkbox" id="setting-auto-save" ${autoSave ? 'checked' : ''} class="mt-0.5 rounded tone-neutral-bd tone-primary-fg focus:ring-0">
             <div>
               <span class="font-medium block">Automatisch speichern vor 1-VU Probelauf</span>
-              <span class="text-[10px] text-slate-400 block mt-0.5">Speichert offene Skriptänderungen automatisch auf der Festplatte, bevor ein k6-Testlauf startet.</span>
+              <span class="text-[10px] tone-neutral-fg block mt-0.5">Speichert offene Skriptänderungen automatisch auf der Festplatte, bevor ein k6-Testlauf startet.</span>
             </div>
           </label>
         </div>
@@ -145,7 +148,7 @@ function renderSettingsTabBody(tab, { currentUser, showHarGuide, autoSave, defau
   return `
     <div class="space-y-3.5">
       <div>
-        <label class="text-slate-300 block mb-1 font-medium">Bevorzugte Lasttest-Engine für neue Projekte:</label>
+        <label class="tone-neutral-fg-strong block mb-1 font-medium">Bevorzugte Lasttest-Engine für neue Projekte:</label>
         <select id="setting-default-engine" class="field cursor-pointer">
           <option value="k6" ${defaultEngine === 'k6' ? 'selected' : ''}>Grafana k6 (Modernes JavaScript, 50k VUs)</option>
           <option value="jmeter" ${defaultEngine === 'jmeter' ? 'selected' : ''}>Apache JMeter (Legacy XML / .jmx)</option>
@@ -153,18 +156,9 @@ function renderSettingsTabBody(tab, { currentUser, showHarGuide, autoSave, defau
       </div>
 
       <div>
-        <label class="text-slate-300 block mb-1 font-medium">Standard Virtual Users (VUs) für 1-VU Probeläufe:</label>
+        <label class="tone-neutral-fg-strong block mb-1 font-medium">Standard Virtual Users (VUs) für 1-VU Probeläufe:</label>
         <input type="number" id="setting-default-vus" value="${defaultVus}" min="1" max="100" class="field w-32">
       </div>
     </div>
   `;
-}
-
-function escapeHtml(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }

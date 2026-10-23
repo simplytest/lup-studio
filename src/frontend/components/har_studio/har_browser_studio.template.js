@@ -6,6 +6,8 @@
  * Zustände:    .is-active, .is-disabled, .is-success, .is-warning, .is-error
  */
 
+import { escapeHtml } from '../../utils/html.js';
+
 export function renderBrowserStudioTemplate({
   testName = 'Browser test',
   activeTab = 'preview', // 'preview' | 'script'
@@ -38,12 +40,12 @@ export function renderBrowserStudioTemplate({
         <div class="flex items-center space-x-2 shrink-0">
           <!-- SPEICHERN MIT REZEPT (AGENTS.MD REGEL 2) -->
           <button id="btn-save-browser-script" class="btn btn-secondary btn-sm flex items-center gap-1.5" title="Browser-Skript & Kochrezept dauerhaft sichern">
-            <i data-lucide="save" class="w-3.5 h-3.5 text-amber-500"></i>
+            <i data-lucide="save" class="w-3.5 h-3.5 tone-warning-fg"></i>
             <span>Skript sichern</span>
           </button>
 
           <!-- VALIDATE -->
-          <button id="btn-validate-browser-script" class="btn btn-secondary btn-sm flex items-center gap-1.5 text-emerald-500" title="k6-Browser 1-VU Probelauf">
+          <button id="btn-validate-browser-script" class="btn btn-secondary btn-sm flex items-center gap-1.5 tone-success-fg" title="k6-Browser 1-VU Probelauf">
             <i data-lucide="check-circle" class="w-3.5 h-3.5"></i>
             <span>Validate</span>
           </button>
@@ -68,7 +70,7 @@ export function renderBrowserStudioTemplate({
               <span>Preview</span>
             </button>
             <button class="tab ${activeTab === 'script' ? 'is-active' : ''}" data-browser-tab="script">
-              <i data-lucide="code" class="w-3.5 h-3.5 text-amber-500"></i>
+              <i data-lucide="code" class="w-3.5 h-3.5 tone-warning-fg"></i>
               <span>Script</span>
               <span class="badge badge-amber ml-1 text-[9px] uppercase font-mono">k6-browser</span>
             </button>
@@ -90,7 +92,7 @@ export function renderBrowserStudioTemplate({
               <!-- ADD ACTION BUTTON MIT DROPDOWN -->
               <div class="relative inline-block text-left" id="add-action-dropdown-wrap">
                 <button id="btn-toggle-add-action" class="btn btn-secondary btn-sm flex items-center gap-1">
-                  <i data-lucide="plus-circle" class="w-3.5 h-3.5 text-indigo-400"></i>
+                  <i data-lucide="plus-circle" class="w-3.5 h-3.5 tone-primary-fg"></i>
                   <span>Add action</span>
                   <i data-lucide="chevron-down" class="w-3 h-3 text-[var(--text-muted)]"></i>
                 </button>
@@ -123,7 +125,7 @@ export function renderBrowserStudioTemplate({
                       <button class="menu-action-item w-full text-left px-3 py-1.5 rounded hover:bg-[var(--bg-hover)] text-[var(--text-main)] transition" data-action-type="reload">Reload page</button>
                     </div>
                     <div class="p-1">
-                      <button class="menu-action-item w-full text-left px-3 py-1.5 rounded hover:bg-[var(--bg-hover)] text-amber-400 transition" data-action-type="comment">💬 Add note / comment</button>
+                      <button class="menu-action-item w-full text-left px-3 py-1.5 rounded hover:bg-[var(--bg-hover)] tone-warning-fg transition" data-action-type="comment">💬 Add note / comment</button>
                     </div>
                   </div>
                 ` : ''}
@@ -154,7 +156,7 @@ function renderBrowserPreviewCanvas({ activeDevToolsTab }) {
       <!-- CANVAS / VORSCHAU-VIEWPORT -->
       <div class="flex-1 flex flex-col items-center justify-center p-8 relative overflow-hidden">
         <div class="text-center space-y-3 opacity-60">
-          <div class="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-500 flex items-center justify-center mx-auto shadow-2xl">
+          <div class="w-16 h-16 rounded-2xl tone-warning-bg border tone-warning-bd tone-warning-fg flex items-center justify-center mx-auto shadow-2xl">
             <i data-lucide="play" class="w-8 h-8 fill-current ml-1"></i>
           </div>
           <div class="text-xs font-semibold text-[var(--text-main)]">Run the test to see a preview...</div>
@@ -206,7 +208,7 @@ function renderBrowserScriptView({ generatedScript }) {
     <div class="flex-1 flex flex-col overflow-hidden bg-[var(--bg-app)] font-mono text-xs select-text">
       <div class="px-5 py-2 bg-[var(--bg-subtle)] border-b border-[var(--border-color)] flex items-center justify-between shrink-0">
         <div class="flex items-center space-x-2 text-xs text-[var(--text-muted)]">
-          <i data-lucide="lock" class="w-3.5 h-3.5 text-amber-500"></i>
+          <i data-lucide="lock" class="w-3.5 h-3.5 tone-warning-fg"></i>
           <span><strong>Event-Driven k6-Browser Skript (Read-Only).</strong> Jede Änderung an den Aktionskarten rechts spiegelt sich sofort hier wider.</span>
         </div>
 
@@ -241,7 +243,7 @@ function renderActionCards(actions) {
         </div>
 
         <div class="flex items-center space-x-1 shrink-0 ml-2">
-          <button class="btn btn-icon btn-sm btn-delete-action text-[var(--text-muted)] hover:text-rose-500 transition p-1" data-action-index="${idx}" title="Aktion löschen">
+          <button class="btn btn-icon btn-sm btn-delete-action text-[var(--text-muted)] hover-tone-danger-fg transition p-1" data-action-index="${idx}" title="Aktion löschen">
             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
           </button>
         </div>
@@ -255,25 +257,25 @@ function renderActionContent(act, idx) {
     case 'navigate':
       return `
         <div class="flex items-center space-x-2 truncate">
-          <i data-lucide="globe" class="w-3.5 h-3.5 text-indigo-400 shrink-0"></i>
+          <i data-lucide="globe" class="w-3.5 h-3.5 tone-primary-fg shrink-0"></i>
           <span class="text-[var(--text-muted)]">Navigate to</span>
-          <span class="px-2 py-0.5 rounded bg-[var(--bg-elevated)] text-indigo-400 font-mono text-[11px] truncate">${escapeHtml(act.url || 'https://...')}</span>
+          <span class="px-2 py-0.5 rounded bg-[var(--bg-elevated)] tone-primary-fg font-mono text-[11px] truncate">${escapeHtml(act.url || 'https://...')}</span>
         </div>
       `;
 
     case 'wait_timeout':
       return `
         <div class="flex items-center space-x-2">
-          <i data-lucide="clock" class="w-3.5 h-3.5 text-amber-500 shrink-0"></i>
+          <i data-lucide="clock" class="w-3.5 h-3.5 tone-warning-fg shrink-0"></i>
           <span class="text-[var(--text-muted)]">Wait for</span>
-          <span class="px-2 py-0.5 rounded bg-[var(--bg-elevated)] text-amber-500 font-mono text-[11px]">${act.duration_ms || 2000} ms</span>
+          <span class="px-2 py-0.5 rounded bg-[var(--bg-elevated)] tone-warning-fg font-mono text-[11px]">${act.duration_ms || 2000} ms</span>
         </div>
       `;
 
     case 'click':
       return `
         <div class="flex items-center space-x-2 truncate">
-          <i data-lucide="mouse-pointer" class="w-3.5 h-3.5 text-amber-500 shrink-0"></i>
+          <i data-lucide="mouse-pointer" class="w-3.5 h-3.5 tone-warning-fg shrink-0"></i>
           <span class="badge badge-amber text-[10px]">Left click</span>
           <span class="text-[var(--text-muted)]">on</span>
           <span class="px-2 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-main)] font-mono text-[11px] truncate">&lt;${escapeHtml(act.tag || 'button')}&gt; "${escapeHtml(act.text || act.selector || '')}"</span>
@@ -284,11 +286,11 @@ function renderActionContent(act, idx) {
     case 'fill':
       return `
         <div class="flex items-center space-x-2 truncate">
-          <i data-lucide="edit-3" class="w-3.5 h-3.5 text-cyan-500 shrink-0"></i>
+          <i data-lucide="edit-3" class="w-3.5 h-3.5 tone-info-fg shrink-0"></i>
           <span class="text-[var(--text-muted)]">Fill</span>
           <span class="px-2 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-main)] font-mono text-[11px] truncate">${escapeHtml(act.selector || 'input')}</span>
           <span class="text-[var(--text-muted)]">with</span>
-          <span class="px-2 py-0.5 rounded bg-[var(--bg-elevated)] text-cyan-500 font-mono text-[11px] font-bold">"${escapeHtml(act.value || '')}"</span>
+          <span class="px-2 py-0.5 rounded bg-[var(--bg-elevated)] tone-info-fg font-mono text-[11px] font-bold">"${escapeHtml(act.value || '')}"</span>
         </div>
       `;
 
@@ -304,9 +306,9 @@ function renderActionContent(act, idx) {
     case 'select':
       return `
         <div class="flex items-center space-x-2 truncate">
-          <i data-lucide="list" class="w-3.5 h-3.5 text-indigo-400 shrink-0"></i>
+          <i data-lucide="list" class="w-3.5 h-3.5 tone-primary-fg shrink-0"></i>
           <span class="text-[var(--text-muted)]">Select</span>
-          <span class="px-2 py-0.5 rounded bg-[var(--bg-elevated)] text-indigo-400 font-mono text-[11px]">label: "${escapeHtml(act.value || '')}"</span>
+          <span class="px-2 py-0.5 rounded bg-[var(--bg-elevated)] tone-primary-fg font-mono text-[11px]">label: "${escapeHtml(act.value || '')}"</span>
           <span class="text-[var(--text-muted)]">in</span>
           <span class="px-2 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-main)] font-mono text-[11px]">${escapeHtml(act.selector || 'select')}</span>
         </div>
@@ -315,7 +317,7 @@ function renderActionContent(act, idx) {
     case 'check':
       return `
         <div class="flex items-center space-x-2 truncate">
-          <i data-lucide="check-square" class="w-3.5 h-3.5 text-emerald-500 shrink-0"></i>
+          <i data-lucide="check-square" class="w-3.5 h-3.5 tone-success-fg shrink-0"></i>
           <span class="badge badge-emerald text-[10px]">Check input</span>
           <span class="px-2 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-main)] font-mono text-[11px] truncate">${escapeHtml(act.selector || 'checkbox')}</span>
         </div>
@@ -333,7 +335,7 @@ function renderActionContent(act, idx) {
     case 'expect_text':
       return `
         <div class="flex items-center space-x-2 truncate">
-          <i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-500 shrink-0"></i>
+          <i data-lucide="check-circle-2" class="w-3.5 h-3.5 tone-success-fg shrink-0"></i>
           <span class="text-[var(--text-muted)]">Expect</span>
           <span class="px-2 py-0.5 rounded bg-[var(--bg-elevated)] text-[var(--text-main)] font-mono text-[11px] truncate">${escapeHtml(act.selector || 'element')}</span>
           <span class="text-[var(--text-muted)]">to contain</span>
@@ -344,9 +346,9 @@ function renderActionContent(act, idx) {
     case 'comment':
       return `
         <div class="flex items-center space-x-2 truncate">
-          <i data-lucide="message-square" class="w-3.5 h-3.5 text-amber-400 shrink-0"></i>
+          <i data-lucide="message-square" class="w-3.5 h-3.5 tone-warning-fg shrink-0"></i>
           <span class="badge badge-amber text-[10px]">Notiz / Kommentar</span>
-          <span class="px-2 py-0.5 rounded bg-[var(--bg-elevated)] text-amber-300 font-mono text-[11px] truncate">// 💬 ${escapeHtml(act.text || '')}</span>
+          <span class="px-2 py-0.5 rounded bg-[var(--bg-elevated)] tone-warning-fg font-mono text-[11px] truncate">// 💬 ${escapeHtml(act.text || '')}</span>
         </div>
       `;
 
@@ -357,13 +359,4 @@ function renderActionContent(act, idx) {
         </div>
       `;
   }
-}
-
-function escapeHtml(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }

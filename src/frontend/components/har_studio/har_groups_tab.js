@@ -32,7 +32,7 @@ export function renderGroupsTab(view) {
         ` : groups.map((g, idx) => `
           <div class="panel p-3 flex items-center justify-between">
             <div class="flex items-center space-x-3 flex-1 min-w-0 mr-4">
-              <span class="w-6 text-center text-xs font-bold text-indigo-400 font-mono shrink-0">#${idx + 1}</span>
+              <span class="w-6 text-center text-xs font-bold tone-primary-fg font-mono shrink-0">#${idx + 1}</span>
               <input type="text" class="field group-name-input max-w-[500px]" value="${view.escape(g.name)}" data-group-id="${g.id}">
             </div>
             <div class="text-xs font-mono text-[var(--text-muted)] shrink-0">

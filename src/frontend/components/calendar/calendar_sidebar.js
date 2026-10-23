@@ -85,7 +85,7 @@ export class CalendarSidebar {
       const onMouseUp = () => {
         if (!isDragging) return;
         isDragging = false;
-        splitter.classList.remove('bg-sky-500');
+        splitter.classList.remove('tone-info-solid');
         document.removeEventListener('mousemove', onMouseMove);
         document.removeEventListener('mouseup', onMouseUp);
       };
@@ -95,7 +95,7 @@ export class CalendarSidebar {
         isDragging = true;
         startX = e.clientX;
         startWidth = this.width;
-        splitter.classList.add('bg-sky-500');
+        splitter.classList.add('tone-info-solid');
         document.addEventListener('mousemove', onMouseMove);
         document.addEventListener('mouseup', onMouseUp);
       };
@@ -132,11 +132,11 @@ export class CalendarSidebar {
 
         // Visual selection update
         this.container.querySelectorAll('[data-res-type]').forEach(el => {
-          el.classList.remove('bg-sky-500/15', 'border-l-2', 'border-sky-400', 'bg-purple-500/15', 'border-purple-400', 'bg-amber-500/15', 'border-amber-400');
+          el.classList.remove('tone-info-bg-strong', 'border-l-2', 'tone-info-bd', 'tone-accent-bg-strong', 'tone-accent-bd', 'tone-warning-bg-strong', 'tone-warning-bd');
         });
-        if (type === 'sut') item.classList.add('bg-sky-500/15', 'border-l-2', 'border-sky-400');
-        if (type === 'agent') item.classList.add('bg-purple-500/15', 'border-l-2', 'border-purple-400');
-        if (type === 'person') item.classList.add('bg-amber-500/15', 'border-l-2', 'border-amber-400');
+        if (type === 'sut') item.classList.add('tone-info-bg-strong', 'border-l-2', 'tone-info-bd');
+        if (type === 'agent') item.classList.add('tone-accent-bg-strong', 'border-l-2', 'tone-accent-bd');
+        if (type === 'person') item.classList.add('tone-warning-bg-strong', 'border-l-2', 'tone-warning-bd');
 
         let resObj = null;
         if (type === 'sut') resObj = this.suts.find(s => String(s.id) === String(id));

@@ -253,8 +253,8 @@ export class RecorderView {
           this.recordingEngine = e.target.value;
           this.container.querySelectorAll('.view-engine-card').forEach(card => {
             const isSelected = card.contains(e.target);
-            card.classList.toggle('border-orange-500', isSelected);
-            card.classList.toggle('bg-orange-500/10', isSelected);
+            card.classList.toggle('tone-warning-bd', isSelected);
+            card.classList.toggle('tone-warning-bg', isSelected);
             card.classList.toggle('shadow-sm', isSelected);
             card.classList.toggle('border-[var(--border-color)]', !isSelected);
             card.classList.toggle('bg-[var(--bg-surface)]', !isSelected);

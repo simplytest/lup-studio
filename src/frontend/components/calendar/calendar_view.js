@@ -11,9 +11,9 @@ import {
   renderCalendarViewTemplate,
   renderReservationModalTemplate,
   renderSutManagerModalTemplate,
-  formatTimeLocal,
-  escapeHtml
-} from './calendar_view.template.js?v=20261020e';
+  renderReservationCollisionTagTemplate,
+  formatTimeLocal
+} from './calendar_view.template.js?v=20261021b';
 
 export class CalendarView {
   constructor(options = {}) {
@@ -343,7 +343,7 @@ export class CalendarView {
       const onMouseUp = () => {
         if (!isDragging) return;
         isDragging = false;
-        inspSplitter.classList.remove('bg-sky-500');
+        inspSplitter.classList.remove('tone-info-solid');
         document.removeEventListener('mousemove', onMouseMove);
         document.removeEventListener('mouseup', onMouseUp);
       };
@@ -353,7 +353,7 @@ export class CalendarView {
         isDragging = true;
         startX = e.clientX;
         startWidth = this.inspectorWidth;
-        inspSplitter.classList.add('bg-sky-500');
+        inspSplitter.classList.add('tone-info-solid');
         document.addEventListener('mousemove', onMouseMove);
         document.addEventListener('mouseup', onMouseUp);
       };
@@ -556,12 +556,7 @@ export class CalendarView {
         item.classList.add('has-collision');
         if (tag) {
           tag.classList.remove('hidden');
-          tag.innerHTML = `
-            <span class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-rose-500/20 text-rose-400 border border-rose-500/30 flex items-center space-x-1" title="Kollision mit: ${escapeHtml(collision.name)} (${escapeHtml(collision.time)})">
-              <i data-lucide="alert-triangle" class="w-3 h-3 text-rose-400 shrink-0"></i>
-              <span class="truncate max-w-[140px]">Kollision: ${escapeHtml(collision.name)}</span>
-            </span>
-          `;
+          tag.innerHTML = renderReservationCollisionTagTemplate({ name: collision.name, time: collision.time });
         }
       } else {
         item.classList.remove('has-collision');

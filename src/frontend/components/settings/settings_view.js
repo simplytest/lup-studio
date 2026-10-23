@@ -8,7 +8,8 @@
 import {
   renderSettingsSidebarTemplate,
   renderSettingsMainTemplate,
-  renderSettingsInspectorTemplate
+  renderSettingsInspectorTemplate,
+  renderSettingsLayoutTemplate
 } from './settings_view.template.js';
 
 export class SettingsView {
@@ -268,19 +269,12 @@ export class SettingsView {
         })
       : '';
 
-    this.mainContainer.innerHTML = `
-      <div class="h-full flex overflow-hidden">
-        <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
-          ${mainMarkup}
-        </div>
-        ${this.isInspectorOpen ? `
-          <div id="settings-inspector-splitter" class="w-1 cursor-col-resize hover:bg-indigo-500/50 transition-colors shrink-0 bg-[var(--border-color)]"></div>
-          <div id="settings-inspector-panel" class="shrink-0 overflow-hidden" style="width: ${this.inspectorWidth}px;">
-            ${inspectorMarkup}
-          </div>
-        ` : ''}
-      </div>
-    `;
+    this.mainContainer.innerHTML = renderSettingsLayoutTemplate({
+      mainMarkup,
+      inspectorMarkup,
+      isInspectorOpen: this.isInspectorOpen,
+      inspectorWidth: this.inspectorWidth
+    });
 
     this.attachMainEvents();
     this.setupInspectorSplitter();

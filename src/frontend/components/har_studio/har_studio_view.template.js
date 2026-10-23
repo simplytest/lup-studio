@@ -4,6 +4,8 @@
  * Strikte Clean-Code-Trennung: Reines Markup ohne Geschäftslogik oder DOM-Zugriffe.
  */
 
+import { escapeHtml } from '../../utils/html.js';
+
 export function renderHarStudioTemplate({
   selectedCount = 0,
   totalRequests = 0,
@@ -33,13 +35,13 @@ export function renderHarStudioTemplate({
       <!-- 1. STUDIO HEADER (Entrümpelt: Kompakt, Name im Tab, Aktionen fokussiert) -->
       <div class="px-5 py-2.5 panel-header flex items-center justify-between shrink-0 gap-4 har-studio-header">
         <div class="flex items-center space-x-2.5 min-w-0">
-          <div class="w-7 h-7 rounded-lg bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-400 shadow-sm shrink-0">
+          <div class="w-7 h-7 rounded-lg tone-primary-bg border tone-primary-bd flex items-center justify-center tone-primary-fg shadow-sm shrink-0">
             <i data-lucide="sliders" class="w-3.5 h-3.5"></i>
           </div>
           <div class="flex items-center space-x-2 min-w-0">
             <span class="text-sm font-bold text-[var(--text-main)] truncate">HAR Studio & Smart Converter</span>
             ${activeEditingTargetScript ? `
-              <span class="badge badge-amber ring-1 ring-amber-400 shrink-0 text-xs">
+              <span class="badge badge-amber ring-1 tone-warning-ring shrink-0 text-xs">
                 <i data-lucide="edit-3" class="w-3 h-3"></i>
                 <span>Re-Generierung für: ${safeTargetName}</span>
               </span>
@@ -50,7 +52,7 @@ export function renderHarStudioTemplate({
         <!-- RECHTE AKTIONEN (AKTIV-ZÄHLER & GENERIEREN) -->
         <div class="flex items-center space-x-3 shrink-0">
           <span class="badge badge-indigo text-xs py-1 px-2.5 font-bold">
-            <span class="font-bold text-sm text-indigo-400 mr-1">${selectedCount}</span> / ${totalRequests} aktiv
+            <span class="font-bold text-sm tone-primary-fg mr-1">${selectedCount}</span> / ${totalRequests} aktiv
           </span>
 
           <button id="btn-open-generate-dialog" class="btn btn-primary btn-sm shrink-0 shadow flex items-center gap-1.5 ${isGenerating ? 'opacity-50 pointer-events-none' : ''}">
@@ -79,7 +81,7 @@ export function renderHarStudioTemplate({
 
         <!-- SUCHE & STATUS MELDUNG -->
         <div class="flex items-center space-x-2 shrink-0">
-          ${safeStatus ? `<div class="text-xs text-emerald-400 font-mono mr-2">${safeStatus}</div>` : ''}
+          ${safeStatus ? `<div class="text-xs tone-success-fg font-mono mr-2">${safeStatus}</div>` : ''}
           <div class="relative flex items-center">
             <i data-lucide="search" class="w-3.5 h-3.5 absolute left-2.5 opacity-60 pointer-events-none"></i>
             <input type="text" id="har-search-input"
@@ -133,7 +135,7 @@ export function renderGenerateModalTemplate({
         
         <div class="px-5 py-4 border-b border-[var(--border-color)] flex items-center justify-between panel-header">
           <div class="flex items-center space-x-2.5">
-            <div class="w-7 h-7 rounded bg-indigo-600/20 border border-indigo-500/40 flex items-center justify-center text-indigo-400">
+            <div class="w-7 h-7 rounded tone-primary-bg-strong border tone-primary-bd flex items-center justify-center tone-primary-fg">
               <i data-lucide="sparkles" class="w-4 h-4"></i>
             </div>
             <span class="text-sm font-bold text-[var(--text-main)]">
@@ -151,8 +153,8 @@ export function renderGenerateModalTemplate({
           <div class="space-y-1.5">
             <label class="font-semibold text-[var(--text-main)] block">Ziel-Engine & Format:</label>
             <div class="grid grid-cols-1 gap-2">
-              <label class="flex items-center space-x-3 p-2.5 rounded-lg border ${targetEngine === 'k6_http' ? 'bg-indigo-500/10 border-indigo-500' : 'bg-[var(--bg-subtle)] border-[var(--border-color)]'} cursor-pointer hover:border-indigo-500/60 transition">
-                <input type="radio" name="target_engine" value="k6_http" ${targetEngine === 'k6_http' ? 'checked' : ''} class="text-indigo-600 focus:ring-0">
+              <label class="flex items-center space-x-3 p-2.5 rounded-lg border ${targetEngine === 'k6_http' ? 'tone-primary-bg tone-primary-bd' : 'bg-[var(--bg-subtle)] border-[var(--border-color)]'} cursor-pointer hover-tone-primary-bd transition">
+                <input type="radio" name="target_engine" value="k6_http" ${targetEngine === 'k6_http' ? 'checked' : ''} class="tone-primary-fg focus:ring-0">
                 <div class="flex-1">
                   <div class="font-bold text-[var(--text-main)] flex items-center gap-1.5">
                     <span>⚡ Grafana k6 (HTTP Protokoll)</span>
@@ -162,19 +164,19 @@ export function renderGenerateModalTemplate({
                 </div>
               </label>
 
-              <label class="flex items-center space-x-3 p-2.5 rounded-lg border ${targetEngine === 'jmeter' ? 'bg-indigo-500/10 border-indigo-500' : 'bg-[var(--bg-subtle)] border-[var(--border-color)]'} cursor-pointer hover:border-indigo-500/60 transition">
-                <input type="radio" name="target_engine" value="jmeter" ${targetEngine === 'jmeter' ? 'checked' : ''} class="text-indigo-600 focus:ring-0">
+              <label class="flex items-center space-x-3 p-2.5 rounded-lg border ${targetEngine === 'jmeter' ? 'tone-primary-bg tone-primary-bd' : 'bg-[var(--bg-subtle)] border-[var(--border-color)]'} cursor-pointer hover-tone-primary-bd transition">
+                <input type="radio" name="target_engine" value="jmeter" ${targetEngine === 'jmeter' ? 'checked' : ''} class="tone-primary-fg focus:ring-0">
                 <div class="flex-1">
                   <div class="font-bold text-[var(--text-main)] flex items-center gap-1.5">
                     <span>☕ Apache JMeter (XML Testplan)</span>
-                    <span class="badge border border-amber-500/40 text-amber-300 text-[9px]">JMX</span>
+                    <span class="badge border tone-warning-bd tone-warning-fg text-[9px]">JMX</span>
                   </div>
                   <div class="text-[10px] text-[var(--text-muted)] mt-0.5">Erzeugt standardkonformes JMeter 5.6 XML (.jmx) mit HTTPSamplern.</div>
                 </div>
               </label>
 
-              <label class="flex items-center space-x-3 p-2.5 rounded-lg border ${targetEngine === 'k6_browser' ? 'bg-indigo-500/10 border-indigo-500' : 'bg-[var(--bg-subtle)] border-[var(--border-color)]'} ${hasEvents ? 'cursor-pointer hover:border-indigo-500/60' : 'opacity-50 cursor-not-allowed'} transition">
-                <input type="radio" name="target_engine" value="k6_browser" ${targetEngine === 'k6_browser' ? 'checked' : ''} ${hasEvents ? '' : 'disabled'} class="text-indigo-600 focus:ring-0">
+              <label class="flex items-center space-x-3 p-2.5 rounded-lg border ${targetEngine === 'k6_browser' ? 'tone-primary-bg tone-primary-bd' : 'bg-[var(--bg-subtle)] border-[var(--border-color)]'} ${hasEvents ? 'cursor-pointer hover-tone-primary-bd' : 'opacity-50 cursor-not-allowed'} transition">
+                <input type="radio" name="target_engine" value="k6_browser" ${targetEngine === 'k6_browser' ? 'checked' : ''} ${hasEvents ? '' : 'disabled'} class="tone-primary-fg focus:ring-0">
                 <div class="flex-1">
                   <div class="font-bold text-[var(--text-main)] flex items-center gap-1.5">
                     <span>🌐 Grafana k6 Browser (End-to-End)</span>
@@ -193,8 +195,8 @@ export function renderGenerateModalTemplate({
           </div>
 
           <div class="p-2.5 rounded bg-[var(--bg-subtle)] border border-[var(--border-color)] text-[11px] text-[var(--text-muted)] flex items-center gap-2">
-            <i data-lucide="info" class="w-4 h-4 text-indigo-400 shrink-0"></i>
-            <span>Alle Filter- & Korrelationseinstellungen werden im Rezept <code class="text-indigo-400">.har.recipe.json</code> mitgesichert.</span>
+            <i data-lucide="info" class="w-4 h-4 tone-primary-fg shrink-0"></i>
+            <span>Alle Filter- & Korrelationseinstellungen werden im Rezept <code class="tone-primary-fg">.har.recipe.json</code> mitgesichert.</span>
           </div>
 
         </div>
@@ -221,10 +223,10 @@ export function renderConflictModalTemplate({ conflictDialogData }) {
 
   return `
     <div id="har-conflict-modal-overlay" class="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div class="panel border ${isManual ? 'border-amber-500/60' : 'border-indigo-500/60'} rounded-xl shadow-2xl max-w-lg w-full overflow-hidden text-[var(--text-main)]">
+      <div class="panel border ${isManual ? 'tone-warning-bd' : 'tone-primary-bd'} rounded-xl shadow-2xl max-w-lg w-full overflow-hidden text-[var(--text-main)]">
         
-        <div class="px-5 py-4 border-b border-[var(--border-color)] flex items-center space-x-3 ${isManual ? 'bg-amber-500/10' : 'bg-indigo-500/10'}">
-          <div class="w-8 h-8 rounded-full ${isManual ? 'bg-amber-500/20 text-amber-400' : 'bg-indigo-500/20 text-indigo-400'} flex items-center justify-center shrink-0">
+        <div class="px-5 py-4 border-b border-[var(--border-color)] flex items-center space-x-3 ${isManual ? 'tone-warning-bg' : 'tone-primary-bg'}">
+          <div class="w-8 h-8 rounded-full ${isManual ? 'tone-warning-bg-strong tone-warning-fg' : 'tone-primary-bg-strong tone-primary-fg'} flex items-center justify-center shrink-0">
             <i data-lucide="${isManual ? 'alert-triangle' : 'help-circle'}" class="w-4 h-4"></i>
           </div>
           <div>
@@ -240,7 +242,7 @@ export function renderConflictModalTemplate({ conflictDialogData }) {
             ${safeMessage}
           </p>
           ${isManual ? `
-            <div class="p-3 rounded bg-amber-500/10 border border-amber-500/30 text-amber-500 text-[11px]">
+            <div class="p-3 rounded tone-warning-bg border tone-warning-bd tone-warning-fg text-[11px]">
               <strong>Hinweis:</strong> Wenn du überschreibst, wird das Skript vollständig durch den neuen Stand aus dem HAR ersetzt.
             </div>
           ` : ''}
@@ -248,10 +250,10 @@ export function renderConflictModalTemplate({ conflictDialogData }) {
 
         <div class="px-5 py-3 border-t border-[var(--border-color)] flex items-center justify-end space-x-2 panel-footer flex-wrap gap-y-2">
           <button id="btn-conflict-cancel" class="btn btn-secondary btn-sm">Abbrechen</button>
-          <button id="btn-conflict-new-name" class="btn btn-secondary btn-sm text-indigo-400 hover:border-indigo-500">
+          <button id="btn-conflict-new-name" class="btn btn-secondary btn-sm tone-primary-fg hover-tone-primary-bd">
             Als neues Skript speichern
           </button>
-          <button id="btn-conflict-overwrite" class="btn btn-sm ${isManual ? 'bg-amber-600 hover:bg-amber-500 text-white' : 'btn-primary'} shadow">
+          <button id="btn-conflict-overwrite" class="btn btn-sm ${isManual ? 'tone-warning-solid hover-tone-warning-solid text-white' : 'btn-primary'} shadow">
             Trotzdem überschreiben
           </button>
         </div>
@@ -265,7 +267,7 @@ export function renderLoadingTemplate() {
   return `
     <div id="har-studio-loading-wrap" class="h-full w-full flex items-center justify-center bg-[var(--bg-app)] text-[var(--text-main)] select-none font-sans">
       <div class="text-center space-y-4 max-w-sm p-6">
-        <div class="w-10 h-10 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin mx-auto"></div>
+        <div class="w-10 h-10 border-4 tone-primary-bd border-t-transparent rounded-full animate-spin mx-auto"></div>
         <div class="text-sm font-semibold text-[var(--text-main)]">HAR Studio lädt & analysiert Aufzeichnung...</div>
         <div class="text-xs text-[var(--text-muted)]">Scannt nach Domains, Third-Party Trackern, Transaktionsgruppen und dynamischen Tokens...</div>
       </div>
@@ -277,7 +279,7 @@ export function renderSessionExpiredTemplate() {
   return `
     <div id="har-studio-session-wrap" class="h-full w-full flex items-center justify-center bg-[var(--bg-app)] p-6 text-center select-none font-sans">
       <div class="space-y-3 max-w-sm">
-        <div class="w-10 h-10 rounded-full bg-indigo-500/10 border border-indigo-500/30 flex items-center justify-center text-indigo-400 mx-auto">
+        <div class="w-10 h-10 rounded-full tone-primary-bg border tone-primary-bd flex items-center justify-center tone-primary-fg mx-auto">
           <i data-lucide="lock" class="w-5 h-5"></i>
         </div>
         <div class="text-sm font-bold text-[var(--text-main)]">Anmeldung erforderlich</div>
@@ -296,9 +298,9 @@ export function renderErrorTemplate({ statusMessage = '' }) {
   return `
     <div id="har-studio-error-wrap" class="h-full w-full flex items-center justify-center bg-[var(--bg-app)] p-6 text-center select-none font-sans">
       <div class="space-y-3 max-w-md">
-        <i data-lucide="alert-triangle" class="w-10 h-10 text-rose-500 mx-auto"></i>
+        <i data-lucide="alert-triangle" class="w-10 h-10 tone-danger-fg mx-auto"></i>
         <div class="text-sm font-bold text-[var(--text-main)]">HAR Studio konnte nicht geladen werden</div>
-        <div class="text-xs text-rose-400">${safeMessage}</div>
+        <div class="text-xs tone-danger-fg">${safeMessage}</div>
         <button id="btn-retry-har-analysis" class="btn btn-primary btn-sm mt-2">
           <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
           <span>Erneut versuchen</span>
@@ -306,13 +308,4 @@ export function renderErrorTemplate({ statusMessage = '' }) {
       </div>
     </div>
   `;
-}
-
-function escapeHtml(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }

@@ -5,14 +5,7 @@
  * Verwendet Design System CSS-Variablen (keine Modale!).
  */
 
-export function escapeHtml(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
+import { escapeHtml } from '../../utils/html.js';
 
 export function renderSlaTabTemplate({
   slaClasses = [],
@@ -45,7 +38,7 @@ export function renderSlaOverviewTemplate({
   if (isLoading) {
     return `
       <div class="h-64 flex flex-col items-center justify-center space-y-3 text-[var(--text-muted)] animate-fadeIn">
-        <i data-lucide="loader-2" class="w-6 h-6 animate-spin text-orange-500"></i>
+        <i data-lucide="loader-2" class="w-6 h-6 animate-spin tone-warning-fg"></i>
         <div class="text-xs">Lade SLA-Klassen aus der Datenbank...</div>
       </div>
     `;
@@ -53,7 +46,7 @@ export function renderSlaOverviewTemplate({
 
   if (errorMessage) {
     return `
-      <div class="p-4 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs flex items-center justify-between animate-fadeIn">
+      <div class="p-4 rounded-lg tone-danger-bg border tone-danger-bd tone-danger-fg text-xs flex items-center justify-between animate-fadeIn">
         <div class="flex items-center gap-2">
           <i data-lucide="alert-triangle" class="w-4 h-4 shrink-0"></i>
           <span>${escapeHtml(errorMessage)}</span>
@@ -127,7 +120,7 @@ export function renderSlaOverviewTemplate({
 
       <!-- INFO-KACHEL: UNSCHÄRFE & INSTRUMENTIERUNG -->
       <div class="p-4 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-color)] flex items-start gap-3.5 text-xs">
-        <div class="p-2 rounded bg-amber-500/10 text-amber-500 shrink-0 mt-0.5">
+        <div class="p-2 rounded tone-warning-bg tone-warning-fg shrink-0 mt-0.5">
           <i data-lucide="shield-check" class="w-5 h-5"></i>
         </div>
         <div class="space-y-1.5 leading-relaxed text-[var(--text-muted)]">
@@ -141,7 +134,7 @@ export function renderSlaOverviewTemplate({
             • <strong class="text-[var(--text-main)]">Warmup-Grace:</strong> In den ersten z. B. 15 Sekunden nach Teststart werden Ausreißer toleriert, bis sich das Zielsystem eingependelt hat.
           </div>
           <div>
-            • <strong class="text-[var(--text-main)]">Automatische Instrumentierung:</strong> Im HAR Studio weisen Sie Ihren Requests oder Gruppen einfach diese SLA-Klassen zu. Luprunner generiert daraus automatisch die passenden <span class="font-mono text-indigo-400">options.thresholds</span> in k6.
+            • <strong class="text-[var(--text-main)]">Automatische Instrumentierung:</strong> Im HAR Studio weisen Sie Ihren Requests oder Gruppen einfach diese SLA-Klassen zu. Luprunner generiert daraus automatisch die passenden <span class="font-mono tone-primary-fg">options.thresholds</span> in k6.
           </div>
         </div>
       </div>
@@ -158,21 +151,21 @@ export function renderSlaInlineRow({ sla = {}, isNew = false }) {
   const description = escapeHtml(sla.description || '');
 
   return `
-    <tr class="bg-[var(--bg-subtle)]/80 border-l-2 border-orange-500 transition sla-inline-edit-row" data-sla-edit-id="${sla.id || 'new'}">
+    <tr class="bg-[var(--bg-subtle)]/80 border-l-2 tone-warning-bd transition sla-inline-edit-row" data-sla-edit-id="${sla.id || 'new'}">
       <!-- NAME, FARBE & BESCHREIBUNG -->
       <td class="py-2 px-3">
         <div class="flex items-center gap-2">
           <input type="color" class="field-inline-sla-color w-6 h-6 p-0 border border-[var(--border-color)] rounded cursor-pointer shrink-0 bg-transparent" value="${color}" title="Farbe wählen">
           <div class="w-full min-w-[170px] space-y-1">
-            <input type="text" class="field-inline-sla-name w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2 py-1 text-xs font-semibold focus:outline-none focus:border-orange-500" value="${name}" placeholder="z. B. Gold (Kritische Kern-APIs)" autofocus>
-            <input type="text" class="field-inline-sla-desc w-full bg-[var(--field-bg)] border border-[var(--border-color)]/60 text-[var(--text-muted)] rounded px-2 py-0.5 text-[10px] focus:outline-none focus:border-orange-500" value="${description}" placeholder="Beschreibung (optional)">
+            <input type="text" class="field-inline-sla-name w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2 py-1 text-xs font-semibold focus:outline-none focus-tone-warning-bd" value="${name}" placeholder="z. B. Gold (Kritische Kern-APIs)" autofocus>
+            <input type="text" class="field-inline-sla-desc w-full bg-[var(--field-bg)] border border-[var(--border-color)]/60 text-[var(--text-muted)] rounded px-2 py-0.5 text-[10px] focus:outline-none focus-tone-warning-bd" value="${description}" placeholder="Beschreibung (optional)">
           </div>
         </div>
       </td>
 
       <!-- GÜLTIGKEIT -->
       <td class="py-2 px-3">
-        <select class="field-inline-sla-is-global bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-1.5 py-1 text-xs focus:outline-none focus:border-orange-500 font-sans cursor-pointer">
+        <select class="field-inline-sla-is-global bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-1.5 py-1 text-xs focus:outline-none focus-tone-warning-bd font-sans cursor-pointer">
           <option value="true" ${isGlobal ? 'selected' : ''}>Global</option>
           <option value="false" ${!isGlobal ? 'selected' : ''}>Projekt</option>
         </select>
@@ -182,7 +175,7 @@ export function renderSlaInlineRow({ sla = {}, isNew = false }) {
       <td class="py-2 px-3 font-mono">
         <div class="flex items-center gap-1">
           <span class="text-[var(--text-muted)] text-[11px]">&le;</span>
-          <input type="number" min="1" class="field-inline-sla-p90 w-16 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-1.5 py-1 text-xs font-mono text-right focus:outline-none focus:border-orange-500" value="${m.p90_ms || ''}" placeholder="400">
+          <input type="number" min="1" class="field-inline-sla-p90 w-16 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-1.5 py-1 text-xs font-mono text-right focus:outline-none focus-tone-warning-bd" value="${m.p90_ms || ''}" placeholder="400">
           <span class="text-[var(--text-muted)] text-[10px]">ms</span>
         </div>
       </td>
@@ -191,7 +184,7 @@ export function renderSlaInlineRow({ sla = {}, isNew = false }) {
       <td class="py-2 px-3 font-mono">
         <div class="flex items-center gap-1">
           <span class="text-[var(--text-muted)] text-[11px]">&le;</span>
-          <input type="number" min="1" class="field-inline-sla-p95 w-16 bg-[var(--field-bg)] border border-orange-500/70 text-orange-400 font-bold rounded px-1.5 py-1 text-xs font-mono text-right focus:outline-none focus:border-orange-500" value="${m.p95_ms || 500}" placeholder="500">
+          <input type="number" min="1" class="field-inline-sla-p95 w-16 bg-[var(--field-bg)] border tone-warning-bd tone-warning-fg font-bold rounded px-1.5 py-1 text-xs font-mono text-right focus:outline-none focus-tone-warning-bd" value="${m.p95_ms || 500}" placeholder="500">
           <span class="text-[var(--text-muted)] text-[10px]">ms</span>
         </div>
       </td>
@@ -200,7 +193,7 @@ export function renderSlaInlineRow({ sla = {}, isNew = false }) {
       <td class="py-2 px-3 font-mono">
         <div class="flex items-center gap-1">
           <span class="text-[var(--text-muted)] text-[11px]">&le;</span>
-          <input type="number" min="1" class="field-inline-sla-p99 w-16 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-1.5 py-1 text-xs font-mono text-right focus:outline-none focus:border-orange-500" value="${m.p99_ms || ''}" placeholder="1200">
+          <input type="number" min="1" class="field-inline-sla-p99 w-16 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-1.5 py-1 text-xs font-mono text-right focus:outline-none focus-tone-warning-bd" value="${m.p99_ms || ''}" placeholder="1200">
           <span class="text-[var(--text-muted)] text-[10px]">ms</span>
         </div>
       </td>
@@ -209,18 +202,18 @@ export function renderSlaInlineRow({ sla = {}, isNew = false }) {
       <td class="py-2 px-3 font-mono">
         <div class="flex items-center gap-1 text-[11px]">
           <span class="text-[var(--text-muted)] text-[10px]">Max:</span>
-          <input type="number" min="1" class="field-inline-sla-max w-14 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-1 py-1 text-xs font-mono text-right focus:outline-none focus:border-orange-500" value="${m.max_ms || ''}" placeholder="2000">
+          <input type="number" min="1" class="field-inline-sla-max w-14 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-1 py-1 text-xs font-mono text-right focus:outline-none focus-tone-warning-bd" value="${m.max_ms || ''}" placeholder="2000">
           <span class="text-[var(--text-muted)] text-[10px]">| Avg:</span>
-          <input type="number" min="1" class="field-inline-sla-avg w-14 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-1 py-1 text-xs font-mono text-right focus:outline-none focus:border-orange-500" value="${m.avg_ms || ''}" placeholder="300">
+          <input type="number" min="1" class="field-inline-sla-avg w-14 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-1 py-1 text-xs font-mono text-right focus:outline-none focus-tone-warning-bd" value="${m.avg_ms || ''}" placeholder="300">
         </div>
       </td>
 
       <!-- TOLERANZ -->
       <td class="py-2 px-3">
         <div class="flex items-center gap-1 text-[11px]">
-          <input type="number" min="1" max="20" class="field-inline-sla-breaches w-11 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-1 py-1 text-xs font-mono text-center focus:outline-none focus:border-orange-500" value="${t.consecutive_breaches !== undefined ? t.consecutive_breaches : 3}" title="Consecutive Breaches" placeholder="3">
+          <input type="number" min="1" max="20" class="field-inline-sla-breaches w-11 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-1 py-1 text-xs font-mono text-center focus:outline-none focus-tone-warning-bd" value="${t.consecutive_breaches !== undefined ? t.consecutive_breaches : 3}" title="Consecutive Breaches" placeholder="3">
           <span class="text-[var(--text-muted)]">x</span>
-          <input type="number" min="0" max="300" class="field-inline-sla-warmup w-13 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-1 py-1 text-xs font-mono text-center focus:outline-none focus:border-orange-500" value="${t.warmup_grace_seconds !== undefined ? t.warmup_grace_seconds : 15}" title="Warmup Sekunden" placeholder="15">
+          <input type="number" min="0" max="300" class="field-inline-sla-warmup w-13 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-1 py-1 text-xs font-mono text-center focus:outline-none focus-tone-warning-bd" value="${t.warmup_grace_seconds !== undefined ? t.warmup_grace_seconds : 15}" title="Warmup Sekunden" placeholder="15">
           <span class="text-[var(--text-muted)]">s</span>
         </div>
       </td>
@@ -255,7 +248,7 @@ function renderSlaRow(sla) {
         <div class="flex items-center gap-2.5 min-w-[180px]">
           <div class="w-3 h-3 rounded-full shrink-0 shadow-sm" style="background-color: ${color};"></div>
           <div>
-            <div class="font-semibold text-[var(--text-main)] group-hover:text-orange-400 transition">${escapeHtml(sla.name)}</div>
+            <div class="font-semibold text-[var(--text-main)] group-hover-tone-warning-fg transition">${escapeHtml(sla.name)}</div>
             ${sla.description ? `<div class="text-[10px] text-[var(--text-muted)] truncate max-w-[240px]">${escapeHtml(sla.description)}</div>` : ''}
           </div>
         </div>
@@ -274,7 +267,7 @@ function renderSlaRow(sla) {
       </td>
 
       <!-- P95 -->
-      <td class="py-2.5 px-3 font-mono font-bold text-orange-400">
+      <td class="py-2.5 px-3 font-mono font-bold tone-warning-fg">
         ${m.p95_ms ? `≤ ${m.p95_ms} ms` : '–'}
       </td>
 
@@ -293,7 +286,7 @@ function renderSlaRow(sla) {
       <!-- TOLERANZ -->
       <td class="py-2.5 px-3 text-[11px] text-[var(--text-muted)]">
         <span class="inline-flex items-center gap-1">
-          <i data-lucide="zap" class="w-3 h-3 text-amber-400"></i>
+          <i data-lucide="zap" class="w-3 h-3 tone-warning-fg"></i>
           <span>${t.consecutive_breaches !== undefined ? `${t.consecutive_breaches}x Breaches` : '3x'}</span>
           <span class="text-[10px] opacity-60">(${t.warmup_grace_seconds !== undefined ? `${t.warmup_grace_seconds}s Warmup` : '15s'})</span>
         </span>
@@ -305,7 +298,7 @@ function renderSlaRow(sla) {
           <button class="btn btn-icon btn-xs btn-edit-sla text-[var(--text-muted)] hover:text-white p-1 rounded" data-sla-id="${sla.id}" title="Bearbeiten">
             <i data-lucide="edit-2" class="w-3.5 h-3.5"></i>
           </button>
-          <button class="btn btn-icon btn-xs btn-delete-sla text-[var(--text-muted)] hover:text-rose-400 p-1 rounded" data-sla-id="${sla.id}" data-sla-name="${escapeHtml(sla.name)}" title="Löschen">
+          <button class="btn btn-icon btn-xs btn-delete-sla text-[var(--text-muted)] hover-tone-danger-fg p-1 rounded" data-sla-id="${sla.id}" data-sla-name="${escapeHtml(sla.name)}" title="Löschen">
             <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
           </button>
         </div>
@@ -351,7 +344,7 @@ export function renderSlaInlineEditorTemplate({ sla = {}, isNew = false, errorMe
         </div>
         <div class="flex items-center gap-2">
           ${!isNew ? `
-            <button id="btn-delete-active-sla" class="btn btn-secondary btn-sm text-rose-400 hover:bg-rose-500/10" data-sla-id="${sla.id}">
+            <button id="btn-delete-active-sla" class="btn btn-secondary btn-sm tone-danger-fg hover-tone-danger-bg" data-sla-id="${sla.id}">
               <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
               <span>Löschen</span>
             </button>
@@ -364,7 +357,7 @@ export function renderSlaInlineEditorTemplate({ sla = {}, isNew = false, errorMe
       </div>
 
       ${errorMessage ? `
-        <div class="p-3 rounded-lg bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs">
+        <div class="p-3 rounded-lg tone-danger-bg border tone-danger-bd tone-danger-fg text-xs">
           ${escapeHtml(errorMessage)}
         </div>
       ` : ''}
@@ -375,7 +368,7 @@ export function renderSlaInlineEditorTemplate({ sla = {}, isNew = false, errorMe
         <div class="grid grid-cols-4 gap-3">
           <div class="col-span-3 space-y-1">
             <label class="block text-[11px] font-semibold text-[var(--text-main)]">Name der SLA-Klasse *</label>
-            <input type="text" id="sla-name" value="${name}" placeholder="z. B. Gold (Kritische Kern-APIs)" class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-3 py-1.5 text-xs focus:outline-none focus:border-orange-500 font-sans">
+            <input type="text" id="sla-name" value="${name}" placeholder="z. B. Gold (Kritische Kern-APIs)" class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-3 py-1.5 text-xs focus:outline-none focus-tone-warning-bd font-sans">
           </div>
           <div class="space-y-1">
             <label class="block text-[11px] font-semibold text-[var(--text-main)]">Farbe</label>
@@ -386,14 +379,14 @@ export function renderSlaInlineEditorTemplate({ sla = {}, isNew = false, errorMe
         <!-- 2. BESCHREIBUNG -->
         <div class="space-y-1">
           <label class="block text-[11px] font-semibold text-[var(--text-main)]">Beschreibung / Anwendungsbereich</label>
-          <input type="text" id="sla-description" value="${description}" placeholder="z. B. Authentifizierung, Warenkorb, Checkout-APIs..." class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-3 py-1.5 text-xs focus:outline-none focus:border-orange-500 font-sans">
+          <input type="text" id="sla-description" value="${description}" placeholder="z. B. Authentifizierung, Warenkorb, Checkout-APIs..." class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-3 py-1.5 text-xs focus:outline-none focus-tone-warning-bd font-sans">
         </div>
 
         <!-- 3. SCOPE (GELTUNGSBEREICH) & PROJEKTÜBERGREIFEND -->
         <div class="grid grid-cols-2 gap-3 p-3 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-color)]">
           <div class="space-y-1">
             <label class="block text-[11px] font-semibold text-[var(--text-main)]">Geltungsbereich (Scope)</label>
-            <select id="sla-scope" class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1.5 text-xs focus:outline-none focus:border-orange-500 font-sans">
+            <select id="sla-scope" class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1.5 text-xs focus:outline-none focus-tone-warning-bd font-sans">
               <option value="both" ${(scope === 'both' || !scope) ? 'selected' : ''}>Universell (Transaktionen & Requests)</option>
               <option value="transaction" ${scope === 'transaction' ? 'selected' : ''}>Transaktionen (group_duration)</option>
               <option value="request" ${scope === 'request' ? 'selected' : ''}>HTTP-Requests (http_req_duration)</option>
@@ -402,7 +395,7 @@ export function renderSlaInlineEditorTemplate({ sla = {}, isNew = false, errorMe
           </div>
           <div class="space-y-1 flex flex-col justify-center">
             <label class="inline-flex items-center gap-2 cursor-pointer text-xs text-[var(--text-main)] font-semibold">
-              <input type="checkbox" id="sla-is-global" ${isGlobal ? 'checked' : ''} class="w-4 h-4 rounded border-[var(--field-border)] text-orange-500 accent-orange-500 cursor-pointer">
+              <input type="checkbox" id="sla-is-global" ${isGlobal ? 'checked' : ''} class="w-4 h-4 rounded border-[var(--field-border)] tone-warning-fg tone-warning-accent cursor-pointer">
               <span>Projektübergreifend verfügbar (Global)</span>
             </label>
             <p class="text-[10px] text-[var(--text-muted)] pl-6">
@@ -413,7 +406,7 @@ export function renderSlaInlineEditorTemplate({ sla = {}, isNew = false, errorMe
 
         <!-- 4. PERZENTILE & REAKTIONSZEITEN -->
         <div class="pt-3 border-t border-[var(--border-color)]">
-          <div class="font-bold text-[11px] uppercase tracking-wider text-orange-400 mb-3 flex items-center gap-1.5">
+          <div class="font-bold text-[11px] uppercase tracking-wider tone-warning-fg mb-3 flex items-center gap-1.5">
             <i data-lucide="gauge" class="w-3.5 h-3.5"></i>
             <span>Reaktionszeit-Schwellwerte (Perzentile in Millisekunden)</span>
           </div>
@@ -423,8 +416,8 @@ export function renderSlaInlineEditorTemplate({ sla = {}, isNew = false, errorMe
               <input type="number" id="sla-p90" value="${p90}" placeholder="z. B. 400" min="1" class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1.5 text-xs font-mono">
             </div>
             <div class="space-y-1">
-              <label class="block text-[10px] font-semibold text-orange-400">p(95) Limit (ms) *</label>
-              <input type="number" id="sla-p95" value="${p95}" placeholder="z. B. 500" min="1" class="w-full bg-[var(--field-bg)] border border-orange-500/50 text-[var(--field-fg)] rounded px-2.5 py-1.5 text-xs font-mono">
+              <label class="block text-[10px] font-semibold tone-warning-fg">p(95) Limit (ms) *</label>
+              <input type="number" id="sla-p95" value="${p95}" placeholder="z. B. 500" min="1" class="w-full bg-[var(--field-bg)] border tone-warning-bd text-[var(--field-fg)] rounded px-2.5 py-1.5 text-xs font-mono">
             </div>
             <div class="space-y-1">
               <label class="block text-[10px] font-semibold text-[var(--text-muted)]">p(99) Limit (ms)</label>
@@ -462,7 +455,7 @@ export function renderSlaInlineEditorTemplate({ sla = {}, isNew = false, errorMe
 
         <!-- 6. TOLERANZEN & UNSCHÄRFE -->
         <div class="pt-3 border-t border-[var(--border-color)] space-y-3">
-          <div class="font-bold text-[11px] uppercase tracking-wider text-amber-400 flex items-center gap-1.5">
+          <div class="font-bold text-[11px] uppercase tracking-wider tone-warning-fg flex items-center gap-1.5">
             <i data-lucide="zap" class="w-3.5 h-3.5"></i>
             <span>Toleranzen &amp; Unschärfe-Filter</span>
           </div>
@@ -480,7 +473,7 @@ export function renderSlaInlineEditorTemplate({ sla = {}, isNew = false, errorMe
           </div>
           <div class="pt-1">
             <label class="inline-flex items-center gap-2 cursor-pointer text-xs text-[var(--text-main)]">
-              <input type="checkbox" id="sla-abort-on-breach" ${abortOnBreach ? 'checked' : ''} class="w-4 h-4 rounded border-[var(--field-border)] bg-[var(--field-bg)] text-rose-500 accent-rose-500 cursor-pointer">
+              <input type="checkbox" id="sla-abort-on-breach" ${abortOnBreach ? 'checked' : ''} class="w-4 h-4 rounded border-[var(--field-border)] bg-[var(--field-bg)] tone-danger-fg tone-danger-accent cursor-pointer">
               <span>Testlauf bei anhaltender Verletzung automatisch abbrechen (k6 abortOnFail)</span>
             </label>
           </div>

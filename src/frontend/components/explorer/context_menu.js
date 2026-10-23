@@ -2,6 +2,8 @@
  * Kontextmenü Komponente für VS-Code-Style Rechtsklick
  */
 
+import { renderContextMenuItemsTemplate } from './context_menu.template.js';
+
 export class ContextMenu {
   constructor() {
     this.menuEl = null;
@@ -27,21 +29,7 @@ export class ContextMenu {
     menu.style.left = `${finalX}px`;
     menu.style.top = `${finalY}px`;
 
-    menu.innerHTML = items.map((item, idx) => {
-      if (item.separator) {
-        return `<div class="context-menu-separator my-1 border-t mx-1 opacity-20"></div>`;
-      }
-      const isDanger = item.danger || (item.label && item.label.toLowerCase().includes('löschen'));
-      return `
-        <button class="context-menu-item ${isDanger ? 'is-error' : ''} w-[calc(100%-8px)] mx-1 text-left px-2.5 py-1.5 rounded-md flex items-center justify-between text-xs transition duration-150 cursor-pointer group" data-idx="${idx}">
-          <div class="flex items-center space-x-2.5">
-            <i data-lucide="${item.icon || 'circle'}" class="w-3.5 h-3.5 shrink-0"></i>
-            <span class="font-medium">${item.label}</span>
-          </div>
-          ${item.shortcut ? `<kbd class="context-menu-shortcut text-[10px] px-1.5 py-0.5 rounded font-mono">${item.shortcut}</kbd>` : ''}
-        </button>
-      `;
-    }).join('');
+    menu.innerHTML = renderContextMenuItemsTemplate(items);
 
     document.body.appendChild(menu);
     this.menuEl = menu;

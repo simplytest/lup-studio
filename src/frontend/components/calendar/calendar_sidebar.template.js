@@ -4,15 +4,7 @@
  * Strikte Clean-Code-Trennung: Reine Renderfunktion ohne DOM-Zugriffe oder Business-Logik.
  */
 
-export function escapeHtml(str) {
-  if (str === null || str === undefined) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
+import { escapeHtml } from '../../utils/html.js';
 
 export function renderCalendarSidebarTemplate({
   suts = [],
@@ -32,13 +24,13 @@ export function renderCalendarSidebarTemplate({
       <!-- 1. HEADER -->
       <div class="h-9 px-3 border-b border-[var(--border-color)] bg-[var(--explorer-header-bg)] flex items-center justify-between shrink-0">
         <div class="flex items-center space-x-2 min-w-0">
-          <i data-lucide="calendar" class="w-4 h-4 text-sky-400 shrink-0"></i>
+          <i data-lucide="calendar" class="w-4 h-4 tone-info-fg shrink-0"></i>
           <span class="text-xs font-semibold uppercase tracking-wider text-[var(--text-main)] truncate font-sans">
             RESSOURCEN
           </span>
         </div>
         <div class="flex items-center space-x-1 shrink-0">
-          <button id="btn-sidebar-add-sut" class="btn btn-icon btn-xs text-[var(--text-muted)] hover:text-sky-400 p-1 rounded" title="Neue Anwendung (SUT) anlegen">
+          <button id="btn-sidebar-add-sut" class="btn btn-icon btn-xs text-[var(--text-muted)] hover-tone-info-fg p-1 rounded" title="Neue Anwendung (SUT) anlegen">
             <i data-lucide="plus" class="w-3.5 h-3.5"></i>
           </button>
           <button id="btn-sidebar-refresh-calendar" class="btn btn-icon btn-xs text-[var(--text-muted)] hover:text-[var(--text-main)] p-1 rounded" title="Aktualisieren">
@@ -50,16 +42,16 @@ export function renderCalendarSidebarTemplate({
       <!-- 2. FILTER-LEISTE (Alle / SUT / Agent / Person) -->
       <div class="p-2 border-b border-[var(--border-color)] bg-[var(--bg-subtle)] shrink-0">
         <div class="grid grid-cols-4 gap-1 text-[10px] font-semibold text-center">
-          <button class="py-1 rounded cursor-pointer transition ${selectedFilter === 'all' ? 'bg-sky-600 text-white font-bold shadow-xs' : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)]'}" data-filter-type="all">
+          <button class="py-1 rounded cursor-pointer transition ${selectedFilter === 'all' ? 'tone-info-solid text-white font-bold shadow-xs' : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)]'}" data-filter-type="all">
             Alle
           </button>
-          <button class="py-1 rounded cursor-pointer transition ${selectedFilter === 'sut' ? 'bg-sky-600 text-white font-bold shadow-xs' : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)]'}" data-filter-type="sut" title="Anwendungen unter Test (SUT)">
+          <button class="py-1 rounded cursor-pointer transition ${selectedFilter === 'sut' ? 'tone-info-solid text-white font-bold shadow-xs' : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)]'}" data-filter-type="sut" title="Anwendungen unter Test (SUT)">
             SUTs
           </button>
-          <button class="py-1 rounded cursor-pointer transition ${selectedFilter === 'agent' ? 'bg-sky-600 text-white font-bold shadow-xs' : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)]'}" data-filter-type="agent" title="Last-Agenten">
+          <button class="py-1 rounded cursor-pointer transition ${selectedFilter === 'agent' ? 'tone-info-solid text-white font-bold shadow-xs' : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)]'}" data-filter-type="agent" title="Last-Agenten">
             Agenten
           </button>
-          <button class="py-1 rounded cursor-pointer transition ${selectedFilter === 'person' ? 'bg-sky-600 text-white font-bold shadow-xs' : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)]'}" data-filter-type="person" title="Personen / Tester">
+          <button class="py-1 rounded cursor-pointer transition ${selectedFilter === 'person' ? 'tone-info-solid text-white font-bold shadow-xs' : 'text-[var(--text-muted)] hover:bg-[var(--bg-hover)]'}" data-filter-type="person" title="Personen / Tester">
             Tester
           </button>
         </div>
@@ -75,12 +67,12 @@ export function renderCalendarSidebarTemplate({
           <div class="h-6 px-2.5 flex items-center justify-between cursor-pointer hover:bg-[var(--bg-hover)] transition group" data-toggle-res-sec="suts">
             <div class="flex items-center space-x-1.5 min-w-0">
               <i data-lucide="${collapsedSections.suts ? 'chevron-right' : 'chevron-down'}" class="w-3.5 h-3.5 text-[var(--text-muted)] group-hover:text-[var(--text-main)]"></i>
-              <i data-lucide="app-window" class="w-3.5 h-3.5 text-cyan-400"></i>
+              <i data-lucide="app-window" class="w-3.5 h-3.5 tone-info-fg"></i>
               <span class="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] group-hover:text-[var(--text-main)]">
                 Anwendungen (SUT) (${suts.length})
               </span>
             </div>
-            <button class="btn btn-icon btn-xs p-0.5 text-sky-400 hover:text-sky-300" id="btn-quick-add-sut" title="SUT hinzufügen">
+            <button class="btn btn-icon btn-xs p-0.5 tone-info-fg hover-tone-info-fg" id="btn-quick-add-sut" title="SUT hinzufügen">
               <i data-lucide="plus" class="w-3 h-3"></i>
             </button>
           </div>
@@ -90,17 +82,17 @@ export function renderCalendarSidebarTemplate({
               ${suts.length === 0 ? `
                 <div class="px-3 py-2 text-[11px] text-[var(--text-muted)] italic text-center">
                   Keine SUTs definiert.<br>
-                  <button class="text-sky-400 hover:underline mt-1 font-semibold" id="btn-create-first-sut">+ Erste SUT anlegen</button>
+                  <button class="tone-info-fg hover:underline mt-1 font-semibold" id="btn-create-first-sut">+ Erste SUT anlegen</button>
                 </div>
               ` : suts.map(s => {
                 const isSelected = selectedResourceId === s.id;
-                const envColor = s.environment === 'PROD' ? 'text-rose-400 bg-rose-500/10 border-rose-500/30' : s.environment === 'STAGING' ? 'text-amber-400 bg-amber-500/10 border-amber-500/30' : 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30';
+                const envColor = s.environment === 'PROD' ? 'tone-danger-fg tone-danger-bg tone-danger-bd' : s.environment === 'STAGING' ? 'tone-warning-fg tone-warning-bg tone-warning-bd' : 'tone-success-fg tone-success-bg tone-success-bd';
                 return `
-                  <div class="px-2 py-1.5 rounded cursor-pointer flex items-center justify-between group transition ${isSelected ? 'bg-sky-500/15 border-l-2 border-sky-400' : 'hover:bg-[var(--bg-hover)]'}" data-res-type="sut" data-res-id="${s.id}">
+                  <div class="px-2 py-1.5 rounded cursor-pointer flex items-center justify-between group transition ${isSelected ? 'tone-info-bg-strong border-l-2 tone-info-bd' : 'hover:bg-[var(--bg-hover)]'}" data-res-type="sut" data-res-id="${s.id}">
                     <div class="min-w-0 flex-1 pr-1">
                       <div class="flex items-center space-x-1.5">
                         <span class="w-2 h-2 rounded-full shrink-0 shadow-xs" style="background-color: ${s.color || '#0284c7'};" title="SUT Farbe"></span>
-                        <span class="w-1.5 h-1.5 rounded-full ${s.is_locked ? 'bg-rose-500 animate-pulse' : 'bg-emerald-400'} shrink-0" title="${s.is_locked ? 'SUT ist gesperrt (aktiver Lasttest!)' : 'SUT ist frei'}"></span>
+                        <span class="w-1.5 h-1.5 rounded-full ${s.is_locked ? 'tone-danger-solid animate-pulse' : 'tone-success-bg-strong'} shrink-0" title="${s.is_locked ? 'SUT ist gesperrt (aktiver Lasttest!)' : 'SUT ist frei'}"></span>
                         <span class="font-semibold text-xs text-[var(--text-main)] truncate">${escapeHtml(s.name)}</span>
                       </div>
                       <div class="text-[10px] text-[var(--text-muted)] font-mono truncate pl-4">${escapeHtml(s.base_url)}</div>
@@ -122,7 +114,7 @@ export function renderCalendarSidebarTemplate({
           <div class="h-6 px-2.5 flex items-center justify-between cursor-pointer hover:bg-[var(--bg-hover)] transition group" data-toggle-res-sec="agents">
             <div class="flex items-center space-x-1.5 min-w-0">
               <i data-lucide="${collapsedSections.agents ? 'chevron-right' : 'chevron-down'}" class="w-3.5 h-3.5 text-[var(--text-muted)] group-hover:text-[var(--text-main)]"></i>
-              <i data-lucide="server" class="w-3.5 h-3.5 text-purple-400"></i>
+              <i data-lucide="server" class="w-3.5 h-3.5 tone-accent-fg"></i>
               <span class="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] group-hover:text-[var(--text-main)]">
                 Agenten (${agents.length})
               </span>
@@ -135,9 +127,9 @@ export function renderCalendarSidebarTemplate({
                 <div class="px-3 py-2 text-[11px] text-[var(--text-muted)] italic text-center">Keine Agenten registriert</div>
               ` : agents.map(a => {
                 const isSelected = selectedResourceId === a.id;
-                const statusDot = a.is_disabled ? 'bg-amber-500' : a.status === 'BUSY' ? 'bg-rose-500 animate-pulse' : a.status === 'READY' ? 'bg-emerald-400' : 'bg-slate-500';
+                const statusDot = a.is_disabled ? 'tone-warning-solid' : a.status === 'BUSY' ? 'tone-danger-solid animate-pulse' : a.status === 'READY' ? 'tone-success-bg-strong' : 'tone-neutral-solid';
                 return `
-                  <div class="px-2 py-1.5 rounded cursor-pointer flex items-center justify-between group transition ${isSelected ? 'bg-purple-500/15 border-l-2 border-purple-400' : 'hover:bg-[var(--bg-hover)]'}" data-res-type="agent" data-res-id="${escapeHtml(a.id)}">
+                  <div class="px-2 py-1.5 rounded cursor-pointer flex items-center justify-between group transition ${isSelected ? 'tone-accent-bg-strong border-l-2 tone-accent-bd' : 'hover:bg-[var(--bg-hover)]'}" data-res-type="agent" data-res-id="${escapeHtml(a.id)}">
                     <div class="min-w-0 flex-1 pr-1">
                       <div class="flex items-center space-x-1.5">
                         <span class="w-1.5 h-1.5 rounded-full ${statusDot} shrink-0"></span>
@@ -160,7 +152,7 @@ export function renderCalendarSidebarTemplate({
           <div class="h-6 px-2.5 flex items-center justify-between cursor-pointer hover:bg-[var(--bg-hover)] transition group" data-toggle-res-sec="persons">
             <div class="flex items-center space-x-1.5 min-w-0">
               <i data-lucide="${collapsedSections.persons ? 'chevron-right' : 'chevron-down'}" class="w-3.5 h-3.5 text-[var(--text-muted)] group-hover:text-[var(--text-main)]"></i>
-              <i data-lucide="users" class="w-3.5 h-3.5 text-amber-400"></i>
+              <i data-lucide="users" class="w-3.5 h-3.5 tone-warning-fg"></i>
               <span class="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] group-hover:text-[var(--text-main)]">
                 Tester / Personen (${persons.length})
               </span>
@@ -174,9 +166,9 @@ export function renderCalendarSidebarTemplate({
               ` : persons.map(p => {
                 const isSelected = selectedResourceId === p.id;
                 return `
-                  <div class="px-2 py-1.5 rounded cursor-pointer flex items-center justify-between group transition ${isSelected ? 'bg-amber-500/15 border-l-2 border-amber-400' : 'hover:bg-[var(--bg-hover)]'}" data-res-type="person" data-res-id="${escapeHtml(p.id)}">
+                  <div class="px-2 py-1.5 rounded cursor-pointer flex items-center justify-between group transition ${isSelected ? 'tone-warning-bg-strong border-l-2 tone-warning-bd' : 'hover:bg-[var(--bg-hover)]'}" data-res-type="person" data-res-id="${escapeHtml(p.id)}">
                     <div class="flex items-center space-x-2 min-w-0 flex-1">
-                      <div class="w-5 h-5 rounded-full bg-indigo-600/20 text-indigo-400 flex items-center justify-center font-bold text-[10px] shrink-0">
+                      <div class="w-5 h-5 rounded-full tone-primary-bg-strong tone-primary-fg flex items-center justify-center font-bold text-[10px] shrink-0">
                         ${escapeHtml((p.name || 'P').charAt(0).toUpperCase())}
                       </div>
                       <div class="min-w-0 truncate">
@@ -196,7 +188,7 @@ export function renderCalendarSidebarTemplate({
       <!-- 4. HINWEIS-BOX GANZ UNTEN -->
       <div class="p-2.5 bg-[var(--bg-subtle)] border-t border-[var(--border-color)] text-[10px] text-[var(--text-muted)] leading-relaxed shrink-0">
         <div class="flex items-center gap-1.5 text-[var(--text-main)] font-semibold mb-0.5">
-          <i data-lucide="shield-alert" class="w-3.5 h-3.5 text-amber-400"></i>
+          <i data-lucide="shield-alert" class="w-3.5 h-3.5 tone-warning-fg"></i>
           <span>SUT-Sperre aktiv:</span>
         </div>
         Wird eine SUT für einen Lasttest reserviert, darf sie zeitgleich in keinem anderen Testlauf verwendet werden.

@@ -13,7 +13,8 @@
 import { 
   renderSearchViewTemplate, 
   renderSearchSummaryTemplate, 
-  renderSearchResultsTemplate 
+  renderSearchResultsTemplate,
+  renderSearchRefreshIconTemplate
 } from './search_view.template.js';
 
 export class SearchView {
@@ -309,7 +310,7 @@ export class SearchView {
     // 2. Refresh Button Spinner aktualisieren
     const refreshBtn = this.container.querySelector('#btn-search-refresh');
     if (refreshBtn) {
-      refreshBtn.innerHTML = `<i data-lucide="${this.isSearching ? 'loader-2' : 'refresh-cw'}" class="w-3.5 h-3.5 ${this.isSearching ? 'animate-spin text-sky-400' : ''}"></i>`;
+      refreshBtn.innerHTML = renderSearchRefreshIconTemplate({ isSearching: this.isSearching });
     }
 
     // 3. Header Badge aktualisieren

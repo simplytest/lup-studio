@@ -3,6 +3,8 @@
  * Unterstützt 'create'- und 'edit'-Modus inklusive Icon-Auswahl
  */
 
+import { renderProjectModalTemplate } from './project_modal.template.js';
+
 export class ProjectModal {
   constructor(onProjectCreated, onProjectUpdated) {
     this.onProjectCreated = onProjectCreated;
@@ -42,102 +44,13 @@ export class ProjectModal {
     const modal = document.createElement('div');
     modal.id = 'modal-project-create';
     modal.className = 'fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4';
-    modal.innerHTML = `
-      <div class="panel max-w-sm w-full shadow-2xl overflow-hidden text-xs select-none">
-        <!-- HEADER -->
-        <div class="panel-header">
-          <div class="flex items-center space-x-2">
-            <i data-lucide="${isEdit ? 'edit-3' : 'folder-plus'}" class="w-4 h-4 ${isEdit ? 'text-indigo-400' : 'text-emerald-400'}"></i>
-            <span class="modal-title font-bold text-slate-200">${isEdit ? 'Projekt bearbeiten / umbenennen' : 'Neues Lasttest-Projekt anlegen'}</span>
-          </div>
-          <button id="btn-close-project-modal" class="btn btn-icon">
-            <i data-lucide="x" class="w-4 h-4"></i>
-          </button>
-        </div>
-
-        <!-- FORM CONTENT -->
-        <div class="panel-body space-y-3.5">
-          <div id="project-error-box" class="hidden p-2 rounded bg-rose-500/10 border border-rose-500/30 text-rose-400 text-[11px]"></div>
-
-          <!-- PROJEKTNAME & ICON AUSWAHL -->
-          <div>
-            <label class="text-slate-300 block mb-1 font-medium">Projekt-Icon & Name:</label>
-            <div class="flex items-center space-x-2">
-              <div class="relative">
-                <button type="button" id="btn-project-icon-picker" class="btn btn-secondary w-9 h-8 text-base shadow-sm" title="Icon auswählen">
-                  <span id="selected-icon-display">${this.selectedIcon}</span>
-                </button>
-                <!-- ICON PALETTE POPOVER -->
-                <div id="icon-palette-popover" class="hidden absolute top-10 left-0 panel shadow-2xl p-2 z-50 grid grid-cols-4 gap-1.5 w-44">
-                  ${this.availableIcons.map(ic => `
-                    <button type="button" class="btn btn-ghost p-1.5 text-base" data-icon="${ic}">
-                      ${ic}
-                    </button>
-                  `).join('')}
-                </div>
-              </div>
-              <input type="text" id="proj-name" value="${isEdit ? this.escapeHtml(this.editingProject.name) : ''}" placeholder="z. B. Checkout API" class="field flex-1">
-            </div>
-          </div>
-
-          <!-- ENGINE AUSWAHL (im Edit-Modus fixiert) -->
-          <div>
-            <label class="text-slate-300 block mb-1 font-medium">Lasttest-Engine:</label>
-            ${isEdit ? `
-              <div class="disabled-engine-box w-full bg-[#1e1e26]/50 border border-[#27272a] rounded px-3 py-1.5 text-slate-400 flex items-center justify-between">
-                <span>${this.editingProject.engine_type === 'k6' ? 'Grafana k6 (Modern JavaScript / 50k VUs)' : 'Apache JMeter (Legacy XML / .jmx)'}</span>
-                <span class="badge font-mono uppercase">${this.editingProject.engine_type}</span>
-              </div>
-            ` : `
-              <select id="proj-engine" class="field">
-                <option value="k6">Grafana k6 (Modern JavaScript / 50k VUs)</option>
-                <option value="jmeter">Apache JMeter (Legacy XML / .jmx)</option>
-              </select>
-            `}
-          </div>
-
-          <!-- BESCHREIBUNG -->
-          <div>
-            <label class="text-slate-300 block mb-1 font-medium">Beschreibung (optional):</label>
-            <textarea id="proj-desc" rows="2" placeholder="Kurze Beschreibung des Lastszenarios" class="field resize-none">${isEdit ? this.escapeHtml(this.editingProject.description || '') : ''}</textarea>
-          </div>
-
-          <!-- WORKSPACE PFAD -->
-          ${isEdit ? `
-            <div>
-              <label class="text-slate-400 block mb-1 font-medium">Lokaler Git-Pfad auf Festplatte:</label>
-              <div class="font-mono git-path-display bg-[#141418] px-2 py-1.5 rounded text-slate-300 border border-[#27272a] text-[11px] truncate" title="${this.editingProject.config_json?.local_disk_path || ''}">
-                ${this.editingProject.config_json?.local_disk_path || 'Nicht hinterlegt'}
-              </div>
-            </div>
-          ` : `
-            <div>
-              <label class="text-slate-300 block mb-1 font-medium">Workspace-Verzeichnis (Festplatte):</label>
-              <input type="text" id="proj-workspace" value="${this.defaultWorkspacePath || '~/.luprunner/workspaces'}" placeholder="~/.luprunner/workspaces" class="field font-mono text-[11px]">
-              <span class="text-[10px] text-slate-500 mt-0.5 block">Basispfad, in dem der Projektordner und das Git-Repo angelegt werden.</span>
-            </div>
-
-            <div class="info-box-git p-2.5 rounded text-[11px] space-y-1">
-              <div class="flex items-center space-x-1.5 font-semibold info-box-git-title">
-                <i data-lucide="git-branch" class="w-3.5 h-3.5"></i>
-                <span>Automatische Git-Initialisierung</span>
-              </div>
-              <div class="info-box-git-desc">Erstellt einen physischen Ordner mit <code>git init -b main</code>, starter-Skript und initialem Commit auf Ihrer Festplatte.</div>
-            </div>
-          `}
-        </div>
-
-        <!-- FOOTER -->
-        <div class="panel-footer">
-          <button id="btn-cancel-project" class="btn btn-secondary">
-            Abbrechen
-          </button>
-          <button id="btn-submit-project" class="btn btn-primary">
-            <span>${isEdit ? 'Änderungen speichern' : 'Projekt initialisieren'}</span>
-          </button>
-        </div>
-      </div>
-    `;
+    modal.innerHTML = renderProjectModalTemplate({
+      isEdit,
+      selectedIcon: this.selectedIcon,
+      availableIcons: this.availableIcons,
+      editingProject: this.editingProject,
+      defaultWorkspacePath: this.defaultWorkspacePath
+    });
 
     document.body.appendChild(modal);
     if (window.lucide) window.lucide.createIcons();
@@ -183,15 +96,6 @@ export class ProjectModal {
         iconPopover.classList.add('hidden');
       }
     });
-  }
-
-  escapeHtml(str) {
-    return (str || '')
-      .replace(/&/g, '&amp;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
   }
 
   close() {

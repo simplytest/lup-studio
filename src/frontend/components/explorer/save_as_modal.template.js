@@ -3,6 +3,8 @@
  * Clean Code: Trennung von Markup und Komponenten-Logik.
  */
 
+import { escapeHtml } from '../../utils/html.js';
+
 export function renderSaveAsModalTemplate({ isHar, suggestedName, defaultFolderId, folders = [], selectedEngine = 'k6_http' }) {
   const safeName = escapeHtml(suggestedName || '');
   const isJmeter = selectedEngine === 'jmeter';
@@ -14,7 +16,7 @@ export function renderSaveAsModalTemplate({ isHar, suggestedName, defaultFolderI
       : 'k6 Lasttest-Skript (.js) speichern unter...';
   const title = isHar ? 'HAR-Aufnahme speichern unter...' : engineTitle;
   const icon = isHar ? 'radio' : isJmeter ? 'file-code' : isBrowser ? 'globe' : 'zap';
-  const iconColor = isHar ? 'text-amber-400' : isJmeter ? 'text-amber-400' : isBrowser ? 'text-purple-400' : 'text-indigo-400';
+  const iconColor = isHar ? 'tone-warning-fg' : isJmeter ? 'tone-warning-fg' : isBrowser ? 'tone-accent-fg' : 'tone-primary-fg';
   const hintText = isHar 
     ? 'Dateiendung .har bleibt erhalten.' 
     : (selectedEngine === 'jmeter' 
@@ -34,14 +36,14 @@ export function renderSaveAsModalTemplate({ isHar, suggestedName, defaultFolderI
       </div>
 
       <div class="panel-body p-4 space-y-3.5">
-        <div id="save-as-error-box" class="hidden p-2.5 rounded bg-rose-500/10 border border-rose-500/30 text-rose-500 text-[11px] flex items-center gap-2">
+        <div id="save-as-error-box" class="hidden p-2.5 rounded tone-danger-bg border tone-danger-bd tone-danger-fg text-[11px] flex items-center gap-2">
           <i data-lucide="alert-circle" class="w-4 h-4 shrink-0"></i>
           <span id="save-as-error-text"></span>
         </div>
 
         <div>
           <label class="text-[var(--text-main)] block mb-1 font-semibold">Neuer Dateiname:</label>
-          <input type="text" id="save-as-name-input" value="${safeName}" class="field w-full font-mono text-[12px] py-1.5 focus:border-indigo-500">
+          <input type="text" id="save-as-name-input" value="${safeName}" class="field w-full font-mono text-[12px] py-1.5 focus-tone-primary-bd">
           <div class="text-[10px] text-[var(--text-muted)] mt-1" id="save-as-hint-text">
             ${hintText}
           </div>
@@ -72,13 +74,4 @@ export function renderSaveAsModalTemplate({ isHar, suggestedName, defaultFolderI
       </div>
     </div>
   `;
-}
-
-function escapeHtml(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
 }

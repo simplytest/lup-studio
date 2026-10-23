@@ -4,14 +4,7 @@
  * Unterstützt Dark & Light Theme nahtlos über semantische Design-System-Tokens.
  */
 
-export function escapeHtml(str) {
-  if (str === null || str === undefined) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
+import { escapeHtml } from '../../utils/html.js';
 
 export function highlightSearch(text, query) {
   if (!text) return '';
@@ -20,7 +13,7 @@ export function highlightSearch(text, query) {
   const escapedQuery = escapeHtml(query);
   try {
     const regex = new RegExp(`(${escapedQuery.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})`, 'gi');
-    return escapedText.replace(regex, '<mark class="bg-amber-400 text-slate-900 font-bold px-0.5 rounded">$1</mark>');
+    return escapedText.replace(regex, '<mark class="tone-warning-bg-strong tone-neutral-fg-subtle font-bold px-0.5 rounded">$1</mark>');
   } catch (e) {
     return escapedText;
   }
@@ -116,8 +109,8 @@ export function render1VuTabTemplate({
 
         <div class="flex items-center space-x-2 text-[10px]">
           ${is1VuRunning ? `
-            <span class="flex items-center text-amber-500 dark:text-amber-400 font-bold mr-1">
-              <span class="w-2 h-2 rounded-full bg-amber-400 animate-ping mr-1.5"></span>
+            <span class="flex items-center tone-warning-fg dark-tone-warning-fg font-bold mr-1">
+              <span class="w-2 h-2 rounded-full tone-warning-bg-strong animate-ping mr-1.5"></span>
               ${engineName} 1-VU aktiv...
             </span>
             <button id="btn-stop-vu-inline" class="btn btn-sm is-error" title="Testlauf sofort abbrechen (Shift+F5)">
@@ -125,7 +118,7 @@ export function render1VuTabTemplate({
               <span>Abbrechen</span>
             </button>
           ` : vuSummary ? `
-            <span class="text-emerald-600 dark:text-emerald-400 font-medium flex items-center">
+            <span class="tone-success-fg dark-tone-success-fg font-medium flex items-center">
               <i data-lucide="check-circle" class="w-3 h-3 mr-1 inline"></i>
               Letzter Lauf abgeschlossen (Exit 0)
             </span>
@@ -168,8 +161,8 @@ export function renderProtocolViewTemplate({
 }) {
   if (is1VuRunning && vuCalls.length === 0) {
     return `
-      <div class="flex-1 p-6 flex flex-col items-center justify-center text-amber-500 dark:text-amber-400 space-y-3">
-        <i data-lucide="loader-2" class="w-8 h-8 animate-spin text-amber-500"></i>
+      <div class="flex-1 p-6 flex flex-col items-center justify-center tone-warning-fg dark-tone-warning-fg space-y-3">
+        <i data-lucide="loader-2" class="w-8 h-8 animate-spin tone-warning-fg"></i>
         <div class="font-bold text-sm">${escapeHtml(engineName)} 1-VU Probelauf wird ausgeführt...</div>
         <div class="text-[10px] text-[var(--text-muted)]">${engineName === 'JMeter' ? 'Erfasse HTTP-Verkehrsdaten mit Apache JMeter...' : 'Erfasse HTTP-Verkehrsdaten mit --http-debug=full...'}</div>
       </div>
@@ -180,7 +173,7 @@ export function renderProtocolViewTemplate({
     const hasErrors = vuLogs.some(l => l.includes('[ERROR]') || l.includes('[FEHLER]'));
     return `
       <div class="flex-1 p-6 flex flex-col items-center justify-center text-[var(--text-muted)] space-y-2">
-        <i data-lucide="${hasErrors ? 'alert-triangle' : 'activity'}" class="w-8 h-8 ${hasErrors ? 'text-rose-500' : 'text-[var(--text-subtle)]'}"></i>
+        <i data-lucide="${hasErrors ? 'alert-triangle' : 'activity'}" class="w-8 h-8 ${hasErrors ? 'tone-danger-fg' : 'text-[var(--text-subtle)]'}"></i>
         <div class="font-medium">${hasErrors ? 'Beim Starten des Laufs ist ein Fehler aufgetreten.' : 'Noch keine HTTP-Verkehrsdaten vorhanden.'}</div>
         <div class="text-[10px] text-[var(--text-subtle)]">${hasErrors ? `Prüfe den Tab "${escapeHtml(engineName)} Konsole" für Fehlermeldungen.` : 'Klicke oben rechts auf den grünen Play-Button (F5 / Run), um den 1-VU Probelauf mit Verkehrsaufzeichnung zu starten.'}</div>
         ${hasErrors ? `
@@ -196,7 +189,7 @@ export function renderProtocolViewTemplate({
   const isOk = status >= 200 && status < 400;
   const rawCurrentMethod = currentCall?.request?.method || 'GET';
   const method = (rawCurrentMethod && rawCurrentMethod !== 'null') ? rawCurrentMethod : 'GET';
-  const methodColor = method === 'GET' ? 'text-sky-600 dark:text-sky-400' : method === 'POST' ? 'text-emerald-600 dark:text-emerald-400' : method === 'DELETE' ? 'text-rose-600 dark:text-rose-400' : (method === 'TX' || method === 'CALL') ? 'text-purple-600 dark:text-purple-400' : 'text-amber-600 dark:text-amber-400';
+  const methodColor = method === 'GET' ? 'tone-info-fg dark-tone-info-fg' : method === 'POST' ? 'tone-success-fg dark-tone-success-fg' : method === 'DELETE' ? 'tone-danger-fg dark-tone-danger-fg' : (method === 'TX' || method === 'CALL') ? 'tone-accent-fg dark-tone-accent-fg' : 'tone-warning-fg dark-tone-warning-fg';
 
   const rawCurrentUrl = currentCall?.request?.url;
   const displayCurrentUrl = (rawCurrentUrl && rawCurrentUrl !== 'null' && rawCurrentUrl !== 'None') ? rawCurrentUrl : (currentCall?.request?.label || '/');
@@ -211,7 +204,7 @@ export function renderProtocolViewTemplate({
       <div id="proto-calls-col" class="proto-calls-col flex flex-col overflow-hidden shrink-0 border-r border-[var(--border-color)] bg-[var(--bg-subtle)]" style="width: ${protoListWidth}px;">
         <div class="px-2.5 py-1.5 border-b border-[var(--border-color)] text-[10px] font-bold flex items-center justify-between shrink-0 bg-[var(--bg-subtle)] text-[var(--text-main)]">
           <span class="flex items-center gap-1.5">
-            <i data-lucide="radio" class="w-3 h-3 text-indigo-500"></i>
+            <i data-lucide="radio" class="w-3 h-3 tone-primary-fg"></i>
             <span>HTTP-Aufrufe</span>
           </span>
           <span class="font-normal text-[var(--text-muted)] font-mono">${vuCalls.length} Requests</span>
@@ -223,12 +216,12 @@ export function renderProtocolViewTemplate({
             const cIsOk = cStatus >= 200 && cStatus < 400;
             const rawMethod = c.request?.method || 'GET';
             const cMethod = (rawMethod && rawMethod !== 'null') ? rawMethod : 'GET';
-            const cMethodColor = cMethod === 'GET' ? 'text-sky-600 dark:text-sky-400' : cMethod === 'POST' ? 'text-emerald-600 dark:text-emerald-400' : cMethod === 'DELETE' ? 'text-rose-600 dark:text-rose-400' : (cMethod === 'TX' || cMethod === 'CALL') ? 'text-purple-600 dark:text-purple-400' : 'text-amber-600 dark:text-amber-400';
+            const cMethodColor = cMethod === 'GET' ? 'tone-info-fg dark-tone-info-fg' : cMethod === 'POST' ? 'tone-success-fg dark-tone-success-fg' : cMethod === 'DELETE' ? 'tone-danger-fg dark-tone-danger-fg' : (cMethod === 'TX' || cMethod === 'CALL') ? 'tone-accent-fg dark-tone-accent-fg' : 'tone-warning-fg dark-tone-warning-fg';
             const rawUrl = c.request?.url;
             const displayUrl = (rawUrl && rawUrl !== 'null' && rawUrl !== 'None') ? rawUrl : (c.request?.label || '/');
 
             return `
-              <div class="call-row px-2.5 py-1.5 flex items-center justify-between cursor-pointer transition select-none ${isSelected ? 'active bg-indigo-500/15 border-l-2 border-indigo-500 text-[var(--text-main)] font-semibold' : 'hover:bg-[var(--bg-hover)] text-[var(--text-muted)]'}" data-call-idx="${c.call_index}">
+              <div class="call-row px-2.5 py-1.5 flex items-center justify-between cursor-pointer transition select-none ${isSelected ? 'active tone-primary-bg-strong border-l-2 tone-primary-bd text-[var(--text-main)] font-semibold' : 'hover:bg-[var(--bg-hover)] text-[var(--text-muted)]'}" data-call-idx="${c.call_index}">
                 <div class="flex items-center space-x-2 truncate min-w-0 pr-2">
                   <span class="text-[var(--text-subtle)] font-mono text-[9px] w-4 shrink-0">${c.call_index}</span>
                   <span class="font-bold text-[10px] shrink-0 ${cMethodColor}">${cMethod}</span>
@@ -525,7 +518,7 @@ export function renderCookiesTableTemplate({
         <tbody class="divide-y divide-[var(--border-subtle)]">
           ${filtered.map(c => `
             <tr class="hover:bg-[var(--bg-hover)] transition-colors">
-              <td class="p-2.5 font-bold text-emerald-600 dark:text-emerald-400 font-mono">${query ? highlightSearch(c.name, query) : escapeHtml(c.name)}</td>
+              <td class="p-2.5 font-bold tone-success-fg dark-tone-success-fg font-mono">${query ? highlightSearch(c.name, query) : escapeHtml(c.name)}</td>
               <td class="p-2.5 text-[var(--text-main)] font-mono select-all break-all">${query ? highlightSearch(c.value, query) : escapeHtml(c.value)}</td>
               <td class="p-2.5 text-[var(--text-muted)] text-[10px]">
                 ${c.domain ? `<div><span class="text-[var(--text-subtle)]">Domain:</span> ${escapeHtml(c.domain)}</div>` : ''}
@@ -582,10 +575,10 @@ export function renderBinaryViewTemplate({ body = '', contentType = '', hexDump 
 
   return `
     <div class="space-y-3">
-      <div class="p-3 rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300 text-xs flex items-start gap-2.5">
-        <i data-lucide="binary" class="w-4 h-4 text-amber-500 shrink-0 mt-0.5"></i>
+      <div class="p-3 rounded-lg border tone-warning-bd tone-warning-bg tone-warning-fg dark-tone-warning-fg text-xs flex items-start gap-2.5">
+        <i data-lucide="binary" class="w-4 h-4 tone-warning-fg shrink-0 mt-0.5"></i>
         <div>
-          <div class="font-bold text-amber-800 dark:text-amber-300">Binärdaten erkannt (${escapeHtml(ct)})</div>
+          <div class="font-bold tone-warning-fg dark-tone-warning-fg">Binärdaten erkannt (${escapeHtml(ct)})</div>
           <div class="text-[11px] opacity-90 mt-0.5">
             ${isGzip ? 'Diese Antwort wurde vom Server komprimiert übertragen (GZIP). Roh-Binärdaten können nicht als HTML gerendert werden.' : 'Diese Antwort enthält Binärdaten und kann nicht als HTML-Text gerendert werden.'}
           </div>
@@ -644,7 +637,7 @@ export function renderMetricsViewTemplate({
         ${lastTestrunDir ? `
           <div class="text-right text-[10px] text-[var(--text-muted)]">
             <span class="text-[var(--text-subtle)]">Lokaler Speicherpfad:</span><br/>
-            <span class="text-indigo-500 dark:text-indigo-400 font-bold">${escapeHtml(lastTestrunDir)}</span>
+            <span class="tone-primary-fg dark-tone-primary-fg font-bold">${escapeHtml(lastTestrunDir)}</span>
           </div>
         ` : ''}
       </div>
@@ -653,44 +646,44 @@ export function renderMetricsViewTemplate({
       <div class="grid grid-cols-4 gap-3">
         <!-- 1. TTFB (Time To First Byte) -->
         <div class="panel p-3 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-lg">
-          <div class="text-indigo-600 dark:text-indigo-400 font-bold text-xs mb-1">TTFB (First Byte)</div>
+          <div class="tone-primary-fg dark-tone-primary-fg font-bold text-xs mb-1">TTFB (First Byte)</div>
           <div class="text-2xl font-bold">${ttfb.avg_ms ?? '-'} <span class="text-xs text-[var(--text-muted)] font-normal">ms (avg)</span></div>
           <div class="mt-2 text-[10px] text-[var(--text-muted)] space-y-0.5 border-t border-[var(--border-subtle)] pt-1.5">
             <div class="flex justify-between"><span>Min / Med / Max:</span> <span>${ttfb.min_ms ?? '-'} / ${ttfb.med_ms ?? '-'} / ${ttfb.max_ms ?? '-'} ms</span></div>
-            <div class="flex justify-between"><span>P90 / P95:</span> <span class="text-indigo-600 dark:text-indigo-400 font-medium">${ttfb.p90_ms ?? '-'} / ${ttfb.p95_ms ?? '-'} ms</span></div>
+            <div class="flex justify-between"><span>P90 / P95:</span> <span class="tone-primary-fg dark-tone-primary-fg font-medium">${ttfb.p90_ms ?? '-'} / ${ttfb.p95_ms ?? '-'} ms</span></div>
           </div>
         </div>
 
         <!-- 2. TTR (Time To Receive / Content Download) -->
         <div class="panel p-3 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-lg">
-          <div class="text-emerald-600 dark:text-emerald-400 font-bold text-xs mb-1">TTR (Receive)</div>
+          <div class="tone-success-fg dark-tone-success-fg font-bold text-xs mb-1">TTR (Receive)</div>
           <div class="text-2xl font-bold">${ttr.avg_ms ?? '-'} <span class="text-xs text-[var(--text-muted)] font-normal">ms (avg)</span></div>
           <div class="mt-2 text-[10px] text-[var(--text-muted)] space-y-0.5 border-t border-[var(--border-subtle)] pt-1.5">
             <div class="flex justify-between"><span>Min / Med / Max:</span> <span>${ttr.min_ms ?? '-'} / ${ttr.med_ms ?? '-'} / ${ttr.max_ms ?? '-'} ms</span></div>
-            <div class="flex justify-between"><span>P90 / P95:</span> <span class="text-emerald-600 dark:text-emerald-400 font-medium">${ttr.p90_ms ?? '-'} / ${ttr.p95_ms ?? '-'} ms</span></div>
+            <div class="flex justify-between"><span>P90 / P95:</span> <span class="tone-success-fg dark-tone-success-fg font-medium">${ttr.p90_ms ?? '-'} / ${ttr.p95_ms ?? '-'} ms</span></div>
           </div>
         </div>
 
         <!-- 3. Gesamtdauer (Duration) -->
         <div class="panel p-3 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-lg">
-          <div class="text-sky-600 dark:text-sky-400 font-bold text-xs mb-1">Request Duration</div>
+          <div class="tone-info-fg dark-tone-info-fg font-bold text-xs mb-1">Request Duration</div>
           <div class="text-2xl font-bold">${duration.avg_ms ?? '-'} <span class="text-xs text-[var(--text-muted)] font-normal">ms (avg)</span></div>
           <div class="mt-2 text-[10px] text-[var(--text-muted)] space-y-0.5 border-t border-[var(--border-subtle)] pt-1.5">
             <div class="flex justify-between"><span>Min / Med / Max:</span> <span>${duration.min_ms ?? '-'} / ${duration.med_ms ?? '-'} / ${duration.max_ms ?? '-'} ms</span></div>
-            <div class="flex justify-between"><span>P90 / P95:</span> <span class="text-sky-600 dark:text-sky-400 font-medium">${duration.p90_ms ?? '-'} / ${duration.p95_ms ?? '-'} ms</span></div>
+            <div class="flex justify-between"><span>P90 / P95:</span> <span class="tone-info-fg dark-tone-info-fg font-medium">${duration.p90_ms ?? '-'} / ${duration.p95_ms ?? '-'} ms</span></div>
           </div>
         </div>
 
         <!-- 4. Group Duration (Transaktionsdauer) -->
         <div class="panel p-3 bg-[var(--bg-surface)] border border-[var(--border-color)] rounded-lg">
-          <div class="font-bold text-xs mb-1 flex items-center justify-between text-purple-600 dark:text-purple-400">
+          <div class="font-bold text-xs mb-1 flex items-center justify-between tone-accent-fg dark-tone-accent-fg">
             <span>${engineName === 'JMeter' ? 'Transaktions- / Sampler-Dauer' : 'Group Duration'}</span>
             <span class="badge badge-indigo">Transaktionen</span>
           </div>
           <div class="text-2xl font-bold">${groupDuration.avg_ms ?? '-'} <span class="text-xs text-[var(--text-muted)] font-normal">ms (avg)</span></div>
           <div class="mt-2 text-[10px] text-[var(--text-muted)] space-y-0.5 border-t border-[var(--border-subtle)] pt-1.5">
             <div class="flex justify-between"><span>Min / Med / Max:</span> <span>${groupDuration.min_ms ?? '-'} / ${groupDuration.med_ms ?? '-'} / ${groupDuration.max_ms ?? '-'} ms</span></div>
-            <div class="flex justify-between"><span>P90 / P95:</span> <span class="font-bold text-purple-600 dark:text-purple-400">${groupDuration.p90_ms ?? '-'} / ${groupDuration.p95_ms ?? '-'} ms</span></div>
+            <div class="flex justify-between"><span>P90 / P95:</span> <span class="font-bold tone-accent-fg dark-tone-accent-fg">${groupDuration.p90_ms ?? '-'} / ${groupDuration.p95_ms ?? '-'} ms</span></div>
           </div>
         </div>
       </div>
@@ -722,14 +715,14 @@ export function renderMetricsViewTemplate({
                   return `
                     <tr class="hover:bg-[var(--bg-hover)] transition-colors">
                       <td class="p-2 font-medium text-[var(--text-main)]">
-                        <span class="text-purple-500 mr-1.5">●</span>${escapeHtml(g.name)}
+                        <span class="tone-accent-fg mr-1.5">●</span>${escapeHtml(g.name)}
                       </td>
-                      <td class="p-2 text-right font-bold text-purple-600 dark:text-purple-300">${g.avg_ms} ms</td>
+                      <td class="p-2 text-right font-bold tone-accent-fg dark-tone-accent-fg">${g.avg_ms} ms</td>
                       <td class="p-2 text-right text-[var(--text-muted)]">${g.min_ms} / ${g.max_ms} ms</td>
                       <td class="p-2 text-right text-[var(--text-muted)]">${g.p90_ms} / ${g.p95_ms} ms</td>
                       <td class="p-2">
                         <div class="w-full bg-[var(--bg-subtle)] h-2 rounded overflow-hidden">
-                          <div class="bg-purple-500 h-2 rounded" style="width: ${pct}%"></div>
+                          <div class="tone-accent-solid h-2 rounded" style="width: ${pct}%"></div>
                         </div>
                       </td>
                     </tr>
@@ -740,7 +733,7 @@ export function renderMetricsViewTemplate({
           </div>
         ` : `
           <div class="p-3 text-[11px] text-[var(--text-muted)] bg-[var(--bg-subtle)] rounded-lg border border-[var(--border-subtle)] flex items-center gap-2">
-            <span>Keine ${engineName === 'JMeter' ? 'Sampler' : 'k6 groups'} im Skript erkannt.${engineName === 'JMeter' ? '' : ' Tipp: Nutze <code class="text-purple-600 dark:text-purple-300 bg-purple-500/10 px-1 py-0.5 rounded font-mono">group(\'Schritt 1\', () => { ... })</code>, um Transaktionslaufzeiten zu messen.'}</span>
+            <span>Keine ${engineName === 'JMeter' ? 'Sampler' : 'k6 groups'} im Skript erkannt.${engineName === 'JMeter' ? '' : ' Tipp: Nutze <code class="tone-accent-fg dark-tone-accent-fg tone-accent-bg px-1 py-0.5 rounded font-mono">group(\'Schritt 1\', () => { ... })</code>, um Transaktionslaufzeiten zu messen.'}</span>
           </div>
         `}
       </div>
@@ -752,7 +745,7 @@ export function renderMetricsViewTemplate({
           <div class="flex justify-between text-[var(--text-muted)]"><span>TCP Connect (avg):</span> <span>${connecting.avg_ms ?? 0} ms</span></div>
           <div class="flex justify-between text-[var(--text-muted)]"><span>TLS Handshake (avg):</span> <span>${tls.avg_ms ?? 0} ms</span></div>
           <div class="flex justify-between text-[var(--text-muted)]"><span>Gesamte Requests:</span> <span class="text-[var(--text-main)] font-bold">${metrics.total_requests || totalCallsCount}</span></div>
-          <div class="flex justify-between text-[var(--text-muted)]"><span>Fehlgeschlagene Requests:</span> <span class="${metrics.failed_requests > 0 ? 'text-rose-500 font-bold' : 'text-emerald-500'}">${metrics.failed_requests || 0}</span></div>
+          <div class="flex justify-between text-[var(--text-muted)]"><span>Fehlgeschlagene Requests:</span> <span class="${metrics.failed_requests > 0 ? 'tone-danger-fg font-bold' : 'tone-success-fg'}">${metrics.failed_requests || 0}</span></div>
         </div>
 
         <div class="border border-[var(--border-color)] rounded-lg p-3 bg-[var(--bg-surface)] space-y-2">
@@ -761,21 +754,21 @@ export function renderMetricsViewTemplate({
           <div class="text-[11px] space-y-1.5">
             <div class="flex items-center gap-1.5">
               <span>📄</span>
-              <button class="btn-open-testrun-file text-left text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer font-bold" data-file="summary.json" title="Klicken, um summary.json oben im Editor zu öffnen">
+              <button class="btn-open-testrun-file text-left tone-primary-fg dark-tone-primary-fg hover:underline cursor-pointer font-bold" data-file="summary.json" title="Klicken, um summary.json oben im Editor zu öffnen">
                 summary.json
               </button>
               <span class="text-[var(--text-muted)] text-[10px]">(Aggregierte Metriken, TTFB, TTR, Groups)</span>
             </div>
             <div class="flex items-center gap-1.5">
               <span>📄</span>
-              <button class="btn-open-testrun-file text-left text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer font-bold" data-file="traffic.json" title="Klicken, um traffic.json oben im Editor zu öffnen">
+              <button class="btn-open-testrun-file text-left tone-primary-fg dark-tone-primary-fg hover:underline cursor-pointer font-bold" data-file="traffic.json" title="Klicken, um traffic.json oben im Editor zu öffnen">
                 traffic.json
               </button>
               <span class="text-[var(--text-muted)] text-[10px]">(${totalCallsCount} protokollierten Calls inkl. Headers & Bodies)</span>
             </div>
             <div class="flex items-center gap-1.5">
               <span>📄</span>
-              <button class="btn-open-testrun-file text-left text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer font-bold" data-file="${engineName === 'JMeter' ? 'jmeter_console.log' : 'k6_console.log'}" title="Klicken, um Konsole-Log oben im Editor zu öffnen">
+              <button class="btn-open-testrun-file text-left tone-primary-fg dark-tone-primary-fg hover:underline cursor-pointer font-bold" data-file="${engineName === 'JMeter' ? 'jmeter_console.log' : 'k6_console.log'}" title="Klicken, um Konsole-Log oben im Editor zu öffnen">
                 ${engineName === 'JMeter' ? 'jmeter_console.log' : 'k6_console.log'}
               </button>
               <span class="text-[var(--text-muted)] text-[10px]">(Vollständiger Textauszug)</span>
@@ -783,7 +776,7 @@ export function renderMetricsViewTemplate({
             ${engineName === 'JMeter' ? `
               <div class="flex items-center gap-1.5">
                 <span>📄</span>
-                <button class="btn-open-testrun-file text-left text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer font-bold" data-file="results.jtl" title="Klicken, um results.jtl oben im Editor zu öffnen">
+                <button class="btn-open-testrun-file text-left tone-primary-fg dark-tone-primary-fg hover:underline cursor-pointer font-bold" data-file="results.jtl" title="Klicken, um results.jtl oben im Editor zu öffnen">
                   results.jtl
                 </button>
                 <span class="text-[var(--text-muted)] text-[10px]">(Rohdaten / XML-Testlauf-Ergebnisse)</span>

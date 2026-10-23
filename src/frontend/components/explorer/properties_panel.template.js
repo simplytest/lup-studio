@@ -5,14 +5,7 @@
  * Verwendet strikt Design-System-Variablen für Light & Dark Mode.
  */
 
-export function escapeHtml(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
+import { escapeHtml } from '../../utils/html.js';
 
 export function renderPropertiesPanelTemplate({
   isCollapsed = false,
@@ -41,7 +34,7 @@ export function renderPropertiesPanelTemplate({
   return `
     <div id="explorer-properties-section" class="border-t border-[var(--border-color)] bg-[var(--bg-subtle)]/60 flex flex-col shrink-0 select-none relative transition-all">
       <!-- VERTICAL RESIZE SPLITTER (ZUM VERGRÖSSERN / VERKLEINERN) -->
-      <div id="properties-panel-splitter" class="absolute -top-1 left-0 w-full h-2 cursor-ns-resize z-20 hover:bg-indigo-500/60 transition-colors" title="Klicken und ziehen, um die Eigenschaften-Höhe anzupassen"></div>
+      <div id="properties-panel-splitter" class="absolute -top-1 left-0 w-full h-2 cursor-ns-resize z-20 hover-tone-primary-bg-strong transition-colors" title="Klicken und ziehen, um die Eigenschaften-Höhe anzupassen"></div>
 
       <!-- HEADER / ACCORDION TRIGGER -->
       <button id="btn-toggle-properties" 
@@ -76,7 +69,7 @@ export function renderPropertiesPanelTemplate({
                      id="prop-display-name" 
                      value="${safeDisplayName}" 
                      placeholder="Formatierter Name..." 
-                     class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] placeholder:text-[var(--field-placeholder)] rounded px-2 py-1 text-xs focus:outline-none focus:border-indigo-500 font-sans transition">
+                     class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] placeholder:text-[var(--field-placeholder)] rounded px-2 py-1 text-xs focus:outline-none focus-tone-primary-bd font-sans transition">
             </div>
 
             <!-- 2. NOTIZEN / BESCHREIBUNG -->
@@ -85,7 +78,7 @@ export function renderPropertiesPanelTemplate({
               <textarea id="prop-description" 
                         rows="2" 
                         placeholder="Hinweise zu Parametern, Testdaten..." 
-                        class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] placeholder:text-[var(--field-placeholder)] rounded px-2 py-1 text-xs focus:outline-none focus:border-indigo-500 font-sans resize-y transition">${safeDescription}</textarea>
+                        class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] placeholder:text-[var(--field-placeholder)] rounded px-2 py-1 text-xs focus:outline-none focus-tone-primary-bd font-sans resize-y transition">${safeDescription}</textarea>
             </div>
 
             <!-- 3. TAGS -->
@@ -95,7 +88,7 @@ export function renderPropertiesPanelTemplate({
                      id="prop-tags" 
                      value="${safeTags}" 
                      placeholder="z. B. smoke, checkout, api" 
-                     class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] placeholder:text-[var(--field-placeholder)] rounded px-2 py-1 text-xs focus:outline-none focus:border-indigo-500 font-sans transition">
+                     class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] placeholder:text-[var(--field-placeholder)] rounded px-2 py-1 text-xs focus:outline-none focus-tone-primary-bd font-sans transition">
             </div>
 
             <!-- 4. REFERENZ-LINK / TICKET -->
@@ -107,7 +100,7 @@ export function renderPropertiesPanelTemplate({
                        id="prop-ticket-url" 
                        value="${safeTicket}" 
                        placeholder="https://jira.company.com/..." 
-                       class="flex-1 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] placeholder:text-[var(--field-placeholder)] rounded px-2 py-1 text-xs focus:outline-none focus:border-indigo-500 font-mono transition">
+                       class="flex-1 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] placeholder:text-[var(--field-placeholder)] rounded px-2 py-1 text-xs focus:outline-none focus-tone-primary-bd font-mono transition">
               </div>
             </div>
 
@@ -138,10 +131,10 @@ export function renderPropertiesPanelTemplate({
               </button>
             </div>
           ` : `
-            <div class="py-4 px-2 text-center text-slate-500 text-[11px] space-y-1">
-              <i data-lucide="info" class="w-4 h-4 mx-auto text-slate-500 mb-1"></i>
+            <div class="py-4 px-2 text-center tone-neutral-fg text-[11px] space-y-1">
+              <i data-lucide="info" class="w-4 h-4 mx-auto tone-neutral-fg mb-1"></i>
               <p>Keine Datei ausgewählt.</p>
-              <p class="text-[10px] text-slate-600">Klicken Sie auf ein Skript oder eine HAR-Aufnahme, um Eigenschaften anzuzeigen.</p>
+              <p class="text-[10px] tone-neutral-fg-subtle">Klicken Sie auf ein Skript oder eine HAR-Aufnahme, um Eigenschaften anzuzeigen.</p>
             </div>
           `}
         </div>

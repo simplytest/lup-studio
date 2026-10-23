@@ -4,14 +4,7 @@
  * Strikte Clean-Code-Trennung: Reines HTML ohne Event-Listener oder Business-Logik.
  */
 
-export function escapeHtml(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
+import { escapeHtml } from '../../utils/html.js';
 
 export function renderTestCriteriaTabTemplate({
   criteriaList = [],
@@ -107,11 +100,11 @@ export function renderTestCriteriaTableTemplate({
               const isSelected = selectedCriteria && String(selectedCriteria.id) === String(item.id);
               const typeBadgeClass = getTypeBadge(item.type);
               return `
-                <tr class="criteria-table-row group hover:bg-[var(--bg-hover)] transition cursor-pointer ${isSelected ? 'bg-indigo-500/10 font-medium border-l-2 border-indigo-500' : ''}" data-criteria-id="${item.id}">
+                <tr class="criteria-table-row group hover:bg-[var(--bg-hover)] transition cursor-pointer ${isSelected ? 'tone-primary-bg font-medium border-l-2 tone-primary-bd' : ''}" data-criteria-id="${item.id}">
                   <td class="py-2.5 px-3">
-                    <div class="font-bold text-[var(--text-main)] group-hover:text-indigo-400 transition flex items-center gap-1.5">
+                    <div class="font-bold text-[var(--text-main)] group-hover-tone-primary-fg transition flex items-center gap-1.5">
                       <span>${escapeHtml(item.name)}</span>
-                      ${isSelected ? '<span class="text-[9px] text-indigo-400 font-mono">(Aktiv)</span>' : ''}
+                      ${isSelected ? '<span class="text-[9px] tone-primary-fg font-mono">(Aktiv)</span>' : ''}
                     </div>
                     ${item.description ? `
                       <div class="text-[10px] text-[var(--text-muted)] line-clamp-1 max-w-sm mt-0.5">
@@ -122,7 +115,7 @@ export function renderTestCriteriaTableTemplate({
                   <td class="py-2.5 px-3 text-center">
                     <span class="badge ${typeBadgeClass} uppercase font-mono text-[9px] font-bold tracking-wider">${escapeHtml(item.type || 'Test')}</span>
                   </td>
-                  <td class="py-2.5 px-3 text-right font-mono font-bold text-indigo-400">
+                  <td class="py-2.5 px-3 text-right font-mono font-bold tone-primary-fg">
                     ${item.target_vus || 0}
                   </td>
                   <td class="py-2.5 px-3 text-center font-mono text-[11px]">
@@ -131,25 +124,25 @@ export function renderTestCriteriaTableTemplate({
                   <td class="py-2.5 px-3 text-center font-mono text-[11px] font-semibold text-[var(--text-main)]">
                     ${escapeHtml(item.duration || '10m')}
                   </td>
-                  <td class="py-2.5 px-3 text-right font-mono font-bold text-emerald-400">
+                  <td class="py-2.5 px-3 text-right font-mono font-bold tone-success-fg">
                     ${item.target_rps ? `${item.target_rps} rps` : '–'}
                   </td>
                   <td class="py-2.5 px-3 text-right font-mono text-[11px]">
                     ${item.p95_limit_ms ? `
-                      <span class="text-amber-400 font-bold" title="Übergeordnetes LuP Lasttest-SLA (stärker als Transaktions-SLAs)">&le; ${item.p95_limit_ms}ms</span>
+                      <span class="tone-warning-fg font-bold" title="Übergeordnetes LuP Lasttest-SLA (stärker als Transaktions-SLAs)">&le; ${item.p95_limit_ms}ms</span>
                     ` : `
                       <span class="text-[var(--text-muted)] italic text-[11px] font-sans" title="Kein übergeordnetes LuP-SLA – Transaktions-SLAs ziehen exklusiv">– (optional)</span>
                     `}
                   </td>
-                  <td class="py-2.5 px-3 text-right font-mono text-[11px] text-rose-400">
+                  <td class="py-2.5 px-3 text-right font-mono text-[11px] tone-danger-fg">
                     &le; ${item.max_error_pct || 1.0}%
                   </td>
                   <td class="py-2.5 px-3 text-center" onclick="event.stopPropagation()">
                     <div class="flex items-center justify-center gap-1">
-                      <button class="btn btn-icon btn-xs btn-edit-criteria text-slate-400 hover:text-white p-1 rounded" data-criteria-id="${item.id}" title="Bearbeiten">
+                      <button class="btn btn-icon btn-xs btn-edit-criteria tone-neutral-fg hover:text-white p-1 rounded" data-criteria-id="${item.id}" title="Bearbeiten">
                         <i data-lucide="edit-2" class="w-3.5 h-3.5"></i>
                       </button>
-                      <button class="btn btn-icon btn-xs btn-delete-criteria text-slate-400 hover:text-rose-400 p-1 rounded" data-criteria-id="${item.id}" title="Löschen">
+                      <button class="btn btn-icon btn-xs btn-delete-criteria tone-neutral-fg hover-tone-danger-fg p-1 rounded" data-criteria-id="${item.id}" title="Löschen">
                         <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                       </button>
                     </div>
@@ -163,7 +156,7 @@ export function renderTestCriteriaTableTemplate({
 
       <!-- INFO-KACHEL: WIE TESTZIELE & LASTPROFILE GREIFEN -->
       <div class="p-4 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border-color)] flex items-start gap-3.5 text-xs">
-        <div class="p-2 rounded bg-amber-500/10 text-amber-500 shrink-0 mt-0.5">
+        <div class="p-2 rounded tone-warning-bg tone-warning-fg shrink-0 mt-0.5">
           <i data-lucide="shield-check" class="w-5 h-5"></i>
         </div>
         <div class="space-y-1.5 leading-relaxed text-[var(--text-muted)]">
@@ -174,13 +167,13 @@ export function renderTestCriteriaTableTemplate({
             • <strong class="text-[var(--text-main)]">Makroskopische Laststeuerung (VUs, Ramp-Up, Dauer &amp; RPS):</strong> Jedes Profil definiert das äußere Lastszenario (wie viele gleichzeitige virtuelle Nutzer, in welcher Anstiegszeit und über welche Testdauer gefahren wird).
           </div>
           <div>
-            • <strong class="text-[var(--text-main)]">LuP-SLA Priorität (sticht Transaktions-SLAs):</strong> Wenn im Lastprofil ein <span class="font-mono text-amber-400 font-semibold">LuP-SLA (p95)</span> hinterlegt ist, fungiert dieser Wert als übergeordneter Gesamtschwellwert (<span class="font-mono text-indigo-400">http_req_duration</span>) für den gesamten Testlauf. Selbst wenn einzelne Transaktionen großzügigere Schwellwerte erlauben, bricht der Test ab bzw. schlägt fehl, sobald das übergeordnete LuP-SLA gerissen wird.
+            • <strong class="text-[var(--text-main)]">LuP-SLA Priorität (sticht Transaktions-SLAs):</strong> Wenn im Lastprofil ein <span class="font-mono tone-warning-fg font-semibold">LuP-SLA (p95)</span> hinterlegt ist, fungiert dieser Wert als übergeordneter Gesamtschwellwert (<span class="font-mono tone-primary-fg">http_req_duration</span>) für den gesamten Testlauf. Selbst wenn einzelne Transaktionen großzügigere Schwellwerte erlauben, bricht der Test ab bzw. schlägt fehl, sobald das übergeordnete LuP-SLA gerissen wird.
           </div>
           <div>
-            • <strong class="text-[var(--text-main)]">Optionalität (Kein LuP-SLA):</strong> Bleibt das Feld <span class="italic text-[var(--text-main)]">LuP-SLA</span> leer, zieht kein generischer Gesamtschwellwert. Es gelten dann ausschließlich die feingranularen Schwellwerte der einzelnen Transaktions- und Request-SLA-Klassen (<span class="font-mono text-indigo-400">group_duration</span> und <span class="font-mono text-indigo-400">sla_class</span>).
+            • <strong class="text-[var(--text-main)]">Optionalität (Kein LuP-SLA):</strong> Bleibt das Feld <span class="italic text-[var(--text-main)]">LuP-SLA</span> leer, zieht kein generischer Gesamtschwellwert. Es gelten dann ausschließlich die feingranularen Schwellwerte der einzelnen Transaktions- und Request-SLA-Klassen (<span class="font-mono tone-primary-fg">group_duration</span> und <span class="font-mono tone-primary-fg">sla_class</span>).
           </div>
           <div>
-            • <strong class="text-[var(--text-main)]">Globale Fehlerrate (Max. Fehler %):</strong> Legt die maximale prozentuale Fehlerrate über alle HTTP-Requests fest (<span class="font-mono text-indigo-400">http_req_failed</span>). Wird dieser Wert überschritten (z. B. durch 5xx-Serverfehler oder Timeouts), gilt der Lasttest als nicht bestanden.
+            • <strong class="text-[var(--text-main)]">Globale Fehlerrate (Max. Fehler %):</strong> Legt die maximale prozentuale Fehlerrate über alle HTTP-Requests fest (<span class="font-mono tone-primary-fg">http_req_failed</span>). Wird dieser Wert überschritten (z. B. durch 5xx-Serverfehler oder Timeouts), gilt der Lasttest als nicht bestanden.
           </div>
           <div>
             • <strong class="text-[var(--text-main)]">Lastprofil-Typen im Vergleich:</strong>
@@ -206,18 +199,18 @@ export function renderTestCriteriaInlineRow({ criteria = {}, isNew = false }) {
   const duration = escapeHtml(criteria.duration || '15m');
 
   return `
-    <tr class="bg-[var(--bg-subtle)]/80 border-l-2 border-indigo-500 transition criteria-inline-edit-row" data-criteria-edit-id="${criteria.id || 'new'}">
+    <tr class="bg-[var(--bg-subtle)]/80 border-l-2 tone-primary-bd transition criteria-inline-edit-row" data-criteria-edit-id="${criteria.id || 'new'}">
       <!-- LASTPROFIL & BESCHREIBUNG -->
       <td class="py-2 px-3">
         <div class="w-full min-w-[190px] space-y-1">
-          <input type="text" class="field-inline-crit-name w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2 py-1 text-xs font-bold focus:outline-none focus:border-indigo-500" value="${name}" placeholder="z. B. Standard Lasttest" autofocus>
-          <input type="text" class="field-inline-crit-desc w-full bg-[var(--field-bg)] border border-[var(--border-color)]/60 text-[var(--text-muted)] rounded px-2 py-0.5 text-[10px] focus:outline-none focus:border-indigo-500" value="${description}" placeholder="Beschreibung (optional)">
+          <input type="text" class="field-inline-crit-name w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2 py-1 text-xs font-bold focus:outline-none focus-tone-primary-bd" value="${name}" placeholder="z. B. Standard Lasttest" autofocus>
+          <input type="text" class="field-inline-crit-desc w-full bg-[var(--field-bg)] border border-[var(--border-color)]/60 text-[var(--text-muted)] rounded px-2 py-0.5 text-[10px] focus:outline-none focus-tone-primary-bd" value="${description}" placeholder="Beschreibung (optional)">
         </div>
       </td>
 
       <!-- TYP -->
       <td class="py-2 px-3 text-center">
-        <select class="field-inline-crit-type bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-1.5 py-1 text-[10px] font-mono uppercase font-bold focus:outline-none focus:border-indigo-500 cursor-pointer">
+        <select class="field-inline-crit-type bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-1.5 py-1 text-[10px] font-mono uppercase font-bold focus:outline-none focus-tone-primary-bd cursor-pointer">
           <option value="load" ${type === 'load' ? 'selected' : ''}>LOAD</option>
           <option value="stress" ${type === 'stress' ? 'selected' : ''}>STRESS</option>
           <option value="spike" ${type === 'spike' ? 'selected' : ''}>SPIKE</option>
@@ -229,23 +222,23 @@ export function renderTestCriteriaInlineRow({ criteria = {}, isNew = false }) {
 
       <!-- ZIEL-VUS -->
       <td class="py-2 px-3 text-right">
-        <input type="number" min="1" max="100000" class="field-inline-crit-vus w-20 bg-[var(--field-bg)] border border-[var(--field-border)] text-indigo-400 font-bold rounded px-1.5 py-1 text-xs font-mono text-right focus:outline-none focus:border-indigo-500" value="${criteria.target_vus || 500}" placeholder="500">
+        <input type="number" min="1" max="100000" class="field-inline-crit-vus w-20 bg-[var(--field-bg)] border border-[var(--field-border)] tone-primary-fg font-bold rounded px-1.5 py-1 text-xs font-mono text-right focus:outline-none focus-tone-primary-bd" value="${criteria.target_vus || 500}" placeholder="500">
       </td>
 
       <!-- RAMP-UP -->
       <td class="py-2 px-3 text-center">
-        <input type="text" class="field-inline-crit-ramp w-16 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-1.5 py-1 text-xs font-mono text-center focus:outline-none focus:border-indigo-500" value="${rampUp}" placeholder="2m">
+        <input type="text" class="field-inline-crit-ramp w-16 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-1.5 py-1 text-xs font-mono text-center focus:outline-none focus-tone-primary-bd" value="${rampUp}" placeholder="2m">
       </td>
 
       <!-- DAUER -->
       <td class="py-2 px-3 text-center">
-        <input type="text" class="field-inline-crit-duration w-16 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] font-semibold rounded px-1.5 py-1 text-xs font-mono text-center focus:outline-none focus:border-indigo-500" value="${duration}" placeholder="15m">
+        <input type="text" class="field-inline-crit-duration w-16 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] font-semibold rounded px-1.5 py-1 text-xs font-mono text-center focus:outline-none focus-tone-primary-bd" value="${duration}" placeholder="15m">
       </td>
 
       <!-- ZIEL-RPS -->
       <td class="py-2 px-3 text-right">
         <div class="flex items-center justify-end gap-1">
-          <input type="number" min="1" class="field-inline-crit-rps w-18 bg-[var(--field-bg)] border border-[var(--field-border)] text-emerald-400 font-bold rounded px-1.5 py-1 text-xs font-mono text-right focus:outline-none focus:border-indigo-500" value="${criteria.target_rps || 1000}" placeholder="1000">
+          <input type="number" min="1" class="field-inline-crit-rps w-18 bg-[var(--field-bg)] border border-[var(--field-border)] tone-success-fg font-bold rounded px-1.5 py-1 text-xs font-mono text-right focus:outline-none focus-tone-primary-bd" value="${criteria.target_rps || 1000}" placeholder="1000">
           <span class="text-[var(--text-muted)] text-[10px]">rps</span>
         </div>
       </td>
@@ -254,7 +247,7 @@ export function renderTestCriteriaInlineRow({ criteria = {}, isNew = false }) {
       <td class="py-2 px-3 text-right">
         <div class="flex items-center justify-end gap-1 font-mono text-[11px]">
           <span class="text-[var(--text-muted)]">&le;</span>
-          <input type="number" min="10" class="field-inline-crit-p95 w-20 bg-[var(--field-bg)] border border-[var(--field-border)] text-amber-400 font-semibold rounded px-1.5 py-1 text-xs font-mono text-right focus:outline-none focus:border-indigo-500" value="${criteria.p95_limit_ms ? criteria.p95_limit_ms : ''}" placeholder="opt. (ms)" title="Optional: Übergeordnetes LuP-SLA. Wenn gesetzt, ist es übergeordnet &amp; stärker als Transaktions-SLAs. Leer lassen = Transaktions-SLAs ziehen exklusiv">
+          <input type="number" min="10" class="field-inline-crit-p95 w-20 bg-[var(--field-bg)] border border-[var(--field-border)] tone-warning-fg font-semibold rounded px-1.5 py-1 text-xs font-mono text-right focus:outline-none focus-tone-primary-bd" value="${criteria.p95_limit_ms ? criteria.p95_limit_ms : ''}" placeholder="opt. (ms)" title="Optional: Übergeordnetes LuP-SLA. Wenn gesetzt, ist es übergeordnet &amp; stärker als Transaktions-SLAs. Leer lassen = Transaktions-SLAs ziehen exklusiv">
           <span class="text-[var(--text-muted)] text-[10px]">ms</span>
         </div>
       </td>
@@ -263,7 +256,7 @@ export function renderTestCriteriaInlineRow({ criteria = {}, isNew = false }) {
       <td class="py-2 px-3 text-right">
         <div class="flex items-center justify-end gap-1 font-mono text-[11px]">
           <span class="text-[var(--text-muted)]">&le;</span>
-          <input type="number" step="0.1" min="0" max="100" class="field-inline-crit-error w-14 bg-[var(--field-bg)] border border-[var(--field-border)] text-rose-400 rounded px-1 py-1 text-xs font-mono text-right focus:outline-none focus:border-indigo-500" value="${criteria.max_error_pct !== undefined ? criteria.max_error_pct : 0.5}" placeholder="0.5">
+          <input type="number" step="0.1" min="0" max="100" class="field-inline-crit-error w-14 bg-[var(--field-bg)] border border-[var(--field-border)] tone-danger-fg rounded px-1 py-1 text-xs font-mono text-right focus:outline-none focus-tone-primary-bd" value="${criteria.max_error_pct !== undefined ? criteria.max_error_pct : 0.5}" placeholder="0.5">
           <span class="text-[var(--text-muted)] text-[10px]">%</span>
         </div>
       </td>
@@ -311,7 +304,7 @@ export function renderTestCriteriaEditorTemplate({ criteria = {}, isNew = false 
         </div>
         <div class="flex items-center gap-2">
           ${!isNew ? `
-            <button id="btn-delete-active-criteria" class="btn btn-secondary btn-sm text-rose-400 hover:bg-rose-500/10">
+            <button id="btn-delete-active-criteria" class="btn btn-secondary btn-sm tone-danger-fg hover-tone-danger-bg">
               <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
               <span>Löschen</span>
             </button>
@@ -329,11 +322,11 @@ export function renderTestCriteriaEditorTemplate({ criteria = {}, isNew = false 
         <div class="grid grid-cols-3 gap-4">
           <div class="col-span-2 space-y-1">
             <label class="block text-[11px] font-semibold text-[var(--text-main)]">Name des Lastprofils *</label>
-            <input type="text" id="criteria-name" value="${name}" placeholder="z. B. Spike Test – Flash Sale Ansturm" class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-3 py-1.5 text-xs focus:outline-none focus:border-indigo-500 font-sans">
+            <input type="text" id="criteria-name" value="${name}" placeholder="z. B. Spike Test – Flash Sale Ansturm" class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-3 py-1.5 text-xs focus:outline-none focus-tone-primary-bd font-sans">
           </div>
           <div class="space-y-1">
             <label class="block text-[11px] font-semibold text-[var(--text-main)]">Lasttest-Typ *</label>
-            <select id="criteria-type" class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-3 py-1.5 text-xs focus:outline-none focus:border-indigo-500 font-sans cursor-pointer">
+            <select id="criteria-type" class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-3 py-1.5 text-xs focus:outline-none focus-tone-primary-bd font-sans cursor-pointer">
               <option value="load" ${type === 'load' ? 'selected' : ''}>Standard Lasttest (Load)</option>
               <option value="stress" ${type === 'stress' ? 'selected' : ''}>Stresstest (Stress / Saturation)</option>
               <option value="spike" ${type === 'spike' ? 'selected' : ''}>Spiketext (Spike / Sudden Burst)</option>
@@ -347,12 +340,12 @@ export function renderTestCriteriaEditorTemplate({ criteria = {}, isNew = false 
         <!-- 2. BESCHREIBUNG -->
         <div class="space-y-1">
           <label class="block text-[11px] font-semibold text-[var(--text-main)]">Beschreibung &amp; Zielsetzung</label>
-          <textarea id="criteria-description" rows="2" placeholder="Beschreiben Sie Szenario, Erwartungshaltung und Zielsysteme..." class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-3 py-1.5 text-xs focus:outline-none focus:border-indigo-500 font-sans">${description}</textarea>
+          <textarea id="criteria-description" rows="2" placeholder="Beschreiben Sie Szenario, Erwartungshaltung und Zielsysteme..." class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-3 py-1.5 text-xs focus:outline-none focus-tone-primary-bd font-sans">${description}</textarea>
         </div>
 
         <!-- 3. LASTPARAMETER (VUs, DAUER, DURCHSATZ) -->
         <div class="pt-3 border-t border-[var(--border-color)]">
-          <div class="font-bold text-[11px] uppercase tracking-wider text-indigo-400 mb-3">
+          <div class="font-bold text-[11px] uppercase tracking-wider tone-primary-fg mb-3">
             Last-Dimensionierung &amp; Phasen
           </div>
           <div class="grid grid-cols-4 gap-3">
@@ -377,7 +370,7 @@ export function renderTestCriteriaEditorTemplate({ criteria = {}, isNew = false 
 
         <!-- 4. ERFOLGSKRITERIEN (QUALITÄTSZIELE) -->
         <div class="pt-3 border-t border-[var(--border-color)]">
-          <div class="font-bold text-[11px] uppercase tracking-wider text-emerald-400 mb-3">
+          <div class="font-bold text-[11px] uppercase tracking-wider tone-success-fg mb-3">
             Akzeptanzkriterien &amp; Schwellwerte
           </div>
           <div class="grid grid-cols-2 gap-4">

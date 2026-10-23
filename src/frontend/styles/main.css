@@ -1292,9 +1292,6 @@ html.light .badge-slate {
 /* ==============================================================================
    INTERAKTIVE LASTKURVE (TIMELINE CHART)
    ============================================================================== */
-#loadtest-curve-svg {
-  overflow: visible;
-}
 .curve-point-group {
   cursor: grab;
 }
@@ -1312,6 +1309,23 @@ html.light .badge-slate {
 .curve-point-group:hover .point-label {
   fill: #fbbf24;
   font-weight: 800;
+}
+.curve-point-group .point-label-wrap {
+  transition: opacity 0.15s ease;
+}
+.curve-point-group .point-label-wrap.is-collapsed {
+  opacity: 0;
+}
+.curve-point-group:hover .point-label-wrap,
+.curve-point-group:active .point-label-wrap,
+.sum-point-group:hover .point-label-wrap {
+  opacity: 1;
+}
+.sum-point-group .point-label-wrap {
+  transition: opacity 0.15s ease;
+}
+.sum-point-group .point-label-wrap.is-collapsed {
+  opacity: 0;
 }
 #curve-add-point-surface {
   cursor: crosshair;
@@ -1366,3 +1380,198 @@ html.light .badge-slate {
 html.light #command-palette-modal {
   box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.15), 0 10px 10px -5px rgba(0, 0, 0, 0.08);
 }
+
+/* ==== TONE SCALE (auto-generiert, Single Source of Truth) ==== */
+/* Semantische Farb-Töne – ersetzt willkürliche Tailwind-Farb-Utilities.
+   Mapping: indigo=primary, emerald|green=success, rose|red=danger,
+   amber|yellow|orange=warning, sky|cyan|blue|teal=info,
+   purple|violet|pink=accent, slate|zinc|gray=neutral.
+   Rollen: fg(text) bg(Tint 12%) bg-strong(Tint 24%) solid(Vollton).
+   bd ring fill stroke accent deco divide placeholder shadow.
+   Zustände: hover- focus- active- group-hover- dark- Präfix. */
+:root {
+  --tone-primary-fg: #818cf8;
+  --tone-primary-rgb: 129,140,248;
+  --tone-primary-solid: #4f46e5;
+  --tone-primary-on-solid: #ffffff;
+  --tone-success-fg: #34d399;
+  --tone-success-rgb: 52,211,153;
+  --tone-success-solid: #059669;
+  --tone-success-on-solid: #ffffff;
+  --tone-danger-fg: #fb7185;
+  --tone-danger-rgb: 251,113,133;
+  --tone-danger-solid: #e11d48;
+  --tone-danger-on-solid: #ffffff;
+  --tone-warning-fg: #fbbf24;
+  --tone-warning-rgb: 251,191,36;
+  --tone-warning-solid: #d97706;
+  --tone-warning-on-solid: #ffffff;
+  --tone-info-fg: #38bdf8;
+  --tone-info-rgb: 56,189,248;
+  --tone-info-solid: #0284c7;
+  --tone-info-on-solid: #ffffff;
+  --tone-accent-fg: #c084fc;
+  --tone-accent-rgb: 192,132,252;
+  --tone-accent-solid: #9333ea;
+  --tone-accent-on-solid: #ffffff;
+  --tone-neutral-fg: #94a3b8;
+  --tone-neutral-rgb: 148,163,184;
+  --tone-neutral-solid: #334155;
+  --tone-neutral-on-solid: #ffffff;
+  --tone-neutral-fg-strong: #e2e8f0;
+  --tone-neutral-fg-subtle: #64748b;
+}
+
+html.light {
+  --tone-primary-fg: #4f46e5;
+  --tone-primary-rgb: 79,70,229;
+  --tone-primary-solid: #4f46e5;
+  --tone-primary-on-solid: #ffffff;
+  --tone-success-fg: #059669;
+  --tone-success-rgb: 5,150,105;
+  --tone-success-solid: #059669;
+  --tone-success-on-solid: #ffffff;
+  --tone-danger-fg: #e11d48;
+  --tone-danger-rgb: 225,29,72;
+  --tone-danger-solid: #e11d48;
+  --tone-danger-on-solid: #ffffff;
+  --tone-warning-fg: #b45309;
+  --tone-warning-rgb: 180,83,9;
+  --tone-warning-solid: #d97706;
+  --tone-warning-on-solid: #ffffff;
+  --tone-info-fg: #0284c7;
+  --tone-info-rgb: 2,132,199;
+  --tone-info-solid: #0284c7;
+  --tone-info-on-solid: #ffffff;
+  --tone-accent-fg: #7e22ce;
+  --tone-accent-rgb: 126,34,206;
+  --tone-accent-solid: #9333ea;
+  --tone-accent-on-solid: #ffffff;
+  --tone-neutral-fg: #475569;
+  --tone-neutral-rgb: 71,85,105;
+  --tone-neutral-solid: #cbd5e1;
+  --tone-neutral-on-solid: #0f172a;
+  --tone-neutral-fg-strong: #0f172a;
+  --tone-neutral-fg-subtle: #64748b;
+}
+
+.active-tone-warning-solid:active { background-color: var(--tone-warning-solid); color: var(--tone-warning-on-solid); }
+html:not(.light) .group:hover .dark-group-hover-tone-primary-fg:hover { color: var(--tone-primary-fg); }
+html:not(.light) .dark-hover-tone-primary-fg:hover { color: var(--tone-primary-fg); }
+html:not(.light) .dark-tone-accent-fg { color: var(--tone-accent-fg); }
+html:not(.light) .dark-tone-danger-bd { border-color: rgba(var(--tone-danger-rgb), 0.45); }
+html:not(.light) .dark-tone-danger-bg-strong { background-color: rgba(var(--tone-danger-rgb), 0.24); }
+html:not(.light) .dark-tone-danger-fg { color: var(--tone-danger-fg); }
+html:not(.light) .dark-tone-info-fg { color: var(--tone-info-fg); }
+html:not(.light) .dark-tone-primary-bd { border-color: rgba(var(--tone-primary-rgb), 0.45); }
+html:not(.light) .dark-tone-primary-bg-strong { background-color: rgba(var(--tone-primary-rgb), 0.24); }
+html:not(.light) .dark-tone-primary-fg { color: var(--tone-primary-fg); }
+html:not(.light) .dark-tone-success-bd { border-color: rgba(var(--tone-success-rgb), 0.45); }
+html:not(.light) .dark-tone-success-bg-strong { background-color: rgba(var(--tone-success-rgb), 0.24); }
+html:not(.light) .dark-tone-success-fg { color: var(--tone-success-fg); }
+html:not(.light) .dark-tone-warning-bd { border-color: rgba(var(--tone-warning-rgb), 0.45); }
+html:not(.light) .dark-tone-warning-bg-strong { background-color: rgba(var(--tone-warning-rgb), 0.24); }
+html:not(.light) .dark-tone-warning-fg { color: var(--tone-warning-fg); }
+.focus-tone-accent-bd:focus { border-color: rgba(var(--tone-accent-rgb), 0.45); }
+.focus-tone-danger-bd:focus { border-color: rgba(var(--tone-danger-rgb), 0.45); }
+.focus-tone-info-bd:focus { border-color: rgba(var(--tone-info-rgb), 0.45); }
+.focus-tone-primary-bd:focus { border-color: rgba(var(--tone-primary-rgb), 0.45); }
+.focus-tone-primary-ring:focus { --tw-ring-color: rgba(var(--tone-primary-rgb), 0.55); }
+.focus-tone-success-bd:focus { border-color: rgba(var(--tone-success-rgb), 0.45); }
+.focus-tone-warning-bd:focus { border-color: rgba(var(--tone-warning-rgb), 0.45); }
+.focus-within-tone-primary-bd:focus-within { border-color: rgba(var(--tone-primary-rgb), 0.45); }
+.focus-within-tone-warning-bd:focus-within { border-color: rgba(var(--tone-warning-rgb), 0.45); }
+.focus-within-tone-warning-ring:focus-within { --tw-ring-color: rgba(var(--tone-warning-rgb), 0.55); }
+.group\/match:hover .group-hover-match-tone-info-fg { color: var(--tone-info-fg); }
+.group\/step:hover .group-hover-step-tone-success-fg { color: var(--tone-success-fg); }
+.group:hover .group-hover-tone-info-fg:hover { color: var(--tone-info-fg); }
+.group:hover .group-hover-tone-primary-fg:hover { color: var(--tone-primary-fg); }
+.group:hover .group-hover-tone-success-fg:hover { color: var(--tone-success-fg); }
+.group:hover .group-hover-tone-warning-fg:hover { color: var(--tone-warning-fg); }
+.hover-tone-accent-bd:hover { border-color: rgba(var(--tone-accent-rgb), 0.45); }
+.hover-tone-accent-bg-strong:hover { background-color: rgba(var(--tone-accent-rgb), 0.24); }
+.hover-tone-accent-fg:hover { color: var(--tone-accent-fg); }
+.hover-tone-accent-solid:hover { background-color: var(--tone-accent-solid); color: var(--tone-accent-on-solid); }
+.hover-tone-danger-bd:hover { border-color: rgba(var(--tone-danger-rgb), 0.45); }
+.hover-tone-danger-bg:hover { background-color: rgba(var(--tone-danger-rgb), 0.12); }
+.hover-tone-danger-bg-strong:hover { background-color: rgba(var(--tone-danger-rgb), 0.24); }
+.hover-tone-danger-fg:hover { color: var(--tone-danger-fg); }
+.hover-tone-danger-solid:hover { background-color: var(--tone-danger-solid); color: var(--tone-danger-on-solid); }
+.hover-tone-info-bd:hover { border-color: rgba(var(--tone-info-rgb), 0.45); }
+.hover-tone-info-bg:hover { background-color: rgba(var(--tone-info-rgb), 0.12); }
+.hover-tone-info-bg-strong:hover { background-color: rgba(var(--tone-info-rgb), 0.24); }
+.hover-tone-info-fg:hover { color: var(--tone-info-fg); }
+.hover-tone-info-solid:hover { background-color: var(--tone-info-solid); color: var(--tone-info-on-solid); }
+.hover-tone-neutral-bd:hover { border-color: rgba(var(--tone-neutral-rgb), 0.45); }
+.hover-tone-neutral-bg-strong:hover { background-color: rgba(var(--tone-neutral-rgb), 0.24); }
+.hover-tone-neutral-fg-strong:hover { color: var(--tone-neutral-fg-strong); }
+.hover-tone-neutral-solid:hover { background-color: var(--tone-neutral-solid); color: var(--tone-neutral-on-solid); }
+.hover-tone-primary-bd:hover { border-color: rgba(var(--tone-primary-rgb), 0.45); }
+.hover-tone-primary-bg:hover { background-color: rgba(var(--tone-primary-rgb), 0.12); }
+.hover-tone-primary-bg-strong:hover { background-color: rgba(var(--tone-primary-rgb), 0.24); }
+.hover-tone-primary-fg:hover { color: var(--tone-primary-fg); }
+.hover-tone-primary-solid:hover { background-color: var(--tone-primary-solid); color: var(--tone-primary-on-solid); }
+.hover-tone-success-bd:hover { border-color: rgba(var(--tone-success-rgb), 0.45); }
+.hover-tone-success-bg:hover { background-color: rgba(var(--tone-success-rgb), 0.12); }
+.hover-tone-success-bg-strong:hover { background-color: rgba(var(--tone-success-rgb), 0.24); }
+.hover-tone-success-fg:hover { color: var(--tone-success-fg); }
+.hover-tone-success-solid:hover { background-color: var(--tone-success-solid); color: var(--tone-success-on-solid); }
+.hover-tone-warning-bd:hover { border-color: rgba(var(--tone-warning-rgb), 0.45); }
+.hover-tone-warning-bg:hover { background-color: rgba(var(--tone-warning-rgb), 0.12); }
+.hover-tone-warning-bg-strong:hover { background-color: rgba(var(--tone-warning-rgb), 0.24); }
+.hover-tone-warning-fg:hover { color: var(--tone-warning-fg); }
+.hover-tone-warning-fill:hover { fill: var(--tone-warning-fg); }
+.hover-tone-warning-solid:hover { background-color: var(--tone-warning-solid); color: var(--tone-warning-on-solid); }
+.placeholder-tone-neutral-fg::placeholder { color: var(--tone-neutral-fg); }
+.tone-accent-bd { border-color: rgba(var(--tone-accent-rgb), 0.45); }
+.tone-accent-bg { background-color: rgba(var(--tone-accent-rgb), 0.12); }
+.tone-accent-bg-strong { background-color: rgba(var(--tone-accent-rgb), 0.24); }
+.tone-accent-fg { color: var(--tone-accent-fg); }
+.tone-accent-ring { --tw-ring-color: rgba(var(--tone-accent-rgb), 0.55); }
+.tone-accent-solid { background-color: var(--tone-accent-solid); color: var(--tone-accent-on-solid); }
+.tone-danger-accent { accent-color: var(--tone-danger-fg); }
+.tone-danger-bd { border-color: rgba(var(--tone-danger-rgb), 0.45); }
+.tone-danger-bg { background-color: rgba(var(--tone-danger-rgb), 0.12); }
+.tone-danger-bg-strong { background-color: rgba(var(--tone-danger-rgb), 0.24); }
+.tone-danger-fg { color: var(--tone-danger-fg); }
+.tone-danger-shadow { --tw-shadow-color: rgba(var(--tone-danger-rgb), 0.5); }
+.tone-danger-solid { background-color: var(--tone-danger-solid); color: var(--tone-danger-on-solid); }
+.tone-info-accent { accent-color: var(--tone-info-fg); }
+.tone-info-bd { border-color: rgba(var(--tone-info-rgb), 0.45); }
+.tone-info-bg { background-color: rgba(var(--tone-info-rgb), 0.12); }
+.tone-info-bg-strong { background-color: rgba(var(--tone-info-rgb), 0.24); }
+.tone-info-fg { color: var(--tone-info-fg); }
+.tone-info-ring { --tw-ring-color: rgba(var(--tone-info-rgb), 0.55); }
+.tone-info-solid { background-color: var(--tone-info-solid); color: var(--tone-info-on-solid); }
+.tone-neutral-bd { border-color: rgba(var(--tone-neutral-rgb), 0.45); }
+.tone-neutral-bg { background-color: rgba(var(--tone-neutral-rgb), 0.12); }
+.tone-neutral-bg-strong { background-color: rgba(var(--tone-neutral-rgb), 0.24); }
+.tone-neutral-fg { color: var(--tone-neutral-fg); }
+.tone-neutral-fg-strong { color: var(--tone-neutral-fg-strong); }
+.tone-neutral-fg-subtle { color: var(--tone-neutral-fg-subtle); }
+.tone-neutral-placeholder { color: rgba(var(--tone-neutral-rgb), 0.55) !important; }
+.tone-neutral-solid { background-color: var(--tone-neutral-solid); color: var(--tone-neutral-on-solid); }
+.tone-primary-bd { border-color: rgba(var(--tone-primary-rgb), 0.45); }
+.tone-primary-bg { background-color: rgba(var(--tone-primary-rgb), 0.12); }
+.tone-primary-bg-strong { background-color: rgba(var(--tone-primary-rgb), 0.24); }
+.tone-primary-fg { color: var(--tone-primary-fg); }
+.tone-primary-ring { --tw-ring-color: rgba(var(--tone-primary-rgb), 0.55); }
+.tone-primary-shadow { --tw-shadow-color: rgba(var(--tone-primary-rgb), 0.5); }
+.tone-primary-solid { background-color: var(--tone-primary-solid); color: var(--tone-primary-on-solid); }
+.tone-success-accent { accent-color: var(--tone-success-fg); }
+.tone-success-bd { border-color: rgba(var(--tone-success-rgb), 0.45); }
+.tone-success-bg { background-color: rgba(var(--tone-success-rgb), 0.12); }
+.tone-success-bg-strong { background-color: rgba(var(--tone-success-rgb), 0.24); }
+.tone-success-deco { text-decoration-color: rgba(var(--tone-success-rgb), 0.6); }
+.tone-success-fg { color: var(--tone-success-fg); }
+.tone-success-shadow { --tw-shadow-color: rgba(var(--tone-success-rgb), 0.5); }
+.tone-success-solid { background-color: var(--tone-success-solid); color: var(--tone-success-on-solid); }
+.tone-warning-accent { accent-color: var(--tone-warning-fg); }
+.tone-warning-bd { border-color: rgba(var(--tone-warning-rgb), 0.45); }
+.tone-warning-bg { background-color: rgba(var(--tone-warning-rgb), 0.12); }
+.tone-warning-bg-strong { background-color: rgba(var(--tone-warning-rgb), 0.24); }
+.tone-warning-fg { color: var(--tone-warning-fg); }
+.tone-warning-fill { fill: var(--tone-warning-fg); }
+.tone-warning-ring { --tw-ring-color: rgba(var(--tone-warning-rgb), 0.55); }
+.tone-warning-solid { background-color: var(--tone-warning-solid); color: var(--tone-warning-on-solid); }
+/* ==== END TONE SCALE ==== */

@@ -4,14 +4,7 @@
  * Strikte Clean-Code-Trennung: Reines HTML ohne Event-Listener oder Business-Logik.
  */
 
-export function escapeHtml(str) {
-  if (!str) return '';
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
+import { escapeHtml } from '../../utils/html.js';
 
 export function renderKanbanTabTemplate({
   tasks = [],
@@ -64,7 +57,7 @@ export function renderKanbanBoardTemplate({ tasks = [], scripts = [] }) {
               <!-- SPALTEN-HEADER -->
               <div class="px-3.5 py-2.5 border-b border-[var(--border-color)] bg-[var(--bg-surface)] flex items-center justify-between shrink-0">
                 <div class="flex items-center gap-2">
-                  <i data-lucide="${col.icon}" class="w-3.5 h-3.5 text-slate-400"></i>
+                  <i data-lucide="${col.icon}" class="w-3.5 h-3.5 tone-neutral-fg"></i>
                   <span class="text-xs font-bold text-[var(--text-main)]">${col.title}</span>
                 </div>
                 <span class="badge ${col.badge} text-[10px] font-mono">${colTasks.length}</span>
@@ -110,7 +103,7 @@ function renderTaskCard(task, scripts = []) {
   });
 
   return `
-    <div class="kanban-card group p-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-color)] hover:border-indigo-500/50 shadow-xs cursor-grab active:cursor-grabbing transition space-y-2 select-none" data-task-id="${task.id}" draggable="true">
+    <div class="kanban-card group p-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-color)] hover-tone-primary-bd shadow-xs cursor-grab active:cursor-grabbing transition space-y-2 select-none" data-task-id="${task.id}" draggable="true">
       <div class="flex items-center justify-between gap-1 pointer-events-none">
         <span class="badge ${typeBadge} text-[9px] uppercase font-mono">${escapeHtml(task.type || 'Task')}</span>
         <div class="flex items-center gap-1">
@@ -118,7 +111,7 @@ function renderTaskCard(task, scripts = []) {
         </div>
       </div>
 
-      <h5 class="text-xs font-bold text-[var(--text-main)] group-hover:text-indigo-400 transition leading-snug">
+      <h5 class="text-xs font-bold text-[var(--text-main)] group-hover-tone-primary-fg transition leading-snug">
         ${escapeHtml(task.title)}
       </h5>
 
@@ -132,7 +125,7 @@ function renderTaskCard(task, scripts = []) {
       ${linkedScripts.length > 0 ? `
         <div class="pt-0.5 flex flex-wrap gap-1 items-center" onclick="event.stopPropagation()">
           ${linkedScripts.map(s => `
-            <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 hover:bg-indigo-600 hover:text-white transition cursor-pointer" data-action="open-script" data-script-id="${s.id}" title="${escapeHtml(s.name)} im Code-Editor öffnen">
+            <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold tone-primary-bg-strong tone-primary-fg border tone-primary-bd hover-tone-primary-solid hover:text-white transition cursor-pointer" data-action="open-script" data-script-id="${s.id}" title="${escapeHtml(s.name)} im Code-Editor öffnen">
               <i data-lucide="file-code" class="w-3 h-3"></i>
               <span class="truncate max-w-[120px]">${escapeHtml(s.name)}</span>
               <i data-lucide="arrow-up-right" class="w-2.5 h-2.5 opacity-80"></i>
@@ -145,13 +138,13 @@ function renderTaskCard(task, scripts = []) {
       <div class="pt-2 border-t border-[var(--border-color)]/50 flex items-center justify-between text-[10px] text-[var(--text-muted)]">
         <div class="flex items-center gap-2">
           ${commentsCount > 0 ? `
-            <span class="flex items-center gap-1 text-slate-400 font-mono" title="${commentsCount} Kommentare">
+            <span class="flex items-center gap-1 tone-neutral-fg font-mono" title="${commentsCount} Kommentare">
               <i data-lucide="message-square" class="w-3 h-3"></i>
               <span>${commentsCount}</span>
             </span>
           ` : ''}
           ${historyCount > 0 ? `
-            <span class="flex items-center gap-1 text-slate-400 font-mono" title="${historyCount} Verlaufseinträge">
+            <span class="flex items-center gap-1 tone-neutral-fg font-mono" title="${historyCount} Verlaufseinträge">
               <i data-lucide="history" class="w-3 h-3"></i>
               <span>${historyCount}</span>
             </span>
@@ -160,10 +153,10 @@ function renderTaskCard(task, scripts = []) {
 
         <!-- SCHNELLE STATUSWECHSEL PFEILE -->
         <div class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition" onclick="event.stopPropagation()">
-          <button class="btn-move-task btn btn-icon btn-xs p-1 rounded hover:bg-slate-700/40 text-slate-400 hover:text-white" data-task-id="${task.id}" data-dir="left" title="In vorherige Spalte verschieben">
+          <button class="btn-move-task btn btn-icon btn-xs p-1 rounded hover-tone-neutral-bg-strong tone-neutral-fg hover:text-white" data-task-id="${task.id}" data-dir="left" title="In vorherige Spalte verschieben">
             <i data-lucide="chevron-left" class="w-3 h-3"></i>
           </button>
-          <button class="btn-move-task btn btn-icon btn-xs p-1 rounded hover:bg-slate-700/40 text-slate-400 hover:text-white" data-task-id="${task.id}" data-dir="right" title="In nächste Spalte verschieben">
+          <button class="btn-move-task btn btn-icon btn-xs p-1 rounded hover-tone-neutral-bg-strong tone-neutral-fg hover:text-white" data-task-id="${task.id}" data-dir="right" title="In nächste Spalte verschieben">
             <i data-lucide="chevron-right" class="w-3 h-3"></i>
           </button>
         </div>
@@ -217,7 +210,7 @@ export function renderTaskInlineEditorTemplate({ task = {}, isNew = false, scrip
         </div>
         <div class="flex items-center gap-2">
           ${!isNew ? `
-            <button id="btn-delete-active-task" class="btn btn-secondary btn-sm text-rose-400 hover:bg-rose-500/10">
+            <button id="btn-delete-active-task" class="btn btn-secondary btn-sm tone-danger-fg hover-tone-danger-bg">
               <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
               <span>Löschen</span>
             </button>
@@ -234,7 +227,7 @@ export function renderTaskInlineEditorTemplate({ task = {}, isNew = false, scrip
         <!-- 1. TITEL -->
         <div class="space-y-1">
           <label class="block text-[11px] font-semibold text-[var(--text-main)]">Titel der Anforderung / des Tasks *</label>
-          <input type="text" id="task-title" value="${title}" placeholder="z. B. Lasttest für Checkout-API mit 2.000 VUs" class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-3 py-1.5 text-xs focus:outline-none focus:border-indigo-500 font-sans">
+          <input type="text" id="task-title" value="${title}" placeholder="z. B. Lasttest für Checkout-API mit 2.000 VUs" class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-3 py-1.5 text-xs focus:outline-none focus-tone-primary-bd font-sans">
         </div>
 
         <!-- 2. SPALTE, PRIORITÄT, TYP -->
@@ -274,7 +267,7 @@ export function renderTaskInlineEditorTemplate({ task = {}, isNew = false, scrip
         <div class="space-y-2 p-3 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-color)]">
           <div class="flex items-center justify-between">
             <label class="block text-[11px] font-semibold text-[var(--text-main)] flex items-center gap-1.5">
-              <i data-lucide="file-code" class="w-3.5 h-3.5 text-indigo-400"></i>
+              <i data-lucide="file-code" class="w-3.5 h-3.5 tone-primary-fg"></i>
               <span>Verknüpfte Lasttest-Skripte (${linkedScripts.length})</span>
             </label>
             <span class="text-[10px] text-[var(--text-muted)] font-mono">N:M Beziehung</span>
@@ -283,13 +276,13 @@ export function renderTaskInlineEditorTemplate({ task = {}, isNew = false, scrip
           <!-- LISTE DER BEREITS VERKNÜPFTEN SKRIPTE -->
           <div class="flex flex-wrap gap-1.5 min-h-[30px] items-center p-2 rounded bg-[var(--bg-app)] border border-[var(--border-color)]">
             ${linkedScripts.length > 0 ? linkedScripts.map(s => `
-              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs font-mono shadow-xs">
-                <i data-lucide="file-code" class="w-3 h-3 text-indigo-400"></i>
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded tone-primary-bg-strong border tone-primary-bd tone-primary-fg text-xs font-mono shadow-xs">
+                <i data-lucide="file-code" class="w-3 h-3 tone-primary-fg"></i>
                 <span class="truncate max-w-[150px] font-medium">${escapeHtml(s.name)}</span>
-                <button type="button" class="text-indigo-400 hover:text-white ml-1 p-0.5 cursor-pointer" data-action="open-script" data-script-id="${s.id}" title="${escapeHtml(s.name)} im Code-Editor öffnen">
+                <button type="button" class="tone-primary-fg hover:text-white ml-1 p-0.5 cursor-pointer" data-action="open-script" data-script-id="${s.id}" title="${escapeHtml(s.name)} im Code-Editor öffnen">
                   <i data-lucide="arrow-up-right" class="w-3 h-3"></i>
                 </button>
-                <button type="button" class="text-rose-400 hover:text-rose-200 ml-0.5 p-0.5 cursor-pointer" data-action="unlink-script" data-script-id="${s.id}" title="Verknüpfung mit '${escapeHtml(s.name)}' entfernen">
+                <button type="button" class="tone-danger-fg hover-tone-danger-fg ml-0.5 p-0.5 cursor-pointer" data-action="unlink-script" data-script-id="${s.id}" title="Verknüpfung mit '${escapeHtml(s.name)}' entfernen">
                   <i data-lucide="x" class="w-3 h-3"></i>
                 </button>
               </span>
@@ -301,13 +294,13 @@ export function renderTaskInlineEditorTemplate({ task = {}, isNew = false, scrip
           <!-- SKRIPT HINZUFÜGEN SELECT -->
           ${availableScripts.length > 0 ? `
             <div class="flex items-center gap-2 pt-1">
-              <select id="task-add-script-select" class="flex-1 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1 text-xs font-sans cursor-pointer focus:outline-none focus:border-indigo-500">
+              <select id="task-add-script-select" class="flex-1 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1 text-xs font-sans cursor-pointer focus:outline-none focus-tone-primary-bd">
                 <option value="">-- Weiteres Lasttest-Skript verknüpfen... --</option>
                 ${availableScripts.map(s => `
                   <option value="${s.id}">${escapeHtml(s.name)}</option>
                 `).join('')}
               </select>
-              <button type="button" id="btn-add-script-link" class="btn btn-secondary btn-sm flex items-center gap-1 text-indigo-400 hover:text-white" title="Ausgewähltes Skript verknüpfen">
+              <button type="button" id="btn-add-script-link" class="btn btn-secondary btn-sm flex items-center gap-1 tone-primary-fg hover:text-white" title="Ausgewähltes Skript verknüpfen">
                 <i data-lucide="plus" class="w-3.5 h-3.5"></i>
                 <span class="text-xs font-medium">Verknüpfen</span>
               </button>
@@ -323,7 +316,7 @@ export function renderTaskInlineEditorTemplate({ task = {}, isNew = false, scrip
         <!-- 3. BESCHREIBUNG -->
         <div class="space-y-1">
           <label class="block text-[11px] font-semibold text-[var(--text-main)]">Beschreibung / Akzeptanzkriterien</label>
-          <textarea id="task-description" rows="3" placeholder="Spezifikation der Lasttests, betroffene Endpunkte, Voraussetzungen..." class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-3 py-1.5 text-xs focus:outline-none focus:border-indigo-500 font-sans">${description}</textarea>
+          <textarea id="task-description" rows="3" placeholder="Spezifikation der Lasttests, betroffene Endpunkte, Voraussetzungen..." class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-3 py-1.5 text-xs focus:outline-none focus-tone-primary-bd font-sans">${description}</textarea>
         </div>
 
         <!-- 4. KOMMENTARE & HISTORIE -->
@@ -331,7 +324,7 @@ export function renderTaskInlineEditorTemplate({ task = {}, isNew = false, scrip
           <!-- KOMMENTARE -->
           <div class="space-y-2">
             <div class="text-[11px] font-bold text-[var(--text-main)] flex items-center gap-1.5">
-              <i data-lucide="message-square" class="w-3.5 h-3.5 text-indigo-400"></i>
+              <i data-lucide="message-square" class="w-3.5 h-3.5 tone-primary-fg"></i>
               <span>Kommentare (${comments.length})</span>
             </div>
 
@@ -341,7 +334,7 @@ export function renderTaskInlineEditorTemplate({ task = {}, isNew = false, scrip
               ` : comments.map(c => `
                 <div class="p-2 rounded bg-[var(--bg-surface)] border border-[var(--border-color)]/60 space-y-1">
                   <div class="flex items-center justify-between text-[10px] text-[var(--text-muted)] font-mono">
-                    <strong class="text-slate-300 font-sans">${escapeHtml(c.author || 'User')}</strong>
+                    <strong class="tone-neutral-fg-strong font-sans">${escapeHtml(c.author || 'User')}</strong>
                     <span>${c.timestamp ? new Date(c.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}</span>
                   </div>
                   <div class="text-[11px] text-[var(--text-main)] leading-relaxed">${escapeHtml(c.text)}</div>
@@ -351,7 +344,7 @@ export function renderTaskInlineEditorTemplate({ task = {}, isNew = false, scrip
 
             <!-- NEUER KOMMENTAR EINGABE -->
             <div class="flex items-center gap-1.5 pt-1">
-              <input type="text" id="input-task-comment" placeholder="Kommentar hinzufügen..." class="flex-1 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1 text-xs focus:outline-none focus:border-indigo-500 font-sans">
+              <input type="text" id="input-task-comment" placeholder="Kommentar hinzufügen..." class="flex-1 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2.5 py-1 text-xs focus:outline-none focus-tone-primary-bd font-sans">
               <button id="btn-add-task-comment" class="btn btn-secondary btn-xs px-2.5 py-1">Senden</button>
             </div>
           </div>
@@ -359,7 +352,7 @@ export function renderTaskInlineEditorTemplate({ task = {}, isNew = false, scrip
           <!-- VERLAUF / HISTORY -->
           <div class="space-y-2">
             <div class="text-[11px] font-bold text-[var(--text-main)] flex items-center gap-1.5">
-              <i data-lucide="history" class="w-3.5 h-3.5 text-amber-400"></i>
+              <i data-lucide="history" class="w-3.5 h-3.5 tone-warning-fg"></i>
               <span>Aktivitäts-Verlauf (${history.length})</span>
             </div>
 
@@ -368,7 +361,7 @@ export function renderTaskInlineEditorTemplate({ task = {}, isNew = false, scrip
                 <div class="italic text-center py-3 text-[var(--text-muted)] font-sans">Noch keine Änderungen protokolliert.</div>
               ` : history.map(h => `
                 <div class="flex items-start gap-1.5 py-0.5 border-b border-[var(--border-color)]/30 last:border-0">
-                  <span class="text-slate-400 shrink-0 text-[10px]">[${h.timestamp ? new Date(h.timestamp).toLocaleDateString([], { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}]</span>
+                  <span class="tone-neutral-fg shrink-0 text-[10px]">[${h.timestamp ? new Date(h.timestamp).toLocaleDateString([], { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''}]</span>
                   <span class="text-[var(--text-main)] font-sans text-xs">${escapeHtml(h.action || '')}</span>
                 </div>
               `).join('')}
