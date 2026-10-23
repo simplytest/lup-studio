@@ -98,6 +98,11 @@ try:
 except Exception as e:
     print(f"[DB Init Notice] {e}")
 
+# Shared Module (DOM-freier Kern wie flow, tdm) bereitstellen
+SHARED_DIR = Path(__file__).parent.parent / "shared"
+if SHARED_DIR.exists():
+    app.mount("/shared", StaticFiles(directory=str(SHARED_DIR)), name="shared")
+
 # Statisches modulares Frontend ausliefern
 FRONTEND_DIR = Path(__file__).parent.parent / "frontend"
 if FRONTEND_DIR.exists():

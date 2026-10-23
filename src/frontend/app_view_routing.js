@@ -20,6 +20,11 @@ export const appViewRoutingMixin = {
       return;
     }
 
+    if (viewId === 'flow') {
+      this.openFlowStudioView();
+      return;
+    }
+
     if (viewId === 'calendar') {
       this.openCalendarView();
       return;
@@ -143,6 +148,7 @@ export const appViewRoutingMixin = {
     if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
     if (this.settingsContainer) this.settingsContainer.classList.add('hidden');
     if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
+    if (this.flowStudioContainer) this.flowStudioContainer.classList.add('hidden');
     if (this.calendarView) this.calendarView.closeModals();
     if (this.clusterMonitor) this.clusterMonitor.destroy();
 
@@ -218,6 +224,7 @@ export const appViewRoutingMixin = {
     if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
     if (this.settingsContainer) this.settingsContainer.classList.add('hidden');
     if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
+    if (this.flowStudioContainer) this.flowStudioContainer.classList.add('hidden');
     if (this.calendarView) this.calendarView.closeModals();
     if (this.clusterMonitor) this.clusterMonitor.destroy();
 
@@ -254,6 +261,7 @@ export const appViewRoutingMixin = {
     if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
     if (this.settingsContainer) this.settingsContainer.classList.add('hidden');
     if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
+    if (this.flowStudioContainer) this.flowStudioContainer.classList.add('hidden');
     if (this.calendarView) this.calendarView.closeModals();
 
     if (this.clusterMonitorContainer) {
@@ -290,6 +298,7 @@ export const appViewRoutingMixin = {
     if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
     if (this.settingsContainer) this.settingsContainer.classList.add('hidden');
     if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
+    if (this.flowStudioContainer) this.flowStudioContainer.classList.add('hidden');
     if (this.calendarView) this.calendarView.closeModals();
 
     if (this.datapoolsContainer) {
@@ -324,6 +333,7 @@ export const appViewRoutingMixin = {
     if (this.datapoolsContainer) this.datapoolsContainer.classList.add('hidden');
     if (this.settingsContainer) this.settingsContainer.classList.add('hidden');
     if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
+    if (this.flowStudioContainer) this.flowStudioContainer.classList.add('hidden');
     if (this.calendarView) this.calendarView.closeModals();
     if (this.clusterMonitor) this.clusterMonitor.destroy();
 
@@ -362,6 +372,7 @@ export const appViewRoutingMixin = {
     if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
     if (this.settingsContainer) this.settingsContainer.classList.add('hidden');
     if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
+    if (this.flowStudioContainer) this.flowStudioContainer.classList.add('hidden');
     if (this.calendarView) this.calendarView.closeModals();
     if (this.clusterMonitor) this.clusterMonitor.destroy();
 
@@ -402,6 +413,7 @@ export const appViewRoutingMixin = {
     if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
     if (this.settingsContainer) this.settingsContainer.classList.add('hidden');
     if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
+    if (this.flowStudioContainer) this.flowStudioContainer.classList.add('hidden');
     if (this.calendarView) this.calendarView.closeModals();
     if (this.clusterMonitor) this.clusterMonitor.destroy();
 
@@ -443,6 +455,7 @@ export const appViewRoutingMixin = {
     if (this.datapoolsContainer) this.datapoolsContainer.classList.add('hidden');
     if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
     if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
+    if (this.flowStudioContainer) this.flowStudioContainer.classList.add('hidden');
     if (this.calendarView) this.calendarView.closeModals();
     if (this.clusterMonitor) this.clusterMonitor.destroy();
 
@@ -478,6 +491,7 @@ export const appViewRoutingMixin = {
     if (this.datapoolsContainer) this.datapoolsContainer.classList.add('hidden');
     if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
     if (this.settingsContainer) this.settingsContainer.classList.add('hidden');
+    if (this.flowStudioContainer) this.flowStudioContainer.classList.add('hidden');
     if (this.clusterMonitor) this.clusterMonitor.destroy();
 
     if (this.calendarContainer) {
@@ -489,6 +503,33 @@ export const appViewRoutingMixin = {
     }
     if (this.statusBar) {
       this.statusBar.setActiveFile('Ressourcen- & Reservierungskalender (SUT, Agenten, Tester)');
+    }
+  },
+
+  openFlowStudioView() {
+    // Flow Studio verwendet ein eigenes integriertes Layout mit Palette links
+    this.sidebarContainer.classList.add('hidden');
+
+    if (this.editorContainer) this.editorContainer.classList.add('hidden');
+    if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
+    if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
+    if (this.backlogContainer) this.backlogContainer.classList.add('hidden');
+    if (this.clusterMonitorContainer) this.clusterMonitorContainer.classList.add('hidden');
+    if (this.datapoolsContainer) this.datapoolsContainer.classList.add('hidden');
+    if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
+    if (this.settingsContainer) this.settingsContainer.classList.add('hidden');
+    if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
+    if (this.calendarView) this.calendarView.closeModals();
+    if (this.clusterMonitor) this.clusterMonitor.destroy();
+
+    if (this.flowStudioContainer) {
+      this.flowStudioContainer.classList.remove('hidden');
+      if (this.flowStudioView) {
+        this.flowStudioView.render(this.flowStudioContainer);
+      }
+    }
+    if (this.statusBar) {
+      this.statusBar.setActiveFile('Flow Studio (Visueller Lasttest-Flows Editor)');
     }
   },
 };

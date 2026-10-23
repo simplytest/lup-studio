@@ -1,0 +1,137 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "LuprunnerFlowIR",
+  "type": "object",
+  "required": ["kind", "ir_version", "meta", "settings", "sections"],
+  "properties": {
+    "kind": { "type": "string", "enum": ["luprunner.flow"] },
+    "ir_version": { "type": "integer", "minimum": 1 },
+    "meta": {
+      "type": "object",
+      "required": ["name"],
+      "properties": {
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "created_at": { "type": "string" },
+        "updated_at": { "type": "string" },
+        "source": {
+          "type": "object",
+          "properties": {
+            "har_id": { "type": "string" },
+            "har_file": { "type": "string" },
+            "recipe": { "type": "string" }
+          }
+        }
+      }
+    },
+    "plugins": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "settings": {
+      "type": "object",
+      "properties": {
+        "base_url": { "type": "string" },
+        "header_profile": { "type": "string" },
+        "cookies": { "type": "string", "enum": ["auto", "manual", "none"] },
+        "timeout_ms": { "type": "integer", "minimum": 0 },
+        "on_check_fail": { "type": "string", "enum": ["continue", "stop_iteration", "stop_vu", "abort_test"] },
+        "pacing": {
+          "type": "object",
+          "properties": {
+            "mode": { "type": "string", "enum": ["none", "fixed", "random"] },
+            "seconds": { "type": "number", "minimum": 0 },
+            "min_seconds": { "type": "number", "minimum": 0 },
+            "max_seconds": { "type": "number", "minimum": 0 }
+          }
+        },
+        "think": {
+          "type": "object",
+          "properties": {
+            "override": { "type": "string", "enum": ["as_configured", "all_recorded", "all_none", "all_random"] },
+            "factor": { "type": "number", "minimum": 0 }
+          }
+        }
+      }
+    },
+    "header_profiles": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": { "type": "string" }
+      }
+    },
+    "variables": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "value"],
+        "properties": {
+          "name": { "type": "string" },
+          "value": { "type": "string" },
+          "description": { "type": "string" }
+        }
+      }
+    },
+    "testdata": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "source"],
+        "properties": {
+          "name": { "type": "string" },
+          "source": {
+            "type": "object",
+            "required": ["type"],
+            "properties": {
+              "type": { "type": "string", "enum": ["redis", "csv"] },
+              "pool": { "type": "string" },
+              "file": { "type": "string" }
+            }
+          },
+          "columns": {
+            "type": "array",
+            "items": { "type": "string" }
+          },
+          "mode": { "type": "string", "enum": ["sequential", "random", "unique"] },
+          "fetch": { "type": "string", "enum": ["per_vu", "per_iteration", "manual"] },
+          "on_empty": { "type": "string", "enum": ["restart", "stop_iteration", "stop_vu", "abort_test"] }
+        }
+      }
+    },
+    "sections": {
+      "type": "object",
+      "required": ["init", "action", "finish"],
+      "properties": {
+        "setup": { "$ref": "#/definitions/nodeList" },
+        "init": { "$ref": "#/definitions/nodeList" },
+        "action": { "$ref": "#/definitions/nodeList" },
+        "finish": { "$ref": "#/definitions/nodeList" },
+        "teardown": { "$ref": "#/definitions/nodeList" }
+      }
+    }
+  },
+  "definitions": {
+    "nodeList": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/flowNode" }
+    },
+    "flowNode": {
+      "type": "object",
+      "required": ["id", "type"],
+      "properties": {
+        "id": { "type": "string" },
+        "type": { "type": "string" },
+        "name": { "type": "string" },
+        "disabled": { "type": "boolean" },
+        "pinned": { "type": "boolean" },
+        "config": { "type": "object" },
+        "slots": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/definitions/nodeList" }
+        },
+        "source": { "type": "object" }
+      }
+    }
+  }
+}

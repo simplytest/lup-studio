@@ -89,6 +89,7 @@ export const appLifecycleMixin = {
   async handleTabChange(tab) {
     if (this.backlogContainer) this.backlogContainer.classList.add('hidden');
     if (this.clusterMonitorContainer) this.clusterMonitorContainer.classList.add('hidden');
+    if (this.flowStudioContainer) this.flowStudioContainer.classList.add('hidden');
     if (!tab) {
       this.activeScript = null;
       if (this.statusBar) this.statusBar.setActiveFile('');

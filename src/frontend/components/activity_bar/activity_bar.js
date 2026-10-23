@@ -18,9 +18,8 @@ export class ActivityBar {
       { id: 'git', icon: 'git-branch', title: 'Git Versionskontrolle (Commits, Diff)' },
       { id: 'controller', icon: 'crosshair', title: 'Lasttest-Controller (Ausführung)' },
       { id: 'datapools', icon: 'database', title: 'Testdaten-Pools (Redis)' },
-      { id: 'backlog', icon: 'check-square', title: 'Backlog & Anforderungen' },
-      { id: 'runs', icon: 'line-chart', title: 'Testläufe & Historie' },
       { id: 'agents', icon: 'server', title: 'Lasttest-Cluster & Agenten (50.000 VUs)' },
+      { id: 'flow', icon: 'workflow', title: 'Flow Studio (Visueller Lasttest-Flows Editor)' },
       { id: 'calendar', icon: 'calendar', title: 'Ressourcen- & Reservierungskalender (SUT, Agenten, Tester)' },
       { id: 'settings', icon: 'settings', title: 'Globale Einstellungen' }
     ];

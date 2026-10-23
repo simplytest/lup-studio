@@ -17,6 +17,7 @@ import { SearchView } from './components/search/search_view.js';
 import { GitSidebar } from './components/git/git_sidebar.js';
 import { SettingsView } from './components/settings/settings_view.js';
 import { CalendarView } from './components/calendar/calendar_view.js?v=20261021b';
+import { FlowStudioView } from './components/flow_studio/flow_studio_view.js';
 import { themeService } from './services/theme_service.js';
 import { navigationHistoryService } from './services/navigation_history_service.js';
 import { CommandPalette } from './components/header/command_palette.js';
@@ -41,6 +42,7 @@ class App {
     this.controllerContainer = document.getElementById('controller-mount');
     this.settingsContainer = document.getElementById('settings-mount');
     this.calendarContainer = document.getElementById('calendar-mount');
+    this.flowStudioContainer = document.getElementById('flow-studio-mount');
     this.outputPanelContainer = document.getElementById('output-panel-mount');
     this.statusBarContainer = document.getElementById('status-bar-mount');
 
@@ -197,6 +199,7 @@ class App {
       notifications: this.outputPanel || null,
       currentUser: this.authModal?.currentUser
     });
+    this.flowStudioView = new FlowStudioView();
     this.searchView = new SearchView({
       onSelectMatch: (matchInfo) => this.handleSearchMatchSelect(matchInfo)
     });
