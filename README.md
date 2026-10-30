@@ -62,90 +62,252 @@ flowchart LR
 
 ## Produktansichten
 
-Die README ist so vorbereitet, dass die wichtigsten Produktansichten spaeter als echte Screenshots im Repo eingebunden werden koennen.
-Die folgenden Ansichten sind fachlich besonders relevant:
+Die folgenden Screenshots zeigen die zentralen Arbeitsbereiche von luprunner in der Reihenfolge eines typischen Ablaufs:
+von der Studio-Shell ueber Recording und Wizard, Flow- und Skript-Studio, Testdaten, Szenarien und SLA,
+Cluster und Ressourcen bis zu den Einstellungen.
 
-- Flow-Editor mit visuellem Request- und Knotendesign
-- JMeter-Baum mit visueller Bearbeitung und XML-Code-Sicht
-- Recording-to-Flow-Wizard fuer die Pipeline von HAR bis Flow
-- Lastkurven- und Timeline-Ansicht fuer die Analyse einzelner Lastszenarien
-- Lastprofil- und Kapazitaetsansicht mit Skriptverteilung und Ressourcenbedarf
-- SQL-Studio und Testdaten-Pools fuer Parametrisierung und Datenpflege
-- Testziele, Lastprofile und Abbruchkriterien fuer standardisierte Lastklassen
-- Agenten-Cluster und verteilte Executor-Gruppen mit Rollen, Bandbreiten und Kapazitaeten
-- Kalenderansicht fuer geplante Lasttests, Reservierungen und Testfenster
-- Lokale KI- und Ollama-Konfiguration fuer Assistenz, Analyse und Datenunterstuetzung
-- HAR-Auto-Filter und Bereinigungsregeln fuer die automatische Reduktion von Ballast
-- Korrelations-Regelkatalog mit Herstellerpaketen, Extraktoren und eigenen Regeln
-- Komplette Studio-Ansicht mit Projektbaum, JMeter-Editor, Komponentenbibliothek und Output-Bereich
+### Studio-Shell und Navigation
 
-Vorgesehene Bilddateien im Repo:
+**Studio-Shell mit Projektbaum, Arbeitsflaeche und Eigenschaften-Panel**
 
-- `assets/images/flow-editor-overview.png`
-- `assets/images/jmeter-visual-tree.png`
-- `assets/images/recording-to-flow-wizard.png`
-- `assets/images/load-curves-and-timeline.png`
-- `assets/images/load-profile-capacity-view.png`
-- `assets/images/sql-studio-testdata-pools.png`
-- `assets/images/test-targets-and-load-profiles.png`
-- `assets/images/agent-cluster-and-distributed-executors.png`
-- `assets/images/test-calendar-and-reservations.png`
-- `assets/images/local-ollama-settings.png`
-- `assets/images/har-auto-filter-rules.png`
-- `assets/images/correlation-rules-catalog.png`
-- `assets/images/studio-shell-jmeter-editor.png`
+![Studio-Shell mit Projektbaum, Arbeitsflaeche und Eigenschaften-Panel](assets/images/studio-shell-explorer.png)
 
-Empfohlene Bildunterschriften:
+Links der Projektbaum mit Bereichen wie `Flows`, `recordings` und `Skripte`, in der Mitte die Arbeitsflaeche.
+Rechts das Eigenschaften-Panel mit `Anzeigename`, `Notizen` und `Tags`.
+Diese Ansicht ist der Ausgangspunkt fuer die gesamte Arbeit: hier werden alle fachlichen Artefakte strukturiert abgelegt und wiedergefunden.
 
-- `Flow-Editor zur Modellierung und Korrelation von Request-Ketten`
-- `JMeter-Baum mit visueller Navigation, Komponentenauswahl und Detailbearbeitung`
-- `Wizard fuer den Weg von der Primaer-Aufnahme ueber Replay bis zur Flow-Transpilierung`
-- `Lastkurven- und Timeline-Ansicht fuer die Analyse von VU-Verlaeufen und Szenario-Phasen`
-- `Kapazitaets- und Lastprofilansicht mit VU-Verteilung, Skript-Offsets und Ressourcenbedarf`
-- `SQL-Studio und Testdaten-Pools zur lokalen Pflege und Parametrisierung von Testdaten`
-- `Testziele, Lastprofile und SLA-nahe Kriterien fuer verschiedene Lastklassen wie Load, Stress, Spike oder Soak`
-- `Cluster- und Agentenansicht fuer verteilte Lastgeneratoren mit Executor-Typen, Kapazitaet und Gruppensteuerung`
-- `Kalender und Planungsansicht fuer Testfenster, automatische Starts und belegte Ressourcen`
-- `Lokale Ollama-Konfiguration fuer datenschutzkonforme Assistenz in Konfiguration, Analyse und Fehlerauswertung`
-- `HAR-Auto-Filter fuer statische Assets, Tracking-Domains und Bereinigungsregeln im Recording-Import`
-- `Korrelations-Regelkatalog fuer Microsoft, Oracle, SAP, Java, OAuth und eigene Extraktionsregeln`
-- `Zentrale Studio-Oberflaeche mit Projektstruktur, Skriptverwaltung, visuellem JMeter-Baum und Komponentenbibliothek`
+### Recording und Recording-to-Flow-Wizard
 
-### Screenshots
+**Recorder: Start einer Aufzeichnung**
 
-Flow-Modellierung und Recording-Pipeline:
+![Recorder: Start einer Aufzeichnung](assets/images/recorder-start.png)
 
-![Flow-Editor zur Modellierung und Korrelation von Request-Ketten](assets/images/flow-editor-overview.png)
+Die Recorder-Ansicht zeigt die vorhandenen Aufnahmen und den Einstieg in den Recording-to-Flow Wizard.
+Im Start-URL-Feld werden bereits bekannte Ziele wie `https://simplytest.de` oder `https://test.k6.io` vorgeschlagen.
+Damit beginnt die Kette von der Primaer-Aufnahme bis zum fertigen Flow.
 
-![Wizard fuer den Weg von der Primaer-Aufnahme ueber Replay bis zur Flow-Transpilierung](assets/images/recording-to-flow-wizard.png)
+**Recording-to-Flow Wizard, Schritt 1/6: Primaer-Aufnahme**
 
-![HAR-Auto-Filter fuer statische Assets, Tracking-Domains und Bereinigungsregeln im Recording-Import](assets/images/har-auto-filter-rules.png)
+![Recording-to-Flow Wizard, Schritt 1/6: Primaer-Aufnahme](assets/images/recording-to-flow-wizard-step1.png)
 
-![Korrelations-Regelkatalog fuer Microsoft, Oracle, SAP, Java, OAuth und eigene Extraktionsregeln](assets/images/correlation-rules-catalog.png)
+Der Wizard fuehrt in sechs Schritten von der Aufnahme zum Flow.
+Schritt 1 startet die Primaer-Aufnahme mit Ziel-URL, Dateiname und Auswahl des Chromium-Browsers.
+Die Statuszeile zeigt jederzeit Primaer- und Replay-HAR.
 
-Studio und Executor-nahe Bearbeitung:
+**Recording-to-Flow Wizard, Schritt 2/6: HAR bereinigen**
 
-![JMeter-Baum mit visueller Navigation, Komponentenauswahl und Detailbearbeitung](assets/images/jmeter-visual-tree.png)
+![Recording-to-Flow Wizard, Schritt 2/6: HAR bereinigen](assets/images/recording-to-flow-wizard-step2-cleanup.png)
 
-![Zentrale Studio-Oberflaeche mit Projektstruktur, Skriptverwaltung, visuellem JMeter-Baum und Komponentenbibliothek](assets/images/studio-shell-jmeter-editor.png)
+In diesem Schritt wird die aufgezeichnete HAR gefiltert.
+Statische Assets und unnoetiger Ballast werden entfernt, damit spaeter nur fachlich relevante Requests im Flow landen.
 
-Lastprofile, Cluster und Planung:
+**Recording-to-Flow Wizard, Schritt 3/6: Event-Driven Replay**
 
-![Testziele, Lastprofile und SLA-nahe Kriterien fuer verschiedene Lastklassen wie Load, Stress, Spike oder Soak](assets/images/test-targets-and-load-profiles.png)
+![Recording-to-Flow Wizard, Schritt 3/6: Event-Driven Replay](assets/images/recording-to-flow-wizard-step3-event-replay.png)
 
-![Lastkurven- und Timeline-Ansicht fuer die Analyse von VU-Verlaeufen und Szenario-Phasen](assets/images/load-curves-and-timeline.png)
+Hier wird die Primaer-Aufnahme gespeichert (im Beispiel mit 11 Requests) und ein ereignisgesteuertes Replay gestartet.
+Dadurch entsteht eine zweite, kontrollierte Aufnahme mit reproduzierbaren Ablaeufen.
 
-![Kapazitaets- und Lastprofilansicht mit VU-Verteilung, Skript-Offsets und Ressourcenbedarf](assets/images/load-profile-capacity-view.png)
+**Recording-to-Flow Wizard, Schritt 4/6: Replay-HAR bearbeiten**
 
-![Cluster- und Agentenansicht fuer verteilte Lastgeneratoren mit Executor-Typen, Kapazitaet und Gruppensteuerung](assets/images/agent-cluster-and-distributed-executors.png)
+![Recording-to-Flow Wizard, Schritt 4/6: Replay-HAR bearbeiten](assets/images/recording-to-flow-wizard-step4-replay-edit.png)
 
-![Kalender und Planungsansicht fuer Testfenster, automatische Starts und belegte Ressourcen](assets/images/test-calendar-and-reservations.png)
+Das Replay ist abgeschlossen (im Beispiel 9 Requests) und wird synchron mitgefiltert.
+Primaer- und Replay-Aufnahme liegen jetzt konsistent vor und koennen gegenuebergestellt werden.
 
-Testdaten und lokale KI:
+**Recording-to-Flow Wizard, Schritt 5/6: Transpile to Flow**
 
-![SQL-Studio und Testdaten-Pools zur lokalen Pflege und Parametrisierung von Testdaten](assets/images/sql-studio-testdata-pools.png)
+![Recording-to-Flow Wizard, Schritt 5/6: Transpile to Flow](assets/images/recording-to-flow-wizard-step5-transpile.png)
 
-![Lokale Ollama-Konfiguration fuer datenschutzkonforme Assistenz in Konfiguration, Analyse und Fehlerauswertung](assets/images/local-ollama-settings.png)
+Die bereinigten Aufnahmen werden in ein Flow-Modell ueberfuehrt.
+Ab hier arbeitet luprunner engine-unabhaengig weiter und nicht mehr direkt auf HAR-Ebene.
+
+**Recording-to-Flow Wizard, Schritt 6/6: Flow und Korrelation**
+
+![Recording-to-Flow Wizard, Schritt 6/6: Flow und Korrelation](assets/images/recording-to-flow-wizard-step6-flow-correlation.png)
+
+Der letzte Schritt erzeugt den fertigen Flow inklusive Korrelationen.
+Damit ist aus einer Aufnahme ein modellierter, parametrisierbarer Lasttest-Ablauf geworden.
+
+### Flow- und Skript-Studio
+
+**Flow-Editor mit Canvas, Flow und Flow IR**
+
+![Flow-Editor mit Canvas, Flow und Flow IR](assets/images/flow-editor-canvas.png)
+
+Das Flow-Studio zeigt den Flow im Canvas mit den Bereichen `Init`, `Run` und `Teardown`.
+Ueber die Ansichten `Canvas`, `Flow` und `Flow IR` laesst sich derselbe Ablauf grafisch oder als Zwischenrepräsentation betrachten.
+
+**Flow-Knoten mit enthaltenen Requests**
+
+![Flow-Knoten mit enthaltenen Requests](assets/images/flow-request-node-detail.png)
+
+Ein aufgeklappter Flow-Knoten zeigt die enthaltenen Requests wie `GET /`, `GET {{ base_url }}/` und `GET /?_rs`.
+So ist direkt sichtbar, welche Aufrufe ein Knoten tatsaechlich ausfuehrt, und der HAR-Bezug bleibt nachvollziehbar.
+
+**Skript-Studio mit k6-, JMeter- und Autokorrelations-Ansicht**
+
+![Skript-Studio mit k6-, JMeter- und Autokorrelations-Ansicht](assets/images/script-studio-k6-jmeter-autocorrelation.png)
+
+Hier werden aus dem Flow konkrete Skripte: `k6 Code` und `JMeter (JMX)` sind getrennte Ziele derselben Modellierung.
+Verfuegbar sind `Speichern`, `Speichern unter`, `Autokorrelation`, `HAR importieren` und ein schneller `1-VU Test`.
+Der Hinweis `Ollama aktiv (qwen2.5-coder:7b)` zeigt, dass die lokale KI-Unterstuetzung fuer die Autokorrelation bereitsteht.
+
+**Globale Suche mit Suchbereichen**
+
+![Globale Suche mit Suchbereichen](assets/images/global-search-scopes.png)
+
+Die globale Suche arbeitet ueber klar getrennte Bereiche wie `Skripte / Code`, `Testdaten / SQL` und `Lasttest-Szenarien`.
+Treffer werden direkt mit Dateityp und Engine angezeigt, etwa `.js`- und `.jmx`-Skripte.
+Damit finden Anwender Artefakte, ohne die Ordnerstruktur kennen zu muessen.
+
+**Quellenkontrolle: Zwischenstand sichern**
+
+![Quellenkontrolle: Zwischenstand sichern](assets/images/source-control-stand-sichern.png)
+
+Die Quellenkontrolle ist bewusst in Lasttest-Sprache gehalten.
+Sie zeigt den aktiven Stand (`main`), die Zahl der Aenderungen und Dateien wie `workspace.json`, Flow- und Skript-Dateien.
+Aktionen wie `Stash sichern` und `Alle festschreiben` entsprechen dem Speichern eines Zwischenstands, ohne dass Anwender Git-Begriffe kennen muessen.
+
+### Testdaten
+
+**Testdaten-Pools mit Tabellen, virtuellen Spalten und Redis-Instanzen**
+
+![Testdaten-Pools mit Tabellen, virtuellen Spalten und Redis-Instanzen](assets/images/testdata-pools.png)
+
+Die Testdaten-Pools buendeln alle Datenquellen eines Projekts.
+Sichtbar sind aktive Tabellen aus SQL und Datei sowie virtuelle Spalten wie `login_seq (seq)` fuer Sequenzen und `rnd_amount (rnd_int)` fuer Zufallswerte.
+Rechts unten sind die Redis-Instanzen (`Master` und `Prod`) zu sehen, die fuer die konsistente Nutzung waehrend eines Testlaufs vorgesehen sind.
+
+**Testdaten-Pools: Datenbank-Verbindung und SQL-Vorlagen**
+
+![Testdaten-Pools: Datenbank-Verbindung und SQL-Vorlagen](assets/images/testdata-sql-connection.png)
+
+Diese Ansicht zeigt die Datenbank-Anbindung am Beispiel einer PostgreSQL-Test-DB mit den Tabellen `customers` und `orders`.
+Vorbereitete SQL-Vorlagen wie ein `1:n Join` zwischen Kunden und Bestellungen lassen sich direkt verwenden.
+So koennen Testdaten per Abfrage erzeugt werden, ohne die App zu verlassen.
+
+**Testdaten-Import: CSV, TSV und feste Breite**
+
+![Testdaten-Import: CSV, TSV und feste Breite](assets/images/testdata-csv-import.png)
+
+Der Import-Dialog unterstuetzt `CSV`, `TSV` und `Feste Breite`.
+Waehlbar sind das Import-Ziel (bestehende oder neue Tabelle), `Anhaengen` oder `Vorher leeren` sowie die Option, dass die erste Zeile die Spaltennamen enthaelt.
+Damit lassen sich vorhandene Datenbestaende schnell und nachvollziehbar uebernehmen.
+
+### Szenarien, Lastprofile und SLA
+
+**Szenarien-Bibliothek mit Lastprofil-Vorlagen**
+
+![Szenarien-Bibliothek mit Lastprofil-Vorlagen](assets/images/scenarios-library.png)
+
+Die Szenarien-Bibliothek bietet fertige Lastklassen wie `Smoke Test`, `Baseline Benchmark`, `Stress Test`, `Spike Test`, `Soak / Ausdauer` und `TPS / Arrival Rate`.
+Eigene Szenarien wie ein `Custom Szenario` werden mit VU-Zahl, Dauer und Skriptanzahl direkt mitgelistet.
+Damit starten Lasttests aus bewaehrten Vorlagen statt aus dem Nichts.
+
+**Szenario-Editor mit Kapazitaets-Rechner**
+
+![Szenario-Editor mit Kapazitaets-Rechner](assets/images/scenario-editor.png)
+
+Der Szenario-Editor fuehrt in fuenf Schritten durch `Test-Typ & Lastprofil`, `Lastkurven & Timeline`, `Workload & Skript-Mix`, `Cluster & Agenten` und `SLAs & Circuit Breaker`.
+Im Beispiel sind `750 VUs` und `23 min` konfiguriert, ergaenzt um einen Kapazitaets-Rechner.
+Ueber `Kapazitaet pruefen` und `Testlauf starten` wird aus der Konfiguration ein konkreter Test.
+
+**Backlog, SLA-Klassen und Testziele**
+
+![Backlog, SLA-Klassen und Testziele](assets/images/backlog-sla-kanban.png)
+
+Diese Ansicht definiert die fachlichen Zielgroessen: SLA-Klassen wie `Gold` (≤ 500 ms), `Silver` (≤ 1200 ms), `Bronze` (≤ 4000 ms) und `E2E Iteration` (≤ 8000 ms).
+Dazu kommen Testziele und Profile wie `LOAD` (500 VUs), `STRESS` (2500 VUs), `SPIKE` (5000 VUs), `SOAK` (200 VUs) und `SCALABILITY` (3000 VUs).
+Ein Kanban-Bereich verbindet diese Ziele mit konkreten Aufgaben.
+
+### Cluster, Agenten und Ressourcen
+
+**Cluster-Navigator mit Agenten-Gruppen**
+
+![Cluster-Navigator mit Agenten-Gruppen](assets/images/cluster-navigator.png)
+
+Der Cluster-Navigator zeigt den verteilten Aufbau: Agenten-Gruppen, zugehoerige Nodes und deren Status (im Beispiel 1 von 2 aktiv).
+Sichtbar sind Angaben wie der Listener-Port `9110` und die Rechenleistung der Maschinen.
+Hier wird gesteuert, welche Agenten einen Lasttest ausfuehren.
+
+**Ressourcen: SUTs, Agenten und Tester**
+
+![Ressourcen: SUTs, Agenten und Tester](assets/images/resources-overview.png)
+
+Die Ressourcenuebersicht listet die zu testenden Anwendungen (SUTs) wie `simplytest.de`, die Agenten mit ihrer jeweiligen Kapazitaet (z. B. `20000 VUs`) sowie die beteiligten Tester.
+Damit sind Zielsysteme, Lastgeneratoren und Verantwortliche an einer Stelle gebuendelt.
+
+**Ressourcen-Kalender und Reservierungen**
+
+![Ressourcen-Kalender und Reservierungen](assets/images/resources-calendar.png)
+
+Der Kalender zeigt eine Jahresuebersicht der belegten Testfenster.
+Die SUT-Farbe kennzeichnet die jeweilige Buchung, sodass Reservierungen und geplante Lasttests fruehzeitig erkennbar sind.
+Das verhindert Kollisionen, wenn mehrere Tests dieselben Ressourcen nutzen.
+
+### Einstellungen
+
+**Einstellungen: Lasttest-Engines (k6 und JMeter)**
+
+![Einstellungen: Lasttest-Engines (k6 und JMeter)](assets/images/settings-loadtest-engines.png)
+
+Diese Seite zeigt den Status der Ausfuehrungs-Engines.
+Im Beispiel ist die Grafana k6 Engine bereit und meldet ihre Version.
+Sie belegt, dass k6 und JMeter in luprunner reine Executoren sind und nicht die fachliche Arbeitsumgebung.
+
+**Einstellungen: HAR und Browser-Aufzeichnung**
+
+![Einstellungen: HAR und Browser-Aufzeichnung](assets/images/settings-har-recording-browser.png)
+
+Hier wird der bevorzugte Chromium-Browser fuer CDP-Aufnahmen gewaehlt.
+Diese Auswahl gilt fuer Recording, den Recording-to-Flow Wizard und Browser-basierte k6-Laeufe.
+Damit ist die Aufnahmeumgebung reproduzierbar konfiguriert.
+
+**Einstellungen: lokale KI (Ollama)**
+
+![Einstellungen: lokale KI (Ollama)](assets/images/settings-local-ollama.png)
+
+Die KI-Einstellungen zeigen den Verbindungsstatus zu einem lokalen Ollama.
+Im Beispiel sind mehrere Modelle gefunden, darunter ein Coding-Modell und ein Embedding-Modell.
+Diese Konfiguration versorgt die lokale Assistenz fuer Autokorrelation, Daten und Analyse.
+
+**Einstellungen: HAR Auto-Filter und Bereinigungsregeln**
+
+![Einstellungen: HAR Auto-Filter und Bereinigungsregeln](assets/images/settings-har-auto-filter.png)
+
+Diese Regeln entfernen statische Assets wie Bilder, Webfonts und Stylesheets sowie Third-Party-Tracker.
+Sie greifen automatisch beim Import und nach Browser-Aufzeichnungen.
+Dadurch bleiben Aufnahmen schlank und enthalten nur fachlich relevante Requests.
+
+**Einstellungen: Korrelations-Regeln (Katalog)**
+
+![Einstellungen: Korrelations-Regeln (Katalog)](assets/images/settings-correlation-rules.png)
+
+Der Korrelations-Katalog buendelt fertige Extraktionsregeln, etwa fuer Microsoft-, Oracle- und SAP-Umgebungen.
+Im Beispiel sind 40 Regeln aktiv, davon eine eigene.
+Er ist die Grundlage fuer die automatische Erkennung und Korrelation von Tokens und dynamischen Werten.
+
+**Einstellungen: Dienste und Infrastruktur**
+
+![Einstellungen: Dienste und Infrastruktur](assets/images/settings-services-infrastructure.png)
+
+Diese Seite zeigt den Live-Verbindungsstatus der zentralen Dienste wie PostgreSQL, Redis und der Lasttest-Engines.
+Damit ist auf einen Blick erkennbar, ob die Plattform vollstaendig betriebsbereit ist.
+
+**Einstellungen: Design und Theme**
+
+![Einstellungen: Design und Theme](assets/images/settings-design-theme.png)
+
+Hier wird das Farbschema der Oberflaeche gewaehlt, unter anderem der Dark Mode.
+Die Umschaltung wirkt auf alle Bereiche der Anwendung und ist fuer eine durchgaengig lesbare Oberflaeche verantwortlich.
+
+**Einstellungen: Benutzerverwaltung**
+
+![Einstellungen: Benutzerverwaltung](assets/images/settings-user-management.png)
+
+Die Benutzerverwaltung listet die angelegten Benutzer und erlaubt das Filtern nach Name oder E-Mail.
+Sie ist die Grundlage fuer die spaetere Teamfaehigkeit, in der mehrere Personen mit eigenen Arbeitskopien am selben Team-Stand arbeiten.
 
 ## Gruppenmodell
 
