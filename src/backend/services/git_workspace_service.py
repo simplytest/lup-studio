@@ -67,11 +67,150 @@ tmp/
 .env
 """
 
+STANDARD_WORKSPACE_FOLDERS = (
+    "recordings",
+    "recipes",
+    "flows",
+    "scripts",
+    "testdata_local",
+    "runs_local",
+    "runs",
+)
+
+PRIMARY_STANDARD_FOLDERS = {
+    "recordings",
+    "recipes",
+    "flows",
+    "scripts",
+}
+
 class GitWorkspaceService:
     @staticmethod
     def sanitize_folder_name(name: str) -> str:
         clean = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in name.strip())
         return clean or "project"
+
+    @classmethod
+    def get_standard_workspace_folders(cls) -> Tuple[str, ...]:
+        return STANDARD_WORKSPACE_FOLDERS
+
+    @classmethod
+    def classify_storage_bucket(
+        cls,
+        file_name: str,
+        script_options: Optional[Dict[str, Any]] = None,
+        has_raw_har: bool = False
+    ) -> str:
+        lower_name = (file_name or "").lower()
+        opts = script_options or {}
+
+        if lower_name.endswith(".har") or has_raw_har:
+            return "recordings"
+        if lower_name.endswith(".recipe.json"):
+            return "recipes"
+        if opts.get("file_type") == "flow" or opts.get("entity_type") == "flow":
+            return "flows"
+        if lower_name.endswith((".js", ".ts", ".jmx", ".py")):
+            return "scripts"
+        return "scripts"
+
+    @classmethod
+    def ensure_workspace_structure(cls, local_disk_path: str) -> bool:
+        if not local_disk_path:
+            return False
+        p = Path(os.path.expanduser(local_disk_path)).resolve()
+        p.mkdir(parents=True, exist_ok=True)
+        for folder_name in cls.get_standard_workspace_folders():
+            folder_path = p / folder_name
+            folder_path.mkdir(parents=True, exist_ok=True)
+            gitkeep = folder_path / ".gitkeep"
+            if not gitkeep.exists() and not any(folder_path.iterdir()):
+                gitkeep.touch()
+        return True
+
+    @classmethod
+    def build_workspace_manifest(
+        cls,
+        project_name: str,
+        default_engine: str,
+        workspace_id: Optional[str] = None,
+        folders: Optional[List[Dict[str, Any]]] = None,
+        files: Optional[List[Dict[str, Any]]] = None,
+        existing_manifest: Optional[Dict[str, Any]] = None
+    ) -> Dict[str, Any]:
+        existing_manifest = existing_manifest or {}
+        existing_workspace = existing_manifest.get("workspace") or {}
+        existing_team_stand = existing_manifest.get("team_stand") or {}
+        existing_test_stands = existing_manifest.get("test_stands") or []
+
+        default_test_stand = {
+            "id": "local_main",
+            "display_name": "Lokaler Stand",
+            "sut_version": None,
+            "kind": "working",
+            "branch_ref": existing_workspace.get("default_branch") or "main",
+            "baseline_ref": None,
+            "derived_from": None,
+        }
+        test_stands = existing_test_stands or [default_test_stand]
+        active_test_stand_id = (
+            existing_workspace.get("active_test_stand_id")
+            or (test_stands[0].get("id") if test_stands else default_test_stand["id"])
+        )
+
+        return {
+            "$schema_version": "3.0",
+            "workspace": {
+                "id": workspace_id or existing_workspace.get("id"),
+                "name": project_name,
+                "type": existing_workspace.get("type") or "multiprotocol",
+                "default_engine": default_engine,
+                "active_test_stand_id": active_test_stand_id,
+                "default_branch": existing_workspace.get("default_branch") or "main",
+            },
+            "team_stand": {
+                "mode": existing_team_stand.get("mode") or "local",
+                "source_label": existing_team_stand.get("source_label") or "Lokaler Team-Stand",
+                "source_location": existing_team_stand.get("source_location"),
+            },
+            "test_stands": test_stands,
+            "sla_classes": existing_manifest.get("sla_classes") or [],
+            "folders": folders or [],
+            "files": files or [],
+        }
+
+    @classmethod
+    def ensure_standard_folders_in_db(cls, db: Any, project_id: Any) -> Dict[str, Any]:
+        from src.backend.db.repositories.script_repo import ScriptRepository
+
+        s_repo = ScriptRepository(db)
+        existing_folders = s_repo.list_folders(project_id)
+        root_folders = {
+            folder.name: folder
+            for folder in existing_folders
+            if getattr(folder, "parent_id", None) is None and folder.name in cls.get_standard_workspace_folders()
+        }
+        for folder_name in cls.get_standard_workspace_folders():
+            if folder_name not in root_folders:
+                root_folders[folder_name] = s_repo.create_folder(project_id, folder_name, None)
+        return root_folders
+
+    @classmethod
+    def resolve_target_folder_id(
+        cls,
+        db: Any,
+        project_id: Any,
+        file_name: str,
+        requested_folder_id: Any = None,
+        script_options: Optional[Dict[str, Any]] = None,
+        has_raw_har: bool = False
+    ) -> Any:
+        if requested_folder_id is not None:
+            return requested_folder_id
+        folder_map = cls.ensure_standard_folders_in_db(db, project_id)
+        target_bucket = cls.classify_storage_bucket(file_name, script_options=script_options, has_raw_har=has_raw_har)
+        target_folder = folder_map.get(target_bucket)
+        return getattr(target_folder, "id", None)
 
     @classmethod
     def initialize_project_workspace(
@@ -109,15 +248,10 @@ class GitWorkspaceService:
         # 2. .gitignore
         (project_dir / ".gitignore").write_text(GITIGNORE_TEMPLATE, encoding="utf-8")
 
-        # 3. README.md
-        readme_content = f"# {project_name}\n\n{description or 'Enterprise Lasttest-Projekt'}\n\n- **Engine:** {engine_type.upper()}\n- **Erstellt mit:** luprunner Studio\n"
-        (project_dir / "README.md").write_text(readme_content, encoding="utf-8")
+        # 3. Standardstruktur anlegen
+        cls.ensure_workspace_structure(str(project_dir))
 
-        # 4. config.json
-        config_content = f'{{\n  "name": "{project_name}",\n  "engine": "{engine_type}",\n  "target_vus": 1,\n  "duration": "1m"\n}}\n'
-        (project_dir / "config.json").write_text(config_content, encoding="utf-8")
-
-        # 5. Starter-Skript & recordings-Ordner anlegen
+        # 4. Starter-Skript im Standardordner anlegen
         if engine_type == "jmeter":
             script_name = "test_plan.jmx"
             script_content = JMETER_STARTER_TEMPLATE
@@ -125,45 +259,38 @@ class GitWorkspaceService:
             script_name = "main.js"
             script_content = K6_STARTER_TEMPLATE
 
-        (project_dir / script_name).write_text(script_content, encoding="utf-8")
+        (project_dir / "scripts" / script_name).write_text(script_content, encoding="utf-8")
 
-        # Standardordner für Aufzeichnungen anlegen
-        recordings_dir = project_dir / "recordings"
-        recordings_dir.mkdir(parents=True, exist_ok=True)
-        (recordings_dir / ".gitkeep").touch()
-
-        # Initiales Workspace-Manifest schreiben (Multi-Protokoll: files mit type & script_type)
-        initial_manifest = {
-            "$schema_version": "2.0",
-            "workspace": {
+        # Initiales Workspace-Manifest schreiben
+        initial_folders = [
+            {"id": None, "name": folder_name, "parent_id": None}
+            for folder_name in cls.get_standard_workspace_folders()
+        ]
+        initial_files = [
+            {
                 "id": None,
-                "name": project_name,
-                "type": "multiprotocol",
-                "default_engine": engine_type
-            },
-            "folders": [
-                { "id": None, "name": "recordings", "parent_id": None }
-            ],
-            "files": [
-                {
-                    "id": None,
-                    "name": script_name,
-                    "folder_id": None,
-                    "display_name": script_name,
-                    "type": "script",
-                    "script_type": engine_type,
-                    "properties": {
-                        "description": "",
-                        "tags": [],
-                        "references": {},
-                        "har_recipe": None
-                    }
+                "name": script_name,
+                "folder_id": None,
+                "display_name": script_name,
+                "type": "script",
+                "script_type": engine_type,
+                "properties": {
+                    "description": description or "",
+                    "tags": [],
+                    "references": {},
+                    "har_recipe": None
                 }
-            ]
-        }
+            }
+        ]
+        initial_manifest = cls.build_workspace_manifest(
+            project_name=project_name,
+            default_engine=engine_type,
+            folders=initial_folders,
+            files=initial_files,
+        )
         (project_dir / "workspace.json").write_text(json.dumps(initial_manifest, indent=2, ensure_ascii=False), encoding="utf-8")
 
-        # 6. Initialer Git Commit
+        # 5. Initialer Git Commit
         try:
             subprocess.run(["git", "add", "."], cwd=str(project_dir), check=True, capture_output=True)
             subprocess.run(["git", "commit", "-m", f"Initial commit: luprunner Project '{project_name}'"], cwd=str(project_dir), check=True, capture_output=True)
@@ -228,6 +355,7 @@ class GitWorkspaceService:
         p = Path(os.path.expanduser(local_disk_path)).resolve()
         if not p.exists():
             p.mkdir(parents=True, exist_ok=True)
+        cls.ensure_workspace_structure(local_disk_path)
 
         # 1. Ordnerliste (flach mit Referenz auf parent_id)
         folder_list = []
@@ -347,20 +475,14 @@ class GitWorkspaceService:
         proj_name = project.name if hasattr(project, "name") else str(project.get("name") if isinstance(project, dict) else "")
 
         existing_manifest = cls.read_workspace_manifest(local_disk_path) or {}
-        sla_classes_cache = existing_manifest.get("sla_classes") or []
-
-        manifest = {
-            "$schema_version": "2.0",
-            "workspace": {
-                "id": proj_id,
-                "name": proj_name,
-                "type": "multiprotocol",
-                "default_engine": default_eng
-            },
-            "sla_classes": sla_classes_cache,
-            "folders": folder_list,
-            "files": file_list
-        }
+        manifest = cls.build_workspace_manifest(
+            project_name=proj_name,
+            default_engine=default_eng,
+            workspace_id=proj_id,
+            folders=folder_list,
+            files=file_list,
+            existing_manifest=existing_manifest,
+        )
 
         manifest_file = p / "workspace.json"
         manifest_file.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -600,14 +722,15 @@ class GitWorkspaceService:
                 print(f"[GitWorkspaceService] Fehler beim Verschieben von {script_name}: {e}")
 
         stem = Path(script_name).stem
-        old_har_path = (old_dir / f"{stem}.har") if (old_dir / f"{stem}.har").exists() else (p / f"{stem}.har")
-        if old_har_path.exists():
-            try:
-                target_har = new_dir / f"{stem}.har"
-                old_har_path.rename(target_har)
-                moved_any = True
-            except Exception as e:
-                print(f"[GitWorkspaceService] Fehler beim Verschieben der Begleit-HAR {old_har_path.name}: {e}")
+        for suffix in [".har", ".original.har", ".events.json", ".har.manifest.json", ".har.recipe.json", ".meta.json"]:
+            old_companion = (old_dir / f"{stem}{suffix}") if (old_dir / f"{stem}{suffix}").exists() else (p / f"{stem}{suffix}")
+            if old_companion.exists():
+                try:
+                    target_companion = new_dir / f"{stem}{suffix}"
+                    old_companion.rename(target_companion)
+                    moved_any = True
+                except Exception as e:
+                    print(f"[GitWorkspaceService] Fehler beim Verschieben der Begleitdatei {old_companion.name}: {e}")
 
         if moved_any:
             try:
@@ -761,10 +884,40 @@ class GitWorkspaceService:
                 subprocess.run(["git", "config", "user.email", "studio@luprunner.internal"], cwd=str(p), check=True, capture_output=True)
             except Exception:
                 pass
+        cls.ensure_workspace_structure(local_disk_path)
 
         from src.backend.db.models import ProjectFolder, ProjectScript
         from src.backend.db.repositories.script_repo import ScriptRepository
         s_repo = ScriptRepository(db)
+
+        standard_folder_map = cls.ensure_standard_folders_in_db(db, project.id)
+
+        # Vorhandene DB-Skripte ohne Standard-Topologie in passende Bucket-Ordner einsortieren.
+        existing_db_scripts = db.query(ProjectScript).filter(ProjectScript.project_id == project.id).all()
+        for script in existing_db_scripts:
+            current_folder_path = s_repo.get_folder_disk_path(script.folder_id, project.id) if script.folder_id else ""
+            top_level = current_folder_path.split("/", 1)[0] if current_folder_path else ""
+            if top_level in PRIMARY_STANDARD_FOLDERS or current_folder_path:
+                continue
+            target_bucket = cls.classify_storage_bucket(
+                script.name,
+                script_options=script.script_options_json,
+                has_raw_har=bool(script.raw_har_content)
+            )
+            target_folder = standard_folder_map.get(target_bucket)
+            if not target_folder or getattr(target_folder, "id", None) == script.folder_id:
+                continue
+            cls.move_script_file(
+                local_disk_path=local_disk_path,
+                script_name=script.name,
+                old_subfolder=None,
+                new_subfolder=target_bucket
+            )
+            s_repo.update_script(
+                script_id=script.id,
+                project_id=project.id,
+                folder_id=target_folder.id
+            )
 
         # 1. Bestehende DB-Ordner nach relativem Pfad mappen
         db_folders = db.query(ProjectFolder).filter(ProjectFolder.project_id == project.id).all()
@@ -776,15 +929,8 @@ class GitWorkspaceService:
         # 2. Physische Ordner auf Festplatte scannen & in DB anlegen falls neu
         ignored_dir_names = {".git", "node_modules", "testruns", "tmp", ".venv", "__pycache__"}
 
-        # Standard-Ordner 'recordings' auf Festplatte und in DB sicherstellen
-        rec_folder_disk = p / "recordings"
-        rec_folder_disk.mkdir(parents=True, exist_ok=True)
-        if not (rec_folder_disk / ".gitkeep").exists() and not any(rec_folder_disk.iterdir()):
-            (rec_folder_disk / ".gitkeep").touch()
-
-        if "recordings" not in folder_path_to_db:
-            new_rec_f = s_repo.create_folder(project.id, "recordings", None)
-            folder_path_to_db["recordings"] = new_rec_f
+        for folder_name, folder_obj in standard_folder_map.items():
+            folder_path_to_db.setdefault(folder_name, folder_obj)
 
         for root, dirs, files in os.walk(str(p)):
             dirs[:] = [d for d in dirs if d not in ignored_dir_names and not d.startswith(".")]
@@ -836,7 +982,7 @@ class GitWorkspaceService:
             curr_folder_id = current_folder.id if current_folder else None
 
             for file_name in files:
-                if file_name.startswith(".") or file_name in ("config.json", "README.md", ".gitkeep", "workspace.json"):
+                if file_name.startswith(".") or file_name in (".gitkeep", "workspace.json"):
                     continue
 
                 file_path = Path(root) / file_name
@@ -1056,26 +1202,17 @@ class GitWorkspaceService:
                 print(f"[GitWorkspaceService] Fehler beim Umbenennen des Projektordners: {e}")
                 return old_dir
 
-        # 1. config.json im Projektordner aktualisieren
-        cfg_file = new_dir / "config.json"
-        if cfg_file.exists():
+        # Workspace-Manifest im Projektordner aktualisieren
+        manifest_file = new_dir / "workspace.json"
+        if manifest_file.exists():
             try:
-                cfg_data = json.loads(cfg_file.read_text(encoding="utf-8"))
-                cfg_data["name"] = new_project_name
-                cfg_file.write_text(json.dumps(cfg_data, indent=2, ensure_ascii=False), encoding="utf-8")
+                manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+                workspace_meta = dict(manifest.get("workspace") or {})
+                workspace_meta["name"] = new_project_name
+                manifest["workspace"] = workspace_meta
+                manifest_file.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
             except Exception as e:
-                print(f"[GitWorkspaceService] Fehler beim Aktualisieren von config.json: {e}")
-
-        # 2. README.md Header aktualisieren
-        readme_file = new_dir / "README.md"
-        if readme_file.exists():
-            try:
-                lines = readme_file.read_text(encoding="utf-8").splitlines()
-                if lines and lines[0].startswith("# "):
-                    lines[0] = f"# {new_project_name}"
-                    readme_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
-            except Exception as e:
-                print(f"[GitWorkspaceService] Fehler beim Aktualisieren von README.md: {e}")
+                print(f"[GitWorkspaceService] Fehler beim Aktualisieren von workspace.json: {e}")
 
         # 3. Git commit
         try:
@@ -1177,5 +1314,3 @@ class GitWorkspaceService:
         except Exception as e:
             print(f"[GitWorkspaceService] Fehler beim Löschen von Ordner {folder_name}: {e}")
             return False
-
-

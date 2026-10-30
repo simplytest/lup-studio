@@ -44,6 +44,24 @@ from src.backend.api.har_router import _find_har_text_for_script
 router = APIRouter(prefix="/api/v1/projects", tags=["Projects"])
 
 
+def _resolve_target_folder_id(
+    db: Session,
+    project_id: uuid.UUID,
+    file_name: str,
+    requested_folder_id: Optional[uuid.UUID] = None,
+    script_options: Optional[dict] = None,
+    has_raw_har: bool = False,
+):
+    return GitWorkspaceService.resolve_target_folder_id(
+        db=db,
+        project_id=project_id,
+        file_name=file_name,
+        requested_folder_id=requested_folder_id,
+        script_options=script_options,
+        has_raw_har=has_raw_har,
+    )
+
+
 def enrich_script_companions(p, s: ScriptResponse, all_scripts: List[ScriptResponse] = None) -> ScriptResponse:
     """
     Findet oder synchronisiert die exakt zu diesem Skript passende Begleitdatei (.har).
@@ -194,15 +212,25 @@ def create_project(
         config_json=cfg
     )
 
-    # 3. Standard-Startskript in PostgreSQL erfassen
+    # 3. Standardordner in PostgreSQL erfassen
+    standard_folders = GitWorkspaceService.ensure_standard_folders_in_db(db, project.id)
+    scripts_folder = standard_folders.get("scripts")
+
+    # 4. Standard-Startskript in PostgreSQL erfassen
     script_repo.create_script(
         project_id=project.id,
         name=script_name,
-        content=script_content
+        content=script_content,
+        folder_id=scripts_folder.id if scripts_folder else None
     )
 
-    # 4. Standardordner 'recordings' in PostgreSQL erfassen
-    script_repo.create_folder(project.id, "recordings")
+    GitWorkspaceService.save_workspace_manifest(
+        local_disk_path=str(project_dir),
+        project=project,
+        scripts=script_repo.list_scripts(project.id),
+        folders=script_repo.list_folders(project.id),
+        commit_msg=f"Initialize workspace manifest: {req.name}"
+    )
 
     # Neu laden inklusive Verknüpfungen
     full_project = project_repo.get_by_id(project.id, current_user.id)
@@ -413,10 +441,24 @@ def create_script(
     s_repo = ScriptRepository(db)
     clean_name = req.name.strip()
 
+    opts = dict(req.script_options_json or {})
+    if req.raw_events_json and "raw_events_json" not in opts:
+        opts["raw_events_json"] = req.raw_events_json
+
+    is_har_recording = clean_name.lower().endswith(".har") or bool(req.raw_har_content)
+    target_folder_id = _resolve_target_folder_id(
+        db=db,
+        project_id=project_id,
+        file_name=clean_name,
+        requested_folder_id=req.folder_id,
+        script_options=opts,
+        has_raw_har=is_har_recording,
+    )
+
     # 1. Duplikat-Check im Zielordner
     dup = s_repo.db.query(ProjectScript).filter(
         ProjectScript.project_id == project_id,
-        ProjectScript.folder_id == req.folder_id,
+        ProjectScript.folder_id == target_folder_id,
         func.lower(ProjectScript.name) == clean_name.lower()
     ).first()
     if dup:
@@ -425,11 +467,6 @@ def create_script(
             detail=f"Eine Datei mit dem Namen '{clean_name}' existiert in diesem Ordner bereits!"
         )
 
-    opts = dict(req.script_options_json or {})
-    if req.raw_events_json and "raw_events_json" not in opts:
-        opts["raw_events_json"] = req.raw_events_json
-
-    is_har_recording = clean_name.lower().endswith(".har") or bool(req.raw_har_content)
     display_candidate = clean_name
     if opts.get("display_name"):
         display_candidate = opts["display_name"]
@@ -495,7 +532,7 @@ def create_script(
         project_id=project_id,
         name=physical_script_name,
         content=db_content,
-        folder_id=req.folder_id,
+        folder_id=target_folder_id,
         script_options_json=opts,
         raw_har_content=db_raw_har,
         script_id=target_script_id
@@ -503,7 +540,7 @@ def create_script(
 
     local_path = project.config_json.get("local_disk_path") if project.config_json else None
     if local_path:
-        subfolder = s_repo.get_folder_disk_path(req.folder_id, project_id) if req.folder_id else None
+        subfolder = s_repo.get_folder_disk_path(target_folder_id, project_id) if target_folder_id else None
         stem = Path(script.name).stem
 
         # 1. Haupt-Skript speichern (auf Festplatte mit vollem Inhalt)
@@ -611,7 +648,24 @@ def save_script_as(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ursprüngliches Skript nicht gefunden.")
 
     clean_name = req.name.strip()
-    target_folder_id = req.folder_id if req.folder_id is not None else orig_script.folder_id
+
+    # Zielinhalt: Falls req.content mitgegeben wurde (z. B. aus Monaco Editor), diesen verwenden
+    target_content = req.content if req.content is not None else (orig_script.content or "")
+
+    opts = dict(orig_script.script_options_json or {})
+    if req.script_options_json:
+        opts.update(req.script_options_json)
+    raw_har = orig_script.raw_har_content
+    raw_events = opts.get("raw_events_json")
+    target_folder_id = req.folder_id if req.folder_id is not None else (
+        orig_script.folder_id or _resolve_target_folder_id(
+            db=db,
+            project_id=project_id,
+            file_name=clean_name,
+            script_options=opts,
+            has_raw_har=bool(raw_har),
+        )
+    )
 
     # Duplikat-Check im Zielordner
     dup = s_repo.db.query(ProjectScript).filter(
@@ -624,15 +678,6 @@ def save_script_as(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Eine Datei mit dem Namen '{clean_name}' existiert in diesem Ordner bereits!"
         )
-
-    # Zielinhalt: Falls req.content mitgegeben wurde (z. B. aus Monaco Editor), diesen verwenden
-    target_content = req.content if req.content is not None else (orig_script.content or "")
-
-    opts = dict(orig_script.script_options_json or {})
-    if req.script_options_json:
-        opts.update(req.script_options_json)
-    raw_har = orig_script.raw_har_content
-    raw_events = opts.get("raw_events_json")
 
     # 1. Fallback für HAR-Content
     if not raw_har:
@@ -711,14 +756,12 @@ def save_script_as(
             except Exception as e:
                 logger.warning(f"Fehler bei automatischer JMeter-Konvertierung in Save-As: {e}")
 
-    # Falls ein Kochrezept vorhanden ist, Zieldateinamen anpassen und SHA-256 Hash neu berechnen
+    # Falls ein Kochrezept vorhanden ist, Zielname und SHA-256 Hash des neuen Inhalts aktualisieren.
+    # Die Original-HAR-Verknüpfung (source_har_file/source_har_id) bleibt bewusst erhalten.
     if "har_recipe" in opts:
         recipe = dict(opts["har_recipe"])
-        if clean_name.endswith(".har"):
-            recipe["source_har_file"] = clean_name
-        else:
-            recipe["target_script_name"] = clean_name
-            recipe["generated_content_hash"] = hashlib.sha256(target_content.encode("utf-8")).hexdigest()
+        recipe["target_script_name"] = clean_name
+        recipe["generated_content_hash"] = hashlib.sha256(target_content.encode("utf-8")).hexdigest()
         opts["har_recipe"] = recipe
 
     new_script = s_repo.create_script(
@@ -1137,10 +1180,18 @@ def import_har_script(
     s_repo = ScriptRepository(db)
     clean_name = req.name.strip()
 
+    target_folder_id = _resolve_target_folder_id(
+        db=db,
+        project_id=project_id,
+        file_name=clean_name,
+        requested_folder_id=req.folder_id,
+        script_options={"imported_from": "har"},
+    )
+
     # Duplikat-Check im Zielordner
     dup = s_repo.db.query(ProjectScript).filter(
         ProjectScript.project_id == project_id,
-        ProjectScript.folder_id == req.folder_id,
+        ProjectScript.folder_id == target_folder_id,
         func.lower(ProjectScript.name) == clean_name.lower()
     ).first()
     if dup:
@@ -1163,7 +1214,7 @@ def import_har_script(
         project_id=project_id,
         name=clean_name,
         content=k6_script,
-        folder_id=req.folder_id,
+        folder_id=target_folder_id,
         raw_har_content=None,
         script_options_json={
             "imported_from": "har",
@@ -1175,7 +1226,7 @@ def import_har_script(
 
     local_path = project.config_json.get("local_disk_path") if project.config_json else None
     if local_path:
-        subfolder = s_repo.get_folder_disk_path(req.folder_id, project_id) if req.folder_id else None
+        subfolder = s_repo.get_folder_disk_path(target_folder_id, project_id) if target_folder_id else None
         # 1. Konvertiertes k6 Skript im Git-Workspace sichern
         GitWorkspaceService.save_script_file(
             local_disk_path=local_path,
@@ -1193,6 +1244,13 @@ def import_har_script(
             content=req.har_content,
             subfolder=subfolder,
             commit_msg=f"Archive original HAR recording: {har_name}"
+        )
+        GitWorkspaceService.save_workspace_manifest(
+            local_disk_path=local_path,
+            project=project,
+            scripts=s_repo.list_scripts(project_id),
+            folders=s_repo.list_folders(project_id),
+            commit_msg=f"Import HAR in workspace manifest: {clean_name}"
         )
 
     resp = ScriptResponse.model_validate(script)
@@ -1237,9 +1295,17 @@ async def record_url_script(
     s_repo = ScriptRepository(db)
     clean_name = req.name.strip()
 
+    target_folder_id = _resolve_target_folder_id(
+        db=db,
+        project_id=project_id,
+        file_name=clean_name,
+        requested_folder_id=req.folder_id,
+        script_options={"recorded_url": req.url},
+    )
+
     dup = s_repo.db.query(ProjectScript).filter(
         ProjectScript.project_id == project_id,
-        ProjectScript.folder_id == req.folder_id,
+        ProjectScript.folder_id == target_folder_id,
         func.lower(ProjectScript.name) == clean_name.lower()
     ).first()
     if dup:
@@ -1263,19 +1329,26 @@ async def record_url_script(
         project_id=project_id,
         name=clean_name,
         content=k6_script,
-        folder_id=req.folder_id,
+        folder_id=target_folder_id,
         script_options_json={"recorded_url": req.url, "vus": req.vus, "duration": req.duration}
     )
 
     local_path = project.config_json.get("local_disk_path") if project.config_json else None
     if local_path:
-        subfolder = s_repo.get_folder_disk_path(req.folder_id, project_id) if req.folder_id else None
+        subfolder = s_repo.get_folder_disk_path(target_folder_id, project_id) if target_folder_id else None
         GitWorkspaceService.save_script_file(
             local_disk_path=local_path,
             script_name=clean_name,
             content=k6_script,
             subfolder=subfolder,
             commit_msg=f"Record URL scenario: {clean_name} ({req.url})"
+        )
+        GitWorkspaceService.save_workspace_manifest(
+            local_disk_path=local_path,
+            project=project,
+            scripts=s_repo.list_scripts(project_id),
+            folders=s_repo.list_folders(project_id),
+            commit_msg=f"Record URL in workspace manifest: {clean_name}"
         )
 
     resp = ScriptResponse.model_validate(script)
@@ -2108,7 +2181,4 @@ def search_project(
         duration_ms=elapsed_ms,
         results=results
     )
-
-
-
 
