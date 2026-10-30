@@ -60,6 +60,93 @@ flowchart LR
     J --> M[k6 oder JMeter]
 ```
 
+## Produktansichten
+
+Die README ist so vorbereitet, dass die wichtigsten Produktansichten spaeter als echte Screenshots im Repo eingebunden werden koennen.
+Die folgenden Ansichten sind fachlich besonders relevant:
+
+- Flow-Editor mit visuellem Request- und Knotendesign
+- JMeter-Baum mit visueller Bearbeitung und XML-Code-Sicht
+- Recording-to-Flow-Wizard fuer die Pipeline von HAR bis Flow
+- Lastkurven- und Timeline-Ansicht fuer die Analyse einzelner Lastszenarien
+- Lastprofil- und Kapazitaetsansicht mit Skriptverteilung und Ressourcenbedarf
+- SQL-Studio und Testdaten-Pools fuer Parametrisierung und Datenpflege
+- Testziele, Lastprofile und Abbruchkriterien fuer standardisierte Lastklassen
+- Agenten-Cluster und verteilte Executor-Gruppen mit Rollen, Bandbreiten und Kapazitaeten
+- Kalenderansicht fuer geplante Lasttests, Reservierungen und Testfenster
+- Lokale KI- und Ollama-Konfiguration fuer Assistenz, Analyse und Datenunterstuetzung
+- HAR-Auto-Filter und Bereinigungsregeln fuer die automatische Reduktion von Ballast
+- Korrelations-Regelkatalog mit Herstellerpaketen, Extraktoren und eigenen Regeln
+- Komplette Studio-Ansicht mit Projektbaum, JMeter-Editor, Komponentenbibliothek und Output-Bereich
+
+Vorgesehene Bilddateien im Repo:
+
+- `assets/images/flow-editor-overview.png`
+- `assets/images/jmeter-visual-tree.png`
+- `assets/images/recording-to-flow-wizard.png`
+- `assets/images/load-curves-and-timeline.png`
+- `assets/images/load-profile-capacity-view.png`
+- `assets/images/sql-studio-testdata-pools.png`
+- `assets/images/test-targets-and-load-profiles.png`
+- `assets/images/agent-cluster-and-distributed-executors.png`
+- `assets/images/test-calendar-and-reservations.png`
+- `assets/images/local-ollama-settings.png`
+- `assets/images/har-auto-filter-rules.png`
+- `assets/images/correlation-rules-catalog.png`
+- `assets/images/studio-shell-jmeter-editor.png`
+
+Empfohlene Bildunterschriften:
+
+- `Flow-Editor zur Modellierung und Korrelation von Request-Ketten`
+- `JMeter-Baum mit visueller Navigation, Komponentenauswahl und Detailbearbeitung`
+- `Wizard fuer den Weg von der Primaer-Aufnahme ueber Replay bis zur Flow-Transpilierung`
+- `Lastkurven- und Timeline-Ansicht fuer die Analyse von VU-Verlaeufen und Szenario-Phasen`
+- `Kapazitaets- und Lastprofilansicht mit VU-Verteilung, Skript-Offsets und Ressourcenbedarf`
+- `SQL-Studio und Testdaten-Pools zur lokalen Pflege und Parametrisierung von Testdaten`
+- `Testziele, Lastprofile und SLA-nahe Kriterien fuer verschiedene Lastklassen wie Load, Stress, Spike oder Soak`
+- `Cluster- und Agentenansicht fuer verteilte Lastgeneratoren mit Executor-Typen, Kapazitaet und Gruppensteuerung`
+- `Kalender und Planungsansicht fuer Testfenster, automatische Starts und belegte Ressourcen`
+- `Lokale Ollama-Konfiguration fuer datenschutzkonforme Assistenz in Konfiguration, Analyse und Fehlerauswertung`
+- `HAR-Auto-Filter fuer statische Assets, Tracking-Domains und Bereinigungsregeln im Recording-Import`
+- `Korrelations-Regelkatalog fuer Microsoft, Oracle, SAP, Java, OAuth und eigene Extraktionsregeln`
+- `Zentrale Studio-Oberflaeche mit Projektstruktur, Skriptverwaltung, visuellem JMeter-Baum und Komponentenbibliothek`
+
+### Screenshots
+
+Flow-Modellierung und Recording-Pipeline:
+
+![Flow-Editor zur Modellierung und Korrelation von Request-Ketten](assets/images/flow-editor-overview.png)
+
+![Wizard fuer den Weg von der Primaer-Aufnahme ueber Replay bis zur Flow-Transpilierung](assets/images/recording-to-flow-wizard.png)
+
+![HAR-Auto-Filter fuer statische Assets, Tracking-Domains und Bereinigungsregeln im Recording-Import](assets/images/har-auto-filter-rules.png)
+
+![Korrelations-Regelkatalog fuer Microsoft, Oracle, SAP, Java, OAuth und eigene Extraktionsregeln](assets/images/correlation-rules-catalog.png)
+
+Studio und Executor-nahe Bearbeitung:
+
+![JMeter-Baum mit visueller Navigation, Komponentenauswahl und Detailbearbeitung](assets/images/jmeter-visual-tree.png)
+
+![Zentrale Studio-Oberflaeche mit Projektstruktur, Skriptverwaltung, visuellem JMeter-Baum und Komponentenbibliothek](assets/images/studio-shell-jmeter-editor.png)
+
+Lastprofile, Cluster und Planung:
+
+![Testziele, Lastprofile und SLA-nahe Kriterien fuer verschiedene Lastklassen wie Load, Stress, Spike oder Soak](assets/images/test-targets-and-load-profiles.png)
+
+![Lastkurven- und Timeline-Ansicht fuer die Analyse von VU-Verlaeufen und Szenario-Phasen](assets/images/load-curves-and-timeline.png)
+
+![Kapazitaets- und Lastprofilansicht mit VU-Verteilung, Skript-Offsets und Ressourcenbedarf](assets/images/load-profile-capacity-view.png)
+
+![Cluster- und Agentenansicht fuer verteilte Lastgeneratoren mit Executor-Typen, Kapazitaet und Gruppensteuerung](assets/images/agent-cluster-and-distributed-executors.png)
+
+![Kalender und Planungsansicht fuer Testfenster, automatische Starts und belegte Ressourcen](assets/images/test-calendar-and-reservations.png)
+
+Testdaten und lokale KI:
+
+![SQL-Studio und Testdaten-Pools zur lokalen Pflege und Parametrisierung von Testdaten](assets/images/sql-studio-testdata-pools.png)
+
+![Lokale Ollama-Konfiguration fuer datenschutzkonforme Assistenz in Konfiguration, Analyse und Fehlerauswertung](assets/images/local-ollama-settings.png)
+
 ## Gruppenmodell
 
 luprunner ist so ausgelegt, dass fachliche Konfigurationen ueber Gruppen vererbt werden koennen.
