@@ -63,8 +63,17 @@ flowchart LR
 ## Produktansichten
 
 Die folgenden Screenshots zeigen die zentralen Arbeitsbereiche von luprunner in der Reihenfolge eines typischen Ablaufs:
-von der Studio-Shell ueber Recording und Wizard, Flow- und Skript-Studio, Testdaten, Szenarien und SLA,
+von der Anmeldung ueber Studio-Shell, Recording und Wizard, Flow- und Skript-Studio, Testdaten, Szenarien und SLA,
 Cluster und Ressourcen bis zu den Einstellungen.
+
+### Anmeldung
+
+**Login: Anmeldung an luprunner**
+
+![Login: Anmeldung an luprunner](assets/images/login-screen.png)
+
+Der Einstieg erfolgt ueber die Anmeldeseite mit E-Mail-Adresse und Passwort.
+Sie trennt den Zugang zum Studio von der eigentlichen Arbeitsoberflaeche und ist die Grundlage fuer die spaetere Benutzer- und Rechteverwaltung im Team.
 
 ### Studio-Shell und Navigation
 
@@ -85,6 +94,27 @@ Diese Ansicht ist der Ausgangspunkt fuer die gesamte Arbeit: hier werden alle fa
 Die Recorder-Ansicht zeigt die vorhandenen Aufnahmen und den Einstieg in den Recording-to-Flow Wizard.
 Im Start-URL-Feld werden bereits bekannte Ziele wie `https://simplytest.de` oder `https://test.k6.io` vorgeschlagen.
 Damit beginnt die Kette von der Primaer-Aufnahme bis zum fertigen Flow.
+
+**Aufnahme laeuft: Aufnahme-Toolbar im Browser**
+
+![Aufnahme laeuft: Aufnahme-Toolbar im Browser](assets/images/recorder-toolbar-recording.png)
+
+Waehrend der Aufnahme zeigt die Toolbar live den Fortschritt, etwa die laufende Zeit, die Zahl der erfassten HAR-Eintraege und die Anzahl der Schritte.
+Sie bestaetigt, dass die Aufzeichnung aktiv ist und welche Transaktion gerade erfasst wird.
+
+**Recorder: neue Transaktion oder Gruppe anlegen**
+
+![Recorder: neue Transaktion oder Gruppe anlegen](assets/images/recorder-new-transaction.png)
+
+Schon beim Aufzeichnen laesst sich der Ablauf in benannte Transaktionen oder Gruppen gliedern, zum Beispiel `02_Login` oder `03_Warenkorb`.
+Dadurch entstehen spaeter klar benannte Abschnitte im Flow statt einer langen, unstrukturierten Aufnahme.
+
+**Recorder: Notiz vor der naechsten Aktion**
+
+![Recorder: Notiz vor der naechsten Aktion](assets/images/recorder-note.png)
+
+Vor der naechsten Aktion kann eine Notiz hinterlegt werden, etwa zur Begruendung eines Klicks.
+Diese Notizen begleiten die Aufnahme bis in den Flow und erleichtern spaeter Nachvollziehbarkeit und Wartung.
 
 **Recording-to-Flow Wizard, Schritt 1/6: Primaer-Aufnahme**
 
