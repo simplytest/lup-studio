@@ -18,6 +18,7 @@ import { GitSidebar } from './components/git/git_sidebar.js';
 import { SettingsView } from './components/settings/settings_view.js';
 import { CalendarView } from './components/calendar/calendar_view.js?v=20261021b';
 import { FlowStudioView } from './components/flow_studio/flow_studio_view.js';
+import { RecordingFlowWizard } from './components/wizard/recording_flow_wizard.js';
 import { themeService } from './services/theme_service.js';
 import { navigationHistoryService } from './services/navigation_history_service.js';
 import { CommandPalette } from './components/header/command_palette.js';
@@ -43,6 +44,7 @@ class App {
     this.settingsContainer = document.getElementById('settings-mount');
     this.calendarContainer = document.getElementById('calendar-mount');
     this.flowStudioContainer = document.getElementById('flow-studio-mount');
+    this.recordingWizardContainer = document.getElementById('recording-wizard-mount');
     this.outputPanelContainer = document.getElementById('output-panel-mount');
     this.statusBarContainer = document.getElementById('status-bar-mount');
 
@@ -200,6 +202,33 @@ class App {
       currentUser: this.authModal?.currentUser
     });
     this.flowStudioView = new FlowStudioView();
+    this.recordingWizard = new RecordingFlowWizard({
+      onOpenFlowStudio: (flow, scriptObj) => {
+        if (this.tabBar) {
+          this.tabBar.openFlowStudioTab(scriptObj, flow);
+        } else {
+          this.openFlowStudioView(flow, scriptObj, this.activeProject);
+        }
+      },
+      onOpenCodeEditor: (scriptObj) => {
+        if (scriptObj) {
+          this.handleScriptSelect(scriptObj, this.activeProject);
+        }
+      },
+      onOpenHarStudio: (scriptObj) => {
+        if (scriptObj) {
+          this.openHarStudio(this.activeProject, scriptObj);
+        }
+      },
+      onProjectUpdated: async () => {
+        if (this.explorer) {
+          await this.explorer.loadProjects();
+          if (this.explorer.activeProject) {
+            this.activeProject = this.explorer.activeProject;
+          }
+        }
+      }
+    });
     this.searchView = new SearchView({
       onSelectMatch: (matchInfo) => this.handleSearchMatchSelect(matchInfo)
     });
@@ -349,6 +378,18 @@ class App {
       },
       () => {
         this.openRecorderTab();
+      },
+      (flow, syntheticScript = null) => {
+        const flowName = syntheticScript?.name || `${(this.harStudioView?.script?.name || 'recording').replace(/\.har$/i, '')}.flow.json`;
+        const scriptObj = syntheticScript || {
+          name: flowName,
+          isNew: true
+        };
+        if (this.tabBar) {
+          this.tabBar.openFlowStudioTab(scriptObj, flow);
+        } else {
+          this.openFlowStudioView(flow, scriptObj, this.activeProject);
+        }
       }
     );
     this.harStudioView.onValidateScript = async (code, script) => {
@@ -365,10 +406,12 @@ class App {
     this.backlogView = new BacklogView(
       (slas) => {
         if (this.harStudioView) this.harStudioView.availableSlas = slas;
+        if (this.flowStudioView) this.flowStudioView.availableSlas = slas;
         if (this.backlogSidebar) this.backlogSidebar.setSlas(slas);
         if (this.editor) this.editor.setProjectSlas(slas);
       },
       (criteria) => {
+        if (this.flowStudioView) this.flowStudioView.availableGoals = criteria;
         if (this.backlogSidebar) this.backlogSidebar.setCriteria(criteria);
         if (this.editor) this.editor.setProjectCriteria(criteria);
       },
@@ -379,6 +422,19 @@ class App {
     );
     window.openHarStudio = (project, script, existingRecipe = null, targetScript = null) => {
       this.openHarStudio(project, script, existingRecipe, targetScript);
+    };
+    window.openFlowStudio = (project, script, flowData = null) => {
+      if (typeof this.openFlowStudioScript === 'function') {
+        this.openFlowStudioScript(script, project, flowData);
+      } else {
+        this.openFlowStudioView(flowData, script, project);
+      }
+    };
+    window.openFlowFromHar = (project, script) => {
+      this.openFlowFromHar(project, script);
+    };
+    window.openRecordingWizard = (project, script = null) => {
+      this.openRecordingWizard(project, script);
     };
     window.openScriptInCodeEditor = (project, scriptOrId) => {
       this.openExplorerView();

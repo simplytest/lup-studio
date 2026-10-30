@@ -20,17 +20,31 @@ export default definePlugin({
   configSchema: {
     type: 'object',
     properties: {
-      name: { type: 'string', title: 'Name der Transaktion' }
+      name: { type: 'string', title: 'Name der Transaktion' },
+      ignore_think_time: { type: 'boolean', title: 'Denkzeiten ignorieren (Netto)', default: true },
+      sla_ms: { type: 'number', title: 'SLA Schwellenwert (ms)' },
+      collapsed: { type: 'boolean', title: 'Eingeklappt', default: false }
     }
   },
-  defaults: () => ({ name: '01_Transaction' }),
+  defaults: () => ({
+    name: '01_Transaction',
+    ignore_think_time: true,
+    sla_ms: null,
+    collapsed: false
+  }),
   summary: (c) => ({
     title: c.name || 'Transaktion',
-    badges: [{ icon: 'folder', label: 'Block' }]
+    badges: [
+      { icon: 'folder', label: 'Transaktion' },
+      { icon: 'zap', label: c.ignore_think_time === false ? 'Brutto' : 'Netto' }
+    ]
   }),
   compileK6(node, ctx) {
     const txName = node.name || node.config?.name || 'Transaction';
-    ctx.block(`group(${JSON.stringify(txName)}, () => {`, () => {
+    const ignoreThink = node.config?.ignore_think_time !== false;
+    const slaMs = node.config?.sla_ms ? Number(node.config.sla_ms) : null;
+    const opts = JSON.stringify({ ignore_think_time: ignoreThink, sla_ms: slaMs });
+    ctx.block(`flow.transaction(${JSON.stringify(txName)}, ${opts}, () => {`, () => {
       ctx.slot('body');
     }, '});');
   }

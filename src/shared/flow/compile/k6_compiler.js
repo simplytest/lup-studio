@@ -71,6 +71,40 @@ export function compileFlowToK6(flow) {
   ctx.line(`import { flow, think, pacing, extract, checks, testdata, StopIteration } from './luprunner/flow_runtime.js';`);
   ctx.line();
 
+  // 3b. SLA-Klassen & Performance-Ziele (Thresholds)
+  const thresholds = {};
+  function collectSlas(nodes) {
+    if (!Array.isArray(nodes)) return;
+    for (const n of nodes) {
+      if (n.config?.sla_class) {
+        const key = `'http_req_duration{sla_class:${n.config.sla_class}}'`;
+        const maxMs = n.config.sla_ms || 1500;
+        if (!thresholds[key]) {
+          thresholds[key] = [`'p(95)<${maxMs}'`];
+        }
+      } else if (n.type === 'flow.transaction' && n.config?.sla_ms) {
+        const txName = n.config?.name || n.name || 'group';
+        const key = `'group_duration{group:::${txName}}'`;
+        thresholds[key] = [`'p(95)<${n.config.sla_ms}'`];
+      }
+      if (n.slots?.body) collectSlas(n.slots.body);
+    }
+  }
+  for (const sec of Object.values(flow.sections || {})) {
+    collectSlas(sec);
+  }
+
+  if (Object.keys(thresholds).length > 0) {
+    ctx.block(`export const options = {`, () => {
+      ctx.block(`thresholds: {`, () => {
+        for (const [k, v] of Object.entries(thresholds)) {
+          ctx.line(`${k}: [${v.join(', ')}],`);
+        }
+      }, `}`);
+    }, `};`);
+    ctx.line();
+  }
+
   // 4. Globale Variablen & Initialisierung
   const initialVars = {};
   if (Array.isArray(flow.variables)) {
@@ -168,7 +202,11 @@ function compileNodeList(list, ctx) {
   if (!hasWires) {
     // Sequentieller Fallback
     for (const node of list) {
-      compileSingleNode(node, ctx, () => {});
+      if (node.disabled) {
+        ctx.line(`// [DEAKTIVIERT] ${node.name || node.type}`);
+      } else {
+        compileSingleNode(node, ctx, () => {});
+      }
     }
     return;
   }
@@ -189,8 +227,11 @@ function compileNodeList(list, ctx) {
     }
   }
 
-  // Start-Nodes: Keine eingehenden Wires (oder erstes Element der Liste)
-  let startNodes = list.filter(n => (incoming.get(n.id) || 0) === 0);
+  // Start-Nodes: Bevorzuge flow.start falls vorhanden, sonst Nodes ohne eingehende Wires
+  let startNodes = list.filter(n => n.type === 'flow.start');
+  if (startNodes.length === 0) {
+    startNodes = list.filter(n => (incoming.get(n.id) || 0) === 0);
+  }
   if (startNodes.length === 0 && list.length > 0) {
     startNodes = [list[0]];
   }
@@ -200,7 +241,16 @@ function compileNodeList(list, ctx) {
   function traverse(nodeId, stopId = null) {
     if (!nodeId || nodeId === stopId || visited.has(nodeId)) return;
     const node = nodeMap.get(nodeId);
-    if (!node || node.disabled) return;
+    if (!node) return;
+    if (node.disabled) {
+      visited.add(nodeId);
+      ctx.line(`// [DEAKTIVIERT / BYPASS] ${node.name || node.type}`);
+      const nextId = (node.wires && node.wires[0]) ? node.wires[0][0] : null;
+      if (nextId) {
+        traverse(nextId, stopId);
+      }
+      return;
+    }
 
     visited.add(nodeId);
 
@@ -242,7 +292,11 @@ function compileNodeList(list, ctx) {
       const n = nodeMap.get(curr);
       if (!n) break;
       visited.add(curr);
-      compileSingleNode(n, ctx, () => {});
+      if (n.disabled) {
+        ctx.line(`// [DEAKTIVIERT / BYPASS] ${n.name || n.type}`);
+      } else {
+        compileSingleNode(n, ctx, () => {});
+      }
       curr = (n.wires && n.wires[0]) ? n.wires[0][0] : null;
     }
   }

@@ -47,6 +47,15 @@ class RecordingEventRequest(BaseModel):
     payload: Dict[str, Any]
 
 
+class ReplayEventsWithRecordingRequest(BaseModel):
+    url: str = Field(default="https://test.k6.io")
+    browser_id: str = Field(default="chrome")
+    events: List[Dict[str, Any]] = Field(default_factory=list)
+    domain_filters: Optional[List[str]] = None
+    script_name: str = Field(default="replay_flow.har")
+    step_delay_sec: float = Field(default=0.8)
+
+
 class RecentUrlRequest(BaseModel):
     url: str
 
@@ -191,3 +200,28 @@ def receive_recording_event(req: RecordingEventRequest):
     Kein Auth-Token erforderlich, da direkt aus der Browser-Session gesendet.
     """
     return RecordingSessionManager.record_event(req.type, req.payload)
+
+
+@router.post("/session/replay-events")
+def replay_events_with_auto_recording(
+    req: ReplayEventsWithRecordingRequest,
+    current_user: Optional[UserResponse] = Depends(get_optional_current_user)
+):
+    """
+    Führt ein aufgezeichnetes Event-Driven Browser-Skript (DOM-Events / Aktionen)
+    automatisiert über Chrome CDP aus und zeichnet dabei parallel ein zweites HAR (Replay-HAR) auf.
+    """
+    result = RecordingSessionManager.replay_events_with_recording(
+        url=req.url,
+        events=req.events,
+        domain_filters=req.domain_filters,
+        script_name=req.script_name,
+        step_delay_sec=req.step_delay_sec,
+        browser_id=req.browser_id
+    )
+    if not result.get("success"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=result.get("error", "Automatisches Replay-Recording konnte nicht ausgeführt werden.")
+        )
+    return result

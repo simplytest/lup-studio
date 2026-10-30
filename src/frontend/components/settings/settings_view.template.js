@@ -5,14 +5,16 @@
  */
 
 import { escapeHtml } from '../../utils/html.js';
+import { CORRELATION_VENDORS } from '../../shared/flow/correlate/correlation_rules_catalog.js';
 
 /**
  * Linker Sidebar Tree View für Kategorien
  */
-export function renderSettingsSidebarTemplate({ activeCategory, userCount, sessionCount, collapsedCategories = {} }) {
+export function renderSettingsSidebarTemplate({ activeCategory, userCount, sessionCount, correlationRuleCount, collapsedCategories = {} }) {
   const isSecurityCollapsed = !!collapsedCategories['security'];
   const isSystemCollapsed = !!collapsedCategories['system'];
   const isInfraCollapsed = !!collapsedCategories['infra'];
+  const isAiCollapsed = !!collapsedCategories['ai'];
 
   return `
     <div class="h-full flex flex-col bg-[var(--bg-subtle)] select-none text-xs border-r border-[var(--border-color)]">
@@ -115,6 +117,40 @@ export function renderSettingsSidebarTemplate({ activeCategory, userCount, sessi
             </button>
           </div>
         </div>
+
+        <!-- 4. GRUPPE: KI & AUTOMATION (OLLAMA & HAR FILTER) -->
+        <div class="tree-group">
+          <div class="flex items-center justify-between px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer tree-group-toggle" data-group="ai">
+            <span class="flex items-center gap-1.5">
+              <i data-lucide="${isAiCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-3 h-3"></i>
+              KI &amp; Automation
+            </span>
+          </div>
+
+          <div class="space-y-0.5 mt-0.5 pl-1 ${isAiCollapsed ? 'hidden' : ''}">
+            <button class="settings-nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition ${activeCategory === 'ollama' ? 'tone-primary-bg-strong tone-primary-fg font-semibold' : 'text-[var(--text-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]'}" data-category="ollama">
+              <div class="flex items-center space-x-2 truncate">
+                <i data-lucide="bot" class="w-3.5 h-3.5 shrink-0 ${activeCategory === 'ollama' ? 'tone-primary-fg' : 'tone-neutral-fg'}"></i>
+                <span class="truncate">KI &amp; LLM (Ollama)</span>
+              </div>
+            </button>
+
+            <button class="settings-nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition ${activeCategory === 'har_filters' ? 'tone-primary-bg-strong tone-primary-fg font-semibold' : 'text-[var(--text-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]'}" data-category="har_filters">
+              <div class="flex items-center space-x-2 truncate">
+                <i data-lucide="filter" class="w-3.5 h-3.5 shrink-0 ${activeCategory === 'har_filters' ? 'tone-primary-fg' : 'tone-neutral-fg'}"></i>
+                <span class="truncate">HAR Auto-Filter &amp; Cleaning</span>
+              </div>
+            </button>
+
+            <button class="settings-nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition ${activeCategory === 'correlation_rules' ? 'tone-primary-bg-strong tone-primary-fg font-semibold' : 'text-[var(--text-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]'}" data-category="correlation_rules">
+              <div class="flex items-center space-x-2 truncate">
+                <i data-lucide="git-compare" class="w-3.5 h-3.5 shrink-0 ${activeCategory === 'correlation_rules' ? 'tone-primary-fg' : 'tone-neutral-fg'}"></i>
+                <span class="truncate">Korrelations-Regeln (Katalog)</span>
+              </div>
+              ${correlationRuleCount !== undefined ? `<span class="badge badge-indigo text-[10px] px-1.5 py-0 rounded-full font-mono shrink-0">${correlationRuleCount}</span>` : ''}
+            </button>
+          </div>
+        </div>
       </div>
 
       <!-- FOOTER INFO -->
@@ -162,10 +198,13 @@ export function renderSettingsMainTemplate({ activeCategory, state, currentUser 
     users: 'Benutzerverwaltung (User Management)',
     profile: 'Mein Benutzerprofil & Konto',
     sessions: 'Aktive Anmeldungen & Sitzungen',
-    appearance: 'Erscheinungsbild & Theme',
+    appearance: 'Erscheinungsbild, Theme & Baum-Navigation',
     engines: 'Lasttest-Engines (k6 & Apache JMeter)',
     recording: 'Browser-Aufzeichnung & HAR Studio',
-    infrastructure: 'Infrastruktur & Cluster-Dienste'
+    infrastructure: 'Infrastruktur & Cluster-Dienste',
+    ollama: 'Lokale KI & LLM (Ollama Inferenz)',
+    har_filters: 'HAR Auto-Filter & Bereinigungsregeln',
+    correlation_rules: 'Korrelations-Regeln (Microsoft, Oracle, SAP & Eigene Regeln)'
   };
 
   const breadcrumbs = {
@@ -175,7 +214,10 @@ export function renderSettingsMainTemplate({ activeCategory, state, currentUser 
     appearance: 'System &amp; Studio &gt; Design &amp; Theme',
     engines: 'System &amp; Studio &gt; Lasttest-Engines',
     recording: 'System &amp; Studio &gt; HAR &amp; Aufzeichnung',
-    infrastructure: 'Infrastruktur &amp; Cluster &gt; Dienste'
+    infrastructure: 'Infrastruktur &amp; Cluster &gt; Dienste',
+    ollama: 'KI &amp; Automation &gt; LLM (Ollama)',
+    har_filters: 'KI &amp; Automation &gt; HAR Auto-Filter',
+    correlation_rules: 'KI &amp; Automation &gt; Korrelations-Regeln'
   };
 
   return `
@@ -248,6 +290,12 @@ function renderCategoryEditor(category, state, currentUser) {
       return renderRecordingEditor(state);
     case 'infrastructure':
       return renderInfrastructureEditor(state);
+    case 'ollama':
+      return renderOllamaEditor(state);
+    case 'har_filters':
+      return renderHarFiltersEditor(state);
+    case 'correlation_rules':
+      return renderCorrelationRulesEditor(state);
     default:
       return renderUsersEditor(state);
   }
@@ -585,6 +633,7 @@ export function renderSessionsEditor(state) {
  */
 export function renderAppearanceEditor(state) {
   const isDark = document.documentElement.classList.contains('dark');
+  const followInTree = state.followInTree !== false;
 
   return `
     <div class="max-w-2xl space-y-6">
@@ -641,6 +690,29 @@ export function renderAppearanceEditor(state) {
             </div>
           </div>
         </div>
+      </div>
+
+      <!-- PROJEKTBAUM & NAVIGATION (FOLLOW IN TREE) -->
+      <div class="panel p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-4">
+        <div class="flex items-center justify-between border-b border-[var(--border-color)] pb-3">
+          <div class="flex items-center space-x-2">
+            <i data-lucide="folder-tree" class="w-4 h-4 tone-primary-fg"></i>
+            <h3 class="font-bold text-xs text-[var(--text-main)]">Navigation &amp; Projektbaum (Explorer)</h3>
+          </div>
+          <span class="badge ${followInTree ? 'badge-emerald' : 'badge-slate'} text-[10px] font-mono px-2 py-0.5">
+            ${followInTree ? 'Follow in Tree aktiv' : 'Manuell'}
+          </span>
+        </div>
+
+        <label class="flex items-start space-x-3 cursor-pointer p-3 rounded border border-[var(--border-color)] hover:bg-[var(--bg-hover)] transition">
+          <input type="checkbox" id="check-follow-in-tree" ${followInTree ? 'checked' : ''} class="mt-0.5 rounded tone-primary-fg focus:ring-0">
+          <div class="text-xs">
+            <span class="font-semibold block text-[var(--text-main)]">Follow in Tree – Aktive Datei im Projektbaum automatisch markieren</span>
+            <span class="text-[11px] text-[var(--text-muted)] block mt-0.5">
+              Wenn Sie einen geöffneten Editor-Tab, ein HAR-Studio-Rezept oder ein Flow-Skript auswählen, klappt der Projektbaum links automatisch die zugehörigen Ordner auf, markiert die Datei und scrollt zur Position.
+            </span>
+          </div>
+        </label>
       </div>
 
       <!-- CODE-EDITOR SCHRIFTART & DYNAMISCHE SPLITTER -->
@@ -832,10 +904,87 @@ export function renderEnginesEditor(state) {
  * 6. RECORDING & HAR STUDIO EDITOR
  */
 export function renderRecordingEditor(state) {
-  const rec = state.recordingSettings || { showHarGuide: true, autoSave: true, cdpPort: 8888 };
+  const rec = state.recordingSettings || { showHarGuide: true, autoSave: true, cdpPort: 8888, preferredBrowserId: 'auto' };
+  const allBrowsers = Array.isArray(state.availableBrowsers) ? state.availableBrowsers : [];
+  const chromiumIds = new Set(['chrome', 'vivaldi', 'brave', 'edge', 'chromium']);
+  const chromiumBrowsers = allBrowsers.filter(b => b.is_chromium || chromiumIds.has(b.id));
+  const installedChromium = chromiumBrowsers.filter(b => b.installed);
+  const selectedBrowserId = rec.preferredBrowserId || 'auto';
 
   return `
-    <div class="max-w-2xl space-y-6">
+    <div class="max-w-3xl space-y-6">
+      <!-- CHROMIUM BROWSER AUSWAHL -->
+      <div class="panel p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-4">
+        <div class="flex items-center justify-between border-b border-[var(--border-color)] pb-3">
+          <div class="flex items-center space-x-2">
+            <i data-lucide="globe" class="w-4 h-4 tone-primary-fg"></i>
+            <div>
+              <h3 class="font-bold text-xs text-[var(--text-main)]">Installierte Chromium-Browser für HAR-Aufzeichnung &amp; Replay</h3>
+              <p class="text-[10px] text-[var(--text-muted)]">Wählen Sie den bevorzugten Chromium-Browser für CDP-Aufnahmen, den Recording-to-Flow Wizard und k6 Browser-Runs.</p>
+            </div>
+          </div>
+          <button id="btn-refresh-recording-browsers" class="btn btn-secondary btn-xs flex items-center gap-1 py-1 px-2 text-[11px]" title="Installierte Browser neu erkennen">
+            <i data-lucide="rotate-cw" class="w-3 h-3"></i>
+            <span>Browser scannen</span>
+          </button>
+        </div>
+
+        <div class="space-y-3 text-xs">
+          <div>
+            <label class="block mb-1.5 font-semibold text-[var(--text-subtle)]">Bevorzugter Chromium-Browser (Standard)</label>
+            <select id="select-preferred-chromium-browser" class="field w-full cursor-pointer">
+              <option value="auto" ${selectedBrowserId === 'auto' ? 'selected' : ''}>Automatisch (Ersten installierten Chromium-Browser verwenden${installedChromium.length > 0 ? `: ${escapeHtml(installedChromium[0].name)}` : ''})</option>
+              ${installedChromium.map(b => `
+                <option value="${escapeHtml(b.id)}" ${selectedBrowserId === b.id ? 'selected' : ''}>
+                  ${escapeHtml(b.name)} (Installiert – ${escapeHtml(b.path || b.id)})
+                </option>
+              `).join('')}
+            </select>
+          </div>
+
+          <!-- ÜBERSICHT ALLER CHROMIUM-BROWSER AUF DEM SYSTEM -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+            ${(chromiumBrowsers.length > 0 ? chromiumBrowsers : [
+              { id: 'chrome', name: 'Google Chrome', installed: false },
+              { id: 'vivaldi', name: 'Vivaldi', installed: false },
+              { id: 'brave', name: 'Brave Browser', installed: false },
+              { id: 'edge', name: 'Microsoft Edge', installed: false },
+              { id: 'chromium', name: 'Chromium', installed: false }
+            ]).map(b => {
+              const isSelected = selectedBrowserId === b.id || (selectedBrowserId === 'auto' && installedChromium[0]?.id === b.id);
+              const cardCls = b.installed
+                ? (isSelected ? 'tone-primary-bd tone-primary-bg' : 'border-[var(--border-color)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)] cursor-pointer')
+                : 'border-[var(--border-color)] bg-[var(--bg-subtle)] opacity-50';
+              return `
+                <div class="chromium-browser-card p-2.5 rounded border transition flex items-center justify-between gap-2 ${cardCls}" data-browser-id="${escapeHtml(b.id)}" data-installed="${b.installed ? '1' : '0'}">
+                  <div class="flex items-center space-x-2.5 min-w-0">
+                    <i data-lucide="${b.id === 'brave' ? 'shield' : b.id === 'vivaldi' ? 'compass' : 'chrome'}" class="w-4 h-4 shrink-0 ${b.installed ? 'tone-primary-fg' : 'text-[var(--text-muted)]'}"></i>
+                    <div class="min-w-0">
+                      <div class="font-bold text-xs text-[var(--text-main)] truncate flex items-center gap-1.5">
+                        <span>${escapeHtml(b.name)}</span>
+                      </div>
+                      <div class="text-[10px] font-mono text-[var(--text-muted)] truncate">
+                        ${b.installed ? escapeHtml(b.path || 'Installiert') : 'Nicht installiert'}
+                      </div>
+                    </div>
+                  </div>
+                  <div class="shrink-0 flex items-center gap-1">
+                    ${b.installed ? `
+                      <span class="badge ${isSelected ? 'badge-indigo' : 'badge-emerald'} text-[9px] font-mono">
+                        ${isSelected ? 'Aktiv' : 'Verfügbar'}
+                      </span>
+                    ` : `
+                      <span class="badge badge-slate text-[9px] font-mono">Fehlt</span>
+                    `}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      </div>
+
+      <!-- ALLGEMEINE AUFZEICHNUNGS- & PROXY-EINSTELLUNGEN -->
       <div class="panel p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-4">
         <div class="flex items-center space-x-2 border-b border-[var(--border-color)] pb-3">
           <i data-lucide="video" class="w-4 h-4 tone-primary-fg"></i>
@@ -847,7 +996,7 @@ export function renderRecordingEditor(state) {
             <input type="checkbox" id="check-show-har-guide" ${rec.showHarGuide ? 'checked' : ''} class="mt-0.5 rounded tone-primary-fg focus:ring-0">
             <div>
               <span class="font-semibold block text-[var(--text-main)]">HAR-Leitfaden im Aufzeichnungsfenster anzeigen</span>
-              <span class="text-[11px] text-[var(--text-muted)] block mt-0.5">Erklärt Einsteigern die Chrome/Edge F12 Netzwerk-Aufzeichnung und den HAR-Export.</span>
+              <span class="text-[11px] text-[var(--text-muted)] block mt-0.5">Erklärt Einsteigern die Chrome/Vivaldi/Edge F12 Netzwerk-Aufzeichnung und den HAR-Export.</span>
             </div>
           </label>
 
@@ -865,10 +1014,10 @@ export function renderRecordingEditor(state) {
             <span class="text-[10px] text-[var(--text-muted)] block mt-0.5">Port für die LuP Browser Studio Aufzeichnung.</span>
           </div>
 
-          <div class="pt-2">
+          <div class="pt-2 flex justify-end">
             <button id="btn-save-recording-settings" class="btn btn-primary btn-sm py-1.5 px-3 flex items-center space-x-1.5">
               <i data-lucide="save" class="w-3.5 h-3.5"></i>
-              <span>Einstellungen speichern</span>
+              <span>Aufzeichnungs- &amp; Browser-Einstellungen speichern</span>
             </button>
           </div>
         </div>
@@ -1058,6 +1207,36 @@ export function renderSettingsInspectorTemplate({ activeCategory, state }) {
         'Redis: Port 6379/6380 für Testdaten-Pools.',
         'InfluxDB: Port 8086 für Live-Telemetrie bei 50.000 VUs.'
       ]
+    },
+    ollama: {
+      title: 'Lokale KI (Ollama)',
+      icon: 'bot',
+      items: [
+        'Ollama läuft vollkommen autark und offline auf Ihrem lokalen Rechner.',
+        'Keine API-Tokens, keine Cloud-Abhängigkeiten und 100% Datenschutz.',
+        'qwen2.5-coder:7b ist ideal für Code-Analysen, Header-Diffs und Korrelationen.',
+        'Über den "Verbindung testen" Button wird der Server-Heartbeat abgefragt.'
+      ]
+    },
+    har_filters: {
+      title: 'HAR Filterregeln',
+      icon: 'filter',
+      items: [
+        'Statische Assets (Bilder, Webfonts) verfälschen die Lastkurve von APIs.',
+        'Tracking- & Telemetrie-Dienste (Google, Facebook, Sentry) erzeugen unnötigen Traffic.',
+        'Filter werden automatisch beim Browser-Recording und bei HAR-Imports angewendet.',
+        'Kochrezepte sichern die angewendeten Filter für spätere Regenerierungen.'
+      ]
+    },
+    correlation_rules: {
+      title: 'LoadRunner & Eigene Regeln',
+      icon: 'git-compare',
+      items: [
+        'Vorgefertigte Regeln für Microsoft (.NET ViewState, SharePoint, Entra ID), Oracle (ADF, Siebel, PeopleSoft, APEX), SAP (CSRF, NetWeaver, WebDynpro) und Java/SAML.',
+        'Eigene Regeln können mit Left/Right Boundary (bekannt aus LoadRunner web_reg_save_param), RegExp, JSONPath, HTML-Input oder Header definiert werden.',
+        'Mit dem Live-Tester prüfen Sie Ihr Extraktionsmuster sofort gegen einen Beispiel-Response.',
+        'Alle aktiven Regeln greifen automatisch im HAR Studio und im Flow Studio.'
+      ]
     }
   };
 
@@ -1093,6 +1272,584 @@ export function renderSettingsInspectorTemplate({ activeCategory, state }) {
             </button>
           </div>
         </div>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * 8. LOKALE KI & LLM (OLLAMA) EDITOR
+ */
+export function renderOllamaEditor(state) {
+  const o = state.ollamaSettings || {
+    endpoint: 'http://localhost:11434',
+    model: 'qwen2.5-coder:7b',
+    temperature: 0.2,
+    timeoutSeconds: 30
+  };
+  const status = state.ollamaStatus;
+
+  return `
+    <div class="max-w-4xl space-y-6">
+      <!-- HEADER KARTE -->
+      <div class="p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] flex items-start justify-between">
+        <div class="space-y-1">
+          <div class="flex items-center space-x-2">
+            <i data-lucide="bot" class="w-5 h-5 text-purple-400"></i>
+            <h3 class="text-sm font-bold text-[var(--text-main)]">Lokale KI &amp; Large Language Model (Ollama)</h3>
+          </div>
+          <p class="text-xs text-[var(--text-muted)] leading-relaxed">
+            Ermöglicht vollautomatische Fehleranalysen ("Warum ist der Request fehlgeschlagen?") und intelligente Korrelations-Vorschläge auf Basis eines lokal installierten KI-Modells. 100% datenschutzkonform ohne Cloud-Zwang.
+          </p>
+        </div>
+
+        <div class="flex items-center space-x-2 shrink-0">
+          ${(status?.online || status?.available) ? `
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+              <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+              Ollama Verbunden (${status.models?.length || 0} Modelle)
+            </span>
+          ` : `
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium bg-rose-500/15 text-rose-400 border border-rose-500/30">
+              <span class="w-2 h-2 rounded-full bg-rose-400"></span>
+              Nicht erreichbar / Offline
+            </span>
+          `}
+        </div>
+      </div>
+
+      <!-- KONFIGURATIONS FORMULAR -->
+      <div class="p-5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-4">
+        <h4 class="text-xs font-bold text-[var(--text-main)] uppercase tracking-wider mb-2">Verbindung &amp; Modellparameter</h4>
+
+        <div class="grid grid-cols-2 gap-4">
+          <div>
+            <label class="block text-xs font-semibold text-[var(--text-main)] mb-1">Ollama API Endpunkt</label>
+            <input type="text" id="input-ollama-url" value="${escapeHtml(o.endpoint || 'http://localhost:11434')}" placeholder="http://localhost:11434" class="w-full px-3 py-1.5 rounded bg-[var(--bg-input)] border border-[var(--border-color)] text-xs text-[var(--text-main)] font-mono outline-none focus:border-purple-500" />
+            <span class="text-[10px] text-[var(--text-muted)] mt-1 block">Standard-Port für lokale Ollama-Dienste ist 11434.</span>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-[var(--text-main)] mb-1">Modellname</label>
+            <div class="flex space-x-2">
+              <input type="text" id="input-ollama-model" value="${escapeHtml(o.model || 'qwen2.5-coder:7b')}" placeholder="qwen2.5-coder:7b" class="flex-1 px-3 py-1.5 rounded bg-[var(--bg-input)] border border-[var(--border-color)] text-xs text-[var(--text-main)] font-mono outline-none focus:border-purple-500" list="ollama-model-datalist" />
+              <datalist id="ollama-model-datalist">
+                ${(status?.models || ['qwen2.5-coder:7b', 'llama3.2', 'codellama', 'mistral', 'deepseek-coder:6.7b']).map(m => `<option value="${escapeHtml(m)}"></option>`).join('')}
+              </datalist>
+            </div>
+            <span class="text-[10px] text-[var(--text-muted)] mt-1 block">Empfohlen: <strong>qwen2.5-coder:7b</strong> für exzellentes Code- &amp; HTTP-Reasoning.</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-4 pt-2">
+          <div>
+            <label class="block text-xs font-semibold text-[var(--text-main)] mb-1">Temperatur (Kreativität vs. Präzision)</label>
+            <input type="number" id="input-ollama-temp" step="0.05" min="0" max="1" value="${o.temperature ?? 0.2}" class="w-full px-3 py-1.5 rounded bg-[var(--bg-input)] border border-[var(--border-color)] text-xs text-[var(--text-main)] font-mono outline-none focus:border-purple-500" />
+            <span class="text-[10px] text-[var(--text-muted)] mt-1 block">Niedrig (0.1 - 0.2) für deterministische und präzise Fehlerursachen-Analysen.</span>
+          </div>
+
+          <div>
+            <label class="block text-xs font-semibold text-[var(--text-main)] mb-1">Timeout (Sekunden)</label>
+            <input type="number" id="input-ollama-timeout" min="5" max="300" value="${o.timeoutSeconds ?? 30}" class="w-full px-3 py-1.5 rounded bg-[var(--bg-input)] border border-[var(--border-color)] text-xs text-[var(--text-main)] font-mono outline-none focus:border-purple-500" />
+            <span class="text-[10px] text-[var(--text-muted)] mt-1 block">Max. Antwortzeit für LLM-Inferenz bei großen HTTP Payloads.</span>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between pt-4 border-t border-[var(--border-color)]">
+          <button id="btn-test-ollama-conn" class="btn btn-secondary text-xs flex items-center space-x-1.5 py-1.5 px-3">
+            <i data-lucide="activity" class="w-3.5 h-3.5"></i>
+            <span>Verbindung &amp; Modelle testen</span>
+          </button>
+
+          <button id="btn-save-ollama-settings" class="btn btn-primary text-xs flex items-center space-x-1.5 py-1.5 px-3">
+            <i data-lucide="save" class="w-3.5 h-3.5"></i>
+            <span>KI-Einstellungen speichern</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- UMFASSENDE OLLAMA HILFE & EINRICHTUNGS-ANLEITUNG -->
+      <div class="p-5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-4">
+        <div class="flex items-center justify-between border-b border-[var(--border-color)] pb-3">
+          <div class="flex items-center space-x-2 text-purple-400 text-xs font-bold uppercase tracking-wider">
+            <i data-lucide="help-circle" class="w-4 h-4"></i>
+            <span>Ollama Hilfe, Setup-Guide &amp; Funktionsübersicht</span>
+          </div>
+          <span class="badge badge-indigo text-[10px] font-mono">100% Lokal &amp; Offline</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+          <!-- 1. INSTALLATION & MODELL LADEN -->
+          <div class="p-3.5 rounded border border-[var(--border-color)] bg-[var(--bg-subtle)] space-y-2">
+            <div class="font-bold text-[var(--text-main)] flex items-center gap-1.5">
+              <i data-lucide="terminal" class="w-3.5 h-3.5 text-purple-400"></i>
+              <span>1. Installation &amp; Modell herunterladen</span>
+            </div>
+            <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
+              Installieren Sie Ollama von <code>ollama.com</code> oder per Homebrew und laden Sie das empfohlene Coding-Modell:
+            </p>
+            <pre class="p-2 rounded bg-[var(--bg-darkest)] border border-[var(--border-color)] text-[11px] font-mono text-purple-300 select-all overflow-x-auto"># macOS Installation (optional)
+brew install ollama
+
+# Dienst starten &amp; Modell laden
+ollama serve
+ollama pull qwen2.5-coder:7b</pre>
+          </div>
+
+          <!-- 2. EMPFOHLENE MODELLE -->
+          <div class="p-3.5 rounded border border-[var(--border-color)] bg-[var(--bg-subtle)] space-y-2">
+            <div class="font-bold text-[var(--text-main)] flex items-center gap-1.5">
+              <i data-lucide="cpu" class="w-3.5 h-3.5 text-teal-400"></i>
+              <span>2. Empfohlene Modelle nach Hardware</span>
+            </div>
+            <ul class="text-[11px] text-[var(--text-muted)] space-y-1.5">
+              <li>• <strong class="text-[var(--text-main)] font-mono">qwen2.5-coder:7b</strong> (ca. 4.7 GB RAM/VRAM) – <em>Standard-Empfehlung</em> für präzise JSONPath-/Regex-Extraktoren, k6/JMeter-Code &amp; HTTP-Diffs.</li>
+              <li>• <strong class="text-[var(--text-main)] font-mono">qwen2.5-coder:3b</strong> oder <strong class="text-[var(--text-main)] font-mono">llama3.2:3b</strong> (ca. 2.0 GB) – Sehr schnell auf Laptops ohne dedizierte GPU.</li>
+              <li>• <strong class="text-[var(--text-main)] font-mono">deepseek-coder:6.7b</strong> / <strong class="text-[var(--text-main)] font-mono">qwen2.5-coder:14b</strong> – Für komplexe Enterprise-Korrelationen (SAP/Siebel/ADF).</li>
+            </ul>
+          </div>
+
+          <!-- 3. WO WIRD OLLAMA IN LUP STUDIO GENUTZT? -->
+          <div class="p-3.5 rounded border border-[var(--border-color)] bg-[var(--bg-subtle)] space-y-2">
+            <div class="font-bold text-[var(--text-main)] flex items-center gap-1.5">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5 tone-warning-fg"></i>
+              <span>3. Wo unterstützt Ollama Sie in LuP Studio?</span>
+            </div>
+            <ul class="text-[11px] text-[var(--text-muted)] space-y-1.5">
+              <li>• <strong class="text-[var(--text-main)]">Flow Studio (Autokorrelation):</strong> Klick auf <em>„Autokorrelation“</em> scannt alle Flow-Requests nach dynamischen Tokens und lässt Ollama passende Extractor-Regeln vorschlagen.</li>
+              <li>• <strong class="text-[var(--text-main)]">Flow Studio (KI-Berater im Inspector):</strong> Erklärt einzelne HTTP-Knoten, schlägt Assertions vor und repariert fehlerhafte Korrelationen.</li>
+              <li>• <strong class="text-[var(--text-main)]">1-VU Probelauf &amp; HTTP-Diff:</strong> Analysiert fehlgeschlagene Requests (HTTP 401/403/500) im Vergleich zur ursprünglichen HAR-Aufzeichnung.</li>
+            </ul>
+          </div>
+
+          <!-- 4. FEHLERBEHEBUNG & NETZWERK / DOCKER -->
+          <div class="p-3.5 rounded border border-[var(--border-color)] bg-[var(--bg-subtle)] space-y-2">
+            <div class="font-bold text-[var(--text-main)] flex items-center gap-1.5">
+              <i data-lucide="shield-alert" class="w-3.5 h-3.5 tone-danger-fg"></i>
+              <span>4. Fehlerbehebung (Offline / CORS / Docker)</span>
+            </div>
+            <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
+              Falls <em>„Nicht erreichbar / Offline“</em> angezeigt wird:
+            </p>
+            <ul class="text-[11px] text-[var(--text-muted)] space-y-1">
+              <li>• Prüfen Sie mit <code>curl http://localhost:11434/api/tags</code>, ob Ollama antwortet.</li>
+              <li>• Läuft LuP Studio im Docker-Container, nutzen Sie <code>http://host.docker.internal:11434</code> als API-Endpunkt.</li>
+              <li>• Für Remote-/Browser-Zugriffe starten Sie Ollama mit: <code>OLLAMA_ORIGINS="*" ollama serve</code></li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * 9. HAR AUTO-FILTER & BEREINIGUNGSREGELN EDITOR
+ */
+export function renderHarFiltersEditor(state) {
+  const f = state.harFilterSettings || {
+    filterStaticAssets: true,
+    ignoredExtensions: '.png, .jpg, .jpeg, .gif, .svg, .webp, .ico, .woff, .woff2, .ttf, .eot, .otf, .css, .map, .mp4, .webm',
+    filterTrackingDomains: true,
+    blacklistedDomains: 'google-analytics.com, googletagmanager.com, doubleclick.net, facebook.net, connect.facebook.net, hotjar.com, sentry.io, newrelic.com, segment.io, clarita.com, scorecardresearch.com, matomo, piwik',
+    stripQueryParams: true,
+    ignoredQueryParams: 'utm_source, utm_medium, utm_campaign, utm_term, utm_content, fbclid, gclid, _ga, _gl, mc_cid, mc_eid',
+    filterStatus304: true,
+    autoCleanOnRecord: true
+  };
+
+  return `
+    <div class="max-w-4xl space-y-6">
+      <!-- HEADER KARTE -->
+      <div class="p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-1">
+        <div class="flex items-center space-x-2">
+          <i data-lucide="filter" class="w-5 h-5 text-teal-400"></i>
+          <h3 class="text-sm font-bold text-[var(--text-main)]">HAR Auto-Filter &amp; Bereinigungsregeln</h3>
+        </div>
+        <p class="text-xs text-[var(--text-muted)] leading-relaxed">
+          Statische Assets (Bilder, Webfonts, Stylesheets) und Third-Party-Tracker erzeugen unnötigen Ballast in Lasttests. Die hier definierten Filterregeln werden vollautomatisch beim Import und nach Browser-Aufzeichnungen angewendet.
+        </p>
+      </div>
+
+      <!-- FILTER OPTIONEN -->
+      <div class="p-5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-4">
+        <h4 class="text-xs font-bold text-[var(--text-main)] uppercase tracking-wider mb-2">Automatisches Filtering</h4>
+
+        <!-- 1. Statische Assets -->
+        <div class="space-y-2 pb-3 border-b border-[var(--border-color)]">
+          <label class="flex items-center space-x-2 cursor-pointer">
+            <input type="checkbox" id="cb-filter-static-assets" ${f.filterStaticAssets ? 'checked' : ''} class="rounded border-[var(--border-color)] text-teal-500 focus:ring-0" />
+            <span class="text-xs font-semibold text-[var(--text-main)]">Statische Web-Assets ignorieren (Bilder, Schriften, Stylesheets)</span>
+          </label>
+          <div class="pl-6">
+            <label class="block text-[11px] text-[var(--text-muted)] mb-1">Dateiendungen (Kommagetrennt):</label>
+            <textarea id="input-ignored-extensions" rows="2" class="w-full px-3 py-1.5 rounded bg-[var(--bg-input)] border border-[var(--border-color)] text-xs text-[var(--text-main)] font-mono outline-none focus:border-teal-500">${escapeHtml(f.ignoredExtensions || '')}</textarea>
+          </div>
+        </div>
+
+        <!-- 2. Tracking Domains -->
+        <div class="space-y-2 pb-3 border-b border-[var(--border-color)]">
+          <label class="flex items-center space-x-2 cursor-pointer">
+            <input type="checkbox" id="cb-filter-tracking-domains" ${f.filterTrackingDomains ? 'checked' : ''} class="rounded border-[var(--border-color)] text-teal-500 focus:ring-0" />
+            <span class="text-xs font-semibold text-[var(--text-main)]">Tracking-, Telemetrie- &amp; Werbedomains entfernen</span>
+          </label>
+          <div class="pl-6">
+            <label class="block text-[11px] text-[var(--text-muted)] mb-1">Blacklist-Domains / Muster (Kommagetrennt):</label>
+            <textarea id="input-blacklisted-domains" rows="2" class="w-full px-3 py-1.5 rounded bg-[var(--bg-input)] border border-[var(--border-color)] text-xs text-[var(--text-main)] font-mono outline-none focus:border-teal-500">${escapeHtml(f.blacklistedDomains || '')}</textarea>
+          </div>
+        </div>
+
+        <!-- 3. Tracking Query Params -->
+        <div class="space-y-2 pb-3 border-b border-[var(--border-color)]">
+          <label class="flex items-center space-x-2 cursor-pointer">
+            <input type="checkbox" id="cb-strip-query-params" ${f.stripQueryParams ? 'checked' : ''} class="rounded border-[var(--border-color)] text-teal-500 focus:ring-0" />
+            <span class="text-xs font-semibold text-[var(--text-main)]">Marketing- &amp; Tracking-URL-Parameter bereinigen</span>
+          </label>
+          <div class="pl-6">
+            <label class="block text-[11px] text-[var(--text-muted)] mb-1">Zu entfernende Query-Parameter:</label>
+            <input type="text" id="input-ignored-params" value="${escapeHtml(f.ignoredQueryParams || '')}" class="w-full px-3 py-1.5 rounded bg-[var(--bg-input)] border border-[var(--border-color)] text-xs text-[var(--text-main)] font-mono outline-none focus:border-teal-500" />
+          </div>
+        </div>
+
+        <!-- 4. Weitere Schalter -->
+        <div class="grid grid-cols-2 gap-4 pt-1">
+          <label class="flex items-center space-x-2 cursor-pointer">
+            <input type="checkbox" id="cb-filter-304" ${f.filterStatus304 ? 'checked' : ''} class="rounded border-[var(--border-color)] text-teal-500 focus:ring-0" />
+            <span class="text-xs text-[var(--text-main)]">Cache-Hits (HTTP 304 Not Modified) ausfiltern</span>
+          </label>
+
+          <label class="flex items-center space-x-2 cursor-pointer">
+            <input type="checkbox" id="cb-auto-clean-on-record" ${f.autoCleanOnRecord ? 'checked' : ''} class="rounded border-[var(--border-color)] text-teal-500 focus:ring-0" />
+            <span class="text-xs text-[var(--text-main)]">Sofort nach Aufzeichnung automatisch anwenden</span>
+          </label>
+        </div>
+
+        <div class="flex items-center justify-between pt-4 border-t border-[var(--border-color)]">
+          <button id="btn-reset-har-filters" class="btn btn-secondary text-xs flex items-center space-x-1.5 py-1.5 px-3">
+            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+            <span>Standardwerte laden</span>
+          </button>
+
+          <button id="btn-save-har-filters" class="btn btn-primary text-xs flex items-center space-x-1.5 py-1.5 px-3">
+            <i data-lucide="save" class="w-3.5 h-3.5"></i>
+            <span>Filter-Regeln speichern</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+/**
+ * 10. KORRELATIONS-REGELN KATALOG (LOADRUNNER ENTERPRISE & EIGENE REGELN)
+ */
+export function renderCorrelationRulesEditor(state) {
+  const rules = state.correlationRulesList || [];
+  const activeVendor = state.correlationVendorFilter || 'all';
+  const searchQuery = (state.correlationSearchQuery || '').toLowerCase().trim();
+  const isEditingCustom = !!(state.isCreatingCustomRule || state.editingCustomRuleId);
+  const form = state.customRuleForm || {
+    name: '',
+    vendor: 'custom',
+    varName: '',
+    extractorType: 'boundary',
+    leftBoundary: '',
+    rightBoundary: '',
+    extractPath: '',
+    description: '',
+    sampleResponse: ''
+  };
+  const testResult = state.customRuleTestResult || null;
+
+  const filteredRules = rules.filter(r => {
+    if (activeVendor !== 'all' && r.vendor !== activeVendor) return false;
+    if (searchQuery) {
+      const hay = `${r.name || ''} ${r.varName || ''} ${r.description || ''} ${r.leftBoundary || ''} ${r.rightBoundary || ''} ${r.extractPath || ''}`.toLowerCase();
+      if (!hay.includes(searchQuery)) return false;
+    }
+    return true;
+  });
+
+  const activeCount = rules.filter(r => r.enabled !== false).length;
+  const customCount = rules.filter(r => r.isCustom).length;
+
+  const vendorBadgeMap = {
+    custom: 'badge-amber',
+    microsoft: 'badge-indigo',
+    oracle: 'badge-rose',
+    sap: 'badge-amber',
+    java_ibm: 'badge-emerald',
+    oauth_saml: 'badge-indigo',
+    web_frameworks: 'badge-slate'
+  };
+
+  return `
+    <div class="max-w-6xl space-y-4">
+      <!-- HEADER KARTE & AKTIONEN -->
+      <div class="p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] flex flex-wrap items-center justify-between gap-3">
+        <div class="space-y-1">
+          <div class="flex items-center space-x-2">
+            <i data-lucide="git-compare" class="w-5 h-5 tone-primary-fg"></i>
+            <h3 class="text-sm font-bold text-[var(--text-main)]">Korrelations-Regeln Katalog (LoadRunner Enterprise &amp; Eigene Regeln)</h3>
+            <span class="badge badge-emerald text-[10px] font-mono px-2 py-0.5">${activeCount} / ${rules.length} aktiv</span>
+            <span class="badge badge-amber text-[10px] font-mono px-2 py-0.5">${customCount} eigene</span>
+          </div>
+          <p class="text-xs text-[var(--text-muted)]">
+            Bekannte Korrelationsregeln für <strong>Microsoft (.NET ViewState, SharePoint, Entra ID)</strong>, <strong>Oracle (ADF, Siebel, PeopleSoft, APEX)</strong>, <strong>SAP (CSRF, NetWeaver, WebDynpro)</strong>, <strong>Java/IBM</strong> &amp; <strong>OAuth/SAML</strong> sowie Ablageort für Ihre eigenen Extraktionsregeln.
+          </p>
+        </div>
+
+        <div class="flex items-center flex-wrap gap-2">
+          <button id="btn-create-custom-rule" class="btn btn-primary btn-sm flex items-center space-x-1.5 py-1.5 px-3">
+            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+            <span>Eigene Regel anlegen</span>
+          </button>
+          <button id="btn-restore-builtin-corr-rules" class="btn btn-secondary btn-sm flex items-center space-x-1.5 py-1.5 px-2.5" title="Gelöschte oder geänderte Standard-Regeln wiederherstellen">
+            <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+            <span>Standard-Katalog wiederherstellen</span>
+          </button>
+          <button id="btn-export-custom-rules" class="btn btn-secondary btn-sm flex items-center space-x-1.5 py-1.5 px-2.5" title="Eigene Regeln als JSON exportieren">
+            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+            <span>Export</span>
+          </button>
+          <button id="btn-import-custom-rules" class="btn btn-secondary btn-sm flex items-center space-x-1.5 py-1.5 px-2.5" title="Regeln aus JSON-Datei importieren">
+            <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+            <span>Import</span>
+          </button>
+          <input type="file" id="input-import-custom-rules-file" accept=".json" class="hidden" />
+        </div>
+      </div>
+
+      <!-- INLINE EDITOR FÜR EIGENE REGELN + LIVE TESTER (Gemäß AGENTS.md Rule 9 ohne blockierendes Modal) -->
+      ${isEditingCustom ? `
+        <div id="corr-rule-inline-editor" class="p-4 rounded-lg border-2 tone-primary-bd bg-[var(--bg-card)] shadow-md space-y-4">
+          <div class="flex items-center justify-between border-b border-[var(--border-color)] pb-2.5">
+            <div class="flex items-center space-x-2">
+              <i data-lucide="${state.editingCustomRuleId ? 'edit-3' : 'plus-circle'}" class="w-4 h-4 tone-primary-fg"></i>
+              <h4 class="font-bold text-xs text-[var(--text-main)]">
+                ${state.editingCustomRuleId ? 'Korrelations-Regel bearbeiten' : 'Neue eigene Korrelations-Regel in Bibliothek anlegen'}
+              </h4>
+            </div>
+            <button id="btn-cancel-custom-rule" class="btn btn-icon p-1 text-[var(--text-muted)] hover:text-[var(--text-main)]" title="Schließen">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+            <div class="md:col-span-2">
+              <label class="block mb-1 font-semibold text-[var(--text-subtle)]">Regel-Name *</label>
+              <input type="text" id="input-rule-name" value="${escapeHtml(form.name || '')}" placeholder="z.B. Kundenportal Session-Token oder SAP Custom Header" class="field w-full text-xs" />
+            </div>
+            <div>
+              <label class="block mb-1 font-semibold text-[var(--text-subtle)]">Hersteller / Gruppe</label>
+              <select id="select-rule-vendor" class="field w-full text-xs cursor-pointer">
+                ${CORRELATION_VENDORS.map(v => `
+                  <option value="${escapeHtml(v.id)}" ${(form.vendor || 'custom') === v.id ? 'selected' : ''}>${escapeHtml(v.name || v.label || v.id)}</option>
+                `).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="block mb-1 font-semibold text-[var(--text-subtle)]">Ziel-Variablenname *</label>
+              <input type="text" id="input-rule-var-name" value="${escapeHtml(form.varName || '')}" placeholder="z.B. portal_token" class="field w-full font-mono text-xs" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-4 gap-3 text-xs">
+            <div>
+              <label class="block mb-1 font-semibold text-[var(--text-subtle)]">Extraktions-Methode</label>
+              <select id="select-rule-type" class="field w-full text-xs cursor-pointer">
+                <option value="boundary" ${form.extractorType === 'boundary' ? 'selected' : ''}>Left / Right Boundary (LoadRunner Standard)</option>
+                <option value="regex" ${form.extractorType === 'regex' ? 'selected' : ''}>Regulärer Ausdruck (RegExp mit Gruppe 1)</option>
+                <option value="html_input" ${form.extractorType === 'html_input' ? 'selected' : ''}>HTML Hidden Input (name="...")</option>
+                <option value="json_body" ${form.extractorType === 'json_body' ? 'selected' : ''}>JSON Pfad (z.B. data.auth.token)</option>
+                <option value="header" ${form.extractorType === 'header' ? 'selected' : ''}>HTTP Response Header (z.B. x-csrf-token)</option>
+                <option value="cookie" ${form.extractorType === 'cookie' ? 'selected' : ''}>Set-Cookie Name (z.B. JSESSIONID)</option>
+              </select>
+            </div>
+
+            ${form.extractorType === 'boundary' ? `
+              <div>
+                <label class="block mb-1 font-semibold text-[var(--text-subtle)]">Left Boundary (LB) *</label>
+                <input type="text" id="input-rule-lb" value="${escapeHtml(form.leftBoundary || '')}" placeholder='z.B. name="__VIEWSTATE" value="' class="field w-full font-mono text-xs" />
+              </div>
+              <div>
+                <label class="block mb-1 font-semibold text-[var(--text-subtle)]">Right Boundary (RB) *</label>
+                <input type="text" id="input-rule-rb" value="${escapeHtml(form.rightBoundary || '')}" placeholder='z.B. "' class="field w-full font-mono text-xs" />
+              </div>
+            ` : `
+              <div class="md:col-span-2">
+                <label class="block mb-1 font-semibold text-[var(--text-subtle)]">
+                  ${form.extractorType === 'regex' ? 'RegExp Muster (mit Capture-Group (...)) *' :
+                    form.extractorType === 'html_input' ? 'HTML Input Feldname (name-Attribut) *' :
+                    form.extractorType === 'json_body' ? 'JSON-Pfad (Punkt-Notation) *' :
+                    form.extractorType === 'header' ? 'Response Header-Name *' : 'Cookie-Name *'}
+                </label>
+                <input type="text" id="input-rule-path" value="${escapeHtml(form.extractPath || '')}" placeholder="${
+                  form.extractorType === 'regex' ? 'z.B. flowToken&quot;:&quot;([^&quot;]+)&quot;' :
+                  form.extractorType === 'html_input' ? 'z.B. __RequestVerificationToken' :
+                  form.extractorType === 'json_body' ? 'z.B. access_token oder d.__csrf' :
+                  form.extractorType === 'header' ? 'z.B. x-csrf-token' : 'z.B. JSESSIONID'
+                }" class="field w-full font-mono text-xs" />
+              </div>
+            `}
+
+            <div>
+              <label class="block mb-1 font-semibold text-[var(--text-subtle)]">Kurzbeschreibung</label>
+              <input type="text" id="input-rule-desc" value="${escapeHtml(form.description || '')}" placeholder="Optionaler Hinweis..." class="field w-full text-xs" />
+            </div>
+          </div>
+
+          <!-- LIVE RESPONSE TESTER -->
+          <div class="p-3 rounded border border-[var(--border-color)] bg-[var(--bg-subtle)] space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold text-[var(--text-main)] flex items-center gap-1.5">
+                <i data-lucide="flask-conical" class="w-3.5 h-3.5 tone-accent-fg"></i>
+                Live Response-Tester (Muster gegen Beispiel-Response prüfen)
+              </span>
+              <button id="btn-test-custom-rule" class="btn btn-secondary btn-sm py-0.5 px-2.5 text-[11px] flex items-center gap-1">
+                <i data-lucide="play" class="w-3 h-3"></i>
+                <span>Regel jetzt testen</span>
+              </button>
+            </div>
+            <textarea id="textarea-rule-sample" rows="2" placeholder='Beispiel-Response-Body oder Header hier einfügen, z.B. <input type="hidden" name="__VIEWSTATE" value="/wEPDwUKMTY1..." />' class="field w-full font-mono text-[11px]">${escapeHtml(form.sampleResponse || '')}</textarea>
+            ${testResult ? `
+              <div class="px-2.5 py-1.5 rounded text-[11px] font-mono flex items-center gap-2 ${testResult.matched ? 'tone-success-bg tone-success-bd tone-success-fg border' : 'tone-danger-bg tone-danger-bd tone-danger-fg border'}">
+                <i data-lucide="${testResult.matched ? 'check-circle' : 'alert-circle'}" class="w-3.5 h-3.5 shrink-0"></i>
+                ${testResult.matched
+                  ? `<span>Treffer! Extrahierter Wert für <strong>\${${escapeHtml(form.varName || 'var')}}</strong>: <code class="px-1 py-0.5 rounded bg-black/20">${escapeHtml(testResult.value)}</code></span>`
+                  : `<span>${escapeHtml(testResult.details || testResult.error || 'Kein Treffer im Beispieltext.')}</span>`
+                }
+              </div>
+            ` : ''}
+          </div>
+
+          <div class="flex items-center justify-end space-x-2 pt-2 border-t border-[var(--border-color)]">
+            <button id="btn-cancel-custom-rule-bottom" class="btn btn-secondary btn-sm py-1.5 px-3">Abbrechen</button>
+            <button id="btn-save-custom-rule" class="btn btn-primary btn-sm py-1.5 px-3 flex items-center space-x-1.5">
+              <i data-lucide="save" class="w-3.5 h-3.5"></i>
+              <span>Regel in Bibliothek speichern</span>
+            </button>
+          </div>
+        </div>
+      ` : ''}
+
+      <!-- VENDOR FILTER PILLS & SUCHE -->
+      <div class="p-3 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-3">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button class="corr-vendor-pill px-2.5 py-1 rounded text-xs font-medium transition flex items-center gap-1.5 ${activeVendor === 'all' ? 'tone-primary-bg-strong tone-primary-fg border tone-primary-bd' : 'bg-[var(--bg-subtle)] text-[var(--text-subtle)] hover:text-[var(--text-main)] border border-[var(--border-color)]'}" data-vendor="all">
+            <i data-lucide="layers" class="w-3 h-3"></i>
+            <span>Alle (${rules.length})</span>
+          </button>
+          ${CORRELATION_VENDORS.map(v => {
+            const count = rules.filter(r => r.vendor === v.id).length;
+            const isSelected = activeVendor === v.id;
+            return `
+              <button class="corr-vendor-pill px-2.5 py-1 rounded text-xs font-medium transition flex items-center gap-1.5 ${isSelected ? 'tone-primary-bg-strong tone-primary-fg border tone-primary-bd' : 'bg-[var(--bg-subtle)] text-[var(--text-subtle)] hover:text-[var(--text-main)] border border-[var(--border-color)]'}" data-vendor="${escapeHtml(v.id)}">
+                <i data-lucide="${escapeHtml(v.icon || 'tag')}" class="w-3 h-3"></i>
+                <span>${escapeHtml(v.shortName || v.label || v.name || v.id)} (${count})</span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+          <div class="relative flex-1 min-w-[240px]">
+            <i data-lucide="search" class="w-3.5 h-3.5 absolute left-3 top-2.5 text-[var(--text-muted)]"></i>
+            <input
+              type="text"
+              id="input-corr-rule-search"
+              value="${escapeHtml(state.correlationSearchQuery || '')}"
+              placeholder="Regeln nach Name, Variable (__VIEWSTATE, _adf.ctrl-state, x-csrf-token, flowToken) oder Boundary filtern..."
+              class="field pl-8 text-xs w-full"
+            />
+          </div>
+          <div class="flex items-center space-x-2 text-xs">
+            <button id="btn-enable-all-filtered-rules" class="btn btn-secondary btn-sm py-1 px-2.5 text-[11px]" title="Alle gefilterten Regeln aktivieren">
+              Alle sichtbaren aktivieren
+            </button>
+            <button id="btn-disable-all-filtered-rules" class="btn btn-secondary btn-sm py-1 px-2.5 text-[11px]" title="Alle gefilterten Regeln deaktivieren">
+              Alle sichtbaren deaktivieren
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- REGEL-TABELLE (KOMPAKTES LAYOUT GEMÄSS AGENTS.MD RULE 9) -->
+      <div class="rounded-lg border border-[var(--border-color)] overflow-hidden bg-[var(--bg-card)] shadow-sm">
+        <table class="w-full text-left text-xs border-collapse">
+          <thead>
+            <tr class="border-b border-[var(--border-color)] bg-[var(--bg-darkest)] text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider">
+              <th class="py-2 px-3 w-12 text-center">Aktiv</th>
+              <th class="py-2 px-3">Regel &amp; Ziel-Variable</th>
+              <th class="py-2 px-3">Hersteller / Paket</th>
+              <th class="py-2 px-3">Extraktor &amp; Suchmuster (LB / RB / Pfad)</th>
+              <th class="py-2 px-3 text-right w-28">Aktionen</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-[var(--border-color)]">
+            ${filteredRules.length === 0 ? `
+              <tr>
+                <td colspan="5" class="py-8 text-center text-[var(--text-muted)]">
+                  Keine Korrelations-Regeln für diesen Filter gefunden. Legen Sie über „Eigene Regel anlegen“ eine neue Regel an.
+                </td>
+              </tr>
+            ` : filteredRules.map(rule => {
+              const vendorObj = CORRELATION_VENDORS.find(v => v.id === rule.vendor) || { name: rule.vendor || 'Custom', label: rule.vendor || 'Custom', shortName: rule.vendor || 'Custom' };
+              const vendorShortLabel = vendorObj.shortName || (vendorObj.label || vendorObj.name || 'Custom').split(' ')[0];
+              const badgeCls = vendorBadgeMap[rule.vendor] || 'badge-slate';
+              const isEnabled = rule.enabled !== false;
+
+              let patternInfo = '';
+              if (rule.extractorType === 'boundary') {
+                patternInfo = `LB: "${rule.leftBoundary || ''}"  |  RB: "${rule.rightBoundary || ''}"`;
+              } else {
+                patternInfo = `${rule.extractorType}: ${rule.extractPath || ''}`;
+              }
+
+              return `
+                <tr class="hover:bg-[var(--bg-hover)] transition ${isEnabled ? '' : 'opacity-50'}">
+                  <td class="py-2 px-3 text-center">
+                    <input
+                      type="checkbox"
+                      class="cb-toggle-corr-rule rounded tone-primary-fg cursor-pointer"
+                      data-rule-id="${escapeHtml(rule.id)}"
+                      ${isEnabled ? 'checked' : ''}
+                    />
+                  </td>
+                  <td class="py-2 px-3">
+                    <div class="font-semibold text-[var(--text-main)] flex items-center gap-1.5">
+                      <span>${escapeHtml(rule.name)}</span>
+                      <code class="px-1.5 py-0 rounded bg-[var(--bg-subtle)] border border-[var(--border-color)] font-mono text-[10px] tone-primary-fg">\${${escapeHtml(rule.varName)}}</code>
+                    </div>
+                    ${rule.description ? `<div class="text-[11px] text-[var(--text-muted)] mt-0.5">${escapeHtml(rule.description)}</div>` : ''}
+                  </td>
+                  <td class="py-2 px-3">
+                    <span class="badge ${badgeCls} text-[10px] px-1.5 py-0.5 font-mono">
+                      ${escapeHtml(rule.isCustom ? 'Eigene Regel' : vendorShortLabel)}
+                    </span>
+                  </td>
+                  <td class="py-2 px-3 font-mono text-[11px] text-[var(--text-subtle)] max-w-md truncate" title="${escapeHtml(patternInfo)}">
+                    <span class="badge badge-slate text-[9px] uppercase mr-1 px-1 py-0">${escapeHtml(rule.extractorType)}</span>
+                    ${escapeHtml(patternInfo)}
+                  </td>
+                  <td class="py-2 px-3 text-right">
+                    <div class="flex items-center justify-end space-x-1">
+                      <button type="button" class="btn btn-icon p-1 hover-tone-primary-fg btn-edit-corr-rule" data-rule-id="${escapeHtml(rule.id)}" title="Regel bearbeiten">
+                        <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
+                      </button>
+                      <button type="button" class="btn btn-icon p-1 hover-tone-primary-fg btn-clone-corr-rule" data-rule-id="${escapeHtml(rule.id)}" title="Regel duplizieren / als eigene Regel kopieren">
+                        <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                      </button>
+                      <button type="button" class="btn btn-icon p-1 hover-tone-danger-fg btn-delete-corr-rule" data-rule-id="${escapeHtml(rule.id)}" title="Regel löschen">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              `;
+            }).join('')}
+          </tbody>
+        </table>
       </div>
     </div>
   `;

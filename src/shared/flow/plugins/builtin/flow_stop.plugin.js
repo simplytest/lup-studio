@@ -11,9 +11,9 @@ export default definePlugin({
   version: '1.0.0',
   category: 'flow',
   kind: 'step',
-  title: 'Beenden',
-  description: 'Beendet die aktuelle Iteration oder den gesamten virtuellen Benutzer.',
-  icon: 'octagon',
+  title: 'Stop (Beenden)',
+  description: 'Beendet die aktuelle Iteration oder den gesamten virtuellen Benutzer (Stopp-Signal).',
+  icon: 'stop-sign',
   configSchema: {
     type: 'object',
     properties: {
@@ -24,7 +24,7 @@ export default definePlugin({
   defaults: () => ({ scope: 'iteration' }),
   summary: (c) => ({
     title: c.scope === 'vu' ? 'VU beenden' : (c.scope === 'test' ? 'Test abbrechen' : 'Iteration beenden'),
-    badges: [{ icon: 'octagon', label: c.scope || 'iteration', tone: 'tone-danger-fg' }]
+    badges: [{ icon: 'stop-sign', label: c.scope || 'iteration', tone: 'tone-danger-fg' }]
   }),
   compileK6(node, ctx) {
     const scope = node.config?.scope || 'iteration';

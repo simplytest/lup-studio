@@ -4,7 +4,7 @@
 
 import { escapeHtml } from '../../utils/html.js';
 
-export function renderUserSettingsTemplate({ activeTab, currentUser, showHarGuide, autoSave, defaultEngine, defaultVus, isDark }) {
+export function renderUserSettingsTemplate({ activeTab, currentUser, showHarGuide, autoSave, followInTree = true, defaultEngine, defaultVus, isDark }) {
   return `
     <div class="panel max-w-xl w-full shadow-2xl flex flex-col max-h-[85vh] overflow-hidden text-xs select-none">
       <!-- HEADER -->
@@ -45,7 +45,7 @@ export function renderUserSettingsTemplate({ activeTab, currentUser, showHarGuid
           <span>Einstellungen erfolgreich in Datenbank gespeichert.</span>
         </div>
 
-        ${renderSettingsTabBody(activeTab, { currentUser, showHarGuide, autoSave, defaultEngine, defaultVus, isDark })}
+        ${renderSettingsTabBody(activeTab, { currentUser, showHarGuide, autoSave, followInTree, defaultEngine, defaultVus, isDark })}
       </div>
 
       <!-- FOOTER -->
@@ -62,7 +62,7 @@ export function renderUserSettingsTemplate({ activeTab, currentUser, showHarGuid
   `;
 }
 
-function renderSettingsTabBody(tab, { currentUser, showHarGuide, autoSave, defaultEngine, defaultVus, isDark }) {
+function renderSettingsTabBody(tab, { currentUser, showHarGuide, autoSave, followInTree = true, defaultEngine, defaultVus, isDark }) {
   if (tab === 'general') {
     return `
       <div class="space-y-3.5">
@@ -80,6 +80,16 @@ function renderSettingsTabBody(tab, { currentUser, showHarGuide, autoSave, defau
           <label class="tone-neutral-fg-strong block mb-1 font-medium">Lokaler Workspace-Basispfad:</label>
           <input type="text" id="setting-workspace-path" value="${escapeHtml(currentUser?.local_workspace_path || '~/.luprunner/workspaces')}" class="field font-mono text-[11px]">
           <span class="text-[10px] tone-neutral-fg mt-0.5 block">Standardverzeichnis auf Ihrer Festplatte für neue Git-Repositories.</span>
+        </div>
+
+        <div class="panel p-3 space-y-2">
+          <label class="flex items-start space-x-2.5 cursor-pointer">
+            <input type="checkbox" id="setting-follow-in-tree" ${followInTree !== false ? 'checked' : ''} class="mt-0.5 rounded tone-neutral-bd tone-primary-fg focus:ring-0">
+            <div>
+              <span class="font-medium block">Follow in Tree – Aktive Datei im Projektbaum automatisch markieren</span>
+              <span class="text-[10px] tone-neutral-fg block mt-0.5">Klappt Ordner automatisch auf und hebt die aktive Datei im Explorer hervor, sobald Sie einen Tab oder ein Skript auswählen.</span>
+            </div>
+          </label>
         </div>
       </div>
     `;
@@ -113,6 +123,16 @@ function renderSettingsTabBody(tab, { currentUser, showHarGuide, autoSave, defau
               </div>
             </label>
           </div>
+        </div>
+
+        <div class="panel p-3 space-y-2">
+          <label class="flex items-start space-x-2.5 cursor-pointer">
+            <input type="checkbox" id="setting-follow-in-tree" ${followInTree !== false ? 'checked' : ''} class="mt-0.5 rounded tone-neutral-bd tone-primary-fg focus:ring-0">
+            <div>
+              <span class="font-medium block">Follow in Tree – Aktive Datei im Projektbaum automatisch markieren</span>
+              <span class="text-[10px] tone-neutral-fg block mt-0.5">Hebt beim Wechsel eines Editor-Tabs die zugehörige Datei im linken Baum hervor.</span>
+            </div>
+          </label>
         </div>
       </div>
     `;

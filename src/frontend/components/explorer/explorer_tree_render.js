@@ -73,52 +73,113 @@ export const explorerTreeRenderMixin = {
       `;
     };
 
-    // 2. ROOT-CONTAINER "Skripte" & "recordings" AUF GLEICHER TOP-LEVEL EBENE
+    // 2. ROOT-CONTAINER: "Flows", "recordings" & "Skripte"
     const folderIds = new Set(folders.map(f => f.id));
     const rootFolders = folders.filter(f => !f.parent_id || !folderIds.has(f.parent_id));
 
-    // Recordings-Ordner herausfiltern, um ihn als eigenständigen Top-Level Ordner neben "Skripte" zu platzieren
+    // Recordings-Ordner
     const recFolder = rootFolders.find(f => (f.name || '').toLowerCase() === 'recordings');
+    const recFolderId = recFolder ? recFolder.id : null;
     const scriptRootFolders = rootFolders.filter(f => (f.name || '').toLowerCase() !== 'recordings');
 
-    const isRootActive = (this.activeFolderId === null);
-    const isRootCollapsed = this.collapsedFolders.has('root');
+    // Skripte aufteilen: Flows (.flow.json), Recordings (.har / recordings folder), Reguläre Skripte (.js / .jmx)
+    const flowScripts = scripts.filter(s => (s.name || '').toLowerCase().endsWith('.flow.json') || (s.name || '').toLowerCase().endsWith('.flow'));
+    const recScripts = scripts.filter(s => s.folder_id === recFolderId || (s.name || '').toLowerCase().endsWith('.har'));
+    const regularScripts = scripts.filter(s => !flowScripts.includes(s) && !recScripts.includes(s));
+    const rootRegularScripts = rootScripts.filter(s => !flowScripts.includes(s) && !recScripts.includes(s));
 
-    const recFolderId = recFolder ? recFolder.id : null;
-    const recScriptsCount = scripts.filter(s => s.folder_id === recFolderId).length;
-    const skripteScriptsCount = scripts.length - recScriptsCount;
+    // 1. "Flows" Container (dedizierter Hauptbereich für alle Flows im Projekt)
+    const isFlowsActive = (this.activeFolderId === 'flows');
+    const isFlowsCollapsed = this.collapsedFolders.has('flows');
 
-    // 1. "Skripte" Container (enthält normale Skripte und benutzerdefinierte Unterordner)
     html += `
-      <div class="space-y-0.5 folder-node root-folder-node" data-folder-id="root">
-        <div class="folder-header group px-2 py-1 rounded cursor-pointer flex items-center justify-between transition ${isRootActive ? 'is-active' : ''}"
-             data-folder-id="root" title="${isRootActive ? 'Hauptverzeichnis (Skripte) aktiv' : 'Klicken, um Hauptverzeichnis auszuwählen'}">
+      <div class="space-y-0.5 folder-node root-folder-node" data-folder-id="flows">
+        <div class="folder-header group px-2 py-1 rounded cursor-pointer flex items-center justify-between transition ${isFlowsActive ? 'is-active' : ''}"
+             data-folder-id="flows" title="${isFlowsActive ? 'Flows-Verzeichnis aktiv' : 'Klicken, um Flows auszuwählen'}">
           <div class="flex items-center space-x-1.5 truncate">
-            <button class="btn btn-icon btn-toggle-folder p-0.5" data-folder-id="root" title="${isRootCollapsed ? 'Aufklappen' : 'Zuklappen'}">
-              <i data-lucide="${isRootCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-3.5 h-3.5 shrink-0"></i>
+            <button class="btn btn-icon btn-toggle-folder p-0.5" data-folder-id="flows" title="${isFlowsCollapsed ? 'Aufklappen' : 'Zuklappen'}">
+              <i data-lucide="${isFlowsCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-3.5 h-3.5 shrink-0"></i>
             </button>
-            <i data-lucide="${isRootActive ? 'folder-open' : (isRootCollapsed ? 'folder' : 'folder-open')}" class="w-3.5 h-3.5 shrink-0"></i>
-            <span class="font-mono folder-name">Skripte</span>
+            <i data-lucide="workflow" class="w-3.5 h-3.5 text-teal-400 shrink-0"></i>
+            <span class="font-bold text-xs folder-name text-[var(--text-main)]">Flows</span>
           </div>
           <div class="flex items-center space-x-1">
-            <button class="btn btn-icon btn-add-script-to-folder opacity-0 group-hover:opacity-100 hover-tone-primary-fg p-0.5" data-folder-id="root" title="Neues Skript in 'Skripte' erstellen">
+            <button class="btn btn-icon btn-add-flow-to-project opacity-0 group-hover:opacity-100 hover-tone-primary-fg p-0.5 text-teal-400" title="Neuen Flow (.flow.json) anlegen">
               <i data-lucide="plus" class="w-3 h-3"></i>
             </button>
-            <span class="badge font-mono" title="Skripte im Projekt: ${skripteScriptsCount}">${skripteScriptsCount}</span>
+            <span class="badge badge-teal font-mono" title="Flows im Projekt: ${flowScripts.length}">${flowScripts.length}</span>
           </div>
         </div>
-        ${!isRootCollapsed ? `
+        ${!isFlowsCollapsed ? `
           <div class="pl-3.5 border-l border-[var(--border-color)] ml-2 space-y-0.5">
-            ${scriptRootFolders.map(folder => renderFolderNode(folder)).join('')}
-            ${rootScripts.map(script => this.renderScriptItem(script)).join('')}
+            ${flowScripts.length > 0
+              ? flowScripts.map(script => this.renderScriptItem(script)).join('')
+              : `<div class="px-2 py-1 text-[11px] text-[var(--text-muted)] italic">Keine Flows vorhanden (+ klicken)</div>`}
           </div>
         ` : ''}
       </div>
     `;
 
-    // 2. "recordings" Container (auf gleicher oberster Ebene neben "Skripte")
+    // 2. "recordings" Container (auf gleicher oberster Ebene)
     if (recFolder) {
       html += renderFolderNode(recFolder);
+    } else if (recScripts.length > 0) {
+      const isRecCollapsed = this.collapsedFolders.has('recordings');
+      html += `
+        <div class="space-y-0.5 folder-node root-folder-node" data-folder-id="recordings">
+          <div class="folder-header group px-2 py-1 rounded cursor-pointer flex items-center justify-between transition"
+               data-folder-id="recordings" title="Recordings">
+            <div class="flex items-center space-x-1.5 truncate">
+              <button class="btn btn-icon btn-toggle-folder p-0.5" data-folder-id="recordings" title="${isRecCollapsed ? 'Aufklappen' : 'Zuklappen'}">
+                <i data-lucide="${isRecCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-3.5 h-3.5 shrink-0"></i>
+              </button>
+              <i data-lucide="video" class="w-3.5 h-3.5 tone-warning-fg shrink-0"></i>
+              <span class="font-bold text-xs folder-name text-[var(--text-main)]">Recordings</span>
+            </div>
+            <div class="flex items-center space-x-1">
+              <span class="badge badge-amber font-mono" title="Aufnahmen: ${recScripts.length}">${recScripts.length}</span>
+            </div>
+          </div>
+          ${!isRecCollapsed ? `
+            <div class="pl-3.5 border-l border-[var(--border-color)] ml-2 space-y-0.5">
+              ${recScripts.map(script => this.renderScriptItem(script)).join('')}
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    // 3. "Skripte" Container (reguläre k6 / JMeter Skripte & benutzerdefinierte Unterordner)
+    if (regularScripts.length > 0 || scriptRootFolders.length > 0) {
+      const isRootActive = (this.activeFolderId === null);
+      const isRootCollapsed = this.collapsedFolders.has('root');
+
+      html += `
+        <div class="space-y-0.5 folder-node root-folder-node" data-folder-id="root">
+          <div class="folder-header group px-2 py-1 rounded cursor-pointer flex items-center justify-between transition ${isRootActive ? 'is-active' : ''}"
+               data-folder-id="root" title="${isRootActive ? 'Hauptverzeichnis (Skripte) aktiv' : 'Klicken, um Hauptverzeichnis auszuwählen'}">
+            <div class="flex items-center space-x-1.5 truncate">
+              <button class="btn btn-icon btn-toggle-folder p-0.5" data-folder-id="root" title="${isRootCollapsed ? 'Aufklappen' : 'Zuklappen'}">
+                <i data-lucide="${isRootCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-3.5 h-3.5 shrink-0"></i>
+              </button>
+              <i data-lucide="${isRootActive ? 'folder-open' : (isRootCollapsed ? 'folder' : 'folder-open')}" class="w-3.5 h-3.5 shrink-0"></i>
+              <span class="font-mono folder-name">Skripte</span>
+            </div>
+            <div class="flex items-center space-x-1">
+              <button class="btn btn-icon btn-add-script-to-folder opacity-0 group-hover:opacity-100 hover-tone-primary-fg p-0.5" data-folder-id="root" title="Neues Skript in 'Skripte' erstellen">
+                <i data-lucide="plus" class="w-3 h-3"></i>
+              </button>
+              <span class="badge font-mono" title="Skripte im Projekt: ${regularScripts.length}">${regularScripts.length}</span>
+            </div>
+          </div>
+          ${!isRootCollapsed ? `
+            <div class="pl-3.5 border-l border-[var(--border-color)] ml-2 space-y-0.5">
+              ${scriptRootFolders.map(folder => renderFolderNode(folder)).join('')}
+              ${rootRegularScripts.map(script => this.renderScriptItem(script)).join('')}
+            </div>
+          ` : ''}
+        </div>
+      `;
     }
 
     return html;
@@ -173,15 +234,20 @@ export const explorerTreeRenderMixin = {
     const isMultiSelected = this.selectedScriptIds.has(script.id);
 
     // Icon & Typ bestimmen
+    const isFlow = (script.name || '').toLowerCase().endsWith('.flow.json') || (script.name || '').toLowerCase().endsWith('.flow');
     const isJmx = (script.name || '').endsWith('.jmx');
-    const isEventDriven = !isHar && !isJmx && (hasEvents || (script.name || '').endsWith('.events.js') || (script.name || '').includes('.events.') || script.script_options_json?.generation_mode === 'event_driven' || script.script_options_json?.har_recipe?.generation_mode === 'event_driven');
+    const isEventDriven = !isHar && !isJmx && !isFlow && (hasEvents || (script.name || '').endsWith('.events.js') || (script.name || '').includes('.events.') || script.script_options_json?.generation_mode === 'event_driven' || script.script_options_json?.har_recipe?.generation_mode === 'event_driven');
     const isBrowser = (script.name || '').endsWith('.browser.js');
 
     let scriptIcon = 'zap';
     let scriptIconClass = isScriptActive ? 'tone-success-fg font-bold' : 'tone-success-fg';
     let scriptTypeTitle = 'k6 JavaScript Lasttest-Skript';
 
-    if (isHar) {
+    if (isFlow) {
+      scriptIcon = 'workflow';
+      scriptIconClass = isScriptActive ? 'text-teal-400 font-bold' : 'text-teal-400';
+      scriptTypeTitle = 'Luprunner Flow (Visueller Lasttest-Flow .flow.json)';
+    } else if (isHar) {
       scriptIcon = 'radio';
       scriptIconClass = isScriptActive ? 'tone-warning-fg dark-tone-warning-fg' : 'tone-warning-fg dark-tone-warning-fg';
       scriptTypeTitle = 'HAR-Netzwerkaufzeichnung';
@@ -205,7 +271,7 @@ export const explorerTreeRenderMixin = {
     return `
       <div class="script-wrapper" data-script-id="${script.id}">
         <div class="script-node script-item group p-1.5 rounded ${isScriptActive ? 'is-active' : ''} ${isMultiSelected ? 'ring-1 ring-[var(--border-color)] bg-[var(--bg-hover)] font-semibold' : ''} cursor-pointer flex items-center justify-between"
-             data-script-id="${script.id}" data-is-har="${isHar ? 'true' : 'false'}" draggable="true" title="${isHar ? `HAR-Aufnahme '${this.escape(displayName)}' öffnen` : `Skript '${this.escape(displayName)}' öffnen`}">
+             data-script-id="${script.id}" data-is-har="${isHar ? 'true' : 'false'}" data-is-flow="${isFlow ? 'true' : 'false'}" draggable="true" title="${isHar ? `HAR-Aufnahme '${this.escape(displayName)}' öffnen` : (isFlow ? `Flow '${this.escape(displayName)}' öffnen` : `Skript '${this.escape(displayName)}' öffnen`)}">
           <div class="flex items-center space-x-1.5 truncate">
             <button class="btn-check-script p-0.5 rounded ${isMultiSelected ? 'tone-primary-fg opacity-100' : 'tone-neutral-fg opacity-0 group-hover:opacity-100 hover-tone-primary-fg'} transition-opacity shrink-0 cursor-pointer" 
                     data-script-id="${script.id}" 
@@ -226,10 +292,21 @@ export const explorerTreeRenderMixin = {
             </span>
           </div>
           <div class="flex items-center space-x-1 shrink-0">
-            ${isHar ? `
+            ${isFlow ? `
+              <span class="badge badge-teal text-[9px] px-1.5 py-0.5 rounded font-mono font-semibold cursor-pointer btn-open-flow-studio hover:brightness-110" 
+                    data-script-id="${script.id}" 
+                    title="Im Flow Studio öffnen">
+                FLOW
+              </span>
+            ` : (isHar ? `
               ${hasEvents ? `
                 <span class="badge badge-indigo text-[9px] px-1 py-0.2 rounded font-mono" title="Enthält Browser-DOM Events für k6 Browser">Events</span>
               ` : ''}
+              <button class="btn btn-icon btn-convert-har-to-flow p-0.5 opacity-80 hover:opacity-100 hover:text-teal-400" 
+                      data-script-id="${script.id}" 
+                      title="Direkt als Flow öffnen (Flow Studio)">
+                <i data-lucide="workflow" class="w-3.5 h-3.5 text-teal-400"></i>
+              </button>
               <span class="badge badge-amber text-[9px] px-1.5 py-0.5 rounded font-mono font-semibold cursor-pointer btn-open-har-studio hover:brightness-110" 
                     data-script-id="${script.id}" 
                     title="Im HAR Studio öffnen">
@@ -242,7 +319,7 @@ export const explorerTreeRenderMixin = {
                     title="Klicken, um HAR Studio / Rezept zu öffnen">
                 HAR
               </span>
-            ` : '')}
+            ` : ''))}
           </div>
         </div>
       </div>

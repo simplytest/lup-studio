@@ -63,6 +63,10 @@ export const appLifecycleMixin = {
         this.editor.setProjectTasks(this.backlogView.tasks);
       }
     }
+    if (this.flowStudioView) {
+      if (this.backlogView?.slas) this.flowStudioView.availableSlas = this.backlogView.slas;
+      if (this.backlogView?.criteriaList) this.flowStudioView.availableGoals = this.backlogView.criteriaList;
+    }
   },
 
   handleScriptSelect(script, project, skipPush = false) {
@@ -71,6 +75,13 @@ export const appLifecycleMixin = {
     }
     this.activeScript = script;
     this.activeProject = project;
+
+    const isFlow = (script?.name || '').toLowerCase().endsWith('.flow.json') || (script?.name || '').toLowerCase().endsWith('.flow');
+    if (isFlow) {
+      this.openFlowStudioScript(script, project);
+      return;
+    }
+
     if (this.editor) {
       this.editor.setActiveScript(script, project || this.activeProject);
       if (project) this.editor.loadProjectSlas(project);
@@ -86,18 +97,100 @@ export const appLifecycleMixin = {
     this.tabBar.openTab(script);
   },
 
-  async handleTabChange(tab) {
+  async openFlowStudioScript(script, project, flowData = null) {
+    const proj = project || this.activeProject;
+    this.activeProject = proj;
+    this.activeScript = script;
+
+    if (script && (!script.content || script.content === '') && script.id && proj) {
+      const token = localStorage.getItem('luprunner_token');
+      try {
+        const res = await fetch(`/api/v1/projects/${proj.id}/scripts/${script.id}`, {
+          headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+        });
+        if (res.ok) {
+          const full = await res.json();
+          script.content = full.content || '';
+        }
+      } catch (e) {
+        console.error('Fehler beim Laden des Flow-Skripts:', e);
+      }
+    }
+
+    let parsedFlow = flowData;
+    if (!parsedFlow && script?.content) {
+      try {
+        parsedFlow = JSON.parse(script.content);
+      } catch (e) {
+        console.warn('Flow-Datei enthält kein valides JSON:', e);
+      }
+    }
+
+    if (this.tabBar) {
+      this.tabBar.openFlowStudioTab(script, parsedFlow);
+    }
+  },
+
+  async handleTabChange(tab, preserveSidebar = false) {
     if (this.backlogContainer) this.backlogContainer.classList.add('hidden');
     if (this.clusterMonitorContainer) this.clusterMonitorContainer.classList.add('hidden');
+    if (this.datapoolsContainer) this.datapoolsContainer.classList.add('hidden');
+    if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
+    if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
+    if (this.settingsContainer) this.settingsContainer.classList.add('hidden');
     if (this.flowStudioContainer) this.flowStudioContainer.classList.add('hidden');
+    if (this.recordingWizardContainer) this.recordingWizardContainer.classList.add('hidden');
+    if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
+    if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
+
+    // Wenn der Settings-Sidebar noch aktiv war und zu einem anderen Tab gewechselt wird: Explorer wiederherstellen (sofern nicht Search/Git geöffnet wird)
+    if (!preserveSidebar && tab?.type !== 'settings' && this.settingsSidebarContainer && !this.settingsSidebarContainer.classList.contains('hidden')) {
+      this.settingsSidebarContainer.classList.add('hidden');
+      const currentView = this.activityBar?.activeView;
+      if (currentView === 'search' && this.searchSidebarContainer) {
+        this.searchSidebarContainer.classList.remove('hidden');
+      } else if (currentView === 'git' && this.gitSidebarContainer) {
+        this.gitSidebarContainer.classList.remove('hidden');
+      } else {
+        if (this.explorerSidebarContainer) this.explorerSidebarContainer.classList.remove('hidden');
+        if (this.activityBar) this.activityBar.setActive('explorer');
+      }
+    }
+
     if (!tab) {
       this.activeScript = null;
       if (this.statusBar) this.statusBar.setActiveFile('');
       if (this.editorContainer) this.editorContainer.classList.remove('hidden');
-      if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
-      if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
       if (this.editor) this.editor.setActiveScript(null);
       this.editor.setContent('// Kein Skript geöffnet', 'readme.txt');
+      return;
+    }
+
+    if (tab.type === 'settings') {
+      this.activeScript = null;
+      if (this.statusBar) this.statusBar.setActiveFile('Einstellungen & Benutzerverwaltung');
+      if (this.outputPanel) this.outputPanel.setActiveScript(null);
+      if (this.editorContainer) this.editorContainer.classList.add('hidden');
+
+      if (this.settingsContainer) {
+        this.settingsContainer.classList.remove('hidden');
+        if (this.settingsView) {
+          this.settingsView.setCurrentUser(this.authModal?.currentUser);
+          this.settingsView.mount(this.settingsContainer, this.settingsSidebarContainer);
+        }
+      }
+
+      this.sidebarContainer.classList.remove('hidden');
+      if (this.explorerSidebarContainer) this.explorerSidebarContainer.classList.add('hidden');
+      if (this.searchSidebarContainer) this.searchSidebarContainer.classList.add('hidden');
+      if (this.backlogSidebarContainer) this.backlogSidebarContainer.classList.add('hidden');
+      if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.add('hidden');
+      if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
+      if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
+      if (this.gitSidebarContainer) this.gitSidebarContainer.classList.add('hidden');
+      if (this.calendarSidebarContainer) this.calendarSidebarContainer.classList.add('hidden');
+      if (this.settingsSidebarContainer) this.settingsSidebarContainer.classList.remove('hidden');
+      if (this.activityBar) this.activityBar.setActive('settings');
       return;
     }
 
@@ -125,10 +218,49 @@ export const appLifecycleMixin = {
       return;
     }
 
+    if (tab.type === 'recording_wizard') {
+      this.activeScript = tab.script || null;
+      if (this.statusBar) this.statusBar.setActiveFile(tab.name);
+      if (this.editorContainer) this.editorContainer.classList.add('hidden');
+      if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
+      if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
+      if (this.flowStudioContainer) this.flowStudioContainer.classList.add('hidden');
+      if (this.recordingWizardContainer) {
+        this.recordingWizardContainer.classList.remove('hidden');
+        if (this.recordingWizard) {
+          this.recordingWizard.open(this.activeProject, this.recordingWizardContainer, tab.script || null);
+        }
+      }
+      return;
+    }
+
+    if (tab.type === 'flow_studio') {
+      this.activeScript = tab.script;
+      if (this.statusBar) this.statusBar.setActiveFile(`Flow: ${tab.name}`);
+      if (this.outputPanel) this.outputPanel.setActiveScript(tab.script);
+      if (this.explorer && typeof this.explorer.revealScriptInTree === 'function') {
+        this.explorer.revealScriptInTree(tab.script);
+      }
+
+      if (this.editorContainer) this.editorContainer.classList.add('hidden');
+      if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
+      if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
+      if (this.flowStudioContainer) {
+        this.flowStudioContainer.classList.remove('hidden');
+        if (this.flowStudioView) {
+          this.flowStudioView.open(this.activeProject, tab.script, this.flowStudioContainer, tab.flowData);
+        }
+      }
+      return;
+    }
+
     if (tab.type === 'har_studio') {
       this.activeScript = tab.script;
       if (this.statusBar) this.statusBar.setActiveFile(tab.name);
       if (this.outputPanel) this.outputPanel.setActiveScript(tab.script);
+      if (this.explorer && typeof this.explorer.revealScriptInTree === 'function') {
+        this.explorer.revealScriptInTree(tab.targetScript || tab.script);
+      }
 
       if (this.editorContainer) this.editorContainer.classList.add('hidden');
       if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
@@ -148,6 +280,9 @@ export const appLifecycleMixin = {
     }
 
     this.activeScript = tab.script;
+    if (this.explorer && typeof this.explorer.revealScriptInTree === 'function') {
+      this.explorer.revealScriptInTree(tab.script);
+    }
     if (this.statusBar) this.statusBar.setActiveFile(tab.name);
     if (this.outputPanel) {
       this.outputPanel.setActiveScript(tab.script);
@@ -187,6 +322,14 @@ export const appLifecycleMixin = {
   async handleSave(targetTab = null) {
     const tab = targetTab || this.tabBar.getActiveTab();
     if (!tab || !this.activeProject) return;
+
+    // Falls Flow Studio Tab aktiv ist, triggere Flow Speichern
+    if (tab.type === 'flow_studio') {
+      if (this.flowStudioView) {
+        await this.flowStudioView.saveFlow(false);
+      }
+      return;
+    }
 
     // Falls HAR Studio Tab aktiv ist, triggere die Generierung
     if (tab.type === 'har_studio') {
@@ -250,7 +393,12 @@ export const appLifecycleMixin = {
     if (!script) {
       const tab = targetTab || this.tabBar.getActiveTab();
       if (tab) {
-        if (tab.type === 'har_studio') {
+        if (tab.type === 'flow_studio') {
+          if (this.flowStudioView) {
+            this.flowStudioView.saveFlow(true);
+          }
+          return;
+        } else if (tab.type === 'har_studio') {
           script = this.harStudioView?.script;
           content = null;
         } else {

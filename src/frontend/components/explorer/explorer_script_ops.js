@@ -128,12 +128,172 @@ export const explorerScriptOpsMixin = {
     }
   },
 
+  isFollowInTreeEnabled() {
+    try {
+      const raw = localStorage.getItem('luprunner_settings');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed.followInTree !== undefined) return !!parsed.followInTree;
+        if (parsed.follow_in_tree !== undefined) return !!parsed.follow_in_tree;
+      }
+    } catch (e) {}
+    return true;
+  },
+
+  async toggleFollowInTree() {
+    const nextVal = !this.isFollowInTreeEnabled();
+    try {
+      const raw = localStorage.getItem('luprunner_settings');
+      const cur = raw ? JSON.parse(raw) : {};
+      cur.followInTree = nextVal;
+      cur.follow_in_tree = nextVal;
+      localStorage.setItem('luprunner_settings', JSON.stringify(cur));
+    } catch (e) {}
+
+    try {
+      const token = localStorage.getItem('luprunner_token');
+      const headers = {
+        'Content-Type': 'application/json',
+        ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+      };
+      await fetch('/api/v1/user/settings', {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({ settings_json: { followInTree: nextVal, follow_in_tree: nextVal } })
+      });
+    } catch (e) {}
+
+    if (nextVal && window.app?.activeScript) {
+      this.revealScriptInTree(window.app.activeScript);
+    } else {
+      this.render();
+    }
+
+    if (window.luprunnerNotify) {
+      window.luprunnerNotify(
+        nextVal
+          ? 'Follow in Tree aktiviert – Aktive Datei wird im Baum automatisch markiert.'
+          : 'Follow in Tree deaktiviert.',
+        'info',
+        2500
+      );
+    }
+  },
+
+  revealScriptInTree(scriptOrId, companionFile = null) {
+    if (!this.isFollowInTreeEnabled() || !this.activeProject || !scriptOrId) return;
+
+    const scripts = this.activeProject.scripts || [];
+    const folders = this.activeProject.folders || [];
+
+    let rawId = typeof scriptOrId === 'object' ? (scriptOrId.parentScriptId || scriptOrId.id) : scriptOrId;
+    let resolvedCompanion = companionFile || (typeof scriptOrId === 'object' && scriptOrId.isCompanion ? scriptOrId.name : null);
+
+    if (typeof rawId === 'string' && rawId.includes('_companion_')) {
+      const parts = rawId.split('_companion_');
+      rawId = parts[0];
+      if (!resolvedCompanion) resolvedCompanion = parts[1];
+    }
+
+    let script = scripts.find(s => s.id === rawId);
+    if (!script && typeof scriptOrId === 'object' && scriptOrId.name) {
+      script = scripts.find(s => s.name === scriptOrId.name);
+    }
+    if (!script) return;
+
+    this.activeScriptId = script.id;
+    this.activeCompanionFile = resolvedCompanion || null;
+
+    if (resolvedCompanion) {
+      script.collapsedCompanions = false;
+    }
+
+    // Übergeordnete Ordner automatisch aufklappen, falls eingeklappt
+    const lowerName = (script.name || '').toLowerCase();
+    const isFlow = lowerName.endsWith('.flow.json') || lowerName.endsWith('.flow');
+    const isHar = lowerName.endsWith('.har');
+    const recFolder = folders.find(f => (f.name || '').toLowerCase() === 'recordings');
+
+    if (isFlow) {
+      this.collapsedFolders.delete('flows');
+    } else if (isHar || (recFolder && script.folder_id === recFolder.id)) {
+      this.collapsedFolders.delete('recordings');
+      if (recFolder) this.collapsedFolders.delete(recFolder.id);
+    } else {
+      this.collapsedFolders.delete('root');
+    }
+
+    // Ordner-Kette nach oben aufklappen
+    let curFolderId = script.folder_id;
+    const visited = new Set();
+    while (curFolderId && !visited.has(curFolderId)) {
+      visited.add(curFolderId);
+      this.collapsedFolders.delete(curFolderId);
+      const folderObj = folders.find(f => f.id === curFolderId);
+      curFolderId = folderObj ? folderObj.parent_id : null;
+    }
+
+    this.render();
+
+    requestAnimationFrame(() => {
+      if (!this.container) return;
+      const selector = resolvedCompanion
+        ? `.companion-item[data-script-id="${script.id}"][data-filename="${resolvedCompanion}"]`
+        : `.script-item[data-script-id="${script.id}"]`;
+      const el = this.container.querySelector(selector) || this.container.querySelector('.script-item.is-active');
+      if (el && typeof el.scrollIntoView === 'function') {
+        el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }
+    });
+  },
+
+  // 1. Im Baum selektieren (Einfachklick): wechselt bei aktivem Follow-in-Tree auch zu einem bereits offenen Tab
   selectScript(scriptId) {
+    this.activeScriptId = scriptId;
+    this.activeCompanionFile = null;
+    this.render();
+
+    if (this.isFollowInTreeEnabled() && window.app?.tabBar) {
+      const openTabs = window.app.tabBar.tabs || [];
+      const matchingTab = openTabs.find(t =>
+        t.id === scriptId ||
+        t.id === `har_studio_${scriptId}` ||
+        t.id === `flow_studio_${scriptId}` ||
+        t.targetScript?.id === scriptId ||
+        t.script?.id === scriptId
+      );
+      if (matchingTab && window.app.tabBar.activeTabId !== matchingTab.id) {
+        window.app.tabBar.setActiveTab(matchingTab.id);
+      }
+    }
+  },
+
+  // 2. Im Editorbereich öffnen (nur bei Doppelklick oder Menü "Öffnen")
+  openScript(scriptId, forceCodeEditor = false) {
     this.activeScriptId = scriptId;
     this.activeCompanionFile = null;
     if (this.activeProject && this.activeProject.scripts) {
       const script = this.activeProject.scripts.find(s => s.id === scriptId);
-      if (script && this.onScriptSelect) {
+      if (!script) return;
+
+      const isHar = (script.name || '').toLowerCase().endsWith('.har');
+      const isFlow = (script.name || '').toLowerCase().endsWith('.flow.json') || (script.name || '').toLowerCase().endsWith('.flow');
+
+      if (!forceCodeEditor) {
+        if (isFlow && window.openFlowStudio) {
+          window.openFlowStudio(this.activeProject, script);
+          this.render();
+          return;
+        }
+
+        if (isHar && window.openHarStudio) {
+          window.openHarStudio(this.activeProject, script);
+          this.render();
+          return;
+        }
+      }
+
+      if (this.onScriptSelect) {
         this.onScriptSelect(script, this.activeProject);
       }
     }

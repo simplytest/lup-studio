@@ -11,6 +11,13 @@ import {
   renderSettingsInspectorTemplate,
   renderSettingsLayoutTemplate
 } from './settings_view.template.js';
+import { checkOllamaStatus } from '../../shared/flow/correlate/ollama_client.js';
+import {
+  getAllCorrelationRules,
+  loadCorrelationRulesConfig,
+  saveCorrelationRulesConfig,
+  testCorrelationRuleOnSample
+} from '../../shared/flow/correlate/correlation_rules_catalog.js';
 
 export class SettingsView {
   constructor(options = {}) {
@@ -21,11 +28,12 @@ export class SettingsView {
     this.themeService = options.themeService || null;
 
     // View & Navigation State
-    this.activeCategory = 'users'; // 'users' | 'profile' | 'sessions' | 'appearance' | 'engines' | 'recording' | 'infrastructure'
+    this.activeCategory = 'users'; // 'users' | 'profile' | 'sessions' | 'appearance' | 'engines' | 'recording' | 'infrastructure' | 'ollama' | 'har_filters'
     this.collapsedCategories = {
       security: false,
       system: false,
-      infra: false
+      infra: false,
+      ai: false
     };
 
     // User Management State
@@ -69,11 +77,56 @@ export class SettingsView {
     this.recordingSettings = {
       showHarGuide: true,
       autoSave: true,
-      cdpPort: 8888
+      cdpPort: 8888,
+      preferredBrowserId: 'auto'
+    };
+    this.availableBrowsers = [];
+
+    // KI & LLM (Ollama) Einstellungen
+    this.ollamaSettings = {
+      endpoint: 'http://localhost:11434',
+      model: 'qwen2.5-coder:7b',
+      temperature: 0.2,
+      timeoutSeconds: 30
+    };
+    this.ollamaStatus = null;
+
+    // HAR Auto-Filter & Cleaning Einstellungen
+    this.harFilterSettings = {
+      filterStaticAssets: true,
+      ignoredExtensions: '.png, .jpg, .jpeg, .gif, .svg, .webp, .ico, .woff, .woff2, .ttf, .eot, .otf, .css, .map, .mp4, .webm',
+      filterTrackingDomains: true,
+      blacklistedDomains: 'google-analytics.com, googletagmanager.com, doubleclick.net, facebook.net, connect.facebook.net, hotjar.com, sentry.io, newrelic.com, segment.io, clarita.com, scorecardresearch.com, matomo, piwik',
+      stripQueryParams: true,
+      ignoredQueryParams: 'utm_source, utm_medium, utm_campaign, utm_term, utm_content, fbclid, gclid, _ga, _gl, mc_cid, mc_eid',
+      filterStatus304: true,
+      autoCleanOnRecord: true
     };
 
     // System Infrastructure Live Status
     this.infraStatus = null;
+
+    // Navigation & Projektbaum (Follow in Tree)
+    this.followInTree = true;
+
+    // Korrelations-Regeln Katalog (LoadRunner Enterprise & Eigene Regeln)
+    this.correlationRulesList = getAllCorrelationRules();
+    this.correlationVendorFilter = 'all';
+    this.correlationSearchQuery = '';
+    this.isCreatingCustomRule = false;
+    this.editingCustomRuleId = null;
+    this.customRuleForm = {
+      name: '',
+      vendor: 'custom',
+      varName: '',
+      extractorType: 'boundary',
+      leftBoundary: '',
+      rightBoundary: '',
+      extractPath: '',
+      description: '',
+      sampleResponse: ''
+    };
+    this.customRuleTestResult = null;
 
     // Inspector & Layout State
     this.isInspectorOpen = true;
@@ -126,7 +179,8 @@ export class SettingsView {
         this.loadUsers(),
         this.loadSessions(),
         this.loadInfraStatus(),
-        this.loadUserSettings()
+        this.loadUserSettings(),
+        this.loadAvailableBrowsers()
       ]);
     } catch (err) {
       console.warn('[SettingsView] Fehler beim Laden der Einstellungen:', err);
@@ -173,6 +227,17 @@ export class SettingsView {
     }
   }
 
+  async loadAvailableBrowsers() {
+    try {
+      const res = await fetch('/api/v1/recording/browsers');
+      if (res.ok) {
+        this.availableBrowsers = await res.json();
+      }
+    } catch (e) {
+      console.warn('[SettingsView] loadAvailableBrowsers failed:', e);
+    }
+  }
+
   async loadUserSettings() {
     try {
       const token = localStorage.getItem('luprunner_token');
@@ -192,7 +257,39 @@ export class SettingsView {
         if (s.showHarGuide !== undefined) this.recordingSettings.showHarGuide = s.showHarGuide;
         if (s.autoSave !== undefined) this.recordingSettings.autoSave = s.autoSave;
         if (s.cdpPort) this.recordingSettings.cdpPort = s.cdpPort;
+        if (s.preferredBrowserId) this.recordingSettings.preferredBrowserId = s.preferredBrowserId;
+
+        if (s.ollamaSettings) this.ollamaSettings = { ...this.ollamaSettings, ...s.ollamaSettings };
+        if (s.harFilterSettings) this.harFilterSettings = { ...this.harFilterSettings, ...s.harFilterSettings };
+        if (s.followInTree !== undefined) this.followInTree = !!s.followInTree;
+        else if (s.follow_in_tree !== undefined) this.followInTree = !!s.follow_in_tree;
+
+        const serverCorrCfg = s.correlationRulesSettings || s.correlationRulesConfig;
+        if (serverCorrCfg) {
+          const localCfg = loadCorrelationRulesConfig();
+          const hasLocalData = (localCfg.customRules?.length > 0) || (localCfg.deletedRuleIds?.length > 0) || (localCfg.disabledRuleIds?.length > 0);
+          const hasServerData = (serverCorrCfg.customRules?.length > 0) || (serverCorrCfg.deletedRuleIds?.length > 0) || (serverCorrCfg.disabledRuleIds?.length > 0);
+          if (hasServerData || !hasLocalData) {
+            saveCorrelationRulesConfig(serverCorrCfg);
+          }
+        }
       }
+
+      // LocalStorage Fallback für Client-seitige Einstellungen
+      try {
+        const rawLocal = localStorage.getItem('luprunner_settings');
+        if (rawLocal) {
+          const parsedLocal = JSON.parse(rawLocal);
+          if (parsedLocal.ollama_endpoint) this.ollamaSettings.endpoint = parsedLocal.ollama_endpoint;
+          if (parsedLocal.ollama_model) this.ollamaSettings.model = parsedLocal.ollama_model;
+          if (parsedLocal.harFilterSettings) this.harFilterSettings = { ...this.harFilterSettings, ...parsedLocal.harFilterSettings };
+          if (parsedLocal.preferredBrowserId) this.recordingSettings.preferredBrowserId = parsedLocal.preferredBrowserId;
+          if (parsedLocal.followInTree !== undefined) this.followInTree = !!parsedLocal.followInTree;
+          else if (parsedLocal.follow_in_tree !== undefined) this.followInTree = !!parsedLocal.follow_in_tree;
+        }
+      } catch (e) {}
+
+      this.correlationRulesList = getAllCorrelationRules();
     } catch (e) {
       console.warn('[SettingsView] loadUserSettings failed:', e);
     }
@@ -210,6 +307,7 @@ export class SettingsView {
       activeCategory: this.activeCategory,
       userCount: this.users.length,
       sessionCount: this.sessions.length,
+      correlationRuleCount: (this.correlationRulesList || []).length,
       collapsedCategories: this.collapsedCategories
     });
 
@@ -361,6 +459,12 @@ export class SettingsView {
       this.attachRecordingEvents();
     } else if (this.activeCategory === 'infrastructure') {
       this.attachInfraEvents();
+    } else if (this.activeCategory === 'ollama') {
+      this.attachOllamaEvents();
+    } else if (this.activeCategory === 'har_filters') {
+      this.attachHarFilterEvents();
+    } else if (this.activeCategory === 'correlation_rules') {
+      this.attachCorrelationRulesEvents();
     }
   }
 
@@ -762,6 +866,44 @@ export class SettingsView {
     if (darkCard) darkCard.onclick = () => setTheme('dark');
     if (lightBtn) lightBtn.onclick = () => setTheme('light');
     if (lightCard) lightCard.onclick = () => setTheme('light');
+
+    // Follow in Tree Checkbox
+    const followCheck = this.mainContainer.querySelector('#check-follow-in-tree');
+    if (followCheck) {
+      followCheck.onchange = async () => {
+        const enabled = !!followCheck.checked;
+        this.followInTree = enabled;
+
+        try {
+          let cur = {};
+          const raw = localStorage.getItem('luprunner_settings');
+          if (raw) cur = JSON.parse(raw);
+          cur.followInTree = enabled;
+          cur.follow_in_tree = enabled;
+          localStorage.setItem('luprunner_settings', JSON.stringify(cur));
+        } catch (e) {}
+
+        if (this.themeService && typeof this.themeService.saveSettings === 'function') {
+          await this.themeService.saveSettings({ followInTree: enabled, follow_in_tree: enabled });
+        } else {
+          await this.persistSettings({ followInTree: enabled, follow_in_tree: enabled });
+        }
+
+        if (window.app?.explorer) {
+          if (enabled && window.app.activeScript) {
+            window.app.explorer.revealScriptInTree(window.app.activeScript);
+          } else {
+            window.app.explorer.render();
+          }
+        }
+
+        this.showNotification(
+          enabled
+            ? 'Follow in Tree aktiviert – Aktive Dateien werden im Projektbaum automatisch markiert.'
+            : 'Follow in Tree deaktiviert.'
+        );
+      };
+    }
   }
 
   /**
@@ -807,24 +949,67 @@ export class SettingsView {
    * Events für Recording & HAR Studio
    */
   attachRecordingEvents() {
+    // 1. Browser neu scannen
+    const refBrowsersBtn = this.mainContainer.querySelector('#btn-refresh-recording-browsers');
+    if (refBrowsersBtn) {
+      refBrowsersBtn.onclick = async () => {
+        await this.loadAvailableBrowsers();
+        this.showNotification('Installierte Chromium-Browser wurden neu erkannt.');
+        this.renderMain();
+      };
+    }
+
+    // 2. Klick auf eine installierte Browser-Karte wählt diesen Browser direkt aus
+    this.mainContainer.querySelectorAll('.chromium-browser-card').forEach(card => {
+      card.onclick = () => {
+        const installed = card.getAttribute('data-installed') === '1';
+        const bid = card.getAttribute('data-browser-id');
+        if (installed && bid) {
+          this.recordingSettings.preferredBrowserId = bid;
+          this.renderMain();
+        }
+      };
+    });
+
+    // 3. Dropdown-Auswahl
+    const selBrowser = this.mainContainer.querySelector('#select-preferred-chromium-browser');
+    if (selBrowser) {
+      selBrowser.onchange = () => {
+        this.recordingSettings.preferredBrowserId = selBrowser.value || 'auto';
+        this.renderMain();
+      };
+    }
+
+    // 4. Speichern Button
     const saveBtn = this.mainContainer.querySelector('#btn-save-recording-settings');
     if (saveBtn) {
       saveBtn.onclick = async () => {
         const showGuide = this.mainContainer.querySelector('#check-show-har-guide')?.checked ?? true;
         const autoSave = this.mainContainer.querySelector('#check-auto-save')?.checked ?? true;
         const port = parseInt(this.mainContainer.querySelector('#input-cdp-port')?.value || '8888', 10);
+        const preferredBrowserId = this.mainContainer.querySelector('#select-preferred-chromium-browser')?.value || this.recordingSettings.preferredBrowserId || 'auto';
 
         this.recordingSettings.showHarGuide = showGuide;
         this.recordingSettings.autoSave = autoSave;
         this.recordingSettings.cdpPort = port;
+        this.recordingSettings.preferredBrowserId = preferredBrowserId;
+
+        try {
+          let cur = {};
+          const raw = localStorage.getItem('luprunner_settings');
+          if (raw) cur = JSON.parse(raw);
+          cur.preferredBrowserId = preferredBrowserId;
+          localStorage.setItem('luprunner_settings', JSON.stringify(cur));
+        } catch (e) {}
 
         await this.persistSettings({
           showHarGuide: showGuide,
           autoSave: autoSave,
-          cdpPort: port
+          cdpPort: port,
+          preferredBrowserId: preferredBrowserId
         });
 
-        this.showNotification('Aufzeichnungs-Einstellungen erfolgreich gespeichert.');
+        this.showNotification('Aufzeichnungs- & Chromium-Browser-Einstellungen erfolgreich gespeichert.');
       };
     }
   }
@@ -841,6 +1026,542 @@ export class SettingsView {
         this.renderMain();
       };
     }
+  }
+
+  /**
+   * Events für KI & LLM (Ollama)
+   */
+  attachOllamaEvents() {
+    // 1. Verbindung testen
+    const testBtn = this.mainContainer.querySelector('#btn-test-ollama-conn');
+    if (testBtn) {
+      testBtn.onclick = async () => {
+        const urlInp = this.mainContainer.querySelector('#input-ollama-url');
+        const endpoint = urlInp?.value?.trim() || this.ollamaSettings.endpoint || 'http://localhost:11434';
+        testBtn.disabled = true;
+        testBtn.innerHTML = '<i data-lucide="loader" class="w-3.5 h-3.5 animate-spin"></i><span>Prüfe Verbindung...</span>';
+        if (window.lucide) window.lucide.createIcons();
+
+        try {
+          const status = await checkOllamaStatus(endpoint);
+          this.ollamaStatus = status;
+          if (status.online || status.available) {
+            const count = status.models?.length || 0;
+            const modelNames = status.models?.slice(0, 3).join(', ') || 'keine';
+            this.showNotification(`Ollama verbunden! ${count} Modell${count === 1 ? '' : 'e'} gefunden (${modelNames}).`, 'success');
+            // Modell automatisch vorausfüllen falls Input leer ist
+            const modelInp = this.mainContainer.querySelector('#input-ollama-model');
+            if (modelInp && !modelInp.value.trim() && status.selectedModel) {
+              modelInp.value = status.selectedModel;
+            }
+          } else {
+            this.showNotification(`Ollama nicht erreichbar unter ${endpoint}: ${status.error || 'Verbindung abgelehnt'}`, 'error');
+          }
+        } catch (e) {
+          this.ollamaStatus = { available: false, online: false, error: e.message };
+          this.showNotification(`Fehler beim Verbindungstest: ${e.message}`, 'error');
+        } finally {
+          this.renderMain();
+        }
+      };
+    }
+
+    // 2. Einstellungen speichern
+    const saveBtn = this.mainContainer.querySelector('#btn-save-ollama-settings');
+    if (saveBtn) {
+      saveBtn.onclick = async () => {
+        const endpoint = this.mainContainer.querySelector('#input-ollama-url')?.value?.trim() || 'http://localhost:11434';
+        const model = this.mainContainer.querySelector('#input-ollama-model')?.value?.trim() || 'qwen2.5-coder:7b';
+        const temperature = parseFloat(this.mainContainer.querySelector('#input-ollama-temp')?.value || '0.2');
+        const timeoutSeconds = parseInt(this.mainContainer.querySelector('#input-ollama-timeout')?.value || '30', 10);
+
+        this.ollamaSettings = { endpoint, model, temperature, timeoutSeconds };
+
+        // Im LocalStorage für Flow Studio & Autokorrelation hinterlegen
+        try {
+          let cur = {};
+          const raw = localStorage.getItem('luprunner_settings');
+          if (raw) cur = JSON.parse(raw);
+          cur.ollama_endpoint = endpoint;
+          cur.ollama_model = model;
+          cur.ollama_temperature = temperature;
+          cur.ollama_timeout = timeoutSeconds;
+          localStorage.setItem('luprunner_settings', JSON.stringify(cur));
+        } catch (e) {}
+
+        await this.persistSettings({
+          ollamaSettings: this.ollamaSettings
+        });
+
+        this.showNotification('Ollama-Einstellungen erfolgreich gespeichert.');
+      };
+    }
+  }
+
+  /**
+   * Events für HAR Auto-Filter & Cleaning
+   */
+  attachHarFilterEvents() {
+    // 1. Standardwerte zurücksetzen
+    const resetBtn = this.mainContainer.querySelector('#btn-reset-har-filters');
+    if (resetBtn) {
+      resetBtn.onclick = () => {
+        this.harFilterSettings = {
+          filterStaticAssets: true,
+          ignoredExtensions: '.png, .jpg, .jpeg, .gif, .svg, .webp, .ico, .woff, .woff2, .ttf, .eot, .otf, .css, .map, .mp4, .webm',
+          filterTrackingDomains: true,
+          blacklistedDomains: 'google-analytics.com, googletagmanager.com, doubleclick.net, facebook.net, connect.facebook.net, hotjar.com, sentry.io, newrelic.com, segment.io, clarita.com, scorecardresearch.com, matomo, piwik',
+          stripQueryParams: true,
+          ignoredQueryParams: 'utm_source, utm_medium, utm_campaign, utm_term, utm_content, fbclid, gclid, _ga, _gl, mc_cid, mc_eid',
+          filterStatus304: true,
+          autoCleanOnRecord: true
+        };
+        this.renderMain();
+        this.showNotification('Standard-Filterregeln wurden geladen.');
+      };
+    }
+
+    // 2. Filter speichern
+    const saveBtn = this.mainContainer.querySelector('#btn-save-har-filters');
+    if (saveBtn) {
+      saveBtn.onclick = async () => {
+        const filterStaticAssets = this.mainContainer.querySelector('#cb-filter-static-assets')?.checked ?? true;
+        const ignoredExtensions = this.mainContainer.querySelector('#input-ignored-extensions')?.value?.trim() || '';
+        const filterTrackingDomains = this.mainContainer.querySelector('#cb-filter-tracking-domains')?.checked ?? true;
+        const blacklistedDomains = this.mainContainer.querySelector('#input-blacklisted-domains')?.value?.trim() || '';
+        const stripQueryParams = this.mainContainer.querySelector('#cb-strip-query-params')?.checked ?? true;
+        const ignoredQueryParams = this.mainContainer.querySelector('#input-ignored-params')?.value?.trim() || '';
+        const filterStatus304 = this.mainContainer.querySelector('#cb-filter-304')?.checked ?? true;
+        const autoCleanOnRecord = this.mainContainer.querySelector('#cb-auto-clean-on-record')?.checked ?? true;
+
+        this.harFilterSettings = {
+          filterStaticAssets,
+          ignoredExtensions,
+          filterTrackingDomains,
+          blacklistedDomains,
+          stripQueryParams,
+          ignoredQueryParams,
+          filterStatus304,
+          autoCleanOnRecord
+        };
+
+        // In LocalStorage für HAR Studio hinterlegen
+        try {
+          let cur = {};
+          const raw = localStorage.getItem('luprunner_settings');
+          if (raw) cur = JSON.parse(raw);
+          cur.harFilterSettings = this.harFilterSettings;
+          localStorage.setItem('luprunner_settings', JSON.stringify(cur));
+        } catch (e) {}
+
+        await this.persistSettings({
+          harFilterSettings: this.harFilterSettings
+        });
+
+        this.showNotification('HAR Auto-Filterregeln erfolgreich gespeichert.');
+      };
+    }
+  }
+
+  /**
+   * Events für Korrelations-Regeln Katalog (Microsoft, Oracle, SAP & Eigene Regeln)
+   */
+  attachCorrelationRulesEvents() {
+    this.correlationRulesList = getAllCorrelationRules();
+
+    // 1. Hersteller-Filter-Pills
+    this.mainContainer.querySelectorAll('.corr-vendor-pill').forEach(btn => {
+      btn.onclick = () => {
+        this.correlationVendorFilter = btn.getAttribute('data-vendor') || 'all';
+        this.renderMain();
+      };
+    });
+
+    // 2. Suchfeld
+    const searchInp = this.mainContainer.querySelector('#input-corr-rule-search');
+    if (searchInp) {
+      searchInp.oninput = (e) => {
+        this.correlationSearchQuery = e.target.value;
+        this.renderMain();
+        const nextInp = this.mainContainer.querySelector('#input-corr-rule-search');
+        if (nextInp) {
+          nextInp.focus();
+          nextInp.selectionStart = nextInp.selectionEnd = nextInp.value.length;
+        }
+      };
+    }
+
+    // 3. Neue eigene Regel anlegen öffnen
+    const createBtn = this.mainContainer.querySelector('#btn-create-custom-rule');
+    if (createBtn) {
+      createBtn.onclick = () => {
+        this.isCreatingCustomRule = true;
+        this.editingCustomRuleId = null;
+        this.customRuleTestResult = null;
+        this.customRuleForm = {
+          name: '',
+          vendor: this.correlationVendorFilter !== 'all' ? this.correlationVendorFilter : 'custom',
+          varName: '',
+          extractorType: 'boundary',
+          leftBoundary: '',
+          rightBoundary: '',
+          extractPath: '',
+          description: '',
+          sampleResponse: ''
+        };
+        this.renderMain();
+      };
+    }
+
+    // 4. Formular-Steuerung (falls geöffnet)
+    const syncFormDraftFromDom = () => {
+      const name = this.mainContainer.querySelector('#input-rule-name')?.value ?? this.customRuleForm.name;
+      const vendor = this.mainContainer.querySelector('#select-rule-vendor')?.value ?? this.customRuleForm.vendor;
+      const varName = this.mainContainer.querySelector('#input-rule-var-name')?.value ?? this.customRuleForm.varName;
+      const extractorType = this.mainContainer.querySelector('#select-rule-type')?.value ?? this.customRuleForm.extractorType;
+      const leftBoundary = this.mainContainer.querySelector('#input-rule-lb')?.value ?? this.customRuleForm.leftBoundary;
+      const rightBoundary = this.mainContainer.querySelector('#input-rule-rb')?.value ?? this.customRuleForm.rightBoundary;
+      const extractPath = this.mainContainer.querySelector('#input-rule-path')?.value ?? this.customRuleForm.extractPath;
+      const description = this.mainContainer.querySelector('#input-rule-desc')?.value ?? this.customRuleForm.description;
+      const sampleResponse = this.mainContainer.querySelector('#textarea-rule-sample')?.value ?? this.customRuleForm.sampleResponse;
+      this.customRuleForm = {
+        name,
+        vendor,
+        varName,
+        extractorType,
+        leftBoundary,
+        rightBoundary,
+        extractPath,
+        description,
+        sampleResponse
+      };
+    };
+
+    const typeSelect = this.mainContainer.querySelector('#select-rule-type');
+    if (typeSelect) {
+      typeSelect.onchange = () => {
+        syncFormDraftFromDom();
+        this.customRuleTestResult = null;
+        this.renderMain();
+      };
+    }
+
+    const cancelHandler = () => {
+      this.isCreatingCustomRule = false;
+      this.editingCustomRuleId = null;
+      this.customRuleTestResult = null;
+      this.renderMain();
+    };
+    const cancelBtn1 = this.mainContainer.querySelector('#btn-cancel-custom-rule');
+    const cancelBtn2 = this.mainContainer.querySelector('#btn-cancel-custom-rule-bottom');
+    if (cancelBtn1) cancelBtn1.onclick = cancelHandler;
+    if (cancelBtn2) cancelBtn2.onclick = cancelHandler;
+
+    // Live-Test gegen Beispiel-Response
+    const testBtn = this.mainContainer.querySelector('#btn-test-custom-rule');
+    if (testBtn) {
+      testBtn.onclick = () => {
+        syncFormDraftFromDom();
+        this.customRuleTestResult = testCorrelationRuleOnSample(
+          this.customRuleForm,
+          this.customRuleForm.sampleResponse
+        );
+        this.renderMain();
+      };
+    }
+
+    // Eigene Regel speichern
+    const saveRuleBtn = this.mainContainer.querySelector('#btn-save-custom-rule');
+    if (saveRuleBtn) {
+      saveRuleBtn.onclick = async () => {
+        syncFormDraftFromDom();
+        const f = this.customRuleForm;
+        if (!f.name.trim() || !f.varName.trim()) {
+          this.showNotification('Bitte Regel-Name und Ziel-Variablenname angeben.', 'error');
+          return;
+        }
+        if (f.extractorType === 'boundary' && !f.leftBoundary) {
+          this.showNotification('Bitte mindestens eine Left Boundary (LB) angeben.', 'error');
+          return;
+        }
+        if (f.extractorType !== 'boundary' && !f.extractPath.trim()) {
+          this.showNotification('Bitte das Suchmuster / den Extraktionspfad angeben.', 'error');
+          return;
+        }
+
+        const cfg = loadCorrelationRulesConfig();
+        const sanitizedVar = f.varName.trim().replace(/[^a-zA-Z0-9_]/g, '_');
+        const ruleObj = {
+          id: this.editingCustomRuleId || `custom_${Date.now()}`,
+          vendor: f.vendor || 'custom',
+          name: f.name.trim(),
+          varName: sanitizedVar,
+          extractorType: f.extractorType,
+          leftBoundary: f.extractorType === 'boundary' ? f.leftBoundary : '',
+          rightBoundary: f.extractorType === 'boundary' ? f.rightBoundary : '',
+          extractPath: f.extractorType === 'boundary' ? '' : f.extractPath.trim(),
+          locations: f.extractorType === 'header' ? ['header'] : f.extractorType === 'cookie' ? ['cookie'] : ['body', 'url', 'header'],
+          description: f.description.trim() || 'Benutzerdefinierte Korrelations-Regel',
+          enabled: true,
+          isCustom: true
+        };
+
+        if (this.editingCustomRuleId) {
+          const idx = cfg.customRules.findIndex(r => r.id === this.editingCustomRuleId);
+          if (idx >= 0) cfg.customRules[idx] = ruleObj;
+          else cfg.customRules.unshift(ruleObj);
+        } else {
+          cfg.customRules.unshift(ruleObj);
+        }
+
+        await this.syncCorrelationRulesConfig(cfg);
+        this.isCreatingCustomRule = false;
+        this.editingCustomRuleId = null;
+        this.customRuleTestResult = null;
+        this.showNotification(`Korrelations-Regel '${ruleObj.name}' erfolgreich in Ihrer Bibliothek gespeichert.`);
+        this.render();
+      };
+    }
+
+    // 5. Einzelne Regel aktivieren / deaktivieren
+    this.mainContainer.querySelectorAll('.cb-toggle-corr-rule').forEach(cb => {
+      cb.onchange = async () => {
+        const ruleId = cb.getAttribute('data-rule-id');
+        if (!ruleId) return;
+        const enabled = !!cb.checked;
+        const cfg = loadCorrelationRulesConfig();
+        const customIdx = cfg.customRules.findIndex(r => r.id === ruleId);
+        if (customIdx >= 0) {
+          cfg.customRules[customIdx].enabled = enabled;
+        } else {
+          cfg.disabledRuleIds = (cfg.disabledRuleIds || []).filter(id => id !== ruleId);
+          if (!enabled) cfg.disabledRuleIds.push(ruleId);
+        }
+        await this.syncCorrelationRulesConfig(cfg);
+        this.renderMain();
+      };
+    });
+
+    // 6. Alle sichtbaren aktivieren / deaktivieren
+    const getFilteredRuleIds = () => {
+      const q = (this.correlationSearchQuery || '').toLowerCase().trim();
+      return this.correlationRulesList.filter(r => {
+        if (this.correlationVendorFilter !== 'all' && r.vendor !== this.correlationVendorFilter) return false;
+        if (q) {
+          const hay = `${r.name || ''} ${r.varName || ''} ${r.description || ''} ${r.leftBoundary || ''} ${r.rightBoundary || ''} ${r.extractPath || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      }).map(r => r.id);
+    };
+
+    const enableAllBtn = this.mainContainer.querySelector('#btn-enable-all-filtered-rules');
+    if (enableAllBtn) {
+      enableAllBtn.onclick = async () => {
+        const ids = new Set(getFilteredRuleIds());
+        const cfg = loadCorrelationRulesConfig();
+        cfg.disabledRuleIds = (cfg.disabledRuleIds || []).filter(id => !ids.has(id));
+        cfg.customRules = (cfg.customRules || []).map(r => ids.has(r.id) ? { ...r, enabled: true } : r);
+        await this.syncCorrelationRulesConfig(cfg);
+        this.showNotification(`${ids.size} Regel(n) aktiviert.`);
+      };
+    }
+
+    const disableAllBtn = this.mainContainer.querySelector('#btn-disable-all-filtered-rules');
+    if (disableAllBtn) {
+      disableAllBtn.onclick = async () => {
+        const ids = new Set(getFilteredRuleIds());
+        const cfg = loadCorrelationRulesConfig();
+        const disabledSet = new Set(cfg.disabledRuleIds || []);
+        for (const id of ids) disabledSet.add(id);
+        cfg.disabledRuleIds = Array.from(disabledSet);
+        cfg.customRules = (cfg.customRules || []).map(r => ids.has(r.id) ? { ...r, enabled: false } : r);
+        await this.syncCorrelationRulesConfig(cfg);
+        this.showNotification(`${ids.size} Regel(n) deaktiviert.`);
+      };
+    }
+
+    // 7. Regel kopieren / duplizieren (erstellt sofort eine bearbeitbare Kopie und öffnet den Editor)
+    const scrollEditorIntoView = () => {
+      requestAnimationFrame(() => {
+        const editorEl = this.mainContainer?.querySelector('#corr-rule-inline-editor');
+        if (editorEl) {
+          editorEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+        const nameInp = this.mainContainer?.querySelector('#input-rule-name');
+        if (nameInp) {
+          nameInp.focus();
+          nameInp.select();
+        }
+      });
+    };
+
+    this.mainContainer.querySelectorAll('.btn-clone-corr-rule').forEach(btn => {
+      btn.onclick = async () => {
+        const ruleId = btn.getAttribute('data-rule-id');
+        const rule = this.correlationRulesList.find(r => r.id === ruleId);
+        if (!rule) return;
+
+        const cfg = loadCorrelationRulesConfig();
+        const clonedRule = {
+          id: `custom_${Date.now()}`,
+          vendor: 'custom',
+          name: `${rule.name} (Kopie)`,
+          varName: `${rule.varName}_copy`,
+          extractorType: rule.extractorType || 'boundary',
+          leftBoundary: rule.leftBoundary || '',
+          rightBoundary: rule.rightBoundary || '',
+          extractPath: rule.extractPath || '',
+          locations: Array.isArray(rule.locations) ? [...rule.locations] : ['body', 'url', 'header'],
+          description: rule.description || 'Kopierte Korrelations-Regel',
+          enabled: true,
+          isCustom: true
+        };
+        cfg.customRules = [clonedRule, ...(cfg.customRules || [])];
+        await this.syncCorrelationRulesConfig(cfg);
+
+        this.isCreatingCustomRule = false;
+        this.editingCustomRuleId = clonedRule.id;
+        this.customRuleTestResult = null;
+        this.customRuleForm = {
+          name: clonedRule.name,
+          vendor: clonedRule.vendor,
+          varName: clonedRule.varName,
+          extractorType: clonedRule.extractorType,
+          leftBoundary: clonedRule.leftBoundary,
+          rightBoundary: clonedRule.rightBoundary,
+          extractPath: clonedRule.extractPath,
+          description: clonedRule.description,
+          sampleResponse: ''
+        };
+        this.showNotification(`Regel '${rule.name}' wurde als eigene Regel kopiert und zum Bearbeiten geöffnet.`);
+        this.render();
+        scrollEditorIntoView();
+      };
+    });
+
+    // 8. Regel bearbeiten (funktioniert sowohl für eigene Regeln als auch für alle Katalog-Regeln)
+    this.mainContainer.querySelectorAll('.btn-edit-corr-rule').forEach(btn => {
+      btn.onclick = () => {
+        const ruleId = btn.getAttribute('data-rule-id');
+        const rule = this.correlationRulesList.find(r => r.id === ruleId);
+        if (!rule) return;
+        this.isCreatingCustomRule = false;
+        this.editingCustomRuleId = rule.id;
+        this.customRuleTestResult = null;
+        this.customRuleForm = {
+          name: rule.name || '',
+          vendor: rule.vendor || 'custom',
+          varName: rule.varName || '',
+          extractorType: rule.extractorType || 'boundary',
+          leftBoundary: rule.leftBoundary || '',
+          rightBoundary: rule.rightBoundary || '',
+          extractPath: rule.extractPath || '',
+          description: rule.description || '',
+          sampleResponse: ''
+        };
+        this.renderMain();
+        scrollEditorIntoView();
+      };
+    });
+
+    // 9. Regel löschen (funktioniert für eigene Regeln sowie für Katalog-Regeln)
+    this.mainContainer.querySelectorAll('.btn-delete-corr-rule').forEach(btn => {
+      btn.onclick = async () => {
+        const ruleId = btn.getAttribute('data-rule-id');
+        const rule = this.correlationRulesList.find(r => r.id === ruleId);
+        if (!rule) return;
+        const cfg = loadCorrelationRulesConfig();
+        cfg.customRules = (cfg.customRules || []).filter(r => r.id !== ruleId);
+        if (!rule.isCustom) {
+          const delSet = new Set(cfg.deletedRuleIds || []);
+          delSet.add(ruleId);
+          cfg.deletedRuleIds = Array.from(delSet);
+        }
+        if (this.editingCustomRuleId === ruleId) {
+          this.editingCustomRuleId = null;
+          this.isCreatingCustomRule = false;
+        }
+        await this.syncCorrelationRulesConfig(cfg);
+        this.showNotification(`Regel '${rule.name}' wurde gelöscht.`);
+        this.render();
+      };
+    });
+
+    // 9b. Standard-Katalog wiederherstellen
+    const restoreBtn = this.mainContainer.querySelector('#btn-restore-builtin-corr-rules');
+    if (restoreBtn) {
+      restoreBtn.onclick = async () => {
+        const cfg = loadCorrelationRulesConfig();
+        cfg.deletedRuleIds = [];
+        cfg.disabledRuleIds = [];
+        // Nur echte eigene Regeln (custom_*) behalten, Überschreibungen von Standard-Regeln zurücksetzen
+        cfg.customRules = (cfg.customRules || []).filter(r => String(r.id || '').startsWith('custom_'));
+        await this.syncCorrelationRulesConfig(cfg);
+        this.showNotification('Alle Standard-Korrelationsregeln wurden auf den Auslieferungszustand zurückgesetzt.');
+        this.render();
+      };
+    }
+
+    // 10. Export / Import eigener Regeln als JSON
+    const exportBtn = this.mainContainer.querySelector('#btn-export-custom-rules');
+    if (exportBtn) {
+      exportBtn.onclick = () => {
+        const cfg = loadCorrelationRulesConfig();
+        const payload = {
+          exportedAt: new Date().toISOString(),
+          version: '2.0',
+          customRules: cfg.customRules || [],
+          disabledRuleIds: cfg.disabledRuleIds || []
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'luprunner-correlation-rules.json';
+        a.click();
+        URL.revokeObjectURL(url);
+        this.showNotification('Korrelations-Regeln erfolgreich als JSON exportiert.');
+      };
+    }
+
+    const importBtn = this.mainContainer.querySelector('#btn-import-custom-rules');
+    const importFileInp = this.mainContainer.querySelector('#input-import-custom-rules-file');
+    if (importBtn && importFileInp) {
+      importBtn.onclick = () => importFileInp.click();
+      importFileInp.onchange = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const text = await file.text();
+          const parsed = JSON.parse(text);
+          const importedRules = Array.isArray(parsed) ? parsed : (parsed.customRules || []);
+          const cfg = loadCorrelationRulesConfig();
+          const existingById = new Map((cfg.customRules || []).map(r => [r.id, r]));
+          for (const r of importedRules) {
+            if (r && r.name && r.varName) {
+              const id = r.id || `custom_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+              existingById.set(id, { ...r, id, isCustom: true, enabled: r.enabled !== false });
+            }
+          }
+          cfg.customRules = Array.from(existingById.values());
+          await this.syncCorrelationRulesConfig(cfg);
+          this.showNotification(`${importedRules.length} eigene Regel(n) erfolgreich importiert.`);
+          this.render();
+        } catch (err) {
+          this.showNotification(`Import fehlgeschlagen: ${err.message}`, 'error');
+        }
+      };
+    }
+  }
+
+  async syncCorrelationRulesConfig(cfg) {
+    saveCorrelationRulesConfig(cfg);
+    this.correlationRulesList = getAllCorrelationRules();
+    await this.persistSettings({
+      correlationRulesConfig: cfg,
+      correlationRulesSettings: cfg
+    });
   }
 
   async persistSettings(newSettings) {

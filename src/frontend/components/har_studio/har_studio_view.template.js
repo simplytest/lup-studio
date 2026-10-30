@@ -55,6 +55,11 @@ export function renderHarStudioTemplate({
             <span class="font-bold text-sm tone-primary-fg mr-1">${selectedCount}</span> / ${totalRequests} aktiv
           </span>
 
+          <button id="btn-open-in-flow-studio" class="btn btn-secondary btn-sm shrink-0 flex items-center gap-1.5 tone-primary-fg" title="Gefilterte Requests direkt als interaktiven Flow in Flow Studio öffnen">
+            <i data-lucide="workflow" class="w-3.5 h-3.5 text-teal-400"></i>
+            <span>In Flow Studio öffnen</span>
+          </button>
+
           <button id="btn-open-generate-dialog" class="btn btn-primary btn-sm shrink-0 shadow flex items-center gap-1.5 ${isGenerating ? 'opacity-50 pointer-events-none' : ''}">
             <i data-lucide="${isGenerating ? 'loader-2' : 'sparkles'}" class="w-3.5 h-3.5 ${isGenerating ? 'animate-spin' : ''}"></i>
             <span>${activeEditingTargetScript ? 'Skript aktualisieren...' : 'Skript generieren...'}</span>
@@ -183,6 +188,17 @@ export function renderGenerateModalTemplate({
                     ${hasEvents ? '<span class="badge badge-emerald text-[9px]">Events bereit</span>' : '<span class="badge badge-slate text-[9px]">Keine Events erfasst</span>'}
                   </div>
                   <div class="text-[10px] text-[var(--text-muted)] mt-0.5">Erzeugt Playwright-basiertes k6 Browser-Skript (.browser.js) aus DOM-Events.</div>
+                </div>
+              </label>
+
+              <label class="flex items-center space-x-3 p-2.5 rounded-lg border ${targetEngine === 'flow' ? 'tone-primary-bg tone-primary-bd' : 'bg-[var(--bg-subtle)] border-[var(--border-color)]'} cursor-pointer hover-tone-primary-bd transition">
+                <input type="radio" name="target_engine" value="flow" ${targetEngine === 'flow' ? 'checked' : ''} class="tone-primary-fg focus:ring-0">
+                <div class="flex-1">
+                  <div class="font-bold text-[var(--text-main)] flex items-center gap-1.5">
+                    <span>🔀 Visual Postman Flow (.flow.json)</span>
+                    <span class="badge badge-teal text-[9px]">Flow Studio</span>
+                  </div>
+                  <div class="text-[10px] text-[var(--text-muted)] mt-0.5">Erzeugt einen modularen, interaktiven Canvas-Flow mit Transaktionen, Wires und Checks.</div>
                 </div>
               </label>
             </div>

@@ -110,7 +110,20 @@ export class RecorderView {
       ];
     }
     const installed = this.browsers.filter(b => b.installed);
-    this.selectedBrowserId = installed.length > 0 ? installed[0].id : 'chrome';
+    let pref = 'auto';
+    try {
+      const raw = localStorage.getItem('luprunner_settings');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed.preferredBrowserId) pref = parsed.preferredBrowserId;
+      }
+    } catch (_) {}
+
+    if (pref && pref !== 'auto' && installed.some(b => b.id === pref)) {
+      this.selectedBrowserId = pref;
+    } else {
+      this.selectedBrowserId = installed.length > 0 ? installed[0].id : 'chrome';
+    }
 
     // 2. Zuletzt genutzte URLs (LRU aus DB) laden
     await this.loadRecentUrls();
@@ -271,9 +284,14 @@ export class RecorderView {
       });
     }
 
-    // 4. Start & Stop Buttons
+    // 4. Start & Stop Buttons & Recording-to-Flow Wizard
     this.container.querySelector('#btn-recorder-start-main')?.addEventListener('click', () => this.startRecording());
     this.container.querySelector('#btn-recorder-stop-view')?.addEventListener('click', () => this.stopRecording());
+    this.container.querySelector('#btn-open-recording-wizard')?.addEventListener('click', () => {
+      if (window.openRecordingWizard) {
+        window.openRecordingWizard(this.activeProject, null);
+      }
+    });
 
     // 5. Neuer Aufnahme-Button (Reset)
     this.container.querySelector('#btn-rec-new-recording')?.addEventListener('click', () => {

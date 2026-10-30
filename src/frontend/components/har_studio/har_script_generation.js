@@ -470,13 +470,41 @@ ${tokenDefinitions.length > 0 ? '  // Dynamische Token-Variablen aus Extraktions
         const vName = t.varName;
         const scope = (r.scope || '').toLowerCase();
         if (scope.includes('header') || r.extractorType === 'header') {
-          const hName = (r.scope || '').replace(/^Header:\s*/i, '').trim() || 'Authorization';
+          const hName = r.extractPath || (r.scope || '').replace(/^Header:\s*/i, '').trim() || 'Authorization';
           code += `${reqIndent}// 🔑 Extrahiere Token aus Header: ${hName}\n`;
           code += `${reqIndent}${vName} = response.headers['${hName}'] || response.headers['${hName.toLowerCase()}'] || '';\n`;
         } else if (scope.includes('cookie') || r.extractorType === 'cookie') {
-          const cName = (r.scope || '').replace(/^Cookie:\s*/i, '').trim() || 'session';
+          const cName = r.extractPath || (r.scope || '').replace(/^Cookie:\s*/i, '').trim() || 'session';
           code += `${reqIndent}// 🔑 Extrahiere Token aus Cookie: ${cName}\n`;
           code += `${reqIndent}${vName} = (response.cookies['${cName}'] && response.cookies['${cName}'][0]) ? response.cookies['${cName}'][0].value : '';\n`;
+        } else if (r.extractorType === 'boundary' && r.leftBoundary) {
+          const safeLb = JSON.stringify(r.leftBoundary);
+          const safeRb = JSON.stringify(r.rightBoundary || '"');
+          code += `${reqIndent}// 🔑 Extrahiere Boundary-Token (LoadRunner LB/RB): ${vName}\n`;
+          code += `${reqIndent}{\n`;
+          code += `${reqIndent}  const _body = response.body || '';\n`;
+          code += `${reqIndent}  const _lb = ${safeLb};\n`;
+          code += `${reqIndent}  const _rb = ${safeRb};\n`;
+          code += `${reqIndent}  const _s = _body.indexOf(_lb);\n`;
+          code += `${reqIndent}  if (_s !== -1) {\n`;
+          code += `${reqIndent}    const _from = _s + _lb.length;\n`;
+          code += `${reqIndent}    const _e = _rb ? _body.indexOf(_rb, _from) : _body.length;\n`;
+          code += `${reqIndent}    if (_e !== -1) ${vName} = _body.slice(_from, _e);\n`;
+          code += `${reqIndent}  }\n`;
+          code += `${reqIndent}}\n`;
+        } else if (r.extractorType === 'html_input') {
+          const fName = escapeCodeString(r.extractPath || vName);
+          code += `${reqIndent}// 🔑 Extrahiere HTML Hidden Input: ${fName}\n`;
+          code += `${reqIndent}{\n`;
+          code += `${reqIndent}  const _m = (response.body || '').match(new RegExp('name=["\\']${fName}["\\'][^>]*value=["\\']([^"\\']+)["\\']', 'i'));\n`;
+          code += `${reqIndent}  if (_m) ${vName} = _m[1];\n`;
+          code += `${reqIndent}}\n`;
+        } else if (r.extractorType === 'regex' && r.extractPath) {
+          code += `${reqIndent}// 🔑 Extrahiere RegExp-Token: ${vName}\n`;
+          code += `${reqIndent}{\n`;
+          code += `${reqIndent}  const _m = (response.body || '').match(new RegExp(${JSON.stringify(r.extractPath)}));\n`;
+          code += `${reqIndent}  if (_m) ${vName} = _m[1] || _m[0];\n`;
+          code += `${reqIndent}}\n`;
         } else if (r.extractorType === 'json_body' || r.extractPath) {
           const path = r.extractPath || vName;
           code += `${reqIndent}// 🔑 Extrahiere JSON-Token: ${path}\n`;

@@ -42,6 +42,57 @@ class RecordingSessionManager:
     _is_stopping: bool = False
 
     @classmethod
+    def resolve_chromium_binary(cls, preferred_browser_id: str = "chrome") -> Optional[str]:
+        """
+        Ermittelt das ausführbare Binary eines Chromium-kompatiblen Browsers
+        (Google Chrome, Vivaldi, Brave, Microsoft Edge, Chromium).
+        Nutzt bevorzugt den vom Benutzer gewählten Browser und fällt automatisch
+        auf andere installierte Chromium-Browser (z. B. Vivaldi) zurück, falls Chrome fehlt.
+        """
+        mac_candidates = {
+            "chrome": [
+                "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+                os.path.expanduser("~/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
+            ],
+            "vivaldi": [
+                "/Applications/Vivaldi.app/Contents/MacOS/Vivaldi",
+                os.path.expanduser("~/Applications/Vivaldi.app/Contents/MacOS/Vivaldi"),
+            ],
+            "brave": [
+                "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
+                os.path.expanduser("~/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"),
+            ],
+            "edge": [
+                "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
+                os.path.expanduser("~/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"),
+            ],
+            "chromium": [
+                "/Applications/Chromium.app/Contents/MacOS/Chromium",
+                os.path.expanduser("~/Applications/Chromium.app/Contents/MacOS/Chromium"),
+            ],
+        }
+        cli_candidates = {
+            "chrome": ["google-chrome", "google-chrome-stable"],
+            "vivaldi": ["vivaldi", "vivaldi-stable"],
+            "brave": ["brave-browser", "brave"],
+            "edge": ["microsoft-edge", "microsoft-edge-stable"],
+            "chromium": ["chromium", "chromium-browser"],
+        }
+
+        pref = (preferred_browser_id or "chrome").lower()
+        search_order = [pref] + [k for k in ["chrome", "vivaldi", "brave", "edge", "chromium"] if k != pref]
+
+        for bid in search_order:
+            for path in mac_candidates.get(bid, []):
+                if os.path.exists(path):
+                    return path
+            for cmd in cli_candidates.get(bid, []):
+                found = shutil.which(cmd)
+                if found and os.path.exists(found):
+                    return found
+        return None
+
+    @classmethod
     def start_session(
         cls,
         url: str,
@@ -74,15 +125,13 @@ class RecordingSessionManager:
         current_dir = Path(__file__).parent
         hud_path = os.path.realpath(current_dir / "lup_hud.js")
 
-        # Chrome-Pfad ermitteln
-        chrome_bin = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-        if not os.path.exists(chrome_bin):
-            chrome_bin = shutil.which("google-chrome") or shutil.which("chromium")
+        # Chromium-kompatiblen Browser-Pfad ermitteln (Chrome, Vivaldi, Brave, Edge, Chromium)
+        chrome_bin = cls.resolve_chromium_binary(browser_id)
 
         if not chrome_bin or not os.path.exists(chrome_bin):
             return {
                 "success": False,
-                "error": "Google Chrome oder Chromium wurde auf dem System nicht gefunden."
+                "error": "Kein Chromium-kompatibler Browser (Google Chrome, Vivaldi, Brave, Edge oder Chromium) auf dem System gefunden."
             }
 
         # =============================================================
@@ -613,3 +662,43 @@ class RecordingSessionManager:
         cls._last_stopped_time = time.time()
         cls._is_stopping = False
         return result
+
+    @classmethod
+    def replay_events_with_recording(
+        cls,
+        url: str,
+        events: List[Dict[str, Any]],
+        domain_filters: Optional[List[str]] = None,
+        script_name: str = "replay_flow.har",
+        step_delay_sec: float = 0.8,
+        browser_id: str = "chrome"
+    ) -> Dict[str, Any]:
+        """
+        Startet eine automatisierte Event-Driven Browser-Sitzung (CDP), spielt alle übergebenen
+        DOM-/Browser-Events der Primär-Aufnahme ab und zeichnet dabei vollautomatisch eine zweite
+        HAR-Datei (Replay-HAR) auf.
+        """
+        start_res = cls.start_session(
+            url=url,
+            browser_id=browser_id or "chrome",
+            recording_engine="cdp",
+            domain_filters=domain_filters or [],
+            capture_browser_events=True,
+            script_name=script_name
+        )
+        if not start_res.get("success"):
+            return start_res
+
+        execution_log: List[Dict[str, Any]] = []
+        try:
+            session = cls._active_session
+            if session and session.get("cdp_recorder"):
+                cdp: CDPRecorder = session["cdp_recorder"]
+                execution_log = cdp.execute_replay_actions(events or [], step_delay_sec=step_delay_sec)
+        except Exception as e:
+            print(f"⚠️ [LuP Replay Recorder] Fehler beim Abspielen der Events: {e}")
+
+        stopped = cls.stop_session() or {}
+        stopped["success"] = True
+        stopped["execution_log"] = execution_log
+        return stopped

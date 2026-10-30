@@ -167,6 +167,16 @@ export const explorerEventsMixin = {
       };
     }
 
+    const optRecordingWizard = this.container.querySelector('#opt-recording-wizard');
+    if (optRecordingWizard) {
+      optRecordingWizard.onclick = () => {
+        addDropdown.classList.add('hidden');
+        if (window.openRecordingWizard && this.activeProject) {
+          window.openRecordingWizard(this.activeProject, null);
+        }
+      };
+    }
+
     // Speichern Button in Toolbar
     const saveBtn = this.container.querySelector('#btn-save-project');
     if (saveBtn) {
@@ -191,6 +201,16 @@ export const explorerEventsMixin = {
     const syncBtn = this.container.querySelector('#btn-sync-project');
     if (syncBtn && this.activeProject) {
       syncBtn.onclick = () => this.syncActiveProject();
+    }
+
+    // Follow in Tree Schnellschalter in Toolbar
+    const followTreeBtn = this.container.querySelector('#btn-toggle-follow-in-tree');
+    if (followTreeBtn) {
+      followTreeBtn.onclick = () => {
+        if (typeof this.toggleFollowInTree === 'function') {
+          this.toggleFollowInTree();
+        }
+      };
     }
 
     // Projekt editieren / umbenennen
@@ -228,14 +248,22 @@ export const explorerEventsMixin = {
     // Ordner Auswählen (Klick wechselt, erneuter Klick springt zurück zu 'Skripte' / Root)
     this.container.querySelectorAll('.folder-header').forEach(header => {
       header.onclick = (e) => {
-        if (e.target.closest('.btn-toggle-folder') || e.target.closest('.btn-add-script-to-folder') || e.target.closest('.btn-record-in-folder') || e.target.closest('.btn-import-har-to-folder')) return;
+        if (e.target.closest('.btn-toggle-folder') || e.target.closest('.btn-add-script-to-folder') || e.target.closest('.btn-add-flow-to-project') || e.target.closest('.btn-record-in-folder') || e.target.closest('.btn-import-har-to-folder')) return;
         const fId = header.getAttribute('data-folder-id');
-        if (fId === 'root') {
-          this.activeFolderId = null;
+        if (fId === 'root' || fId === 'flows') {
+          this.activeFolderId = (this.activeFolderId === fId) ? null : fId;
         } else {
           this.activeFolderId = (this.activeFolderId === fId) ? null : fId;
         }
         this.render();
+      };
+    });
+
+    // Flow im Projekt erstellen (+) Icon im Flows-Header
+    this.container.querySelectorAll('.btn-add-flow-to-project').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        this.newItemModal.open('flow', this.activeProject.id, null);
       };
     });
 
@@ -244,7 +272,7 @@ export const explorerEventsMixin = {
       btn.onclick = (e) => {
         e.stopPropagation();
         const fId = btn.getAttribute('data-folder-id');
-        const targetFolder = (fId === 'root') ? null : fId;
+        const targetFolder = (fId === 'root' || fId === 'flows') ? null : fId;
         this.newItemModal.open('script', this.activeProject.id, targetFolder, this.activeProject.engine_type);
       };
     });
@@ -291,6 +319,37 @@ export const explorerEventsMixin = {
         if (script && window.openHarStudio) {
           window.openHarStudio(this.activeProject, script);
           this.render();
+        }
+      };
+    });
+
+    // Flow Studio direkt öffnen (auf .flow.json Script Items)
+    this.container.querySelectorAll('.btn-open-flow-studio').forEach(badge => {
+      badge.onclick = (e) => {
+        e.stopPropagation();
+        const sId = badge.getAttribute('data-script-id');
+        this.activeScriptId = sId;
+        this.activeCompanionFile = null;
+        const script = (this.activeProject?.scripts || []).find(s => s.id === sId);
+        if (script && window.openFlowStudio) {
+          window.openFlowStudio(this.activeProject, script);
+          this.render();
+        }
+      };
+    });
+
+    // HAR direkt in Flow Studio konvertieren und öffnen
+    this.container.querySelectorAll('.btn-convert-har-to-flow').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const sId = btn.getAttribute('data-script-id');
+        const script = (this.activeProject?.scripts || []).find(s => s.id === sId);
+        if (script) {
+          if (window.openFlowFromHar) {
+            window.openFlowFromHar(this.activeProject, script);
+          } else if (window.app?.openFlowFromHar) {
+            window.app.openFlowFromHar(this.activeProject, script);
+          }
         }
       };
     });
@@ -349,12 +408,12 @@ export const explorerEventsMixin = {
       };
     });
 
-    // Skripte anklicken öffnet das Skript (oder HAR Studio bei .har, oder toggelt Mehrfachauswahl bei Cmd/Ctrl/Shift)
+    // Skripte: Einfachklick selektiert nur (öffnet KEINEN Editor). Doppelklick öffnet im Editorbereich.
     this.container.querySelectorAll('.script-item').forEach(item => {
+      // 1. Einfachklick: Nur Selektion / Eigenschaften anzeigen
       item.onclick = (e) => {
-        if (e.target.closest('.badge-har') || e.target.closest('.btn-open-har-studio') || e.target.closest('.btn-script-run-dot') || e.target.closest('.btn-check-script')) return;
+        if (e.target.closest('.badge-har') || e.target.closest('.btn-convert-har-to-flow') || e.target.closest('.btn-open-har-studio') || e.target.closest('.btn-open-flow-studio') || e.target.closest('.btn-script-run-dot') || e.target.closest('.btn-check-script')) return;
         const sId = item.getAttribute('data-script-id');
-        const isHar = item.getAttribute('data-is-har') === 'true';
 
         if (e.ctrlKey || e.metaKey || e.shiftKey) {
           if (this.selectedScriptIds.has(sId)) {
@@ -366,18 +425,14 @@ export const explorerEventsMixin = {
           return;
         }
 
-        if (isHar) {
-          const script = (this.activeProject?.scripts || []).find(s => s.id === sId);
-          if (script && window.openHarStudio) {
-            this.activeScriptId = sId;
-            this.activeCompanionFile = null;
-            window.openHarStudio(this.activeProject, script);
-            this.render();
-            return;
-          }
-        }
-
         this.selectScript(sId);
+      };
+
+      // 2. Doppelklick: Datei im Editor / Flow Studio / HAR Studio öffnen
+      item.ondblclick = (e) => {
+        if (e.target.closest('.badge-har') || e.target.closest('.btn-convert-har-to-flow') || e.target.closest('.btn-open-har-studio') || e.target.closest('.btn-open-flow-studio') || e.target.closest('.btn-script-run-dot') || e.target.closest('.btn-check-script')) return;
+        const sId = item.getAttribute('data-script-id');
+        this.openScript(sId);
       };
     });
 
@@ -459,12 +514,14 @@ export const explorerEventsMixin = {
         const txtDesc = this.container.querySelector('#prop-description');
         const inpTags = this.container.querySelector('#prop-tags');
         const inpTicket = this.container.querySelector('#prop-ticket-url');
+        const selSourceHar = this.container.querySelector('#prop-source-har-id');
 
         const displayName = inpDisplay ? inpDisplay.value.trim() : script.name;
         const description = txtDesc ? txtDesc.value.trim() : '';
         const rawTags = inpTags ? inpTags.value : '';
         const tags = rawTags.split(',').map(t => t.trim()).filter(Boolean);
         const ticketUrl = inpTicket ? inpTicket.value.trim() : '';
+        const selectedHarId = selSourceHar ? selSourceHar.value : null;
 
         let opts = {};
         try {
@@ -483,6 +540,38 @@ export const explorerEventsMixin = {
           opts.references.ticket_url = ticketUrl;
         } else {
           delete opts.references.ticket_url;
+        }
+
+        if (selSourceHar) {
+          if (selectedHarId) {
+            const targetHar = (this.activeProject.scripts || []).find(s => String(s.id) === String(selectedHarId));
+            if (targetHar) {
+              opts.source_har_id = String(targetHar.id);
+              opts.source_har_file = targetHar.name;
+              opts.source_reference = {
+                source_har_id: String(targetHar.id),
+                source_har_file: targetHar.name
+              };
+              if (opts.har_recipe && typeof opts.har_recipe === 'object') {
+                opts.har_recipe.source_har_id = String(targetHar.id);
+                opts.har_recipe.source_har_file = targetHar.name;
+              } else {
+                opts.har_recipe = {
+                  source_har_id: String(targetHar.id),
+                  source_har_file: targetHar.name,
+                  target_script_name: script.name
+                };
+              }
+            }
+          } else {
+            delete opts.source_har_id;
+            delete opts.source_har_file;
+            delete opts.source_reference;
+            if (opts.har_recipe && typeof opts.har_recipe === 'object') {
+              delete opts.har_recipe.source_har_id;
+              delete opts.har_recipe.source_har_file;
+            }
+          }
         }
 
         const token = localStorage.getItem('luprunner_token');

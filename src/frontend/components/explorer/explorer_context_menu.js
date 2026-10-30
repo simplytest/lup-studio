@@ -11,6 +11,63 @@ export const explorerContextMenuMixin = {
         if (!script) return;
 
         const isHar = (script.name || '').toLowerCase().endsWith('.har');
+        const isFlow = (script.name || '').toLowerCase().endsWith('.flow.json') || (script.name || '').toLowerCase().endsWith('.flow');
+
+        // Flow Datei Kontextmenü
+        if (isFlow) {
+          const flowMenuItems = [
+            {
+              label: 'Im Flow Studio öffnen...',
+              icon: 'workflow',
+              action: () => {
+                if (window.openFlowStudio) {
+                  window.openFlowStudio(this.activeProject, script);
+                }
+              }
+            },
+            {
+              label: 'Im Code-Editor öffnen (Roh-JSON)...',
+              icon: 'file-json',
+              action: () => this.openScript(script.id, true)
+            },
+            {
+              label: 'Flow speichern unter...',
+              icon: 'copy',
+              shortcut: 'Cmd+Shift+S',
+              action: () => this.promptSaveAs(script)
+            },
+            { separator: true },
+            {
+              label: 'In Ordner verschieben...',
+              icon: 'folder-symlink',
+              action: () => this.promptMoveScript(script)
+            },
+            {
+              label: 'Umbenennen...',
+              icon: 'edit-2',
+              action: () => this.renameScript(script)
+            },
+            {
+              label: 'Duplizieren',
+              icon: 'copy',
+              action: () => this.duplicateScript(script)
+            },
+            {
+              label: 'Im Datei-Manager anzeigen (Reveal in Finder)',
+              icon: 'folder-open',
+              action: () => this.revealInExplorer({ scriptId: script.id })
+            },
+            { separator: true },
+            {
+              label: 'Löschen',
+              icon: 'trash-2',
+              danger: true,
+              action: () => this.deleteScript(script)
+            }
+          ];
+          this.contextMenu.open(e.clientX, e.clientY, flowMenuItems);
+          return;
+        }
 
         // HAR Datei Kontextmenü
         if (isHar) {
@@ -25,9 +82,18 @@ export const explorerContextMenuMixin = {
               }
             },
             {
+              label: 'In Flow transpilieren (Flow Studio)...',
+              icon: 'workflow',
+              action: () => {
+                if (window.app?.openFlowFromHar) {
+                  window.app.openFlowFromHar(this.activeProject, script);
+                }
+              }
+            },
+            {
               label: 'Im Code-Editor öffnen (Roh-JSON)...',
               icon: 'file-json',
-              action: () => this.selectScript(script.id)
+              action: () => this.openScript(script.id, true)
             },
             {
               label: 'HAR speichern unter...',
@@ -123,14 +189,14 @@ export const explorerContextMenuMixin = {
           {
             label: 'Öffnen',
             icon: 'file-text',
-            action: () => this.selectScript(script.id)
+            action: () => this.openScript(script.id)
           },
           {
             label: 'Speichern',
             icon: 'save',
             shortcut: 'Cmd+S',
             action: () => {
-              this.selectScript(script.id);
+              this.openScript(script.id);
               if (this.onSaveRequest) this.onSaveRequest();
             }
           },
@@ -222,6 +288,11 @@ export const explorerContextMenuMixin = {
               label: "Neues Skript in 'Skripte'...",
               icon: 'file-plus',
               action: () => this.newItemModal.open('script', this.activeProject.id, null, this.activeProject.engine_type)
+            },
+            {
+              label: 'Neuer Flow (.flow.json)...',
+              icon: 'workflow',
+              action: () => this.newItemModal.open('flow', this.activeProject.id, null)
             },
             {
               label: 'Neuer Ordner...',
@@ -334,6 +405,11 @@ export const explorerContextMenuMixin = {
             label: 'Neues Skript in Ordner...',
             icon: 'file-plus',
             action: () => this.newItemModal.open('script', this.activeProject.id, folder.id, this.activeProject.engine_type)
+          },
+          {
+            label: 'Neuer Flow (.flow.json)...',
+            icon: 'workflow',
+            action: () => this.newItemModal.open('flow', this.activeProject.id, folder.id)
           },
           {
             label: 'Neuer Unterordner...',

@@ -204,6 +204,16 @@ export const appHarMixin = {
     this.tabBar.openRecorderTab(proj, folderId);
   },
 
+  openRecordingWizard(project = null, script = null) {
+    const proj = project || this.activeProject;
+    if (!proj) {
+      alert('Bitte zuerst ein Projekt im Explorer auswählen.');
+      return;
+    }
+    this.activeProject = proj;
+    this.tabBar.openRecordingWizardTab(proj, script);
+  },
+
   async handleRecorderScriptCreated(newScriptData) {
     if (!this.activeProject) return;
     const token = localStorage.getItem('luprunner_token');

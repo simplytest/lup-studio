@@ -13,39 +13,59 @@ export function renderTabBarTemplate({
 }) {
   const hasActiveTab = !!activeTab;
   const isRecorderTab = activeTab?.type === 'recorder';
+  const isSettingsTab = activeTab?.type === 'settings';
 
   const tabsHtml = tabs.map(tab => {
+    const isSettings = tab.type === 'settings';
     const isRecorder = tab.type === 'recorder';
+    const isWizard = tab.type === 'recording_wizard';
     const isFile = tab.type === 'file';
     const isDiff = tab.type === 'diff';
     const safeName = escapeHtml(tab.name || '');
-    const safeTitle = isRecorder 
-      ? 'User Flow Recorder (Browser-Aufzeichnung)' 
-      : isDiff 
-        ? `${safeName} (Git Versionsvergleich)`
-        : isFile 
-          ? `${safeName} (Testrun-Datei, schreibgeschützt)` 
-          : safeName;
+    const safeTitle = isSettings
+      ? 'Globale Einstellungen & Benutzerverwaltung'
+      : isWizard
+        ? '6-Stufen Recording-to-Flow Wizard (Dual-HAR & Korrelation)'
+        : isRecorder 
+          ? 'User Flow Recorder (Browser-Aufzeichnung)' 
+          : isDiff 
+            ? `${safeName} (Git Versionsvergleich)`
+            : isFile 
+              ? `${safeName} (Testrun-Datei, schreibgeschützt)` 
+              : safeName;
+    const isFlow = tab.type === 'flow_studio' || (tab.name || '').endsWith('.flow.json') || (tab.name || '').endsWith('.flow');
     const isJmx = (tab.name || '').endsWith('.jmx');
     const isEventDriven = (tab.name || '').includes('.events.') || (tab.name || '').endsWith('.events.js');
     const isBrowser = (tab.name || '').endsWith('.browser.js');
 
-    const iconName = tab.type === 'har_studio'
-      ? 'sliders'
-      : (isRecorder ? 'video' : isDiff ? 'git-compare' : isFile ? 'file-text' : (isJmx ? 'feather' : isEventDriven ? 'activity' : isBrowser ? 'globe' : 'zap'));
-    const iconClass = isRecorder
-      ? 'tone-danger-fg'
-      : isDiff
-        ? 'tone-warning-fg'
-        : isFile
-          ? (tab.active ? 'tone-success-fg' : 'tone-neutral-fg')
-          : isJmx
-            ? (tab.active ? 'tone-warning-fg font-bold' : 'tone-warning-fg')
-            : isEventDriven
-              ? (tab.active ? 'tone-accent-fg font-bold' : 'tone-accent-fg')
-              : isBrowser
-                ? (tab.active ? 'tone-info-fg font-bold' : 'tone-info-fg')
-                : (tab.active ? 'tone-success-fg font-bold' : 'tone-success-fg');
+    const iconName = isSettings
+      ? 'settings'
+      : isWizard
+        ? 'wand-2'
+        : (isFlow
+          ? 'workflow'
+          : (tab.type === 'har_studio'
+            ? 'sliders'
+            : (isRecorder ? 'video' : isDiff ? 'git-compare' : isFile ? 'file-text' : (isJmx ? 'feather' : isEventDriven ? 'activity' : isBrowser ? 'globe' : 'zap'))));
+    const iconClass = isSettings
+      ? (tab.active ? 'tone-info-fg font-bold' : 'tone-info-fg')
+      : isWizard
+        ? (tab.active ? 'tone-accent-fg font-bold' : 'tone-accent-fg')
+        : (isFlow
+        ? (tab.active ? 'text-teal-400 font-bold' : 'text-teal-400')
+        : (isRecorder
+          ? 'tone-danger-fg'
+          : isDiff
+            ? 'tone-warning-fg'
+            : isFile
+              ? (tab.active ? 'tone-success-fg' : 'tone-neutral-fg')
+              : isJmx
+                ? (tab.active ? 'tone-warning-fg font-bold' : 'tone-warning-fg')
+                : isEventDriven
+                  ? (tab.active ? 'tone-accent-fg font-bold' : 'tone-accent-fg')
+                  : isBrowser
+                    ? (tab.active ? 'tone-info-fg font-bold' : 'tone-info-fg')
+                    : (tab.active ? 'tone-success-fg font-bold' : 'tone-success-fg')));
 
     return `
       <div class="tab editor-tab ${isRecorder ? 'editor-tab-recorder' : ''} ${tab.active ? 'is-active' : ''} group" 
@@ -95,19 +115,19 @@ export function renderTabBarTemplate({
           <div class="h-3.5 w-px bg-[#27272a] mx-0.5"></div>
 
           <!-- RUN (GRÜN) -->
-          <button id="btn-debug-run" class="btn btn-icon btn-debug-run ${hasActiveTab && !isRecorderTab ? '' : 'opacity-30 pointer-events-none'}" title="Ausführen / 1-VU Probelauf (F5)">
+          <button id="btn-debug-run" class="btn btn-icon btn-debug-run ${hasActiveTab && !isRecorderTab && !isSettingsTab ? '' : 'opacity-30 pointer-events-none'}" title="Ausführen / 1-VU Probelauf (F5)">
             <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
           </button>
           <!-- PAUSE (GELB / AMBER) -->
-          <button id="btn-debug-pause" class="btn btn-icon btn-debug-pause ${hasActiveTab && !isRecorderTab ? '' : 'opacity-30 pointer-events-none'}" title="Pausieren (F6)">
+          <button id="btn-debug-pause" class="btn btn-icon btn-debug-pause ${hasActiveTab && !isRecorderTab && !isSettingsTab ? '' : 'opacity-30 pointer-events-none'}" title="Pausieren (F6)">
             <i data-lucide="pause" class="w-3.5 h-3.5 fill-current"></i>
           </button>
           <!-- STEP OVER (BLAU / SKY) -->
-          <button id="btn-debug-step" class="btn btn-icon btn-debug-step ${hasActiveTab && !isRecorderTab ? '' : 'opacity-30 pointer-events-none'}" title="Einzelschritt (Step Over / F10)">
+          <button id="btn-debug-step" class="btn btn-icon btn-debug-step ${hasActiveTab && !isRecorderTab && !isSettingsTab ? '' : 'opacity-30 pointer-events-none'}" title="Einzelschritt (Step Over / F10)">
             <i data-lucide="step-forward" class="w-3.5 h-3.5"></i>
           </button>
           <!-- STOP (ROT) -->
-          <button id="btn-debug-stop" class="btn btn-icon btn-debug-stop ${hasActiveTab && !isRecorderTab ? '' : 'opacity-30 pointer-events-none'}" title="Stoppen / Abbrechen (Shift+F5)">
+          <button id="btn-debug-stop" class="btn btn-icon btn-debug-stop ${hasActiveTab && !isRecorderTab && !isSettingsTab ? '' : 'opacity-30 pointer-events-none'}" title="Stoppen / Abbrechen (Shift+F5)">
             <i data-lucide="square" class="w-3.5 h-3.5 fill-current"></i>
           </button>
         </div>

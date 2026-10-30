@@ -177,3 +177,63 @@ def get_project_testrun_statuses(
 
     statuses = ExecutionService.get_all_testrun_statuses(project_disk_path)
     return {"statuses": statuses}
+
+
+class StepExecutionRequest(BaseModel):
+    method: str = "GET"
+    url: str
+    headers: Optional[dict] = None
+    body: Optional[str] = None
+    timeout_ms: int = 15000
+
+
+@router.post("/execute-step")
+def execute_single_step(
+    req: StepExecutionRequest,
+    current_user: UserResponse = Depends(get_current_user),
+):
+    """Führt einen einzelnen HTTP-Request isoliert aus (für Einzelschritt- & Bis-hierhin-Ausführung im Flow Studio)."""
+    import time
+    import requests
+    import urllib3
+    urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+
+    headers = dict(req.headers or {})
+    headers.pop("host", None)
+    headers.pop("Host", None)
+    headers.pop("content-length", None)
+    headers.pop("Content-Length", None)
+
+    t0 = time.time()
+    try:
+        data = req.body.encode("utf-8") if req.body is not None else None
+        res = requests.request(
+            method=req.method.upper(),
+            url=req.url,
+            headers=headers,
+            data=data,
+            timeout=max(1.0, req.timeout_ms / 1000.0),
+            allow_redirects=True,
+            verify=False
+        )
+        duration_ms = int((time.time() - t0) * 1000)
+        return {
+            "status_code": res.status_code,
+            "status_text": res.reason,
+            "headers": dict(res.headers),
+            "body": res.text[:50000],
+            "duration_ms": duration_ms,
+            "url": res.url,
+            "error": None
+        }
+    except Exception as e:
+        duration_ms = int((time.time() - t0) * 1000)
+        return {
+            "status_code": 0,
+            "status_text": "Request Error",
+            "headers": {},
+            "body": str(e),
+            "duration_ms": duration_ms,
+            "url": req.url,
+            "error": str(e)
+        }

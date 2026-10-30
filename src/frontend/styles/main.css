@@ -529,6 +529,11 @@ html.light .git-path-display {
   color: #a5b4fc;
   border-color: rgba(99, 102, 241, 0.4);
 }
+.badge-teal {
+  background-color: rgba(20, 184, 166, 0.2);
+  color: #2dd4bf;
+  border-color: rgba(20, 184, 166, 0.4);
+}
 .badge-emerald, .badge.is-success {
   background-color: var(--color-success-bg);
   color: var(--color-success-fg);
@@ -1280,6 +1285,11 @@ html.light .badge-indigo {
   color: #3730a3 !important;
   border-color: #c7d2fe !important;
 }
+html.light .badge-teal {
+  background-color: #ccfbf1 !important;
+  color: #0f766e !important;
+  border-color: #99f6e4 !important;
+}
 html.light .badge-emerald {
   background-color: #d1fae5 !important;
   color: #065f46 !important;
@@ -1929,46 +1939,168 @@ html.light [data-node-category="code"] {
   transform: rotate(-90deg);
 }
 
-.flow-palette-pill {
+/* ==========================================================================
+   n8n-Style Tool Palette / Sidebar
+   ========================================================================== */
+
+.flow-palette-item {
   display: flex;
   align-items: center;
-  height: 24px;
-  position: relative;
-  border-radius: 4px;
-  border: 1px solid var(--pill-border);
-  background-color: var(--pill-bg);
-  color: var(--pill-text);
-  cursor: pointer;
+  gap: 9px;
+  padding: 5px 7px;
+  margin-bottom: 2px;
+  border-radius: 7px;
+  background-color: transparent !important;
+  border: 1px solid transparent !important;
+  cursor: grab;
   user-select: none;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
-  transition: transform 0.1s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: all 0.15s ease;
+  box-shadow: none !important;
+  height: auto !important;
 }
-.flow-palette-pill:hover {
-  transform: translateY(-1px);
-  border-color: var(--pill-border-hover);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+
+.flow-palette-item:hover {
+  background-color: rgba(255, 255, 255, 0.05) !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  transform: translateX(2px);
 }
-.flow-palette-icon-box {
-  width: 24px;
-  height: 24px;
+
+html.light .flow-palette-item:hover {
+  background-color: rgba(0, 0, 0, 0.04) !important;
+  border-color: rgba(0, 0, 0, 0.08) !important;
+}
+
+.flow-palette-item:active {
+  cursor: grabbing;
+  opacity: 0.7;
+}
+
+.flow-palette-item-icon {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  border-radius: 7px;
+  background-color: #27272a;
+  border: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
   align-items: center;
   justify-content: center;
-  border-top-left-radius: 3px;
-  border-bottom-left-radius: 3px;
-  background-color: var(--pill-icon-bg);
-  border-right: 1px solid var(--pill-border);
-  color: var(--pill-text);
   flex-shrink: 0;
+  transition: transform 0.15s ease;
 }
-.flow-palette-title {
-  font-size: 11px;
-  font-weight: 500;
-  padding: 0 6px;
+
+html.light .flow-palette-item-icon {
+  background-color: #f1f5f9;
+  border-color: #e2e8f0;
+}
+
+.flow-palette-item:hover .flow-palette-item-icon {
+  transform: scale(1.08);
+}
+
+/* Category / Role Icon Accents */
+.flow-palette-item-icon.flow-icon--http {
+  color: #818cf8;
+  border-color: rgba(129, 140, 248, 0.35);
+  background-color: rgba(129, 140, 248, 0.12);
+}
+.flow-palette-item-icon.flow-icon--start {
+  color: #10b981;
+  border-color: rgba(16, 185, 129, 0.35);
+  background-color: rgba(16, 185, 129, 0.12);
+}
+.flow-palette-item-icon.flow-icon--stop {
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.35);
+  background-color: rgba(239, 68, 68, 0.12);
+}
+.flow-palette-item-icon.flow-icon--if {
+  color: #f59e0b;
+  border-color: rgba(245, 158, 11, 0.35);
+  background-color: rgba(245, 158, 11, 0.12);
+}
+.flow-palette-item-icon.flow-icon--transaction {
+  color: #a855f7;
+  border-color: rgba(168, 85, 247, 0.35);
+  background-color: rgba(168, 85, 247, 0.12);
+}
+.flow-palette-item-icon.flow-icon--timing {
+  color: #06b6d4;
+  border-color: rgba(6, 182, 212, 0.35);
+  background-color: rgba(6, 182, 212, 0.12);
+}
+.flow-palette-item-icon.flow-icon--extractor {
+  color: #2dd4bf;
+  border-color: rgba(45, 212, 191, 0.35);
+  background-color: rgba(45, 212, 191, 0.12);
+}
+.flow-palette-item-icon.flow-icon--check {
+  color: #10b981;
+  border-color: rgba(16, 185, 129, 0.35);
+  background-color: rgba(16, 185, 129, 0.12);
+}
+.flow-palette-item-icon.flow-icon--data {
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.35);
+  background-color: rgba(56, 189, 248, 0.12);
+}
+
+.flow-palette-item-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.flow-palette-item-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-main, #f1f5f9);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.flow-palette-item-desc {
+  font-size: 10px;
+  color: var(--text-muted, #94a3b8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.3;
+  margin-top: 1px;
+}
+
+.flow-palette-item-arrow {
+  color: var(--text-muted, #64748b);
+  opacity: 0.35;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.flow-palette-item:hover .flow-palette-item-arrow {
+  opacity: 1;
+  color: var(--text-main, #cbd5e1);
+  transform: translateX(2px);
+}
+
+.flow-palette-group-row {
+  cursor: pointer !important;
+}
+
+.flow-palette-node {
+  cursor: grab !important;
+}
+
+.flow-palette-node:active {
+  cursor: grabbing !important;
+}
+
+.flow-palette-item-icon.flow-icon--group {
+  color: #a855f7;
+  border-color: rgba(168, 85, 247, 0.35);
+  background-color: rgba(168, 85, 247, 0.12);
 }
 
 /* ==========================================================================
@@ -2000,108 +2132,393 @@ html.light .flow-canvas-plane {
 
 /* Wires Interaktion */
 .flow-wire-group {
-  pointer-events: stroke;
+  pointer-events: auto;
   cursor: pointer;
 }
 .flow-wire-line {
-  stroke: var(--flow-wire-stroke, #64748b);
-  stroke-width: 2.5;
+  stroke: #10b981;
+  stroke-width: 2;
   fill: none;
   transition: stroke 0.15s ease, stroke-width 0.15s ease;
 }
-.flow-wire-group:hover .flow-wire-line {
+.flow-wire-attachment-line {
+  stroke: #10b981;
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+  fill: none;
+  transition: stroke 0.15s ease, stroke-width 0.15s ease;
+}
+.flow-wire-group:hover .flow-wire-line,
+.flow-wire-group:hover .flow-wire-attachment-line {
   stroke: #ef4444 !important;
-  stroke-width: 3.5;
+  stroke-width: 3;
 }
 .flow-wire-hitbox {
   stroke: transparent;
   stroke-width: 16;
   fill: none;
 }
+.flow-wire-pill-bg {
+  fill: #18181b;
+  stroke: #27272a;
+  stroke-width: 1px;
+  transition: opacity 0.15s ease;
+}
+.flow-wire-pill-text {
+  font-size: 8.5px;
+  font-family: monospace;
+  font-weight: 600;
+  fill: #94a3b8;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
 
-/* Postman Flow Card - Kompakt (190px Breite, 28px Höhe) */
+/* Wire Trash Button: Erscheint mittig auf dem Draht bei Hover zum sicheren Löschen */
+.flow-wire-trash-btn {
+  opacity: 0;
+  pointer-events: none;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.flow-wire-trash-circle {
+  fill: #18181b;
+  stroke: #ef4444;
+  stroke-width: 1.5;
+  transition: fill 0.12s ease, stroke 0.12s ease;
+}
+
+.flow-wire-trash-icon {
+  stroke: #ef4444;
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+  transition: stroke 0.12s ease;
+}
+
+.flow-wire-group:hover .flow-wire-trash-btn {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.flow-wire-group:hover .flow-wire-pill-text,
+.flow-wire-group:hover .flow-wire-pill-bg {
+  opacity: 0;
+}
+
+.flow-wire-trash-btn:hover .flow-wire-trash-circle {
+  fill: #ef4444;
+  stroke: #fca5a5;
+}
+
+.flow-wire-trash-btn:hover .flow-wire-trash-icon {
+  stroke: #ffffff;
+}
+
+/* Postman Flow Card - n8n AI Agent Style (Abgerundet, dunkler Kern, grüner Glow) */
+/* ========================================================
+   n8n Professional Node System (Harmonische Formen & Farben)
+   ======================================================== */
+
 .postman-flow-card {
   position: absolute;
-  width: 190px;
-  border-radius: 6px;
-  background-color: var(--bg-surface, #1e1e24);
-  border: 1px solid var(--border-color);
-  border-left: 3.5px solid var(--card-accent, #14b8a6);
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3);
-  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+  width: 215px;
+  min-height: 56px;
+  border-radius: 12px;
+  background-color: #1e2028;
+  border: 1.5px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  transition: box-shadow 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
   user-select: none;
+  cursor: grab;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
+
 html.light .postman-flow-card {
-  background-color: var(--bg-surface, #ffffff);
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.08);
+  background-color: #ffffff;
+  border: 1.5px solid rgba(0, 0, 0, 0.12);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
 }
+
+.postman-flow-card:active {
+  cursor: grabbing;
+}
+
 .postman-flow-card:hover {
-  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.4);
-  border-color: rgba(255, 255, 255, 0.2);
+  border-color: var(--node-accent-color, #10b981);
+  box-shadow: 0 0 16px var(--node-glow-color, rgba(16, 185, 129, 0.25)), 0 6px 20px rgba(0, 0, 0, 0.5);
 }
+
 .postman-flow-card.is-selected {
-  border-color: var(--view-accent-color, #14b8a6) !important;
-  box-shadow: 0 0 0 2px rgba(20, 184, 166, 0.4), 0 6px 20px rgba(0, 0, 0, 0.45) !important;
+  border-color: #38bdf8 !important;
+  box-shadow: 0 0 0 2.5px rgba(56, 189, 248, 0.4), 0 8px 24px rgba(0, 0, 0, 0.6) !important;
+}
+
+/* Aufgabenspezifische Rollen & Formen */
+
+/* 1. HTTP Request (Warmes n8n-Orange) */
+.flow-node--http {
+  --node-accent-color: #ff6d5a;
+  --node-glow-color: rgba(255, 109, 90, 0.28);
+  border-radius: 12px;
+}
+.flow-node--http .flow-card-icon-box {
+  background: rgba(255, 109, 90, 0.16);
+  border: 1px solid rgba(255, 109, 90, 0.35);
+  color: #ff6d5a;
+}
+
+/* 2. Wenn/Dann Logik (Bernstein / Gold) */
+.flow-node--if {
+  --node-accent-color: #f59e0b;
+  --node-glow-color: rgba(245, 158, 11, 0.28);
+  border-radius: 12px;
+}
+.flow-node--if .flow-card-icon-box {
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fbbf24;
+}
+
+/* 3. Denkzeit / Timer (Kapsel / Pille in Cyan/Teal) */
+.flow-node--timing {
+  --node-accent-color: #06b6d4;
+  --node-glow-color: rgba(6, 182, 212, 0.28);
+  border-radius: 26px !important;
+  width: 180px !important;
+  min-height: 46px !important;
+}
+.flow-node--timing .flow-card-icon-box {
+  background: rgba(6, 182, 212, 0.16);
+  border: 1px solid rgba(6, 182, 212, 0.35);
+  color: #22d3ee;
+  border-radius: 50% !important;
+}
+
+/* 4. Transaktion / Gruppe (Violett) */
+.flow-node--transaction {
+  --node-accent-color: #a855f7;
+  --node-glow-color: rgba(168, 85, 247, 0.28);
+  border-radius: 12px;
+}
+.flow-node--transaction .flow-card-icon-box {
+  background: rgba(168, 85, 247, 0.16);
+  border: 1px solid rgba(168, 85, 247, 0.35);
+  color: #c084fc;
+}
+
+/* 5. Start & Stop (Kompakte Pillen) */
+.flow-node--start {
+  --node-accent-color: #10b981;
+  --node-glow-color: rgba(16, 185, 129, 0.28);
+  border-radius: 22px !important;
+  width: 145px !important;
+  min-height: 42px !important;
+}
+.flow-node--start .flow-card-icon-box {
+  background: rgba(16, 185, 129, 0.2);
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  color: #34d399;
+  border-radius: 50% !important;
+}
+
+.flow-node--stop {
+  --node-accent-color: #64748b;
+  --node-glow-color: rgba(100, 116, 139, 0.28);
+  border-radius: 22px !important;
+  width: 135px !important;
+  min-height: 42px !important;
+}
+.flow-node--stop .flow-card-icon-box {
+  background: rgba(100, 116, 139, 0.2);
+  border: 1px solid rgba(100, 116, 139, 0.4);
+  color: #94a3b8;
+  border-radius: 50% !important;
+}
+
+/* Karten-Inhalt: Horizontale Aufteilung (Icon links, 2-Zeiler rechts) */
+.flow-card-inner {
+  display: flex;
+  align-items: center;
+  padding: 8px 10px;
+  gap: 10px;
+  width: 100%;
+  cursor: grab;
+}
+.flow-card-inner:active {
+  cursor: grabbing;
+}
+
+.flow-card-icon-box {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.flow-card-content {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  flex: 1;
+  gap: 2.5px;
+}
+
+.flow-card-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.flow-card-title-text {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-main, #f1f5f9);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: -0.01em;
+}
+
+.flow-card-subtitle-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9.5px;
+  color: var(--text-muted, #94a3b8);
+  min-width: 0;
+}
+
+.flow-card-subtitle-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: inherit;
+}
+
+/* Floating Hover Toolbar (über der Karte) */
+.flow-card-hover-toolbar {
+  position: absolute;
+  top: -36px;
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  background-color: #25262c;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 2px 6px;
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  z-index: 50;
+}
+
+/* Unsichtbare Hover-Brücke schließt die Lücke zwischen Karte und schwebender Toolbar */
+.flow-card-hover-toolbar::after {
+  content: '';
+  position: absolute;
+  left: -12px;
+  right: -12px;
+  top: 100%;
+  height: 18px;
+  background: transparent;
+  pointer-events: auto;
+}
+
+.postman-flow-card:hover .flow-card-hover-toolbar,
+.postman-flow-card.is-selected .flow-card-hover-toolbar,
+.flow-satellite-node:hover .flow-card-hover-toolbar,
+.flow-satellite-node.is-selected .flow-card-hover-toolbar {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0);
+}
+
+.postman-flow-card-check {
+  position: absolute;
+  bottom: 3px;
+  right: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #10b981;
+  pointer-events: none;
 }
 .postman-flow-card.is-expanded {
   z-index: 60 !important;
 }
 
-/* Kategorie Farbwelten */
-[data-node-category="request"] {
-  --card-accent: #14b8a6;
-  --card-header-bg: rgba(20, 184, 166, 0.12);
-}
-[data-node-category="timing"] {
-  --card-accent: #0284c7;
-  --card-header-bg: rgba(2, 132, 199, 0.12);
-}
-[data-node-category="data"] {
-  --card-accent: #f97316;
-  --card-header-bg: rgba(249, 115, 22, 0.12);
-}
-[data-node-category="flow"] {
-  --card-accent: #eab308;
-  --card-header-bg: rgba(234, 179, 8, 0.12);
-}
-[data-node-category="check"] {
-  --card-accent: #f43f5e;
-  --card-header-bg: rgba(244, 63, 94, 0.12);
-}
-[data-node-category="code"] {
-  --card-accent: #a855f7;
-  --card-header-bg: rgba(168, 85, 247, 0.12);
-}
-
-/* Header der Karte (Kompakt ~28px) */
-.flow-card-header {
-  height: 28px;
+/* Rauten-Ports an der Unterseite mit Labels */
+.flow-card-bottom-attachments {
+  position: absolute;
+  bottom: -18px;
+  left: 0;
+  right: 0;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 6px;
-  background-color: var(--card-header-bg);
-  border-radius: 3px 5px 5px 3px;
-  cursor: grab;
+  justify-content: space-around;
+  pointer-events: auto;
+  z-index: 10;
 }
-.flow-card-header:active {
-  cursor: grabbing;
+.flow-card-attachment-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.flow-card-attachment-label {
+  font-size: 8.5px;
+  color: #94a3b8;
+  font-family: inherit;
+  margin-top: 10px;
+  white-space: nowrap;
+  pointer-events: none;
+  font-weight: 500;
 }
 
-.flow-card-icon-box {
-  width: 20px;
-  height: 20px;
+/* Deaktivierte / Auskommentierte Knoten (Bypass) */
+.postman-flow-card.is-disabled {
+  opacity: 0.55;
+  filter: grayscale(0.85);
+  border-style: dashed !important;
+  border-color: #f59e0b !important;
+}
+html.light .postman-flow-card.is-disabled {
+  opacity: 0.65;
+  background-color: #f8fafc;
+  border-color: #d97706 !important;
+}
+.postman-flow-card.is-disabled::before {
+  content: 'BYPASS';
+  position: absolute;
+  top: -8px;
+  right: 28px;
+  background: #78350f;
+  color: #fef3c7;
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 2px 4px;
   border-radius: 3px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background-color: rgba(255, 255, 255, 0.08);
-  color: var(--card-accent);
-  flex-shrink: 0;
+  letter-spacing: 0.5px;
+  pointer-events: none;
+  z-index: 5;
 }
-html.light .flow-card-icon-box {
-  background-color: rgba(0, 0, 0, 0.06);
+html.light .postman-flow-card.is-disabled::before {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
 }
+
 
 .flow-card-title {
   font-size: 10.5px;
@@ -2119,6 +2536,64 @@ html.light .flow-card-icon-box {
   background: rgba(20, 184, 166, 0.15);
   color: #2dd4bf;
   border: 1px solid rgba(20, 184, 166, 0.3);
+}
+
+select.flow-card-method-select {
+  font-size: 8.5px;
+  font-weight: 700;
+  padding: 0 3px;
+  height: 16px;
+  line-height: 14px;
+  border-radius: 3px;
+  font-family: monospace;
+  cursor: pointer;
+  outline: none;
+  border-width: 1px;
+  border-style: solid;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  text-align: center;
+  transition: opacity 0.15s ease;
+}
+select.flow-card-method-select:hover {
+  opacity: 0.9;
+}
+select.flow-card-method-select option {
+  background: var(--vscode-editor-background, #1e1e1e);
+  color: var(--text-main, #d4d4d4);
+  font-weight: 600;
+}
+
+.flow-card-method--get {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34d399;
+  border-color: rgba(16, 185, 129, 0.35);
+}
+.flow-card-method--post {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+.flow-card-method--put {
+  background: rgba(59, 130, 246, 0.15);
+  color: #60a5fa;
+  border-color: rgba(59, 130, 246, 0.35);
+}
+.flow-card-method--delete {
+  background: rgba(239, 68, 68, 0.15);
+  color: #f87171;
+  border-color: rgba(239, 68, 68, 0.35);
+}
+.flow-card-method--patch {
+  background: rgba(168, 85, 247, 0.15);
+  color: #c084fc;
+  border-color: rgba(168, 85, 247, 0.35);
+}
+.flow-card-method--head {
+  background: rgba(100, 116, 139, 0.15);
+  color: #94a3b8;
+  border-color: rgba(100, 116, 139, 0.35);
 }
 
 .flow-card-badge {
@@ -2146,12 +2621,16 @@ html.light .flow-card-icon-box {
   color: var(--text-main);
 }
 
-/* Popup-Editor unterhalb der Karte (100% blickdicht) */
+/* Popup-Editor unterhalb der Karte (100% blickdicht, frei resizable) */
 .flow-card-popup-editor {
   position: absolute;
   top: calc(100% + 5px);
   left: 0;
-  width: 350px;
+  width: 380px;
+  min-width: 320px;
+  max-width: 850px;
+  min-height: 220px;
+  max-height: 85vh;
   background-color: var(--bg-elevated, #27272f) !important;
   border: 1px solid var(--border-color);
   border-radius: 8px;
@@ -2159,6 +2638,97 @@ html.light .flow-card-icon-box {
   padding: 12px;
   z-index: 1000;
   cursor: default;
+  display: flex;
+  flex-direction: column;
+}
+.flow-card-inline-form {
+  overflow-y: auto;
+  overflow-x: hidden;
+  flex: 1;
+  min-height: 0;
+  padding-right: 4px;
+}
+.flow-card-popup-resizer {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  user-select: none;
+  z-index: 10;
+  border-radius: 2px;
+}
+.flow-card-popup-resizer:hover {
+  color: #14b8a6;
+  background-color: var(--bg-hover, rgba(255, 255, 255, 0.05));
+}
+/* Apple macOS-Style Window Header & Traffic Lights */
+.flow-card-popup-header {
+  user-select: none;
+}
+.flow-card-apple-close {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background-color: #ff5f56;
+  border: 1px solid #e0443e;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  outline: none;
+  transition: transform 0.1s ease, filter 0.15s ease;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+.flow-card-apple-close:hover {
+  filter: brightness(1.08);
+  transform: scale(1.1);
+}
+.flow-card-apple-close:active {
+  filter: brightness(0.9);
+  transform: scale(0.94);
+}
+.flow-card-apple-close svg {
+  width: 6.5px;
+  height: 6.5px;
+  stroke: #4d0000;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  opacity: 0.85;
+  transition: opacity 0.15s ease;
+}
+.flow-card-apple-close:hover svg {
+  opacity: 1;
+}
+.flow-apple-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  display: inline-block;
+  cursor: pointer;
+  transition: transform 0.1s ease, filter 0.15s ease;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+.flow-apple-dot:hover {
+  filter: brightness(1.08);
+  transform: scale(1.1);
+}
+.flow-apple-dot:active {
+  transform: scale(0.94);
+}
+.flow-apple-dot--yellow {
+  background-color: #ffbd2e;
+  border: 1px solid #dea123;
+}
+.flow-apple-dot--green {
+  background-color: #27c93f;
+  border: 1px solid #1aab29;
 }
 html.light .flow-card-popup-editor {
   background-color: #ffffff !important;
@@ -2202,13 +2772,13 @@ html.light .flow-card-popup-editor label.cursor-pointer {
 
 .flow-card-port--in {
   left: -4px;
-  top: 14px;
+  top: 50%;
   transform: translateY(-50%);
 }
 
 .flow-card-port--out {
   right: -4px;
-  top: 14px;
+  top: 50%;
   transform: translateY(-50%);
 }
 
@@ -2217,7 +2787,8 @@ html.light .flow-card-popup-editor label.cursor-pointer {
   position: absolute;
   right: -4px;
   top: 0;
-  height: 28px;
+  bottom: 0;
+  height: 100%;
   display: flex;
   flex-direction: column;
   justify-content: space-around;
@@ -2254,6 +2825,2175 @@ html.light .flow-card-popup-editor label.cursor-pointer {
   pointer-events: none;
   text-transform: uppercase;
 }
+
+/* ==========================================================================
+   Transaktions-Subschritte im Inline-Editor (Kompakt & Vollwertig)
+   ========================================================================== */
+
+.flow-tx-substep-card {
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  overflow: hidden;
+  background-color: var(--vscode-sidebar, #1e1e24);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.flow-tx-substep-card:hover {
+  border-color: rgba(168, 85, 247, 0.4);
+}
+.flow-tx-substep-form {
+  border-top: 1px solid var(--border-color);
+  padding: 10px;
+  background-color: var(--vscode-editor-background, #1e1e1e);
+}
+
+/* ==========================================================================
+   Optische Canvas-Gruppierung (Farbiger Rahmen & Platzspar-Zuklappen)
+   ========================================================================== */
+
+/* Farbig hervorgehobener Hintergrundrahmen der aufgeklappten Gruppe */
+.flow-visual-group-frame {
+  position: absolute;
+  border-radius: 12px;
+  border: 1.5px dashed rgba(99, 102, 241, 0.55);
+  background-color: rgba(99, 102, 241, 0.05);
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.15);
+  z-index: 1;
+  pointer-events: none;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+html.light .flow-visual-group-frame {
+  border-color: rgba(99, 102, 241, 0.45);
+  background-color: rgba(99, 102, 241, 0.03);
+}
+
+/* Header des Rahmens */
+.flow-visual-group-header {
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  background-color: rgba(99, 102, 241, 0.18);
+  border-top-left-radius: 11px;
+  border-top-right-radius: 11px;
+  border-bottom: 1px dashed rgba(99, 102, 241, 0.35);
+  pointer-events: auto;
+  cursor: grab;
+  user-select: none;
+}
+.flow-visual-group-header:active {
+  cursor: grabbing;
+}
+html.light .flow-visual-group-header {
+  background-color: rgba(99, 102, 241, 0.1);
+}
+
+.flow-visual-group-title-input {
+  background: transparent;
+  border: none;
+  outline: none;
+  font-size: 11px;
+  font-weight: 700;
+  color: #e0e7ff;
+  width: 140px;
+  padding: 1px 4px;
+}
+html.light .flow-visual-group-title-input {
+  color: #1e1b4b;
+}
+.flow-visual-group-title-input:focus {
+  background: rgba(0, 0, 0, 0.25);
+  border-radius: 3px;
+}
+html.light .flow-visual-group-title-input:focus {
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.flow-group-btn-collapse {
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: rgba(99, 102, 241, 0.25);
+  color: #e0e7ff;
+  border: 1px solid rgba(99, 102, 241, 0.5);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+}
+.flow-group-btn-collapse:hover {
+  background: rgba(99, 102, 241, 0.5);
+  color: #ffffff;
+}
+html.light .flow-group-btn-collapse {
+  background: #4f46e5;
+  color: #ffffff;
+  border-color: #3730a3;
+}
+html.light .flow-group-btn-collapse:hover {
+  background: #3730a3;
+}
+
+.flow-group-btn-ungroup {
+  padding: 3px 6px;
+  border-radius: 4px;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  display: flex;
+  align-items: center;
+}
+.flow-group-btn-ungroup:hover {
+  color: #ef4444;
+  background: rgba(239, 68, 68, 0.15);
+}
+
+/* Floating Multi-Select Toolbar auf dem Canvas (Starker Kontrast für Menschen) */
+.flow-multi-select-bar {
+  position: sticky;
+  top: 12px;
+  z-index: 100;
+  margin: 0 auto 8px auto;
+  width: max-content;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 14px;
+  border-radius: 20px;
+  background: #18181b;
+  border: 2px solid #6366f1;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+  animation: fadeInDown 0.15s ease-out;
+}
+html.light .flow-multi-select-bar {
+  background: #ffffff;
+  border: 2px solid #4f46e5;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.18);
+}
+
+@keyframes fadeInDown {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Primärer Gruppieren-Button: Sattes Indigo mit strahlend weißer Schrift */
+.flow-btn-group-action {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 12px;
+  border-radius: 12px;
+  background: #4f46e5;
+  color: #ffffff !important;
+  border: 1px solid #4338ca;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  box-shadow: 0 2px 6px rgba(79, 70, 229, 0.4);
+}
+.flow-btn-group-action:hover {
+  background: #4338ca;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px rgba(79, 70, 229, 0.6);
+}
+html.light .flow-btn-group-action {
+  background: #4f46e5;
+  color: #ffffff !important;
+  border: 1px solid #3730a3;
+  box-shadow: 0 2px 6px rgba(79, 70, 229, 0.35);
+}
+html.light .flow-btn-group-action:hover {
+  background: #3730a3;
+  color: #ffffff !important;
+}
+
+/* Sekundärer Button: Scharfe Schrift */
+.flow-btn-group-action-secondary {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f1f5f9;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.flow-btn-group-action-secondary:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.18);
+}
+html.light .flow-btn-group-action-secondary {
+  background: #f1f5f9;
+  color: #0f172a;
+  border: 1.5px solid #94a3b8;
+}
+html.light .flow-btn-group-action-secondary:hover {
+  background: #e2e8f0;
+  color: #000000;
+}
+
+/* Auswahl-Checkbox auf den Karten */
+.flow-card-select-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  cursor: pointer;
+  color: var(--text-muted);
+  opacity: 0.6;
+  transition: all 0.15s ease;
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+.flow-card-header:hover .flow-card-select-btn,
+.flow-card-select-btn.is-selected {
+  opacity: 1;
+}
+.flow-card-select-btn.is-selected {
+  color: #818cf8;
+  background: rgba(99, 102, 241, 0.18);
+}
+html.light .flow-card-select-btn.is-selected {
+  color: #4338ca;
+  background: rgba(79, 70, 229, 0.15);
+}
+
+.flow-selection-marquee {
+  position: absolute;
+  border: 2px dashed #4f46e5;
+  background: rgba(79, 70, 229, 0.16);
+  border-radius: 4px;
+  pointer-events: none;
+  z-index: 1000;
+}
+html.light .flow-selection-marquee {
+  border-color: #4338ca;
+  background: rgba(79, 70, 229, 0.14);
+}
+
+.postman-flow-card.is-in-selection {
+  outline: 2px solid #6366f1 !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 16px rgba(99, 102, 241, 0.45) !important;
+}
+html.light .postman-flow-card.is-in-selection {
+  outline: 2px solid #4f46e5 !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 14px rgba(79, 70, 229, 0.35) !important;
+}
+
+/* Dauerhafte Markierung ausgewählter Karten */
+.postman-flow-card.is-marked {
+  border-color: #6366f1 !important;
+  outline: 2px solid #818cf8 !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.35), 0 6px 18px rgba(99, 102, 241, 0.5) !important;
+}
+html.light .postman-flow-card.is-marked {
+  border-color: #4f46e5 !important;
+  outline: 2px solid #4f46e5 !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.25), 0 6px 16px rgba(79, 70, 229, 0.35) !important;
+}
+
+.flow-card-marked-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background-color: #4f46e5;
+  color: #ffffff !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+/* Zielgruppen-Auswahl */
+.flow-select-group-target {
+  font-size: 11px;
+  font-weight: 500;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--vscode-sidebar, #1e293b);
+  color: var(--text-main, #f8fafc);
+  border: 1px solid var(--border-color, #334155);
+  cursor: pointer;
+  outline: none;
+}
+html.light .flow-select-group-target {
+  background: #ffffff;
+  color: #0f172a;
+  border-color: #cbd5e1;
+}
+
+/* Markierte Elemente löschen Button */
+.flow-btn-delete-action {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(239, 68, 68, 0.12);
+  color: #f87171;
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.flow-btn-delete-action:hover {
+  background: rgba(239, 68, 68, 0.22);
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.5);
+}
+html.light .flow-btn-delete-action {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fca5a5;
+}
+html.light .flow-btn-delete-action:hover {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+/* Markierte Elemente deaktivieren / aktivieren Button */
+.flow-btn-disable-action {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.12);
+  color: #fbbf24;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.flow-btn-disable-action:hover {
+  background: rgba(245, 158, 11, 0.22);
+  color: #f59e0b;
+  border-color: rgba(245, 158, 11, 0.5);
+}
+html.light .flow-btn-disable-action {
+  background: #fffbeb;
+  color: #b45309;
+  border: 1px solid #fde68a;
+}
+html.light .flow-btn-disable-action:hover {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.flow-btn-group-cancel {
+  padding: 4px;
+  border-radius: 50%;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.flow-btn-group-cancel:hover {
+  color: var(--text-main);
+  background: rgba(255, 255, 255, 0.1);
+}
+html.light .flow-btn-group-cancel {
+  color: #64748b;
+}
+html.light .flow-btn-group-cancel:hover {
+  color: #0f172a;
+  background: #f1f5f9;
+}
+
+/* Eingeklappte Gruppe als kompakte Proxy-Karte */
+.flow-group-collapsed-card {
+  width: 190px !important;
+  height: 38px !important;
+  border-color: rgba(99, 102, 241, 0.6) !important;
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.18), rgba(30, 27, 75, 0.6)) !important;
+  box-shadow: 0 4px 14px rgba(99, 102, 241, 0.25) !important;
+}
+html.light .flow-group-collapsed-card {
+  border-color: rgba(99, 102, 241, 0.5) !important;
+  background: linear-gradient(135deg, rgba(99, 102, 241, 0.12), rgba(238, 242, 255, 0.95)) !important;
+  box-shadow: 0 4px 12px rgba(99, 102, 241, 0.15) !important;
+}
+.flow-group-collapsed-card:hover {
+  border-color: rgba(99, 102, 241, 0.9) !important;
+  box-shadow: 0 4px 18px rgba(99, 102, 241, 0.4) !important;
+}
+
+/* Corner Resizer Handle für Karten (unten rechts) */
+.flow-card-corner-resizer {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+  opacity: 0;
+  transition: opacity 0.15s ease, color 0.15s ease;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  user-select: none;
+}
+.postman-flow-card:hover .flow-card-corner-resizer,
+.postman-flow-card.is-marked .flow-card-corner-resizer,
+.postman-flow-card.is-selected .flow-card-corner-resizer {
+  opacity: 0.65;
+}
+.flow-card-corner-resizer:hover {
+  opacity: 1 !important;
+  color: #6366f1;
+}
+html.light .flow-card-corner-resizer:hover {
+  color: #4f46e5;
+}
+
+/* Corner Resizer Handle für Gruppen-Hintergrundrahmen */
+.flow-group-corner-resizer {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  pointer-events: auto;
+  opacity: 0.45;
+  transition: opacity 0.15s ease, color 0.15s ease;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #6366f1;
+  user-select: none;
+}
+.flow-visual-group-frame:hover .flow-group-corner-resizer,
+.flow-group-corner-resizer:hover {
+  opacity: 1;
+}
+html.light .flow-group-corner-resizer {
+  color: #4f46e5;
+}
+
+/* ==========================================================================
+   Rauten-Connector (🔷) & Satelliten-Knoten (Post-Processors & Validatoren)
+   ========================================================================== */
+
+.flow-card-diamond-connector-wrap {
+  position: absolute;
+  bottom: -6px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+}
+
+.flow-card-port {
+  cursor: crosshair;
+}
+.flow-card-port::before {
+  content: '';
+  position: absolute;
+  top: -8px;
+  left: -8px;
+  right: -8px;
+  bottom: -8px;
+  cursor: crosshair;
+  z-index: 30;
+}
+
+.flow-card-port--diamond {
+  width: 11px;
+  height: 11px;
+  border-radius: 2px;
+  transform: rotate(45deg);
+  background-color: #818cf8;
+  border: 1.5px solid var(--vscode-editor-background);
+  cursor: crosshair;
+  z-index: 25;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.flow-card-port--diamond:hover {
+  transform: rotate(45deg) scale(1.4);
+  box-shadow: 0 0 10px rgba(129, 140, 248, 0.9);
+  background-color: #a5b4fc;
+}
+
+.flow-card-diamond-badge {
+  margin-left: 8px;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+  padding: 1px 4px;
+  border-radius: 9999px;
+  background-color: rgba(129, 140, 248, 0.2);
+  color: #a5b4fc;
+  border: 1px solid rgba(129, 140, 248, 0.4);
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  transition: all 0.15s ease;
+}
+
+.flow-card-diamond-badge:hover {
+  background-color: rgba(129, 140, 248, 0.35);
+  color: #ffffff;
+}
+
+/* Satelliten-Karten-Stack direkt unter der Node */
+.flow-satellites-stack {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  z-index: 9;
+  pointer-events: auto;
+  width: 190px;
+}
+
+.flow-satellite-stem {
+  width: 0;
+  height: 8px;
+  border-left: 1.5px dashed #818cf8;
+  opacity: 0.7;
+}
+
+.flow-satellite-card {
+  width: 100%;
+  min-height: 22px;
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 10px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background-color: var(--vscode-sidebar);
+  border: 1px solid var(--border-color);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  cursor: pointer;
+  transition: border-color 0.15s ease, transform 0.1s ease;
+  user-select: none;
+}
+
+.flow-satellite-card:hover {
+  border-color: #818cf8;
+  transform: translateY(-1px);
+}
+
+.flow-satellite-card--extractor {
+  border-left: 2.5px solid #2dd4bf;
+}
+
+.flow-satellite-card--check {
+  border-left: 2.5px solid #34d399;
+}
+
+.flow-satellite-icon {
+  font-size: 10px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.flow-satellite-name {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-main);
+  flex: 1;
+  min-width: 0;
+}
+
+.flow-satellite-expr {
+  font-size: 9px;
+  color: var(--text-muted);
+  max-width: 70px;
+}
+
+.flow-satellite-remove {
+  color: var(--text-muted);
+  font-size: 11px;
+  padding: 0 2px;
+  border-radius: 2px;
+  line-height: 1;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+.flow-satellite-remove:hover {
+  color: #f87171;
+  background-color: rgba(248, 113, 113, 0.15);
+}
+
+.flow-satellite-add-btn {
+  font-size: 9px;
+  font-weight: 600;
+  color: #818cf8;
+  background: rgba(129, 140, 248, 0.1);
+  border: 1px dashed rgba(129, 140, 248, 0.35);
+  border-radius: 4px;
+  padding: 2px 8px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  margin-top: 2px;
+}
+
+.flow-satellite-add-btn:hover {
+  background: rgba(129, 140, 248, 0.25);
+  border-color: #818cf8;
+  color: #c7d2fe;
+}
+
+
+/* ==========================================================================
+   n8n-inspirierte 3-Spalten Node-Workbench (Full-Height Overlay)
+   ========================================================================== */
+
+.flow-workbench-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  background-color: var(--vscode-editor-background);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: flowWorkbenchFadeIn 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes flowWorkbenchFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.flow-workbench-header {
+  height: 44px;
+  padding: 0 16px;
+  background-color: var(--vscode-sidebar);
+  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  z-index: 10;
+}
+
+.flow-workbench-btn-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-main);
+  background-color: var(--vscode-editor-background);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.flow-workbench-btn-back:hover {
+  background-color: var(--bg-hover);
+}
+
+.flow-workbench-title-input {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-main);
+  font-size: 13px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  outline: none;
+  min-width: 220px;
+  max-width: 420px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.flow-workbench-title-input:hover,
+.flow-workbench-title-input:focus {
+  background-color: var(--vscode-editor-background);
+  border-color: var(--border-color);
+}
+
+.flow-workbench-btn-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  font-size: 11px;
+  border-radius: 4px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: opacity 0.15s ease, background-color 0.15s ease;
+}
+
+.flow-workbench-btn-action:hover {
+  opacity: 0.9;
+}
+
+.flow-workbench-btn-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 4px;
+  color: var(--text-muted);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.flow-workbench-btn-close:hover {
+  color: var(--text-main);
+  background-color: var(--bg-hover);
+}
+
+/* 3-Spalten Hauptbereich */
+.flow-workbench-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  overflow: hidden;
+  background-color: var(--vscode-editor-background);
+}
+
+.flow-workbench-col {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-right: 1px solid var(--border-color);
+}
+
+.flow-workbench-col:last-child {
+  border-right: none;
+}
+
+.flow-workbench-col-header {
+  height: 36px;
+  padding: 0 14px;
+  background-color: var(--vscode-sidebar);
+  border-bottom: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+
+.flow-workbench-col-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px;
+}
+
+/* Form-Elemente innerhalb der Workbench */
+.flow-workbench-input {
+  width: 100%;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background-color: var(--vscode-sidebar);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+  font-size: 12px;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.flow-workbench-input:focus {
+  border-color: #2dd4bf;
+}
+
+.flow-workbench-select {
+  padding: 5px 8px;
+  border-radius: 4px;
+  background-color: var(--vscode-sidebar);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+  font-size: 11px;
+  outline: none;
+  cursor: pointer;
+}
+
+.flow-workbench-select:focus {
+  border-color: #2dd4bf;
+}
+
+.flow-workbench-textarea {
+  width: 100%;
+  padding: 8px;
+  border-radius: 4px;
+  background-color: var(--vscode-sidebar);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+  outline: none;
+  resize: vertical;
+}
+
+.flow-workbench-textarea:focus {
+  border-color: #2dd4bf;
+}
+
+.flow-workbench-details {
+  border-radius: 4px;
+  background-color: var(--vscode-sidebar);
+  border: 1px solid var(--border-color);
+  overflow: hidden;
+}
+
+.flow-workbench-summary {
+  padding: 6px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  user-select: none;
+}
+
+.flow-workbench-summary:hover {
+  color: var(--text-main);
+}
+
+.flow-workbench-response-body-pre {
+  background-color: var(--vscode-sidebar);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 10px;
+  max-height: 380px;
+  overflow: auto;
+  line-height: 1.5;
+}
+
+/* ==========================================================================
+   n8n Circular Satellite Nodes (Tools: Extraktoren & Validatoren)
+   ========================================================================== */
+
+.flow-satellite-node {
+  position: absolute;
+  width: 58px;
+  height: 58px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  user-select: none;
+  z-index: 15;
+  cursor: grab;
+}
+
+.flow-satellite-node:active {
+  cursor: grabbing;
+}
+
+.flow-satellite-circle {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background-color: #1e1e24;
+  border: 2px solid #10b981;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  position: relative;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+html.light .flow-satellite-circle {
+  background-color: #ffffff;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+}
+
+.flow-satellite-node:hover .flow-satellite-circle {
+  transform: scale(1.08);
+  box-shadow: 0 0 16px rgba(16, 185, 129, 0.5);
+}
+
+.flow-satellite-node.is-selected .flow-satellite-circle {
+  border-color: #34d399 !important;
+  box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.4), 0 6px 20px rgba(0, 0, 0, 0.5) !important;
+}
+
+.flow-satellite-circle--extractor {
+  border-color: #2dd4bf; /* teal */
+}
+
+.flow-satellite-circle--check {
+  border-color: #10b981; /* emerald */
+}
+
+.flow-satellite-circle-icon {
+  color: #f1f5f9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+html.light .flow-satellite-circle-icon {
+  color: #1e293b;
+}
+
+.flow-satellite-circle-check {
+  position: absolute;
+  bottom: 2px;
+  right: 6px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #10b981;
+}
+
+.flow-satellite-port--top {
+  top: -7px !important;
+  left: 50% !important;
+  transform: translateX(-50%) rotate(45deg) !important;
+  position: absolute !important;
+  z-index: 45 !important;
+  cursor: crosshair !important;
+}
+
+.flow-satellite-port--top::before {
+  content: '';
+  position: absolute;
+  top: -10px;
+  left: -10px;
+  right: -10px;
+  bottom: -10px;
+  cursor: crosshair;
+  z-index: 50;
+}
+
+.flow-satellite-port--left {
+  top: 50% !important;
+  left: -5px !important;
+  transform: translateY(-50%) !important;
+  position: absolute !important;
+  z-index: 25;
+}
+
+.flow-satellite-port--right {
+  top: 50% !important;
+  right: -5px !important;
+  transform: translateY(-50%) !important;
+  position: absolute !important;
+  z-index: 25;
+}
+
+/* Floating Mini-Toolbar on Hover (Über dem oberen Port platziert) */
+.flow-satellite-hover-toolbar {
+  position: absolute;
+  top: -38px;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  background-color: #25262c;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 2px 5px;
+  border-radius: 5px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  transform: translateY(4px);
+  z-index: 30;
+}
+
+.flow-satellite-hover-toolbar::after {
+  content: '';
+  position: absolute;
+  left: -10px;
+  right: -10px;
+  top: 100%;
+  height: 18px;
+  background: transparent;
+  pointer-events: auto;
+}
+
+.flow-satellite-node:hover .flow-satellite-hover-toolbar,
+.flow-satellite-node.is-selected .flow-satellite-hover-toolbar {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(0);
+}
+
+.sat-tool-btn {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  padding: 2px 3px;
+  cursor: pointer;
+  border-radius: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.12s ease;
+}
+
+.sat-tool-btn:hover {
+  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+/* Labels under the circular node */
+.flow-satellite-labels {
+  position: absolute;
+  top: 58px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  width: 140px;
+  pointer-events: none;
+}
+
+.flow-satellite-label-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-main, #e2e8f0);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 130px;
+}
+
+.flow-satellite-label-sub {
+  font-size: 9.5px;
+  font-family: monospace;
+  color: var(--text-muted, #94a3b8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 130px;
+}
+
+/* ========================================================
+   n8n Compact Squircle Nodes (42x42px mit Text darunter)
+   ======================================================== */
+
+.postman-flow-card.flow-node--squircle {
+  width: 42px !important;
+  height: 42px !important;
+  min-height: 42px !important;
+  border-radius: 10px !important;
+  background-color: #222328;
+  border: 2px solid #3f3f46;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+html.light .postman-flow-card.flow-node--squircle {
+  background-color: #ffffff;
+  border: 2px solid #cbd5e1;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.08);
+}
+
+.postman-flow-card.flow-node--squircle:hover {
+  transform: scale(1.06);
+  border-color: var(--node-accent-color, #818cf8);
+  box-shadow: 0 0 14px var(--node-glow-color, rgba(129, 140, 248, 0.35));
+}
+
+.postman-flow-card.flow-node--squircle.is-selected {
+  border-color: #38bdf8 !important;
+  box-shadow: 0 0 0 2.5px rgba(56, 189, 248, 0.4), 0 6px 18px rgba(0, 0, 0, 0.5) !important;
+}
+
+/* Satelliten-Knoten (Checks, Extraktoren): Rein kreisförmig ohne rechteckigen Hintergrund */
+.flow-satellite-node.flow-node--squircle {
+  width: 42px !important;
+  height: 42px !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 50% !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: transform 0.15s ease;
+}
+
+.flow-satellite-node.flow-node--squircle:hover {
+  transform: scale(1.06);
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.flow-satellite-node.flow-node--squircle.is-selected {
+  border: none !important;
+  box-shadow: none !important;
+}
+
+
+/* Ports on 42x42 Squircle */
+.flow-node--squircle .flow-card-port--in {
+  position: absolute;
+  left: -5px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #64748b;
+  border: 1.5px solid #18181b;
+  z-index: 10;
+  cursor: crosshair;
+}
+
+.flow-node--squircle .flow-card-port--out {
+  position: absolute;
+  right: -5px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #64748b;
+  border: 1.5px solid #18181b;
+  z-index: 10;
+  cursor: crosshair;
+}
+
+.flow-node--squircle .flow-card-port--then {
+  top: 30% !important;
+}
+.flow-node--squircle .flow-card-port--else {
+  top: 70% !important;
+}
+
+.flow-node--squircle .flow-card-port--bottom-diamond {
+  position: absolute;
+  bottom: -5px;
+  left: 50%;
+  transform: translateX(-50%) rotate(45deg);
+  width: 8px;
+  height: 8px;
+  border-radius: 1.5px;
+  background-color: #10b981;
+  border: 1.5px solid #18181b;
+  z-index: 10;
+  cursor: crosshair;
+}
+
+.flow-node--squircle .flow-satellite-port--top {
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  transform: translateX(-50%) rotate(45deg);
+  width: 8px;
+  height: 8px;
+  border-radius: 1.5px;
+  background-color: #10b981;
+  border: 1.5px solid #18181b;
+  z-index: 10;
+  cursor: crosshair;
+}
+
+/* n8n '+' Quick Add Button */
+.flow-card-quick-add {
+  position: absolute;
+  right: -22px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  background: #27272a;
+  border: 1px solid #52525b;
+  color: #a1a1aa;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  z-index: 12;
+  padding: 0;
+}
+.flow-card-quick-add:hover {
+  background: #3f3f46;
+  color: #ffffff;
+  border-color: #71717a;
+  transform: translateY(-50%) scale(1.18);
+}
+html.light .flow-card-quick-add {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #475569;
+}
+html.light .flow-card-quick-add:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+/* Centered icon inside squircle */
+.flow-node--squircle .flow-card-icon-box {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent !important;
+  border: none !important;
+}
+
+/* Role Icon Colors */
+.flow-node--squircle.flow-node--http .flow-card-icon-box {
+  color: #818cf8; /* Soft n8n indigo globe */
+}
+.flow-node--squircle.flow-node--if .flow-card-icon-box {
+  color: #f59e0b; /* Amber */
+}
+.flow-node--squircle.flow-node--timing .flow-card-icon-box {
+  color: #06b6d4; /* Cyan */
+}
+.flow-node--squircle.flow-node--transaction .flow-card-icon-box {
+  color: #a855f7; /* Purple */
+}
+.flow-node--squircle.flow-node--start .flow-card-icon-box {
+  color: #10b981; /* Emerald */
+}
+.flow-node--squircle.flow-node--stop .flow-card-icon-box {
+  color: #94a3b8; /* Slate */
+}
+.flow-node--squircle.flow-node--extractor .flow-card-icon-box {
+  color: #2dd4bf; /* Teal */
+}
+.flow-node--squircle.flow-node--check .flow-card-icon-box {
+  color: #10b981; /* Emerald */
+}
+
+/* Text labels underneath 42x42 squircle */
+.flow-node-labels {
+  position: absolute;
+  top: 45px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 140px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  text-align: center;
+}
+
+.flow-node-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-main, #f8fafc);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 135px;
+  line-height: 1.25;
+}
+
+.flow-node-subtitle {
+  font-size: 9.5px;
+  color: var(--text-muted, #94a3b8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 135px;
+  line-height: 1.25;
+  margin-top: 2px;
+}
+
+/* Subtiles Notiz-Badge am oberen rechten Rand des Knotens */
+.flow-node-note-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background-color: #27272a;
+  border: 1px solid rgba(245, 158, 11, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.flow-node-note-badge:hover {
+  transform: scale(1.2);
+  border-color: #f59e0b;
+  background-color: #3f3f46;
+}
+
+html.light .flow-node-note-badge {
+  background-color: #ffffff;
+  border-color: #d97706;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+}
+
+/* Subtiles Extraktor-Badge am Knoten */
+.flow-node-extractor-badge {
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 2px;
+  border-radius: 8px;
+  background-color: #132d2c;
+  border: 1px solid rgba(20, 184, 166, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  z-index: 10;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.flow-node-extractor-badge:hover {
+  transform: scale(1.15);
+  border-color: #14b8a6;
+}
+
+html.light .flow-node-extractor-badge {
+  background-color: #f0fdfa;
+  border-color: #0d9488;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+}
+
+/* Subtiles Check-/Validator-Badge am Knoten */
+.flow-node-check-badge {
+  position: absolute;
+  bottom: -5px;
+  right: -5px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 2px;
+  border-radius: 8px;
+  background-color: #064e3b;
+  border: 1px solid rgba(16, 185, 129, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  z-index: 10;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.flow-node-check-badge:hover {
+  transform: scale(1.15);
+  border-color: #10b981;
+}
+
+html.light .flow-node-check-badge {
+  background-color: #ecfdf5;
+  border-color: #059669;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+}
+
+/* Subtiles SLA & Performance-Goal Badge am Knoten (unten links) */
+.flow-node-sla-badge {
+  position: absolute;
+  bottom: -5px;
+  left: -5px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 2px;
+  border-radius: 8px;
+  background-color: #581c87;
+  border: 1px solid rgba(168, 85, 247, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  z-index: 10;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.flow-node-sla-badge:hover {
+  transform: scale(1.15);
+  border-color: #c084fc;
+}
+
+html.light .flow-node-sla-badge {
+  background-color: #f3e8ff;
+  border-color: #9333ea;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+}
+
+/* Inline Sticky-Note Popover am Knoten */
+.flow-node-note-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 250px;
+  max-width: 300px;
+  z-index: 120;
+  pointer-events: auto;
+}
+
+.flow-node-note-box {
+  background: #1c1917;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  border-radius: 8px;
+  padding: 8px 10px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.6), 0 0 12px rgba(245, 158, 11, 0.15);
+  color: #fef3c7;
+}
+
+html.light .flow-node-note-box {
+  background: #fffbeb;
+  border-color: rgba(217, 119, 6, 0.4);
+  color: #78350f;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15);
+}
+
+.flow-node-note-textarea {
+  width: 100%;
+  margin-top: 6px;
+  padding: 6px 8px;
+  font-size: 11px;
+  line-height: 1.4;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(245, 158, 11, 0.25);
+  border-radius: 6px;
+  color: #fef3c7;
+  resize: vertical;
+  outline: none;
+  font-family: inherit;
+}
+
+html.light .flow-node-note-textarea {
+  background: #ffffff;
+  border-color: rgba(217, 119, 6, 0.3);
+  color: #78350f;
+}
+
+.flow-node-note-textarea:focus {
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.3);
+}
+
+/* Inline KI-Analyse Popover am Knoten */
+.flow-node-ai-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 290px;
+  max-width: 350px;
+  z-index: 130;
+  pointer-events: auto;
+}
+
+.flow-node-ai-box {
+  background: #181124;
+  border: 1px solid rgba(168, 85, 247, 0.45);
+  border-radius: 8px;
+  padding: 8px 10px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.6), 0 0 14px rgba(168, 85, 247, 0.2);
+  color: #f3e8ff;
+}
+
+html.light .flow-node-ai-box {
+  background: #faf5ff;
+  border-color: rgba(147, 51, 234, 0.4);
+  color: #581c87;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15);
+}
+
+.flow-node-ai-text {
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(168, 85, 247, 0.25);
+  border-radius: 6px;
+  padding: 6px 8px;
+}
+
+html.light .flow-node-ai-text {
+  background: #ffffff;
+  border-color: rgba(147, 51, 234, 0.25);
+  color: #4c1d95;
+}
+
+/* Schwebendes Select-to-Extract / Select-to-Check Mini-Menü in der Workbench */
+.flow-selection-popover {
+  position: absolute;
+  z-index: 1000;
+  pointer-events: auto;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+  animation: fadeIn 0.12s ease-out;
+}
+
+html.light .flow-node-action-btn:hover {
+  background: #f1f5f9;
+}
+
+/* ========================================================
+   n8n Node Context / Action Menu
+   ======================================================== */
+.flow-node-context-menu {
+  position: absolute;
+  width: 235px;
+  background-color: #222226;
+  border: 1px solid #38383e;
+  border-radius: 8px;
+  padding: 5px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), 0 2px 8px rgba(0, 0, 0, 0.35);
+  z-index: 1000;
+  user-select: none;
+  animation: flowMenuFadeIn 0.1s ease-out;
+}
+
+@keyframes flowMenuFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+html.light .flow-node-context-menu {
+  background-color: #ffffff;
+  border-color: #e2e8f0;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.flow-context-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5.5px 8px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #e2e8f0;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.1s ease, color 0.1s ease;
+}
+
+.flow-context-item:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+html.light .flow-context-item {
+  color: #1e293b;
+}
+
+html.light .flow-context-item:hover {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+.flow-context-item--ai:hover {
+  background-color: rgba(168, 85, 247, 0.15) !important;
+  color: #c084fc !important;
+}
+
+.flow-context-item--danger:hover {
+  background-color: rgba(239, 68, 68, 0.15) !important;
+  color: #f87171 !important;
+}
+
+.flow-context-shortcut {
+  display: flex;
+  align-items: center;
+  gap: 2.5px;
+  font-size: 10px;
+  font-family: monospace;
+  color: #94a3b8;
+}
+
+.flow-context-shortcut span {
+  background: rgba(255, 255, 255, 0.07);
+  border-radius: 3px;
+  padding: 1px 4px;
+  min-width: 15px;
+  text-align: center;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  line-height: 1.2;
+}
+
+html.light .flow-context-shortcut span {
+  background: #f1f5f9;
+  border-color: #e2e8f0;
+  color: #64748b;
+}
+
+.flow-context-divider {
+  height: 1px;
+  background-color: rgba(255, 255, 255, 0.08);
+  margin: 3.5px 2px;
+}
+
+html.light .flow-context-divider {
+  background-color: #e2e8f0;
+}
+
+/* ========================================================
+   n8n Floating Canvas Navigation Pill (unten links)
+   ======================================================== */
+.flow-canvas-bottom-nav {
+  position: absolute;
+  bottom: 16px;
+  left: 16px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background-color: #222226;
+  border: 1px solid #38383e;
+  border-radius: 8px;
+  padding: 4px 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.3);
+  z-index: 45;
+  user-select: none;
+}
+
+html.light .flow-canvas-bottom-nav {
+  background-color: #ffffff;
+  border-color: #e2e8f0;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.flow-nav-btn {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  background: transparent;
+  border: none;
+  color: #a1a1aa;
+  cursor: pointer;
+  transition: all 0.12s ease;
+  padding: 0;
+}
+
+.flow-nav-btn:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  transform: scale(1.08);
+}
+
+.flow-nav-btn:active {
+  transform: scale(0.95);
+}
+
+html.light .flow-nav-btn {
+  color: #64748b;
+}
+
+html.light .flow-nav-btn:hover {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+.flow-nav-btn--broom:hover {
+  color: #818cf8 !important;
+}
+
+/* Quick Add Node Picker Dialog */
+.flow-quick-add-picker {
+  position: absolute;
+  width: 250px;
+  background-color: #222226;
+  border: 1px solid #38383e;
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4);
+  z-index: 1000;
+  user-select: none;
+  animation: flowMenuFadeIn 0.12s ease-out;
+  overflow: hidden;
+}
+
+html.light .flow-quick-add-picker {
+  background-color: #ffffff;
+  border-color: #e2e8f0;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.12);
+}
+
+.flow-quick-picker-scope-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  margin: 6px 8px 2px 8px;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+}
+
+html.light .flow-quick-picker-scope-toggle {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+}
+
+.flow-picker-scope-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  border: none;
+  background: transparent;
+  color: var(--text-muted, #94a3b8);
+  cursor: pointer;
+  transition: all 0.12s ease;
+  white-space: nowrap;
+}
+
+.flow-picker-scope-btn:hover {
+  color: var(--text-main, #ffffff);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.flow-picker-scope-btn.is-active {
+  background: rgba(99, 102, 241, 0.25);
+  color: #a5b4fc;
+  font-weight: 600;
+}
+
+.flow-picker-scope-btn[data-scope="outside"].is-active {
+  background: rgba(16, 185, 129, 0.25);
+  color: #6ee7b7;
+}
+
+html.light .flow-picker-scope-btn.is-active {
+  background: #e0e7ff;
+  color: #4338ca;
+}
+
+html.light .flow-picker-scope-btn[data-scope="outside"].is-active {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.flow-quick-picker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+  font-weight: 600;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+html.light .flow-quick-picker-header {
+  border-bottom-color: #e2e8f0;
+  color: #64748b;
+}
+
+.flow-quick-picker-close {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 2px;
+  border-radius: 4px;
+}
+
+.flow-quick-picker-close:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.flow-quick-picker-list {
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.flow-quick-picker-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.1s ease;
+}
+
+.flow-quick-picker-item:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+html.light .flow-quick-picker-item:hover {
+  background-color: #f1f5f9;
+}
+
+.flow-quick-picker-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background-color: rgba(255, 255, 255, 0.05);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+html.light .flow-quick-picker-icon {
+  background-color: #f1f5f9;
+}
+
+.flow-quick-picker-info {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.flow-quick-picker-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #f1f5f9;
+  line-height: 1.25;
+}
+
+html.light .flow-quick-picker-title {
+  color: #1e293b;
+}
+
+.flow-quick-picker-desc {
+  font-size: 10px;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 1px;
+}
+
+/* ========================================================
+   Flow Note Card (Sticky Notes / Markdown Dokumentation)
+   ======================================================== */
+.flow-note-card {
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+  user-select: none;
+}
+
+.flow-note-card.is-selected {
+  outline: 2px solid #38bdf8 !important;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.35), 0 8px 24px rgba(0, 0, 0, 0.6) !important;
+}
+
+/* Farben-Varianten */
+.flow-note-card--amber {
+  background-color: #262015;
+  border: 1px solid #78350f;
+}
+html.light .flow-note-card--amber {
+  background-color: #fffbeb;
+  border: 1px solid #fde68a;
+  box-shadow: 0 4px 14px rgba(245, 158, 11, 0.12);
+}
+
+.flow-note-card--sky {
+  background-color: #122130;
+  border: 1px solid #0369a1;
+}
+html.light .flow-note-card--sky {
+  background-color: #f0f9ff;
+  border: 1px solid #bae6fd;
+}
+
+.flow-note-card--emerald {
+  background-color: #11281e;
+  border: 1px solid #047857;
+}
+html.light .flow-note-card--emerald {
+  background-color: #ecfdf5;
+  border: 1px solid #a7f3d0;
+}
+
+.flow-note-card--purple {
+  background-color: #241635;
+  border: 1px solid #7e22ce;
+}
+html.light .flow-note-card--purple {
+  background-color: #faf5ff;
+  border: 1px solid #e9d5ff;
+}
+
+.flow-note-card--rose {
+  background-color: #2b141e;
+  border: 1px solid #be123c;
+}
+html.light .flow-note-card--rose {
+  background-color: #fff1f2;
+  border: 1px solid #fecdd3;
+}
+
+/* Header & Drag Handle */
+.flow-note-header {
+  height: 38px;
+  padding: 0 8px 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: grab;
+  flex-shrink: 0;
+  gap: 6px;
+}
+.flow-note-header:active {
+  cursor: grabbing;
+}
+.flow-note-card.is-collapsed .flow-note-header {
+  border-bottom: none;
+}
+
+.flow-note-title-input {
+  color: inherit;
+}
+
+.flow-note-btn {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 0;
+  transition: all 0.1s ease;
+}
+.flow-note-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+html.light .flow-note-btn:hover {
+  background: rgba(0, 0, 0, 0.08);
+  color: #0f172a;
+}
+
+/* Body & Content */
+.flow-note-body {
+  flex: 1;
+  padding: 8px 12px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.flow-note-textarea {
+  width: 100%;
+  height: 100%;
+  min-height: 120px;
+  background: transparent;
+  border: none;
+  outline: none;
+  resize: none;
+  color: inherit;
+  line-height: 1.5;
+}
+
+/* Markdown Rendering */
+.flow-note-markdown {
+  font-size: 12px;
+  line-height: 1.6;
+  color: #e2e8f0;
+}
+html.light .flow-note-markdown {
+  color: #334155;
+}
+
+.flow-note-h2 {
+  font-size: 14px;
+  font-weight: 700;
+  margin: 4px 0 6px 0;
+  color: #fef08a;
+}
+.flow-note-h3 {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 3px 0 5px 0;
+  color: #fde047;
+}
+.flow-note-h4 {
+  font-size: 12px;
+  font-weight: 600;
+  margin: 2px 0 4px 0;
+  color: #facc15;
+}
+html.light .flow-note-h2,
+html.light .flow-note-h3,
+html.light .flow-note-h4 {
+  color: #854d0e;
+}
+
+.flow-note-code-inline {
+  background: rgba(0, 0, 0, 0.35);
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-family: monospace;
+  font-size: 11px;
+  color: #fef08a;
+}
+html.light .flow-note-code-inline {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.flow-note-code-block {
+  background: rgba(0, 0, 0, 0.45);
+  padding: 8px;
+  border-radius: 5px;
+  font-family: monospace;
+  font-size: 11px;
+  overflow-x: auto;
+  margin: 6px 0;
+  color: #fef08a;
+}
+html.light .flow-note-code-block {
+  background: #fef9c3;
+  color: #854d0e;
+}
+
+.flow-note-quote {
+  border-left: 3px solid #f59e0b;
+  padding-left: 8px;
+  margin: 6px 0;
+  color: #cbd5e1;
+  font-style: italic;
+}
+html.light .flow-note-quote {
+  color: #64748b;
+}
+
+.flow-note-task {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0;
+}
+.flow-note-task.is-checked {
+  color: #86efac;
+}
+.flow-note-check {
+  font-weight: bold;
+}
+.flow-note-box {
+  width: 11px;
+  height: 11px;
+  border: 1px solid #94a3b8;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.flow-note-li {
+  margin-left: 14px;
+  list-style-type: disc;
+}
+
+.flow-note-link {
+  color: #38bdf8;
+  text-decoration: underline;
+}
+
+/* Node Note Bubble (Über dem Knoten schwebend) */
+.flow-node-note-bubble {
+  position: absolute;
+  top: -10px;
+  right: -8px;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: #f59e0b;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4), 0 0 0 1.5px rgba(255, 255, 255, 0.2);
+  cursor: pointer;
+  z-index: 25;
+  transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.flow-node-note-bubble:hover {
+  transform: scale(1.15);
+  background: #fbbf24;
+  box-shadow: 0 3px 8px rgba(245, 158, 11, 0.5), 0 0 0 2px rgba(255, 255, 255, 0.4);
+}
+
+.flow-node-note-bubble.is-active {
+  background: #fbbf24;
+  box-shadow: 0 0 0 2px #38bdf8;
+}
+
+/* Bei geöffneter Notiz Hover-Toolbar komplett ausblenden, damit sie den Text nicht überdeckt */
+.postman-flow-card.has-open-note .flow-card-hover-toolbar,
+.flow-satellite-node.has-open-note .flow-card-hover-toolbar {
+  display: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+
+
 
 
 

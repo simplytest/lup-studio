@@ -23,7 +23,19 @@ export function renderPropertiesPanelTemplate({
   const sourceRef = opts.source_reference || (opts.har_recipe?.source_har_file ? {
     source_har_file: opts.har_recipe.source_har_file,
     source_har_id: opts.har_recipe.source_har_id
-  } : null);
+  } : (opts.source_har_id || opts.source_har_file ? {
+    source_har_file: opts.source_har_file,
+    source_har_id: opts.source_har_id
+  } : null));
+
+  const harScripts = (project?.scripts || []).filter(s =>
+    (s.name || '').toLowerCase().endsWith('.har') && !(s.name || '').toLowerCase().endsWith('.original.har')
+  );
+  const currentLinkedHar = harScripts.find(h =>
+    (sourceRef?.source_har_id && String(h.id) === String(sourceRef.source_har_id)) ||
+    (sourceRef?.source_har_file && h.name === sourceRef.source_har_file)
+  );
+  const currentLinkedHarId = currentLinkedHar ? String(currentLinkedHar.id) : '';
 
   const safeDisplayName = escapeHtml(displayName);
   const safeScriptName = escapeHtml(script?.name || '');
@@ -104,7 +116,22 @@ export function renderPropertiesPanelTemplate({
               </div>
             </div>
 
-            <!-- 5. DATEI-DETAILS (PHYSIKALISCH & READ-ONLY) -->
+            <!-- 5. BASIS-HAR VERKNÜPFUNG (FÜR SKRIPTE & FLOWS) -->
+            ${!isHar ? `
+              <div class="space-y-0.5">
+                <label class="block text-[10px] font-semibold text-[var(--text-muted)] uppercase tracking-wide">Verknüpfte Basis-HAR</label>
+                <select id="prop-source-har-id" class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2 py-1 text-xs focus:outline-none focus-tone-primary-bd font-sans cursor-pointer transition">
+                  <option value="">– Keine HAR-Verknüpfung –</option>
+                  ${harScripts.map(h => {
+                    const hDisp = h.script_options_json?.display_name || h.name;
+                    const isSel = String(h.id) === currentLinkedHarId;
+                    return `<option value="${escapeHtml(h.id)}" ${isSel ? 'selected' : ''}>${escapeHtml(hDisp)}</option>`;
+                  }).join('')}
+                </select>
+              </div>
+            ` : ''}
+
+            <!-- 6. DATEI-DETAILS (PHYSIKALISCH & READ-ONLY) -->
             <div class="pt-1.5 border-t border-[var(--border-color)]/50 space-y-1 text-[10px] text-[var(--text-muted)] font-mono">
               <div class="flex items-center justify-between" title="Physischer Dateiname auf der Festplatte">
                 <span>Datei:</span>
@@ -114,12 +141,6 @@ export function renderPropertiesPanelTemplate({
                 <span>Version:</span>
                 <span>v${script.version || 1}</span>
               </div>
-              ${sourceRef ? `
-                <div class="flex items-center justify-between" title="Basis HAR Aufnahme">
-                  <span>Basis-HAR:</span>
-                  <span class="truncate max-w-[140px] text-[var(--text-main)]">${escapeHtml(sourceRef.source_har_file || sourceRef.source_har_id || '')}</span>
-                </div>
-              ` : ''}
             </div>
 
             <!-- 6. ACTIONS -->

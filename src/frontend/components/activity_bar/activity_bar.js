@@ -16,10 +16,11 @@ export class ActivityBar {
       { id: 'explorer', icon: 'folder', title: 'Projekt-Explorer (Skripte & Ordner)' },
       { id: 'search', icon: 'search', title: 'Projektweite Suche' },
       { id: 'git', icon: 'git-branch', title: 'Git Versionskontrolle (Commits, Diff)' },
+      { id: 'flow', icon: 'workflow', title: 'Flow Studio (Visueller Lasttest-Flows Editor)' },
       { id: 'controller', icon: 'crosshair', title: 'Lasttest-Controller (Ausführung)' },
       { id: 'datapools', icon: 'database', title: 'Testdaten-Pools (Redis)' },
+      { id: 'backlog', icon: 'check-square', title: 'Backlog, SLAs & Testziele (Goals)' },
       { id: 'agents', icon: 'server', title: 'Lasttest-Cluster & Agenten (50.000 VUs)' },
-      { id: 'flow', icon: 'workflow', title: 'Flow Studio (Visueller Lasttest-Flows Editor)' },
       { id: 'calendar', icon: 'calendar', title: 'Ressourcen- & Reservierungskalender (SUT, Agenten, Tester)' },
       { id: 'settings', icon: 'settings', title: 'Globale Einstellungen' }
     ];
@@ -37,7 +38,7 @@ export class ActivityBar {
     container.querySelectorAll('.activity-icon-btn[data-view]').forEach(btn => {
       btn.addEventListener('click', () => {
         const viewId = btn.getAttribute('data-view');
-        this.setActive(viewId, container);
+        this.handleItemClick(viewId, container);
       });
     });
 
@@ -60,13 +61,19 @@ export class ActivityBar {
     }
   }
 
-  setActive(viewId, container) {
+  handleItemClick(viewId, container) {
     const c = container || this.container;
     if (this.activeView === viewId) {
-      // Toggle Sidebar ein-/ausklappen
-      this.onViewChange(viewId, true);
+      // Zweiter Klick auf die bereits aktive Schnelltaste klappt die linke Sidebar ein/aus
+      if (this.onViewChange) this.onViewChange(viewId, true);
       return;
     }
+    this.setActive(viewId, c);
+    if (this.onViewChange) this.onViewChange(viewId, false);
+  }
+
+  setActive(viewId, container) {
+    const c = container || this.container;
     this.activeView = viewId;
     if (c) {
       c.querySelectorAll('.activity-icon-btn[data-view]').forEach(b => {
@@ -75,7 +82,6 @@ export class ActivityBar {
         b.classList.toggle('active', isCurrent);
       });
     }
-    this.onViewChange(viewId, false);
   }
 
   setBadge(viewId, count) {

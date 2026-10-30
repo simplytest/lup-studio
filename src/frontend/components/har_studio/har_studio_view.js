@@ -25,11 +25,14 @@ import {
   renderErrorTemplate
 } from './har_studio_view.template.js';
 import { logService } from '../../services/log_service.js';
+import { harToFlowIR } from '../../../shared/flow/transpile/har_to_flow.js';
+import { scanHarEntriesWithCatalogRules } from '../../../shared/flow/correlate/correlation_rules_catalog.js';
 
 export class HarStudioView {
-  constructor(onScriptGenerated, onOpenRecorder = null) {
+  constructor(onScriptGenerated, onOpenRecorder = null, onOpenFlowStudio = null) {
     this.onScriptGenerated = onScriptGenerated;
     this.onOpenRecorder = onOpenRecorder;
+    this.onOpenFlowStudio = onOpenFlowStudio;
     this.studioMode = 'inspector'; // 'inspector' | 'http_generator' | 'browser_generator' | 'legacy_converter'
     this.recordingInspector = new HarRecordingInspector(this);
     this.httpGenerator = new HarHttpGenerator(this);
@@ -170,6 +173,15 @@ export class HarStudioView {
       this.sessionExpired = false;
       this.analysis = await res.json();
 
+      // Aktive Regeln aus dem Katalog (Microsoft, Oracle, SAP & Eigene Regeln) mit den HAR-Entries abgleichen
+      if (this.analysis && Array.isArray(this.analysis.entries)) {
+        const existingCorrs = this.analysis.correlations || [];
+        const catalogMatches = scanHarEntriesWithCatalogRules(this.analysis.entries, existingCorrs);
+        if (catalogMatches.length > 0) {
+          this.analysis.correlations = [...existingCorrs, ...catalogMatches];
+        }
+      }
+
       // SLAs für das Projekt abrufen (aus DB)
       try {
         const slaRes = await fetch(`/api/v1/projects/${project.id}/slas`, {
@@ -224,6 +236,36 @@ export class HarStudioView {
     this.includeFonts = false;
     this.includeStyles = false;
     this.includeMedia = false;
+
+    // Filterregeln aus Settings (HAR Auto-Filter & Cleaning) anwenden
+    try {
+      const raw = localStorage.getItem('luprunner_settings');
+      if (raw) {
+        const s = JSON.parse(raw);
+        const filterSettings = s.harFilterSettings;
+        if (filterSettings) {
+          // 1. Domain Blacklist aus Settings
+          if (filterSettings.filterTrackingDomains && filterSettings.blacklistedDomains) {
+            const customBlacklist = filterSettings.blacklistedDomains.split(',').map(d => d.trim().toLowerCase()).filter(Boolean);
+            (this.analysis.domains || []).forEach(d => {
+              const domainLower = d.domain.toLowerCase();
+              if (customBlacklist.some(bl => domainLower.includes(bl))) {
+                this.excludedDomains.add(d.domain);
+              }
+            });
+          }
+          // 2. Statische Assets Schalter
+          if (filterSettings.filterStaticAssets) {
+            this.includeImages = false;
+            this.includeFonts = false;
+            this.includeStyles = false;
+            this.includeMedia = false;
+          }
+        }
+      }
+    } catch (e) {
+      console.warn('Fehler beim Anwenden der HAR Filter-Settings:', e);
+    }
 
     this.recalculateSelectedEntries();
 
@@ -325,11 +367,35 @@ export class HarStudioView {
     if (!this.analysis) return;
     this.selectedEntryIds = new Set();
 
+    let customExts = [];
+    let filter304 = false;
+    try {
+      const raw = localStorage.getItem('luprunner_settings');
+      if (raw) {
+        const s = JSON.parse(raw);
+        if (s.harFilterSettings) {
+          filter304 = !!s.harFilterSettings.filterStatus304;
+          if (s.harFilterSettings.filterStaticAssets && s.harFilterSettings.ignoredExtensions) {
+            customExts = s.harFilterSettings.ignoredExtensions.split(',').map(x => x.trim().toLowerCase()).filter(Boolean);
+          }
+        }
+      }
+    } catch (e) {}
+
     (this.analysis.entries || []).forEach(e => {
       // 1. Domain Check
       if (this.excludedDomains.has(e.domain)) return;
 
-      // 2. Kategorie Check (Checked = Bleibt drin)
+      // 2. HTTP 304 Cache-Hits Filter
+      if (filter304 && e.status === 304) return;
+
+      // 3. Dateiendungs-Filter
+      if (customExts.length > 0 && e.url) {
+        const urlPath = e.url.split('?')[0].toLowerCase();
+        if (customExts.some(ext => urlPath.endsWith(ext))) return;
+      }
+
+      // 4. Kategorie Check (Checked = Bleibt drin)
       const cat = e.category || 'other';
       if (cat === 'document' && !this.includeHtml) return;
       if (cat === 'api' && !this.includeApi) return;
@@ -528,6 +594,64 @@ export class HarStudioView {
       }
     });
 
+    // 3b. In Flow Studio öffnen
+    this.container.querySelector('#btn-open-in-flow-studio')?.addEventListener('click', async () => {
+      try {
+        let rawHar = this.script?.content;
+        if (!rawHar && this.script?.id && this.project?.id) {
+          const token = localStorage.getItem('luprunner_token');
+          const res = await fetch(`/api/v1/projects/${this.project.id}/scripts/${this.script.id}`, {
+            headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+          });
+          if (res.ok) {
+            const full = await res.json();
+            rawHar = full.content;
+            this.script.content = full.content;
+          }
+        }
+        if (!rawHar && this.analysis?.entries) {
+          rawHar = {
+            log: {
+              version: '1.2',
+              creator: { name: 'Luprunner HarStudio' },
+              pages: this.analysis.pages || [],
+              entries: this.analysis.entries || []
+            }
+          };
+        }
+        if (!rawHar) {
+          alert('Kein HAR-Inhalt vorhanden zum Übertragen ins Flow Studio.');
+          return;
+        }
+
+        const options = {
+          name: (this.script?.name || 'Flow').replace(/\.har$/i, ''),
+          includeImages: this.includeImages,
+          includeFonts: this.includeFonts,
+          includeStyles: this.includeStyles,
+          includeMedia: this.includeMedia,
+          includeHtml: this.includeHtml,
+          includeApi: this.includeApi,
+          selectedEntryIds: this.selectedEntryIds && this.selectedEntryIds.size > 0 ? Array.from(this.selectedEntryIds) : null,
+          excludedDomains: Array.from(this.excludedDomains || [])
+        };
+
+        const flow = harToFlowIR(rawHar, options);
+        const flowName = `${(this.script?.name || 'flow').replace(/\.har$/i, '')}.flow.json`;
+        const syntheticScript = {
+          name: flowName,
+          isNew: true
+        };
+        if (this.onOpenFlowStudio) {
+          this.onOpenFlowStudio(flow, syntheticScript);
+        } else if (window.app && typeof window.app.openFlowStudioView === 'function') {
+          window.app.openFlowStudioView(flow, syntheticScript, this.project);
+        }
+      } catch (err) {
+        alert(`Fehler beim Erzeugen des Flows aus dem HAR: ${err.message}`);
+      }
+    });
+
     // 4. Generator Dialog öffnen
     this.container.querySelector('#btn-open-generate-dialog')?.addEventListener('click', () => {
       this.showGenerateModal = true;
@@ -549,8 +673,8 @@ export class HarStudioView {
       this.container.querySelectorAll('input[name="target_engine"]').forEach(radio => {
         radio.addEventListener('change', () => {
           this.targetEngine = radio.value;
-          const stem = (this.script.name || 'user_flow').replace(/\.(har|js|jmx)$/i, '');
-          const ext = this.targetEngine === 'jmeter' ? '.jmx' : (this.targetEngine === 'k6_browser' ? '.browser.js' : '.js');
+          const stem = (this.script.name || 'user_flow').replace(/\.(har|js|jmx|flow\.json)$/i, '');
+          const ext = this.targetEngine === 'flow' ? '.flow.json' : (this.targetEngine === 'jmeter' ? '.jmx' : (this.targetEngine === 'k6_browser' ? '.browser.js' : '.js'));
           this.targetScriptName = `${stem}${ext}`;
           const inputEl = this.container.querySelector('#modal-target-script-name');
           if (inputEl) inputEl.value = this.targetScriptName;
@@ -616,6 +740,89 @@ export class HarStudioView {
 
     try {
       const token = localStorage.getItem('luprunner_token');
+
+      // Spezialfall: Flow Studio (.flow.json) wird direkt im Frontend als IR transpiliert und gesichert
+      if (this.targetEngine === 'flow') {
+        let rawHar = this.script.raw_har_content || this.script.content;
+        if (!rawHar && this.script.id && this.project?.id) {
+          const res = await fetch(`/api/v1/projects/${this.project.id}/scripts/${this.script.id}`, {
+            headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+          });
+          if (res.ok) {
+            const full = await res.json();
+            rawHar = full.content;
+            this.script.content = full.content;
+          }
+        }
+        if (!rawHar && this.analysis?.entries) {
+          rawHar = {
+            log: {
+              version: '1.2',
+              creator: { name: 'Luprunner HarStudio' },
+              pages: this.analysis.pages || [],
+              entries: this.analysis.entries || []
+            }
+          };
+        }
+
+        const options = {
+          name: (this.targetScriptName || this.script.name || 'Flow').replace(/\.(flow\.json|flow|har)$/i, ''),
+          includeImages: this.includeImages,
+          includeFonts: this.includeFonts,
+          includeStyles: this.includeStyles,
+          includeMedia: this.includeMedia,
+          includeHtml: this.includeHtml,
+          includeApi: this.includeApi,
+          selectedEntryIds: this.selectedEntryIds && this.selectedEntryIds.size > 0 ? Array.from(this.selectedEntryIds) : null,
+          excludedDomains: Array.from(this.excludedDomains || [])
+        };
+
+        const flow = harToFlowIR(rawHar, options);
+        const flowContent = JSON.stringify(flow, null, 2);
+
+        let finalName = this.targetScriptName || `${(this.script.name || 'flow').replace(/\.har$/i, '')}.flow.json`;
+        if (!finalName.toLowerCase().endsWith('.flow.json')) finalName += '.flow.json';
+
+        const existing = (this.project?.scripts || []).find(s => (s.name || '').toLowerCase() === finalName.toLowerCase());
+        let savedScript = null;
+
+        if (existing && !overwriteConfirmed) {
+          this.conflictDialogData = { target_script_name: finalName };
+          this.isGenerating = false;
+          this.render();
+          return;
+        }
+
+        if (existing && overwriteConfirmed) {
+          const res = await fetch(`/api/v1/projects/${this.project.id}/scripts/${existing.id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', ...(token ? { 'Authorization': `Bearer ${token}` } : {}) },
+            body: JSON.stringify({ content: flowContent })
+          });
+          if (res.ok) savedScript = await res.json();
+        } else if (this.project?.id) {
+          const res = await fetch(`/api/v1/projects/${this.project.id}/scripts`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...(token ? { 'Authorization': `Bearer ${token}` } : {}) },
+            body: JSON.stringify({ name: finalName, content: flowContent, script_options_json: {} })
+          });
+          if (res.ok) savedScript = await res.json();
+        }
+
+        this.isGenerating = false;
+        if (window.app?.explorer?.loadProjects) {
+          await window.app.explorer.loadProjects();
+        }
+
+        if (window.app?.appHeader) {
+          window.app.appHeader.showMessage(`Flow '${finalName}' erfolgreich aus HAR generiert!`, 'success');
+        }
+
+        if (this.onOpenFlowStudio) {
+          this.onOpenFlowStudio(flow, savedScript || { name: finalName, isNew: true });
+        }
+        return;
+      }
 
       const allRules = this.getAllCorrelations();
       const finalCorrelations = allRules.map(c => ({

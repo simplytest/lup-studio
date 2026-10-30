@@ -144,7 +144,16 @@ export class HarRecordingInspector {
       };
     }
 
-    // 1. Skript erstellen Button
+    // 1. Skript erstellen Button & 6-Stufen Flow-Wizard Button
+    const btnOpenWizard = container.querySelector('#btn-inspector-open-wizard');
+    if (btnOpenWizard) {
+      btnOpenWizard.onclick = () => {
+        if (window.openRecordingWizard && this.studioView.project) {
+          window.openRecordingWizard(this.studioView.project, this.studioView.script);
+        }
+      };
+    }
+
     const btnCreateScript = container.querySelector('#btn-create-script');
     if (btnCreateScript) {
       btnCreateScript.onclick = () => {

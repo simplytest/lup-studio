@@ -1,63 +1,187 @@
 /**
  * flow_studio_view.js
- * Controller für das Flow Studio (AGENTS.md Regel 1, 3 & 4).
+ * Schlanker Haupt-Controller für das Flow Studio (AGENTS.md Regel 1, 4 & 9).
  * Reiner Controller ohne Inline-HTML.
- * Verwaltet Splitter-Drag-Events, Sektions-Einklappen (Accordion), Layout-Persistenz und Orientierung.
+ * Modularisiert via Mixins (Cards, DnD, Demo).
  */
 
 import { renderFlowStudioViewTemplate } from './flow_studio_view.template.js';
-import { renderFlowCanvasLanesTemplate, createBezierWirePath } from './flow_canvas.template.js';
+import { renderFlowCanvasLanesTemplate, renderNodeContextMenuTemplate, renderQuickAddPickerTemplate, renderFlowIconTemplate } from './flow_canvas.template.js';
 import { pluginRegistry } from '../../../shared/flow/plugins/plugin_registry.js';
 import { registerBuiltinPlugins } from '../../../shared/flow/plugins/index.js';
-import { createEmptyFlow, insertNode, updateNodeConfig, findNodeById, removeNode, moveNode } from '../../../shared/flow/ir/ir_model.js';
+import { removeNode, findNodeById, insertNode } from '../../../shared/flow/ir/ir_model.js';
 import { validateFlow } from '../../../shared/flow/ir/ir_validate.js';
 import { compileFlowToK6 } from '../../../shared/flow/compile/k6_compiler.js';
+import { compileFlowToJMeter } from '../../../shared/flow/compile/jmeter_compiler.js';
+import { harToFlowIR } from '../../../shared/flow/transpile/har_to_flow.js';
+import { checkOllamaStatus, queryOllama } from '../../../shared/flow/correlate/ollama_client.js';
+import { detectFlowCorrelations, applyCorrelationsToFlow, diffDualRunHar } from '../../../shared/flow/correlate/autocorrelate_engine.js';
+import { executeFlowUpToNode, compareWithBaseline, analyzeDiffWithLLM } from '../../../shared/flow/runtime/flow_step_runner.js';
+
+import { flowStudioCardsMixin } from './flow_studio_cards_mixin.js';
+import { flowStudioDndMixin } from './flow_studio_dnd_mixin.js';
+import { flowStudioDemoMixin } from './flow_studio_demo_mixin.js';
 
 export class FlowStudioView {
   constructor() {
     registerBuiltinPlugins();
 
-    // Persistenz des Layouts & Breiten gemäß Spezifikation §10.1 & AGENTS.md
     const savedLayout = this._loadLayoutSettings();
     this.paletteWidth = savedLayout.paletteWidth || 260;
     this.paletteCollapsed = Boolean(savedLayout.paletteCollapsed);
     this.activePhaseTab = savedLayout.activePhaseTab || 'action'; // 'action' | 'init' | 'finish'
+    this.editorWidth = savedLayout.editorWidth || 380;
+    this.editorHeight = savedLayout.editorHeight || null;
+    this.canvasZoom = 1.0;
 
     this.activeTab = 'flow';
     this.selectedNodeId = null;
+    this.selectedNodeIds = new Set();
+    this.workbenchNodeId = null;
+    this.openNoteNodeId = null;
+    this.editingNoteNodeId = null;
+    this.openAiNodeId = null;
+    this.paletteActiveGroupId = null;
     this.paletteFilterQuery = '';
     this.collapsedPaletteCategories = new Set();
-    this.flow = this._createDemoFlow();
+    this.irParseError = null;
+
+    // Autokorrelation & Ollama State
+    this.autocorrelateOpen = false;
+    this.isAnalyzingCorrelations = false;
+    this.ollamaStatus = null;
+    this.useOllama = true;
+    this.detectedCorrelations = [];
+    this.dualRunHar = null;
+    this.correlationAppliedMessage = '';
+
+    // Workspace & Persistenz
+    this.project = null;
+    this.activeScript = null;
+    this.importRecordingModalOpen = false;
+
+    this.flow = this._createEmptyFlow();
+    this.availableSlas = [];
+    this.availableGoals = [];
     this.container = null;
+  }
+
+  _getProjectRecordings() {
+    const scripts = this.project?.scripts || window.app?.activeProject?.scripts || [];
+    return scripts.filter(s => (s.name || '').toLowerCase().endsWith('.har'));
+  }
+
+  _createEmptyFlow(name = 'Untitled_Flow') {
+    return {
+      version: '1.0',
+      meta: {
+        name: name.replace(/\.flow(\.json)?$/i, ''),
+        description: 'Visueller Lasttest-Flow',
+        created: new Date().toISOString()
+      },
+      config: {
+        baseUrl: 'https://example.com',
+        iterations: 1,
+        vus: 1,
+        duration: '10s'
+      },
+      sections: {
+        init: [],
+        action: [],
+        finish: []
+      }
+    };
+  }
+
+  open(project, script = null, container = null, flowData = null) {
+    this.project = project || window.app?.activeProject;
+    this.activeScript = script;
+    if (flowData) {
+      this.flow = flowData;
+    } else if (script?.content) {
+      try {
+        this.flow = JSON.parse(script.content);
+      } catch (err) {
+        console.warn('Konnte Skript-Inhalt nicht als Flow-JSON parsen:', err);
+        this.flow = this._createEmptyFlow(script.name || 'Flow');
+      }
+    } else if (!this.flow) {
+      this.flow = this._createEmptyFlow(script?.name || 'Untitled_Flow');
+    }
+    if (this.flow?.meta && script?.name) {
+      this.flow.meta.name = script.name.replace(/\.flow(\.json)?$/i, '');
+    }
+    if (container) {
+      this.container = container;
+    }
+    if (this.container) {
+      this.render(this.container);
+    }
   }
 
   render(container) {
     this.container = container;
     const categories = pluginRegistry.getPaletteCategories();
     const issues = validateFlow(this.flow);
-    const selectedNode = this.selectedNodeId ? findNodeById(this.flow, this.selectedNodeId)?.node : null;
 
     let k6PreviewCode = '';
+    let jmeterPreviewCode = '';
+    let irCodeText = '';
     if (this.activeTab === 'k6') {
       try {
         k6PreviewCode = compileFlowToK6(this.flow);
       } catch (err) {
         k6PreviewCode = `// Fehler bei der k6-Generierung:\n// ${err.message}`;
       }
+    } else if (this.activeTab === 'jmeter') {
+      try {
+        jmeterPreviewCode = compileFlowToJMeter(this.flow);
+      } catch (err) {
+        jmeterPreviewCode = `<!-- Fehler bei der JMeter-Generierung:\n${err.message} -->`;
+      }
+    } else if (this.activeTab === 'ir') {
+      try {
+        irCodeText = JSON.stringify(this.flow, null, 2);
+      } catch (err) {
+        irCodeText = `// Fehler beim Serialisieren: ${err.message}`;
+      }
     }
 
     this.container.innerHTML = renderFlowStudioViewTemplate({
       flowName: this.flow.meta?.name || 'Flow',
+      activeScriptName: this.activeScript?.name || '',
       categories,
       activeTab: this.activeTab,
       k6PreviewCode,
+      jmeterPreviewCode,
+      irCodeText,
+      irParseError: this.irParseError,
       issues,
       paletteCollapsed: this.paletteCollapsed,
-      paletteWidth: this.paletteWidth
+      paletteActiveGroupId: this.paletteActiveGroupId,
+      paletteFilterQuery: this.paletteFilterQuery,
+      paletteWidth: this.paletteWidth,
+      autocorrelateOpen: this.autocorrelateOpen,
+      importRecordingModalOpen: this.importRecordingModalOpen,
+      projectRecordings: this._getProjectRecordings(),
+      workbenchNode: this.workbenchNodeId ? this._findNodeByIdInAllSections(this.workbenchNodeId) : null,
+      flow: this.flow,
+      activePhaseTab: this.activePhaseTab,
+      autocorrelateState: {
+        ollamaStatus: this.ollamaStatus,
+        useOllama: this.useOllama,
+        isAnalyzing: this.isAnalyzingCorrelations,
+        correlations: this.detectedCorrelations,
+        dualRunFileName: this.dualRunFileName,
+        appliedMessage: this.correlationAppliedMessage
+      },
+      availableSlas: (this.availableSlas && this.availableSlas.length > 0) ? this.availableSlas : (window.app?.backlogView?.slas || []),
+      availableGoals: (this.availableGoals && this.availableGoals.length > 0) ? this.availableGoals : (window.app?.backlogView?.criteriaList || [])
     });
 
     this._renderCanvasLanes();
     this._attachEvents();
+    this._attachWorkbenchEvents();
     this._initSplitters();
 
     if (window.lucide && typeof window.lucide.createIcons === 'function') {
@@ -72,18 +196,514 @@ export class FlowStudioView {
     lanesRoot.innerHTML = renderFlowCanvasLanesTemplate({
       flow: this.flow,
       selectedNodeId: this.selectedNodeId,
+      selectedNodeIds: this.selectedNodeIds,
+      openNoteNodeId: this.openNoteNodeId,
+      editingNoteNodeId: this.editingNoteNodeId,
+      openAiNodeId: this.openAiNodeId,
       activePhaseTab: this.activePhaseTab,
-      testdataList: this.flow.testdata || []
+      testdataList: this.flow.testdata || [],
+      editorWidth: this.editorWidth,
+      editorHeight: this.editorHeight
+    });
+
+    // Aktionen auf leerem Canvas
+    lanesRoot.querySelectorAll('[data-action="empty-load-recording"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.importRecordingModalOpen = true;
+        this.render(this.container);
+      });
+    });
+    lanesRoot.querySelectorAll('[data-action="empty-start-recording"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (window.openRecorder) {
+          window.openRecorder(this.project || window.app?.activeProject);
+        }
+      });
+    });
+    lanesRoot.querySelectorAll('[data-action="empty-upload-har"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const fileInput = this.container.querySelector('#flow-har-file-input');
+        if (fileInput) {
+          fileInput.value = '';
+          fileInput.click();
+        }
+      });
+    });
+
+
+
+    // Aktiven Tab in Sichtfeld halten (verhindert Scrollbar-Rücksprung)
+    lanesRoot.querySelectorAll('.insp-tab-bar').forEach(tabBar => {
+      const activeBtn = tabBar.querySelector('[data-insp-tab].font-semibold');
+      if (activeBtn) {
+        activeBtn.scrollIntoView({ inline: 'nearest', block: 'nearest' });
+      }
     });
 
     const plane = lanesRoot.querySelector('#flow-canvas-plane');
     const nodes = this.flow.sections[this.activePhaseTab] || [];
     const nodeMap = new Map(nodes.map(n => [n.id, n]));
 
-    // 1. Postman Flow Cards: Klick, Toggle Expand, Löschen & Header Dragging
+    const viewport = lanesRoot.querySelector('#flow-canvas-viewport') || plane;
+
+    // Bereichsauswahl mit der Maus: Rahmen über Elemente ziehen -> Werden sofort zur Gruppe zusammengefasst!
+    if (viewport) {
+      viewport.addEventListener('mousedown', (e) => {
+        // Nicht starten, wenn eine Karte, ein Wire/Mülleimer, ein Port, ein Button oder ein Formularfeld angeklickt wird
+        if (e.target.closest('.postman-flow-card') || 
+            e.target.closest('.flow-satellite-node') ||
+            e.target.closest('.flow-wire-group') ||
+            e.target.closest('[data-action="delete-wire"]') ||
+            e.target.closest('[data-port-type]') || 
+            e.target.closest('button') || 
+            e.target.closest('input') || 
+            e.target.closest('select') || 
+            e.target.closest('.flow-visual-group-header') ||
+            e.target.closest('#flow-node-context-menu') ||
+            e.target.closest('#flow-quick-add-picker') ||
+            e.target.closest('.flow-node-note-popover')) {
+          return;
+        }
+
+        const startClientX = e.clientX;
+        const startClientY = e.clientY;
+        let isMarquee = false;
+        let marqueeEl = null;
+        const selectedNodeIdsSet = new Set();
+
+        const onMouseMove = (ev) => {
+          const dx = ev.clientX - startClientX;
+          const dy = ev.clientY - startClientY;
+          if (!isMarquee && (Math.abs(dx) > 5 || Math.abs(dy) > 5)) {
+            isMarquee = true;
+            marqueeEl = document.createElement('div');
+            marqueeEl.className = 'flow-selection-marquee';
+            viewport.appendChild(marqueeEl);
+          }
+
+          if (isMarquee && marqueeEl) {
+            const vpRect = viewport.getBoundingClientRect();
+            const boxClientLeft = Math.min(startClientX, ev.clientX);
+            const boxClientTop = Math.min(startClientY, ev.clientY);
+            const boxClientRight = Math.max(startClientX, ev.clientX);
+            const boxClientBottom = Math.max(startClientY, ev.clientY);
+
+            marqueeEl.style.left = `${boxClientLeft - vpRect.left + viewport.scrollLeft}px`;
+            marqueeEl.style.top = `${boxClientTop - vpRect.top + viewport.scrollTop}px`;
+            marqueeEl.style.width = `${boxClientRight - boxClientLeft}px`;
+            marqueeEl.style.height = `${boxClientBottom - boxClientTop}px`;
+
+            selectedNodeIdsSet.clear();
+
+            // Prüfe Schnittmenge mit allen Karten im Canvas
+            viewport.querySelectorAll('.postman-flow-card').forEach(cardEl => {
+              const cardId = cardEl.getAttribute('data-node-id');
+              if (!cardId || cardId.startsWith('group_')) return;
+              const cardRect = cardEl.getBoundingClientRect();
+
+              const intersects = !(boxClientLeft > cardRect.right || 
+                                   boxClientRight < cardRect.left || 
+                                   boxClientTop > cardRect.bottom || 
+                                   boxClientBottom < cardRect.top);
+
+              cardEl.classList.toggle('is-in-selection', intersects);
+              if (intersects) {
+                selectedNodeIdsSet.add(cardId);
+              }
+            });
+          }
+        };
+
+        const onMouseUp = (ev) => {
+          window.removeEventListener('mousemove', onMouseMove);
+          window.removeEventListener('mouseup', onMouseUp);
+
+          if (marqueeEl) {
+            marqueeEl.remove();
+            marqueeEl = null;
+          }
+
+          viewport.querySelectorAll('.postman-flow-card.is-in-selection').forEach(c => {
+            c.classList.remove('is-in-selection');
+          });
+
+          // Erst mit der Maus markieren: Gefundene Elemente zur Markierung hinzufügen
+          if (isMarquee) {
+            selectedNodeIdsSet.forEach(id => this.selectedNodeIds.add(id));
+            this._renderCanvasLanes();
+          } else {
+            // Klick auf den leeren Canvas außerhalb eines Knotens:
+            // 1. Alle Selektionen aufheben
+            this.selectedNodeId = null;
+            this.selectedNodeIds.clear();
+            // 2. Offene Notiz & Inline-Editor schließen
+            this.openNoteNodeId = null;
+            this.editingNoteNodeId = null;
+            // 3. Kontextmenü & Quick-Picker schließen
+            this._closeNodeContextMenu();
+            this._closeQuickAddPicker();
+            // 4. Neu rendern -> entfernt is-selected, schließt Hover-Menüs
+            this._renderCanvasLanes();
+          }
+        };
+
+        window.addEventListener('mousemove', onMouseMove);
+        window.addEventListener('mouseup', onMouseUp);
+      });
+    }
+
+    // Gruppe zuordnen Button in der Leiste oben (nach Markierung)
+    lanesRoot.querySelectorAll('[data-action="group-selected-nodes"]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!this.selectedNodeIds || this.selectedNodeIds.size === 0) return;
+
+        const targetSelect = lanesRoot.querySelector('[data-action="select-group-target"]');
+        const targetGroupId = targetSelect ? targetSelect.value : '__new__';
+
+        if (!this.flow.groups) this.flow.groups = [];
+
+        let groupId = targetGroupId;
+        if (targetGroupId === '__new__' || !this.flow.groups.find(g => g.id === targetGroupId)) {
+          groupId = 'grp_' + Math.random().toString(36).substring(2, 6);
+          const newGroup = {
+            id: groupId,
+            name: `Gruppe ${this.flow.groups.length + 1}`,
+            section: this.activePhaseTab,
+            collapsed: true // Direkt kompakt zum Aufklappen wie gewünscht
+          };
+          this.flow.groups.push(newGroup);
+        }
+
+        for (const nid of this.selectedNodeIds) {
+          const n = this._findNodeInCurrentPhase(nid);
+          if (n) {
+            n.groupId = groupId;
+          }
+        }
+
+        this.selectedNodeIds.clear();
+        this.render(this.container);
+        this._saveLayoutSettings();
+      });
+    });
+
+    // Markierte Elemente aktivieren / deaktivieren (Bypass) Button
+    lanesRoot.querySelectorAll('[data-action="toggle-disable-selected-nodes"]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!this.selectedNodeIds || this.selectedNodeIds.size === 0) return;
+
+        const currentNodes = this.flow.sections[this.activePhaseTab] || [];
+        const selectedNodes = currentNodes.filter(n => this.selectedNodeIds.has(n.id));
+        const anyActive = selectedNodes.some(n => !n.disabled);
+        selectedNodes.forEach(n => {
+          n.disabled = anyActive;
+        });
+
+        this.render(this.container);
+      });
+    });
+
+    // Markierte Elemente löschen Button
+    lanesRoot.querySelectorAll('[data-action="delete-selected-nodes"]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!this.selectedNodeIds || this.selectedNodeIds.size === 0) return;
+
+        for (const nid of this.selectedNodeIds) {
+          this.flow = removeNode(this.flow, nid);
+        }
+
+        this.selectedNodeIds.clear();
+        this.selectedNodeId = null;
+        this.render(this.container);
+        this._saveLayoutSettings();
+      });
+    });
+
+    // Markierung aufheben Button
+    lanesRoot.querySelectorAll('[data-action="clear-selection"]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.selectedNodeIds.clear();
+        this.selectedNodeId = null;
+        this._renderCanvasLanes();
+      });
+    });
+
+    // Auto-Layout Button: Knoten im sichtbaren Bereich kompakt anordnen und Sequenz verbinden
+    lanesRoot.querySelectorAll('[data-action="auto-layout-canvas"]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.autoLayoutNodes();
+      });
+    });
+
+    // Floating Nav Pill (unten links): Fit, Zoom In, Zoom Out, Tidy Up
+    const navPill = lanesRoot.querySelector('#flow-canvas-bottom-nav');
+    if (navPill) {
+      navPill.querySelector('[data-action="canvas-zoom-fit"]')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._fitCanvasView();
+      });
+      navPill.querySelector('[data-action="canvas-zoom-in"]')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._zoomCanvas(0.15);
+      });
+      navPill.querySelector('[data-action="canvas-zoom-out"]')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._zoomCanvas(-0.15);
+      });
+      navPill.querySelector('[data-action="canvas-tidy-up"]')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.autoLayoutNodes();
+      });
+    }
+
+    // Zoom per Mausrad (Cmd / Ctrl + Scroll)
+    const vp = lanesRoot.querySelector('#flow-canvas-viewport');
+    if (vp) {
+      vp.addEventListener('wheel', (e) => {
+        if (e.ctrlKey || e.metaKey) {
+          e.preventDefault();
+          const delta = e.deltaY < 0 ? 0.08 : -0.08;
+          this._zoomCanvas(delta);
+        }
+      }, { passive: false });
+    }
+
+    // Nach Render aktuellen Zoom wiederherstellen falls gesetzt
+    if (this.canvasZoom && this.canvasZoom !== 1.0) {
+      this._applyCanvasZoom(this.canvasZoom);
+    }
+
+    // n8n '+' Button: Quick-Picker für nächsten Schritt öffnen
+    lanesRoot.querySelectorAll('[data-action="quick-add-step"]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        const srcNodeId = btn.getAttribute('data-node-id');
+        const plane = lanesRoot.querySelector('#flow-canvas-plane');
+        if (!plane) return;
+        const btnRect = btn.getBoundingClientRect();
+        const planeRect = plane.getBoundingClientRect();
+        const zoom = this.canvasZoom || 1.0;
+        const x = (btnRect.right - planeRect.left) / zoom + 8;
+        const y = (btnRect.top - planeRect.top) / zoom - 6;
+        this._openQuickAddPicker(srcNodeId, x, y);
+      });
+    });
+
+    // Context-Menü Button (...) auf dem Knoten
+    lanesRoot.querySelectorAll('[data-action="open-node-menu"]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        const nodeId = btn.getAttribute('data-node-id');
+        const plane = lanesRoot.querySelector('#flow-canvas-plane');
+        if (!plane) return;
+        const card = btn.closest('.postman-flow-card') || btn.closest('.flow-satellite-node');
+        const planeRect = plane.getBoundingClientRect();
+        const zoom = this.canvasZoom || 1.0;
+
+        let x, y;
+        if (card) {
+          const cardRect = card.getBoundingClientRect();
+          // Angenehm nah (8px) rechts an der Kante des Knotens andocken
+          x = (cardRect.right - planeRect.left) / zoom + 8;
+          y = (cardRect.top - planeRect.top) / zoom - 4;
+        } else {
+          const btnRect = btn.getBoundingClientRect();
+          x = (btnRect.right - planeRect.left) / zoom + 6;
+          y = (btnRect.top - planeRect.top) / zoom - 4;
+        }
+        this._openNodeContextMenu(nodeId, x, y);
+      });
+    });
+
+    // Rechtsklick (Contextmenu) auf alle Flow-Knoten
+    lanesRoot.querySelectorAll('.postman-flow-card, .flow-satellite-node').forEach(card => {
+      card.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const nodeId = card.getAttribute('data-node-id');
+        if (!nodeId || nodeId.startsWith('group_')) return;
+        const plane = lanesRoot.querySelector('#flow-canvas-plane');
+        if (!plane) return;
+        const planeRect = plane.getBoundingClientRect();
+        const zoom = this.canvasZoom || 1.0;
+        const x = (e.clientX - planeRect.left) / zoom + 2;
+        const y = (e.clientY - planeRect.top) / zoom + 2;
+        this._openNodeContextMenu(nodeId, x, y);
+      });
+    });
+
+    // AI Chat Button (✨) auf dem Knoten
+    lanesRoot.querySelectorAll('[data-action="ai-chat-node"]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const nodeId = btn.getAttribute('data-node-id');
+        if (typeof this.analyzeNodeWithAI === 'function') {
+          this.analyzeNodeWithAI(nodeId);
+        } else if (window.app?.appHeader) {
+          window.app.appHeader.showMessage('KI-Analyse für diesen Schritt wird gestartet...', 'info', 2000);
+        }
+      });
+    });
+
+    // Notiz-Button (Sticky-Note) toggled kompaktes Notiz-Popover direkt am Knoten
+    lanesRoot.querySelectorAll('[data-action="toggle-node-note"]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const nodeId = btn.getAttribute('data-node-id');
+        this.openNoteNodeId = this.openNoteNodeId === nodeId ? null : nodeId;
+        this.editingNoteNodeId = this.openNoteNodeId;
+        this.render(this.container);
+      });
+    });
+
+    lanesRoot.querySelectorAll('[data-action="close-node-note"]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.openNoteNodeId = null;
+        this.editingNoteNodeId = null;
+        this.render(this.container);
+      });
+    });
+
+    lanesRoot.querySelectorAll('[data-action="edit-node-note-text"]').forEach(ta => {
+      ta.addEventListener('click', (e) => e.stopPropagation());
+      ta.addEventListener('mousedown', (e) => e.stopPropagation());
+      ta.addEventListener('input', (e) => {
+        const nodeId = ta.getAttribute('data-node-id');
+        const n = this._findNodeByIdInAllSections(nodeId);
+        if (n) {
+          const val = e.target.value.trim();
+          if (val) {
+            n.note = val;
+          } else {
+            delete n.note;
+          }
+          this._saveLayoutSettings();
+        }
+      });
+    });
+
+    lanesRoot.querySelectorAll('[data-action="delete-node-note"]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const nodeId = btn.getAttribute('data-node-id');
+        const n = this._findNodeByIdInAllSections(nodeId);
+        if (n) {
+          delete n.note;
+          this.openNoteNodeId = null;
+          this.editingNoteNodeId = null;
+          this._saveLayoutSettings();
+          this.render(this.container);
+          if (window.app?.appHeader) {
+            window.app.appHeader.showMessage('Notiz gelöscht.', 'info', 1800);
+          }
+        }
+      });
+    });
+
+    lanesRoot.querySelectorAll('[data-action="close-node-ai"]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.openAiNodeId = null;
+        this.render(this.container);
+      });
+    });
+
+    // Klick außerhalb schließt Context-Menü, Quick-Picker, Notiz und KI-Popover
+    if (!this._contextMenuCloseBound) {
+      this._contextMenuCloseBound = true;
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('#flow-node-context-menu') && !e.target.closest('[data-action="open-node-menu"]')) {
+          this._closeNodeContextMenu();
+        }
+        if (!e.target.closest('#flow-quick-add-picker') && !e.target.closest('[data-action="quick-add-step"]')) {
+          this._closeQuickAddPicker();
+        }
+        if (!e.target.closest('.flow-node-note-popover') && !e.target.closest('[data-action="toggle-node-note"]')) {
+          if (this.openNoteNodeId) {
+            this.openNoteNodeId = null;
+            this.editingNoteNodeId = null;
+            this._renderCanvasLanes();
+          }
+        }
+        if (!e.target.closest('.flow-node-ai-popover') && !e.target.closest('[data-action="ai-chat-node"]')) {
+          if (this.openAiNodeId) {
+            this.openAiNodeId = null;
+            this._renderCanvasLanes();
+          }
+        }
+      });
+    }
+
+    // 1. Postman Flow Cards: Klick, Toggle Expand, Löschen & Dragging
     lanesRoot.querySelectorAll('.postman-flow-card').forEach((card, idx) => {
       const nodeId = card.getAttribute('data-node-id');
-      const node = nodeMap.get(nodeId);
+      const isGroupProxy = card.classList.contains('flow-group-collapsed-card');
+
+      if (isGroupProxy) {
+        // Dragging für eingeklappte Gruppen-Proxy-Karte
+        const groupId = card.getAttribute('data-group-id');
+        const group = (this.flow.groups || []).find(g => g.id === groupId);
+        const memberNodes = nodes.filter(n => n.groupId === groupId);
+        const header = card.querySelector('.flow-card-header');
+
+        if (header && group) {
+          header.addEventListener('mousedown', (e) => {
+            if (e.target.closest('[data-port-type]') || e.target.closest('[data-action]') || e.target.closest('button')) {
+              return;
+            }
+            e.stopPropagation();
+            this.selectedNodeId = nodeId;
+            lanesRoot.querySelectorAll('.postman-flow-card').forEach(c => c.classList.remove('is-selected'));
+            card.classList.add('is-selected');
+
+            const startMouseX = e.clientX;
+            const startMouseY = e.clientY;
+            const initX = parseInt(card.style.left, 10) || 80;
+            const initY = parseInt(card.style.top, 10) || 140;
+            let finalX = initX;
+            let finalY = initY;
+
+            const onMouseMove = (ev) => {
+              const dx = ev.clientX - startMouseX;
+              const dy = ev.clientY - startMouseY;
+              finalX = Math.max(20, Math.round((initX + dx) / 10) * 10);
+              finalY = Math.max(20, Math.round((initY + dy) / 10) * 10);
+
+              card.style.left = `${finalX}px`;
+              card.style.top = `${finalY}px`;
+              this._updateNodeWiresSvg(lanesRoot, `group_${groupId}`, finalX, finalY);
+            };
+
+            const onMouseUp = () => {
+              window.removeEventListener('mousemove', onMouseMove);
+              window.removeEventListener('mouseup', onMouseUp);
+              const shiftX = finalX - initX;
+              const shiftY = finalY - initY;
+              group.position = { x: finalX, y: finalY };
+              memberNodes.forEach(m => {
+                const curX = m.position?.x ?? (80 + nodes.indexOf(m) * 360);
+                const curY = m.position?.y ?? 140;
+                m.position = { x: curX + shiftX, y: curY + shiftY };
+              });
+              this._saveLayoutSettings();
+            };
+
+            window.addEventListener('mousemove', onMouseMove);
+            window.addEventListener('mouseup', onMouseUp);
+          });
+        }
+        return;
+      }
+
+      const node = this._findNodeInCurrentPhase(nodeId) || nodeMap.get(nodeId);
       if (!node) return;
 
       // Auf-/Zuklappen Button
@@ -97,6 +717,74 @@ export class FlowStudioView {
         });
       }
 
+      // Schließen über Apple-Style Close Button im Popup-Editor
+      const appleCloseBtns = card.querySelectorAll('[data-action="close-popup"]');
+      appleCloseBtns.forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          node._expanded = false;
+          this.render(this.container);
+        });
+      });
+
+      // Widescreen Toggle über grünen Apple Dot
+      const appleWideBtn = card.querySelector('[data-action="toggle-editor-widescreen"]');
+      if (appleWideBtn) {
+        appleWideBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const popup = card.querySelector('.flow-card-popup-editor');
+          if (popup) {
+            const isWide = popup.offsetWidth > 500;
+            const newW = isWide ? 380 : 640;
+            popup.style.width = `${newW}px`;
+            this.editorWidth = newW;
+            node._editorWidth = newW;
+            this._saveLayoutSettings();
+          }
+        });
+      }
+
+      // n8n Node Workbench öffnen (Klick auf Icon oder Button)
+      card.querySelectorAll('[data-action="open-workbench"]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.workbenchNodeId = nodeId;
+          this.render(this.container);
+        });
+      });
+
+      // Satelliten ein-/ausklappen
+      const toggleSatellitesBtn = card.querySelector('[data-action="toggle-satellites"]');
+      if (toggleSatellitesBtn) {
+        toggleSatellitesBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          node._showSatellites = !(node._showSatellites !== false);
+          this.render(this.container);
+        });
+      }
+
+      // Satelliten-Karten: Extraktor / Check löschen
+      card.querySelectorAll('[data-action="remove-satellite-extractor"]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const idx = parseInt(btn.getAttribute('data-idx'), 10);
+          if (node.config?.extract) {
+            node.config.extract.splice(idx, 1);
+            this.render(this.container);
+          }
+        });
+      });
+      card.querySelectorAll('[data-action="remove-satellite-check"]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const idx = parseInt(btn.getAttribute('data-idx'), 10);
+          if (node.config?.checks) {
+            node.config.checks.splice(idx, 1);
+            this.render(this.container);
+          }
+        });
+      });
+
       // Quick Delete Button auf der Karte
       const delBtn = card.querySelector('[data-action="delete-node"]');
       if (delBtn) {
@@ -108,45 +796,156 @@ export class FlowStudioView {
         });
       }
 
-      // Header Dragging auf dem 2D-Canvas
-      const header = card.querySelector('.flow-card-header');
-      if (header) {
-        header.addEventListener('mousedown', (e) => {
-          // Ignorieren falls auf Port, Button oder Eingabefeld geklickt wurde
+      // Quick Run (Ausführen bis hierhin) Button auf der Karte
+      const runUpToBtn = card.querySelector('[data-action="run-up-to-node"]');
+      if (runUpToBtn) {
+        runUpToBtn.addEventListener('click', async (e) => {
+          e.stopPropagation();
+          await this.runFlowUpTo(nodeId);
+        });
+      }
+
+      // Quick Disable / Enable Toggle Button auf der Karte
+      const toggleDisableBtn = card.querySelector('[data-action="toggle-disable-node"]');
+      if (toggleDisableBtn) {
+        toggleDisableBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          node.disabled = !node.disabled;
+          this.render(this.container);
+        });
+      }
+
+      // HTTP-Methode direkt auf der Karte ändern
+      const cardMethodSel = card.querySelector('[data-action="change-card-method"]');
+      if (cardMethodSel) {
+        cardMethodSel.addEventListener('click', (e) => e.stopPropagation());
+        cardMethodSel.addEventListener('mousedown', (e) => e.stopPropagation());
+        cardMethodSel.addEventListener('change', (e) => {
+          e.stopPropagation();
+          if (!node.config) node.config = {};
+          node.config.method = e.target.value;
+          this.render(this.container);
+        });
+      }
+
+      // Card / Header Dragging & Klick-Markierung auf dem 2D-Canvas
+      const dragHandle = card.querySelector('.flow-card-header') || card;
+      if (dragHandle && card.parentElement === plane) {
+        dragHandle.addEventListener('dblclick', (e) => {
+          e.stopPropagation();
+          this.workbenchNodeId = nodeId;
+          this.render(this.container);
+        });
+
+        dragHandle.addEventListener('mousedown', (e) => {
           if (e.target.closest('[data-port-type]') || e.target.closest('[data-action]') || e.target.closest('input') || e.target.closest('select') || e.target.closest('button')) {
             return;
           }
 
           e.stopPropagation();
-          this.selectedNodeId = nodeId;
-          lanesRoot.querySelectorAll('.postman-flow-card').forEach(c => c.classList.remove('is-selected'));
-          card.classList.add('is-selected');
+          const isMulti = e.shiftKey || e.metaKey || e.ctrlKey;
 
           const startMouseX = e.clientX;
           const startMouseY = e.clientY;
-          const initX = node.position?.x ?? (80 + idx * 360);
-          const initY = node.position?.y ?? 140;
+          const initX = node ? (node.position?.x ?? (parseInt(card.style.left, 10) || 60)) : (parseInt(card.style.left, 10) || 60);
+          const initY = node ? (node.position?.y ?? (parseInt(card.style.top, 10) || 80)) : (parseInt(card.style.top, 10) || 80);
           let finalX = initX;
           let finalY = initY;
+          let hasMoved = false;
 
           const onMouseMove = (ev) => {
             const dx = ev.clientX - startMouseX;
             const dy = ev.clientY - startMouseY;
-            // 10px Raster-Snapping
+            if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+              hasMoved = true;
+            }
             finalX = Math.max(20, Math.round((initX + dx) / 10) * 10);
             finalY = Math.max(20, Math.round((initY + dy) / 10) * 10);
 
             card.style.left = `${finalX}px`;
             card.style.top = `${finalY}px`;
 
-            // Wires in Echtzeit mitbewegen
             this._updateNodeWiresSvg(lanesRoot, nodeId, finalX, finalY);
+
+            if (node?.groupId) {
+              this._updateGroupFrameRealtime(lanesRoot, node.groupId, nodeId, finalX, finalY);
+            }
           };
 
           const onMouseUp = () => {
             window.removeEventListener('mousemove', onMouseMove);
             window.removeEventListener('mouseup', onMouseUp);
-            node.position = { x: finalX, y: finalY };
+            if (hasMoved) {
+              node.position = { x: finalX, y: finalY };
+              if (node?.groupId) {
+                this._syncGroupBounds(node.groupId);
+              }
+              this._saveLayoutSettings();
+              this.render(this.container);
+            } else {
+              // Einfacher Klick auf eine Karte:
+              if (isMulti) {
+                if (this.selectedNodeIds.has(nodeId)) {
+                  this.selectedNodeIds.delete(nodeId);
+                } else {
+                  this.selectedNodeIds.add(nodeId);
+                }
+              } else {
+                // Normaler Klick ohne Shift/Cmd: Nur diesen Knoten markieren
+                this.selectedNodeIds.clear();
+                this.selectedNodeIds.add(nodeId);
+              }
+              this.selectedNodeId = nodeId;
+              this._renderCanvasLanes();
+            }
+          };
+
+          window.addEventListener('mousemove', onMouseMove);
+          window.addEventListener('mouseup', onMouseUp);
+        });
+      }
+
+      // Corner Resizer Handle für die Karte (Ecke unten rechts ziehen)
+      const cardResizer = card.querySelector('.flow-card-corner-resizer');
+      if (cardResizer) {
+        cardResizer.addEventListener('mousedown', (e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          const startMouseX = e.clientX;
+          const startMouseY = e.clientY;
+          const startW = card.offsetWidth;
+          const startH = card.offsetHeight;
+          const initX = node ? (node.position?.x ?? (80 + idx * 360)) : (parseInt(card.style.left, 10) || 80);
+          const initY = node ? (node.position?.y ?? 140) : (parseInt(card.style.top, 10) || 140);
+
+          let finalW = startW;
+          let finalH = startH;
+
+          const onMouseMove = (ev) => {
+            ev.preventDefault();
+            finalW = Math.max(160, Math.min(850, startW + (ev.clientX - startMouseX)));
+            finalH = Math.max(34, Math.min(650, startH + (ev.clientY - startMouseY)));
+
+            card.style.width = `${finalW}px`;
+            card.setAttribute('data-card-width', finalW);
+
+            if (isGroupProxy) {
+              const grp = (this.flow.groups || []).find(g => g.id === cardResizer.getAttribute('data-group-id'));
+              if (grp) grp.width = finalW;
+              this._updateNodeWiresSvg(lanesRoot, nodeId, initX, initY);
+            } else if (node) {
+              node.width = finalW;
+              if (node._expanded || finalH > 38) {
+                card.style.height = `${finalH}px`;
+                node.height = finalH;
+              }
+              this._updateNodeWiresSvg(lanesRoot, nodeId, initX, initY);
+            }
+          };
+
+          const onMouseUp = () => {
+            window.removeEventListener('mousemove', onMouseMove);
+            window.removeEventListener('mouseup', onMouseUp);
             this._saveLayoutSettings();
           };
 
@@ -156,7 +955,7 @@ export class FlowStudioView {
       }
 
       // Inline-Formular-Events falls Karte aufgeklappt ist
-      if (node._expanded) {
+      if (node && node._expanded) {
         const popupEditor = card.querySelector('.flow-card-popup-editor');
         if (popupEditor) {
           popupEditor.addEventListener('mousedown', (e) => {
@@ -167,53 +966,35 @@ export class FlowStudioView {
       }
     });
 
-    // 2. Interaktives Drahtziehen (Wire Dragging von Ausgangs-Port zu Eingangs-Port)
-    lanesRoot.querySelectorAll('[data-port-type="out"]').forEach(outPort => {
-      outPort.addEventListener('mousedown', (e) => {
+    // Corner Resizer für Gruppen-Hintergrundrahmen
+    lanesRoot.querySelectorAll('.flow-group-corner-resizer').forEach(resizer => {
+      resizer.addEventListener('mousedown', (e) => {
         e.stopPropagation();
         e.preventDefault();
+        const gid = resizer.getAttribute('data-group-id');
+        const group = (this.flow.groups || []).find(g => g.id === gid);
+        const frame = resizer.closest('.flow-visual-group-frame');
+        if (!group || !frame) return;
 
-        const srcNodeId = outPort.getAttribute('data-node-id');
-        const portIdx = parseInt(outPort.getAttribute('data-port-index') || '0', 10);
-        const planeRect = plane.getBoundingClientRect();
-        const portRect = outPort.getBoundingClientRect();
-        const startX = portRect.left + portRect.width / 2 - planeRect.left;
-        const startY = portRect.top + portRect.height / 2 - planeRect.top;
-
-        const draftWire = lanesRoot.querySelector('#flow-draft-wire');
-        if (draftWire) draftWire.style.display = 'block';
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const startW = frame.offsetWidth;
+        const startH = frame.offsetHeight;
 
         const onMouseMove = (ev) => {
-          if (!draftWire) return;
-          const curX = ev.clientX - planeRect.left;
-          const curY = ev.clientY - planeRect.top;
-          draftWire.setAttribute('d', createBezierWirePath(startX, startY, curX, curY));
+          ev.preventDefault();
+          const newW = Math.max(180, startW + (ev.clientX - startX));
+          const newH = Math.max(70, startH + (ev.clientY - startY));
+          frame.style.width = `${newW}px`;
+          frame.style.height = `${newH}px`;
+          group.width = newW;
+          group.height = newH;
         };
 
-        const onMouseUp = (ev) => {
+        const onMouseUp = () => {
           window.removeEventListener('mousemove', onMouseMove);
           window.removeEventListener('mouseup', onMouseUp);
-          if (draftWire) draftWire.style.display = 'none';
-
-          // Prüfen, ob über einem Eingangs-Port losgelassen wurde
-          const elemBelow = document.elementFromPoint(ev.clientX, ev.clientY);
-          const inPort = elemBelow?.closest('[data-port-type="in"]');
-          if (inPort) {
-            const tgtNodeId = inPort.getAttribute('data-node-id');
-            if (tgtNodeId && tgtNodeId !== srcNodeId) {
-              const srcNode = nodeMap.get(srcNodeId);
-              if (srcNode) {
-                if (!Array.isArray(srcNode.wires)) {
-                  srcNode.wires = srcNode.type === 'flow.if' ? [[], []] : [[]];
-                }
-                while (srcNode.wires.length <= portIdx) srcNode.wires.push([]);
-                if (!srcNode.wires[portIdx].includes(tgtNodeId)) {
-                  srcNode.wires[portIdx].push(tgtNodeId);
-                  this.render(this.container);
-                }
-              }
-            }
-          }
+          this._saveLayoutSettings();
         };
 
         window.addEventListener('mousemove', onMouseMove);
@@ -221,68 +1002,126 @@ export class FlowStudioView {
       });
     });
 
-    // 3. Wires anklicken zum Löschen / Trennen
-    lanesRoot.querySelectorAll('.flow-wire-group').forEach(wireGroup => {
-      wireGroup.addEventListener('click', (e) => {
+    // Gruppen-Aktionen: Auf-/Zuklappen
+    lanesRoot.querySelectorAll('[data-action="toggle-group-collapse"]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
         e.stopPropagation();
-        const fromId = wireGroup.getAttribute('data-wire-from');
-        const portIdx = parseInt(wireGroup.getAttribute('data-wire-port') || '0', 10);
-        const toId = wireGroup.getAttribute('data-wire-to');
-        const srcNode = nodeMap.get(fromId);
-        if (srcNode && Array.isArray(srcNode.wires) && srcNode.wires[portIdx]) {
-          srcNode.wires[portIdx] = srcNode.wires[portIdx].filter(id => id !== toId);
+        const gid = btn.getAttribute('data-group-id');
+        const grp = (this.flow.groups || []).find(g => g.id === gid);
+        if (grp) {
+          grp.collapsed = !grp.collapsed;
+          if (grp.collapsed) {
+            const memberNodes = (this.flow.sections[this.activePhaseTab] || []).filter(n => n.groupId === gid);
+            if (memberNodes.length > 0) {
+              const minX = Math.min(...memberNodes.map(n => n.position?.x ?? 80));
+              const minY = Math.min(...memberNodes.map(n => n.position?.y ?? 140));
+              grp.position = { x: minX, y: minY };
+            }
+          }
+          this._saveLayoutSettings();
           this.render(this.container);
         }
       });
     });
 
-    // 4. Drop aus der linken Werkzeug-Palette frei auf das 2D-Canvas-Raster
-    if (plane) {
-      plane.addEventListener('dragover', (e) => {
-        e.preventDefault();
-        plane.classList.add('is-drag-over');
-      });
-      plane.addEventListener('dragleave', (e) => {
-        if (!plane.contains(e.relatedTarget)) {
-          plane.classList.remove('is-drag-over');
-        }
-      });
-      plane.addEventListener('drop', (e) => {
-        e.preventDefault();
-        plane.classList.remove('is-drag-over');
-        const raw = e.dataTransfer.getData('application/json');
-        if (!raw) return;
-        let data;
-        try { data = JSON.parse(raw); } catch (_) { return; }
-
-        if (data.source === 'palette') {
-          const plugin = pluginRegistry.get(data.type);
-          if (plugin) {
-            const planeRect = plane.getBoundingClientRect();
-            // Drop-Koordinaten mit 10px-Raster
-            const dropX = Math.max(20, Math.round((e.clientX - planeRect.left) / 10) * 10);
-            const dropY = Math.max(20, Math.round((e.clientY - planeRect.top) / 10) * 10);
-
-            const newNode = {
-              id: `n_${Math.random().toString(36).substring(2, 6)}`,
-              type: plugin.type,
-              name: plugin.title,
-              config: plugin.defaults(),
-              position: { x: dropX, y: dropY },
-              wires: plugin.type === 'flow.if' ? [[], []] : [[]]
-            };
-
-            this.flow = insertNode(this.flow, newNode, { section: this.activePhaseTab });
-            this.selectedNodeId = newNode.id;
-            this.render(this.container);
+    // Gruppen-Aktionen: Auflösen (Ungroup)
+    lanesRoot.querySelectorAll('[data-action="ungroup-nodes"]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const gid = btn.getAttribute('data-group-id');
+        for (const n of nodes) {
+          if (n.groupId === gid) {
+            delete n.groupId;
           }
         }
+        if (this.flow.groups) {
+          this.flow.groups = this.flow.groups.filter(g => g.id !== gid);
+        }
+        this.render(this.container);
       });
-    }
+    });
 
-    // 5. Phase Tab Klick (Run, Init, Finish)
+    // Gruppen-Aktionen: Umbenennen
+    lanesRoot.querySelectorAll('[data-action="rename-group"]').forEach(inp => {
+      inp.addEventListener('input', (e) => {
+        const gid = inp.getAttribute('data-group-id');
+        const grp = (this.flow.groups || []).find(g => g.id === gid);
+        if (grp) {
+          grp.name = e.target.value;
+        }
+      });
+    });
+
+    // Dragging des hervorgehobenen Gruppenrahmens (verschiebt alle Mitgliedskarten synchron)
+    lanesRoot.querySelectorAll('.flow-visual-group-header').forEach(header => {
+      header.addEventListener('mousedown', (e) => {
+        if (e.target.closest('[data-action]') || e.target.closest('input') || e.target.closest('button')) {
+          return;
+        }
+        e.stopPropagation();
+        const gid = header.getAttribute('data-group-id');
+        const memberNodes = nodes.filter(n => n.groupId === gid);
+        if (memberNodes.length === 0) return;
+
+        const startX = e.clientX;
+        const startY = e.clientY;
+        const initialPositions = memberNodes.map(n => ({
+          node: n,
+          x: n.position?.x ?? (80 + nodes.indexOf(n) * 360),
+          y: n.position?.y ?? 140
+        }));
+
+        const onMouseMove = (ev) => {
+          const dx = ev.clientX - startX;
+          const dy = ev.clientY - startY;
+
+          initialPositions.forEach(item => {
+            const nx = Math.max(20, Math.round((item.x + dx) / 10) * 10);
+            const ny = Math.max(20, Math.round((item.y + dy) / 10) * 10);
+            item.node.position = { x: nx, y: ny };
+            const cardEl = lanesRoot.querySelector(`.postman-flow-card[data-node-id="${item.node.id}"]`);
+            if (cardEl) {
+              cardEl.style.left = `${nx}px`;
+              cardEl.style.top = `${ny}px`;
+            }
+            this._updateNodeWiresSvg(lanesRoot, item.node.id, nx, ny);
+          });
+
+          // Bounding Box mitverschieben
+          const minX = Math.min(...initialPositions.map(i => i.node.position.x)) - 16;
+          const minY = Math.min(...initialPositions.map(i => i.node.position.y)) - 36;
+          const frameEl = header.closest('.flow-visual-group-frame');
+          if (frameEl) {
+            frameEl.style.left = `${minX}px`;
+            frameEl.style.top = `${minY}px`;
+          }
+        };
+
+        const onMouseUp = () => {
+          window.removeEventListener('mousemove', onMouseMove);
+          window.removeEventListener('mouseup', onMouseUp);
+          this._saveLayoutSettings();
+        };
+
+        window.addEventListener('mousemove', onMouseMove);
+        window.addEventListener('mouseup', onMouseUp);
+      });
+    });
+
+    // 1b. Satelliten-Knoten (Tools: Extraktoren & Validatoren) Interaktionen
+    this._attachSatelliteNodeInteractions(lanesRoot, plane, nodes, nodeMap);
+
+    // 2. Wires Dragging & Löschen (via Mixin)
+    this._attachCanvasWires(lanesRoot, plane, nodes, nodeMap);
+    this._attachWireClickRemoval(lanesRoot, nodeMap);
+
+    // 3. Drop aus Palette auf Canvas (via Mixin)
+    this._attachCanvasDrop(plane);
+
+    // 4. Phase Tab Klick (Run, Init, Finish)
     lanesRoot.querySelectorAll('[data-action="select-phase"]').forEach(btn => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
         this.activePhaseTab = btn.getAttribute('data-phase-id');
         this._saveLayoutSettings();
         this._renderCanvasLanes();
@@ -295,292 +1134,513 @@ export class FlowStudioView {
   }
 
   /**
-   * Bindet Formular-Events im aufgeklappten Postman-Flow-Kartenkörper
+   * Bindet Drag & Drop, Doppel-Klick und Command-Icons für kreisförmige Satelliten-Knoten (Tools)
    */
-  _attachInlineCardEvents(card, node) {
-    // 1. Titel / Name
-    const nameInput = card.querySelector('[data-field="node-name"]');
-    if (nameInput) {
-      nameInput.addEventListener('input', (e) => {
-        node.name = e.target.value;
-      });
-      nameInput.addEventListener('change', () => {
-        this.render(this.container);
-      });
-    }
+  _attachSatelliteNodeInteractions(lanesRoot, plane, nodes, nodeMap) {
+    lanesRoot.querySelectorAll('.flow-satellite-node').forEach((satNode) => {
+      const nodeId = satNode.getAttribute('data-node-id');
+      const node = this._findNodeInCurrentPhase(nodeId) || nodeMap.get(nodeId);
+      if (!node) return;
 
-    // 2. Tabs im Formular (Request / Headers / Extract / Checks)
-    card.querySelectorAll('[data-insp-tab]').forEach(tabBtn => {
-      tabBtn.addEventListener('click', (e) => {
+      // 1. Dragging auf dem 2D-Canvas
+      satNode.addEventListener('mousedown', (e) => {
+        if (e.target.closest('[data-port-type]') || e.target.closest('[data-action]') || e.target.closest('button')) {
+          return;
+        }
+
         e.stopPropagation();
-        node._activeInspectorTab = tabBtn.getAttribute('data-insp-tab');
+        this.selectedNodeId = nodeId;
+        lanesRoot.querySelectorAll('.postman-flow-card, .flow-satellite-node').forEach(c => c.classList.remove('is-selected'));
+        satNode.classList.add('is-selected');
+
+        const startMouseX = e.clientX;
+        const startMouseY = e.clientY;
+        const initX = parseInt(satNode.style.left, 10) || 80;
+        const initY = parseInt(satNode.style.top, 10) || 140;
+        let finalX = initX;
+        let finalY = initY;
+        let hasMoved = false;
+
+        const onMouseMove = (ev) => {
+          const dx = ev.clientX - startMouseX;
+          const dy = ev.clientY - startMouseY;
+          if (Math.abs(dx) > 3 || Math.abs(dy) > 3) {
+            hasMoved = true;
+          }
+          finalX = Math.max(20, Math.round((initX + dx) / 10) * 10);
+          finalY = Math.max(20, Math.round((initY + dy) / 10) * 10);
+
+          satNode.style.left = `${finalX}px`;
+          satNode.style.top = `${finalY}px`;
+
+          this._updateNodeWiresSvg(lanesRoot, nodeId, finalX, finalY);
+
+          if (node?.groupId) {
+            this._updateGroupFrameRealtime(lanesRoot, node.groupId, nodeId, finalX, finalY);
+          }
+        };
+
+        const onMouseUp = () => {
+          window.removeEventListener('mousemove', onMouseMove);
+          window.removeEventListener('mouseup', onMouseUp);
+          if (hasMoved) {
+            node.position = { x: finalX, y: finalY };
+            if (node?.groupId) {
+              this._syncGroupBounds(node.groupId);
+            }
+            this._saveLayoutSettings();
+            this.render(this.container);
+          } else {
+            const isMulti = e.shiftKey || e.metaKey || e.ctrlKey;
+            if (isMulti) {
+              if (this.selectedNodeIds.has(nodeId)) {
+                this.selectedNodeIds.delete(nodeId);
+              } else {
+                this.selectedNodeIds.add(nodeId);
+              }
+            } else {
+              this.selectedNodeIds.clear();
+              this.selectedNodeIds.add(nodeId);
+            }
+            this.selectedNodeId = nodeId;
+            this._renderCanvasLanes();
+          }
+        };
+
+        window.addEventListener('mousemove', onMouseMove);
+        window.addEventListener('mouseup', onMouseUp);
+      });
+
+      // 2. Doppelklick: Workbench / Inspector öffnen
+      satNode.addEventListener('dblclick', (e) => {
+        e.stopPropagation();
+        this.workbenchNodeId = nodeId;
         this.render(this.container);
+      });
+
+      // 3. Command Icons
+      satNode.querySelectorAll('[data-action="toggle-disable-node"]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          node.disabled = !node.disabled;
+          this.render(this.container);
+        });
+      });
+
+      satNode.querySelectorAll('[data-action="delete-node"]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.flow = removeNode(this.flow, nodeId);
+          if (this.selectedNodeId === nodeId) this.selectedNodeId = null;
+          this.selectedNodeIds.delete(nodeId);
+          this.render(this.container);
+        });
+      });
+
+      satNode.querySelectorAll('[data-action="open-workbench"]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.workbenchNodeId = nodeId;
+          this.render(this.container);
+        });
       });
     });
 
-    // 3. HTTP Request
-    if (node.type === 'http.request') {
-      const methodSel = card.querySelector('#inp-req-method');
-      if (methodSel) {
-        methodSel.addEventListener('change', (e) => {
-          if (!node.config) node.config = {};
-          node.config.method = e.target.value;
-          this.render(this.container);
-        });
-      }
+    // ========================================================
+    // Notiz-Karten (Sticky Notes): Dragging, Resize, Toggle, Edit
+    // ========================================================
+    lanesRoot.querySelectorAll('.flow-note-card').forEach(noteCard => {
+      const nodeId = noteCard.getAttribute('data-node-id');
+      const node = this._findNodeInCurrentPhase(nodeId);
+      if (!node) return;
 
-      const urlInp = card.querySelector('#inp-req-url');
-      if (urlInp) {
-        urlInp.addEventListener('change', (e) => {
-          if (!node.config) node.config = {};
-          node.config.url = e.target.value;
-          this.render(this.container);
-        });
-      }
-
-      const bodyTypeSel = card.querySelector('#inp-req-body-type');
-      const bodyWrap = card.querySelector('#inp-req-body-content-wrap');
-      const bodyContent = card.querySelector('#inp-req-body-content');
-      if (bodyTypeSel) {
-        bodyTypeSel.addEventListener('change', (e) => {
-          if (!node.config) node.config = {};
-          if (!node.config.body) node.config.body = {};
-          node.config.body.type = e.target.value;
-          if (bodyWrap) bodyWrap.classList.toggle('hidden', e.target.value === 'none');
-        });
-      }
-      if (bodyContent) {
-        bodyContent.addEventListener('change', (e) => {
-          if (!node.config) node.config = {};
-          if (!node.config.body) node.config.body = {};
-          node.config.body.content = e.target.value;
-        });
-      }
-
-      // Headers
-      const btnAddHeader = card.querySelector('#btn-add-header');
-      if (btnAddHeader) {
-        btnAddHeader.addEventListener('click', (e) => {
+      // 1. Dragging über den Header
+      const dragHandle = noteCard.querySelector('.flow-note-drag-handle');
+      if (dragHandle) {
+        dragHandle.addEventListener('mousedown', (e) => {
+          if (e.target.closest('button') || e.target.closest('input') || e.target.closest('textarea')) return;
           e.stopPropagation();
-          if (!node.config.headers) node.config.headers = {};
-          node.config.headers['Neuer-Header'] = '';
-          this.render(this.container);
+
+          const startMouseX = e.clientX;
+          const startMouseY = e.clientY;
+          const initX = node.position?.x ?? (parseInt(noteCard.style.left, 10) || 80);
+          const initY = node.position?.y ?? (parseInt(noteCard.style.top, 10) || 100);
+          let finalX = initX;
+          let finalY = initY;
+          let hasMoved = false;
+
+          const onMouseMove = (ev) => {
+            const dx = ev.clientX - startMouseX;
+            const dy = ev.clientY - startMouseY;
+            if (Math.abs(dx) > 3 || Math.abs(dy) > 3) hasMoved = true;
+            finalX = Math.max(20, Math.round((initX + dx) / 10) * 10);
+            finalY = Math.max(20, Math.round((initY + dy) / 10) * 10);
+            noteCard.style.left = `${finalX}px`;
+            noteCard.style.top = `${finalY}px`;
+          };
+
+          const onMouseUp = () => {
+            window.removeEventListener('mousemove', onMouseMove);
+            window.removeEventListener('mouseup', onMouseUp);
+            if (hasMoved) {
+              node.position = { x: finalX, y: finalY };
+              this._saveLayoutSettings();
+            } else {
+              this.selectedNodeId = nodeId;
+              this._renderCanvasLanes();
+            }
+          };
+
+          window.addEventListener('mousemove', onMouseMove);
+          window.addEventListener('mouseup', onMouseUp);
         });
       }
 
-      card.querySelectorAll('.btn-remove-header').forEach((btn, idx) => {
+      // 2. Corner Resizer für Notizkarte
+      const resizer = noteCard.querySelector('.flow-card-corner-resizer');
+      if (resizer) {
+        resizer.addEventListener('mousedown', (e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          const startMouseX = e.clientX;
+          const startMouseY = e.clientY;
+          const startW = noteCard.offsetWidth;
+          const startH = noteCard.offsetHeight;
+
+          const onMouseMove = (ev) => {
+            ev.preventDefault();
+            const finalW = Math.max(180, Math.min(800, startW + (ev.clientX - startMouseX)));
+            const finalH = Math.max(90, Math.min(800, startH + (ev.clientY - startMouseY)));
+            noteCard.style.width = `${finalW}px`;
+            noteCard.style.height = `${finalH}px`;
+            node.width = finalW;
+            node.height = finalH;
+          };
+
+          const onMouseUp = () => {
+            window.removeEventListener('mousemove', onMouseMove);
+            window.removeEventListener('mouseup', onMouseUp);
+            this._saveLayoutSettings();
+          };
+
+          window.addEventListener('mousemove', onMouseMove);
+          window.addEventListener('mouseup', onMouseUp);
+        });
+      }
+
+      // 3. Auf-/Zuklappen Toggle
+      noteCard.querySelectorAll('[data-action="toggle-collapse-note"]').forEach(btn => {
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
-          const keys = Object.keys(node.config.headers || {});
-          if (keys[idx]) {
-            delete node.config.headers[keys[idx]];
-            this.render(this.container);
-          }
-        });
-      });
-
-      card.querySelectorAll('.header-row').forEach(row => {
-        const kInp = row.querySelector('.header-key');
-        const vInp = row.querySelector('.header-val');
-        const saveHeaders = () => {
-          const newHeaders = {};
-          card.querySelectorAll('.header-row').forEach(r => {
-            const k = r.querySelector('.header-key')?.value?.trim();
-            const v = r.querySelector('.header-val')?.value || '';
-            if (k) newHeaders[k] = v;
-          });
-          node.config.headers = newHeaders;
-        };
-        kInp?.addEventListener('change', saveHeaders);
-        vInp?.addEventListener('change', saveHeaders);
-      });
-
-      // Extraktoren
-      const btnAddExtBound = card.querySelector('#btn-add-extract-boundary');
-      if (btnAddExtBound) {
-        btnAddExtBound.addEventListener('click', (e) => {
-          e.stopPropagation();
-          if (!node.config.extract) node.config.extract = [];
-          node.config.extract.push({ type: 'boundary', left: 'token":"', right: '"', var: 'myVar' });
-          this.render(this.container);
-        });
-      }
-
-      const btnAddExtJson = card.querySelector('#btn-add-extract-json');
-      if (btnAddExtJson) {
-        btnAddExtJson.addEventListener('click', (e) => {
-          e.stopPropagation();
-          if (!node.config.extract) node.config.extract = [];
-          node.config.extract.push({ type: 'jsonpath', path: '$.data.id', var: 'myId' });
-          this.render(this.container);
-        });
-      }
-
-      card.querySelectorAll('.btn-remove-extract').forEach((btn, idx) => {
-        btn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          node.config.extract.splice(idx, 1);
-          this.render(this.container);
-        });
-      });
-
-      card.querySelectorAll('.extract-card').forEach((extCard, idx) => {
-        const vInp = extCard.querySelector('.ext-field-var');
-        const eInp = extCard.querySelector('.ext-field-expr');
-        const saveExt = () => {
-          if (!node.config.extract || !node.config.extract[idx]) return;
-          const varName = vInp?.value?.trim() || '';
-          const expr = eInp?.value?.trim() || '';
-          node.config.extract[idx].var = varName;
-          if (node.config.extract[idx].type === 'boundary') {
-            node.config.extract[idx].left = expr;
-          } else if (node.config.extract[idx].type === 'jsonpath') {
-            node.config.extract[idx].path = expr;
-          }
-        };
-        vInp?.addEventListener('change', saveExt);
-        eInp?.addEventListener('change', saveExt);
-      });
-
-      // Checks
-      const btnAddCheck = card.querySelector('#btn-add-check');
-      if (btnAddCheck) {
-        btnAddCheck.addEventListener('click', (e) => {
-          e.stopPropagation();
-          if (!node.config.checks) node.config.checks = [];
-          node.config.checks.push({ type: 'status', op: 'eq', value: 200, on_fail: 'continue' });
-          this.render(this.container);
-        });
-      }
-
-      card.querySelectorAll('.btn-remove-check').forEach((btn, idx) => {
-        btn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          node.config.checks.splice(idx, 1);
-          this.render(this.container);
-        });
-      });
-    }
-
-    // 4. Timing Think
-    else if (node.type === 'timing.think') {
-      card.querySelectorAll('input[name="think-mode"]').forEach(radio => {
-        radio.addEventListener('change', () => {
           if (!node.config) node.config = {};
-          node.config.mode = radio.value;
-          const wrapR = card.querySelector('#wrap-think-random');
-          const wrapF = card.querySelector('#wrap-think-fixed');
-          if (wrapR) wrapR.classList.toggle('hidden', radio.value !== 'random');
-          if (wrapF) wrapF.classList.toggle('hidden', radio.value !== 'fixed');
-        });
-      });
-      const maxInp = card.querySelector('#inp-think-max');
-      if (maxInp) {
-        maxInp.addEventListener('change', (e) => {
-          node.config.max_ms = parseInt(e.target.value, 10) || 3000;
-        });
-      }
-      const fixInp = card.querySelector('#inp-think-fixed');
-      if (fixInp) {
-        fixInp.addEventListener('change', (e) => {
-          node.config.fixed_ms = parseInt(e.target.value, 10) || 2000;
-        });
-      }
-    }
-
-    // 5. Data Fetch
-    else if (node.type === 'data.fetch') {
-      const poolSel = card.querySelector('#inp-fetch-pool');
-      if (poolSel) {
-        poolSel.addEventListener('change', (e) => {
-          node.config.testdata = e.target.value;
+          node.config.collapsed = !node.config.collapsed;
           this.render(this.container);
         });
-      }
-    }
+      });
 
-    // 6. Flow If
-    else if (node.type === 'flow.if') {
-      const leftInp = card.querySelector('#inp-if-left');
-      const opSel = card.querySelector('#inp-if-op');
-      const rightInp = card.querySelector('#inp-if-right');
-      const saveIf = () => {
-        node.config.condition = {
-          all: [{
-            left: leftInp?.value || '',
-            op: opSel?.value || 'eq',
-            right: rightInp?.value || ''
-          }]
-        };
-      };
-      leftInp?.addEventListener('change', saveIf);
-      opSel?.addEventListener('change', () => { saveIf(); this.render(this.container); });
-      rightInp?.addEventListener('change', saveIf);
-    }
-
-    // 7. Flow Stop
-    else if (node.type === 'flow.stop') {
-      const scopeSel = card.querySelector('#inp-stop-scope');
-      if (scopeSel) {
-        scopeSel.addEventListener('change', (e) => {
-          node.config.scope = e.target.value;
+      // 4. Edit-Modus Toggle (Eye / Edit Icon)
+      noteCard.querySelectorAll('[data-action="toggle-edit-note"]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          node._editing = !node._editing;
+          this.render(this.container);
         });
-      }
-    }
-  }
+      });
 
-  /**
-   * Aktualisiert Wires-Pfade in Echtzeit während eine Node verschoben wird (60fps)
-   */
-  _updateNodeWiresSvg(lanesRoot, movedNodeId, newX, newY) {
-    const nodes = this.flow.sections[this.activePhaseTab] || [];
-    const nodeMap = new Map(nodes.map(n => [n.id, n]));
-    const movedNode = nodeMap.get(movedNodeId);
-    if (!movedNode) return;
+      // 5. Doppelklick auf Markdown-Vorschau aktiviert direkt den Edit-Modus
+      noteCard.querySelectorAll('[data-action="dblclick-edit-note"]').forEach(el => {
+        el.addEventListener('dblclick', (e) => {
+          e.stopPropagation();
+          node._editing = true;
+          this.render(this.container);
+        });
+      });
 
-    const cardWidth = 190;
-    const isIf = movedNode.type === 'flow.if';
+      // 6. Inline-Titel-Eingabe
+      noteCard.querySelectorAll('.flow-note-title-input').forEach(inp => {
+        inp.addEventListener('input', () => {
+          node.name = inp.value;
+          if (!node.config) node.config = {};
+          node.config.title = inp.value;
+        });
+        inp.addEventListener('blur', () => {
+          this._saveLayoutSettings();
+        });
+      });
 
-    lanesRoot.querySelectorAll('.flow-wire-group').forEach(group => {
-      const fromId = group.getAttribute('data-wire-from');
-      const toId = group.getAttribute('data-wire-to');
-      const portIdx = parseInt(group.getAttribute('data-wire-port') || '0', 10);
+      // 7. Markdown-Textarea Auto-Save
+      noteCard.querySelectorAll('.flow-note-textarea').forEach(ta => {
+        ta.addEventListener('input', () => {
+          if (!node.config) node.config = {};
+          node.config.text = ta.value;
+        });
+        ta.addEventListener('blur', () => {
+          this._saveLayoutSettings();
+        });
+      });
 
-      if (fromId === movedNodeId) {
-        // Ausgang von der verschobenen Node
-        const portY = isIf ? (portIdx === 0 ? newY + 7 : newY + 19) : newY + 14;
-        const portX = newX + cardWidth;
-        const tgtNode = nodeMap.get(toId);
-        if (tgtNode) {
-          const tgtIdx = nodes.indexOf(tgtNode);
-          const tgtX = tgtNode.position?.x ?? (80 + tgtIdx * 360);
-          const tgtY = (tgtNode.position?.y ?? 140) + 14;
-          const d = createBezierWirePath(portX, portY, tgtX, tgtY);
-          group.querySelectorAll('path').forEach(p => p.setAttribute('d', d));
-        }
-      } else if (toId === movedNodeId) {
-        // Eingang in die verschobene Node
-        const tgtX = newX;
-        const tgtY = newY + 14;
-        const srcNode = nodeMap.get(fromId);
-        if (srcNode) {
-          const srcIdx = nodes.indexOf(srcNode);
-          const srcX = (srcNode.position?.x ?? (80 + srcIdx * 360)) + cardWidth;
-          const srcIsIf = srcNode.type === 'flow.if';
-          const srcY = srcIsIf ? (portIdx === 0 ? (srcNode.position?.y ?? 140) + 7 : (srcNode.position?.y ?? 140) + 19) : (srcNode.position?.y ?? 140) + 14;
-          const d = createBezierWirePath(srcX, srcY, tgtX, tgtY);
-          group.querySelectorAll('path').forEach(p => p.setAttribute('d', d));
-        }
-      }
+      // 8. Farb-Umschalter
+      const noteColors = ['amber', 'sky', 'emerald', 'purple', 'rose'];
+      noteCard.querySelectorAll('[data-action="cycle-note-color"]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          if (!node.config) node.config = {};
+          const currIdx = noteColors.indexOf(node.config.color || 'amber');
+          node.config.color = noteColors[(currIdx + 1) % noteColors.length];
+          this.render(this.container);
+        });
+      });
+
+      // 9. Löschen
+      noteCard.querySelectorAll('[data-action="delete-node"]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.flow = removeNode(this.flow, nodeId);
+          if (this.selectedNodeId === nodeId) this.selectedNodeId = null;
+          this.selectedNodeIds.delete(nodeId);
+          this.render(this.container);
+        });
+      });
     });
   }
 
   _attachEvents() {
-    // 1. Tab Umschalter (Canvas Flow / k6 Vorschau)
+    // 1. Tab Umschalter (Canvas Flow / Flow IR Code / k6 Vorschau / JMeter JMX)
     const btnFlow = this.container.querySelector('#btn-tab-flow');
+    const btnIr = this.container.querySelector('#btn-tab-ir');
     const btnK6 = this.container.querySelector('#btn-tab-k6');
+    const btnJmeter = this.container.querySelector('#btn-tab-jmeter');
     if (btnFlow) btnFlow.addEventListener('click', () => { this.activeTab = 'flow'; this.render(this.container); });
+    if (btnIr) btnIr.addEventListener('click', () => { this.activeTab = 'ir'; this.render(this.container); });
     if (btnK6) btnK6.addEventListener('click', () => { this.activeTab = 'k6'; this.render(this.container); });
+    if (btnJmeter) btnJmeter.addEventListener('click', () => { this.activeTab = 'jmeter'; this.render(this.container); });
+
+    // 1b. Flow IR Code übernehmen & anwenden (Escape Hatch)
+    const btnApplyIr = this.container.querySelector('#btn-apply-ir-code');
+    const irEditor = this.container.querySelector('#flow-ir-code-editor');
+    if (btnApplyIr && irEditor) {
+      btnApplyIr.addEventListener('click', () => {
+        try {
+          const parsed = JSON.parse(irEditor.value);
+          const validationIssues = validateFlow(parsed);
+          const errors = validationIssues.filter(i => i.severity === 'error');
+          if (errors.length > 0) {
+            this.irParseError = `Validierungsfehler: ${errors[0].message}`;
+            this.render(this.container);
+            return;
+          }
+          this.flow = parsed;
+          this.irParseError = null;
+          this.render(this.container);
+        } catch (err) {
+          this.irParseError = `Syntaxfehler: ${err.message}`;
+          this.render(this.container);
+        }
+      });
+    }
+
+    // 1c. HAR-Datei importieren (Öffnet Workspace-Auswahl oder Direkt-Upload)
+    const btnImportHar = this.container.querySelector('#btn-flow-import-har');
+    const harFileInput = this.container.querySelector('#flow-har-file-input');
+    if (btnImportHar) {
+      btnImportHar.addEventListener('click', () => {
+        this.importRecordingModalOpen = true;
+        this.render(this.container);
+      });
+    }
+
+    // 1d. 1-VU Test Run (Gesamten Flow ausführen)
+    const btnFlowRun = this.container.querySelector('#btn-flow-run');
+    if (btnFlowRun) {
+      btnFlowRun.addEventListener('click', async () => {
+        await this.runFlowUpTo(null);
+      });
+    }
+
+    if (harFileInput) {
+      harFileInput.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            const transpiledFlow = harToFlowIR(ev.target.result, {
+              name: file.name.replace(/\.har$/i, '')
+            });
+            this.flow = transpiledFlow;
+            this.activeScript = null; // Neue, noch nicht gespeicherte Flow-Datei
+            this.activeTab = 'flow';
+            this.selectedNodeIds.clear();
+            this.selectedNodeId = null;
+            this.importRecordingModalOpen = false;
+            this.render(this.container);
+            if (window.app?.appHeader) {
+              window.app.appHeader.showMessage(`Aufzeichnung "${file.name}" erfolgreich importiert.`, 'success');
+            }
+          } catch (err) {
+            alert(`Fehler beim HAR-Import: ${err.message}`);
+          }
+        };
+        reader.readAsText(file);
+      });
+    }
+
+    // Modal Events für Import
+    this.container.querySelector('#btn-close-import-modal')?.addEventListener('click', () => {
+      this.importRecordingModalOpen = false;
+      this.render(this.container);
+    });
+    this.container.querySelector('#btn-cancel-import-modal')?.addEventListener('click', () => {
+      this.importRecordingModalOpen = false;
+      this.render(this.container);
+    });
+    this.container.querySelector('#btn-modal-start-recording')?.addEventListener('click', () => {
+      this.importRecordingModalOpen = false;
+      this.render(this.container);
+      if (window.openRecorder) {
+        window.openRecorder(this.project || window.app?.activeProject);
+      }
+    });
+    this.container.querySelector('#btn-modal-upload-har')?.addEventListener('click', () => {
+      this.importRecordingModalOpen = false;
+      this.render(this.container);
+      if (harFileInput) {
+        harFileInput.value = '';
+        harFileInput.click();
+      }
+    });
+    this.container.querySelectorAll('.btn-select-workspace-recording').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const scriptId = btn.getAttribute('data-script-id');
+        this.loadRecordingToFlow(scriptId);
+      });
+    });
+
+    // 1e. Flow Speichern & Speichern unter
+    const btnSave = this.container.querySelector('#btn-flow-save');
+    const btnSaveAs = this.container.querySelector('#btn-flow-save-as');
+    if (btnSave) btnSave.addEventListener('click', () => this.saveFlow(false));
+    if (btnSaveAs) btnSaveAs.addEventListener('click', () => this.saveFlow(true));
+
+    // Globaler Shortcut Cmd+S / Strg+S & Esc für Workbench
+    if (this._onKeyDown) {
+      window.removeEventListener('keydown', this._onKeyDown);
+    }
+    this._onKeyDown = (e) => {
+      if (e.key === 'Escape' && this.workbenchNodeId) {
+        this.workbenchNodeId = null;
+        this.render(this.container);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        const root = document.getElementById('flow-studio-root');
+        if (root && !root.closest('.hidden')) {
+          e.preventDefault();
+          e.stopPropagation();
+          this.saveFlow(false);
+        }
+      }
+    };
+    window.addEventListener('keydown', this._onKeyDown);
+
+    // 1d. Autokorrelation Drawer Actions
+    const btnAutocorr = this.container.querySelector('#btn-flow-autocorrelate');
+    if (btnAutocorr) {
+      btnAutocorr.addEventListener('click', async () => {
+        this.autocorrelateOpen = !this.autocorrelateOpen;
+        if (this.autocorrelateOpen && !this.ollamaStatus) {
+          this.ollamaStatus = await checkOllamaStatus();
+        }
+        this.render(this.container);
+      });
+    }
+
+    this.container.querySelector('#btn-close-autocorrelate')?.addEventListener('click', () => {
+      this.autocorrelateOpen = false;
+      this.render(this.container);
+    });
+
+    this.container.querySelector('#chk-use-ollama')?.addEventListener('change', (e) => {
+      this.useOllama = e.target.checked;
+    });
+
+    // Dual-Run 2. HAR Upload
+    const btnDualRun = this.container.querySelector('#btn-select-dual-run-har');
+    const dualRunInput = this.container.querySelector('#dual-run-har-input');
+    if (btnDualRun && dualRunInput) {
+      btnDualRun.addEventListener('click', () => {
+        dualRunInput.value = '';
+        dualRunInput.click();
+      });
+      dualRunInput.addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          try {
+            this.dualRunHar = JSON.parse(ev.target.result);
+            this.dualRunFileName = file.name;
+            this.render(this.container);
+          } catch (err) {
+            alert(`Ungültige HAR-Datei: ${err.message}`);
+          }
+        };
+        reader.readAsText(file);
+      });
+    }
+    this.container.querySelector('#btn-clear-dual-run-har')?.addEventListener('click', () => {
+      this.dualRunHar = null;
+      this.dualRunFileName = '';
+      this.render(this.container);
+    });
+
+    // Analyse starten
+    this.container.querySelector('#btn-run-autocorrelate-analysis')?.addEventListener('click', async () => {
+      this.isAnalyzingCorrelations = true;
+      this.correlationAppliedMessage = '';
+      this.render(this.container);
+
+      try {
+        let dualRunDiffs = null;
+        if (this.dualRunHar) {
+          const har1 = this.flow.meta?.source?.har || { log: { entries: (this.flow.sections.action || []).map(n => n.source || {}) } };
+          dualRunDiffs = diffDualRunHar(har1, this.dualRunHar);
+        }
+
+        const corrs = await detectFlowCorrelations(this.flow, {
+          useOllama: this.useOllama && this.ollamaStatus?.available,
+          ollamaModel: this.ollamaStatus?.selectedModel,
+          dualRunDiffs
+        });
+
+        this.detectedCorrelations = corrs;
+      } catch (err) {
+        alert(`Fehler bei der Autokorrelation: ${err.message}`);
+      } finally {
+        this.isAnalyzingCorrelations = false;
+        this.render(this.container);
+      }
+    });
+
+    // Checkbox für Korrelationselemente
+    this.container.querySelectorAll('.corr-item-chk').forEach(chk => {
+      chk.addEventListener('change', (e) => {
+        const corrId = chk.getAttribute('data-corr-id');
+        const item = this.detectedCorrelations.find(c => c.id === corrId);
+        if (item) {
+          item.autoApply = e.target.checked;
+        }
+      });
+    });
+
+    // Korrelationen im Flow anwenden
+    this.container.querySelector('#btn-apply-correlations-action')?.addEventListener('click', () => {
+      this.flow = applyCorrelationsToFlow(this.flow, this.detectedCorrelations);
+      const appliedCount = this.detectedCorrelations.filter(c => c.autoApply !== false).length;
+      this.correlationAppliedMessage = `✨ ${appliedCount} Korrelationen erfolgreich auf den Flow angewendet! Variable Werte wurden parametrisiert.`;
+      this.detectedCorrelations = [];
+      this.render(this.container);
+    });
 
     // 2. Palette ein-/ausklappen
     const btnTogglePalette = this.container.querySelector('#btn-toggle-palette');
@@ -592,7 +1652,27 @@ export class FlowStudioView {
       });
     }
 
-    // 5b. Palette Suche & Filter
+    // 3. Palette Gruppen-Navigation (Drill-Down & Zurück)
+    this.container.querySelectorAll('[data-action="open-palette-group"]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const catId = btn.getAttribute('data-cat-id');
+        this.paletteActiveGroupId = catId;
+        this.paletteFilterQuery = '';
+        this.render(this.container);
+      });
+    });
+
+    this.container.querySelectorAll('[data-action="palette-go-back"]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.paletteActiveGroupId = null;
+        this.paletteFilterQuery = '';
+        this.render(this.container);
+      });
+    });
+
+    // 4. Palette Suche & Live-Filterung
     const filterInput = this.container.querySelector('#inp-palette-filter');
     const clearFilterBtn = this.container.querySelector('#btn-clear-palette-filter');
     if (filterInput) {
@@ -604,33 +1684,36 @@ export class FlowStudioView {
         const q = e.target.value.trim().toLowerCase();
         this.paletteFilterQuery = q;
         if (clearFilterBtn) clearFilterBtn.classList.toggle('hidden', !q);
-        
-        let totalVisible = 0;
-        this.container.querySelectorAll('.flow-palette-group').forEach(group => {
-          let groupHasMatches = false;
-          group.querySelectorAll('.flow-palette-pill').forEach(pill => {
-            const title = pill.getAttribute('data-item-title') || '';
-            const match = !q || title.includes(q);
-            pill.classList.toggle('hidden', !match);
-            if (match) {
-              groupHasMatches = true;
-              totalVisible++;
-            }
-          });
-          group.classList.toggle('hidden', !groupHasMatches);
-          if (q && groupHasMatches) {
-            group.classList.remove('is-collapsed');
+
+        const searchCont = this.container.querySelector('#flow-palette-search-container');
+        const drillCont = this.container.querySelector('#flow-palette-drilldown-container');
+        const groupsCont = this.container.querySelector('#flow-palette-groups-container');
+
+        if (q) {
+          if (searchCont) searchCont.classList.remove('hidden');
+          if (drillCont) drillCont.classList.add('hidden');
+          if (groupsCont) groupsCont.classList.add('hidden');
+
+          let totalVisible = 0;
+          if (searchCont) {
+            searchCont.querySelectorAll('.flow-palette-node').forEach(node => {
+              const title = node.getAttribute('data-item-title') || '';
+              const desc = node.getAttribute('data-item-desc') || '';
+              const match = title.includes(q) || desc.includes(q);
+              node.classList.toggle('hidden', !match);
+              if (match) totalVisible++;
+            });
+            const noRes = searchCont.querySelector('#flow-palette-no-results');
+            if (noRes) noRes.classList.toggle('hidden', totalVisible > 0);
           }
-        });
-
-        const noRes = this.container.querySelector('#flow-palette-no-results');
-        if (noRes) noRes.classList.toggle('hidden', totalVisible > 0);
+        } else {
+          if (searchCont) searchCont.classList.add('hidden');
+          if (drillCont) drillCont.classList.remove('hidden');
+          if (groupsCont) groupsCont.classList.remove('hidden');
+        }
       });
-
-      if (this.paletteFilterQuery) {
-        filterInput.dispatchEvent(new Event('input'));
-      }
     }
+
     if (clearFilterBtn) {
       clearFilterBtn.addEventListener('click', () => {
         if (filterInput) {
@@ -642,53 +1725,9 @@ export class FlowStudioView {
       });
     }
 
-    // 5c. Palette Kategorien einklappen (Accordion)
-    this.container.querySelectorAll('[data-action="toggle-palette-cat"]').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        const catId = btn.getAttribute('data-cat-id');
-        const group = this.container.querySelector(`.flow-palette-group[data-cat-id="${catId}"]`);
-        if (group) {
-          if (this.collapsedPaletteCategories.has(catId)) {
-            this.collapsedPaletteCategories.delete(catId);
-            group.classList.remove('is-collapsed');
-          } else {
-            this.collapsedPaletteCategories.add(catId);
-            group.classList.add('is-collapsed');
-          }
-        }
-      });
-    });
-
-    // Wiederherstellen des eingeklappten Zustands nach re-render
-    if (this.collapsedPaletteCategories) {
-      this.collapsedPaletteCategories.forEach(catId => {
-        const group = this.container.querySelector(`.flow-palette-group[data-cat-id="${catId}"]`);
-        if (group) group.classList.add('is-collapsed');
-      });
-    }
-
-    // 6. Palette Klick: Node in die aktuell gewählte Phase einfügen
-    this.container.querySelectorAll('[data-node-type]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const type = btn.getAttribute('data-node-type');
-        const plugin = pluginRegistry.get(type);
-        if (plugin) {
-          const newNode = {
-            id: `n_${Math.random().toString(36).substring(2, 6)}`,
-            type: plugin.type,
-            name: plugin.title,
-            config: plugin.defaults()
-          };
-          this.flow = insertNode(this.flow, newNode, { section: this.activePhaseTab });
-          this.selectedNodeId = newNode.id;
-          this.render(this.container);
-        }
-      });
-    });
-
-    // 7. Palette Drag & Drop: Drag von Palette starten
-    this.container.querySelectorAll('.flow-palette-pill').forEach(pill => {
+    // 5. Palette Drag & Drop: Drag von Palette starten mit echtem Drop-Symbol (Squircle)
+    // NUR Leaf-Nodes (.flow-palette-node) sind draggable! Gruppen (.flow-palette-group-row) sind es NICHT!
+    this.container.querySelectorAll('.flow-palette-node').forEach(pill => {
       pill.addEventListener('dragstart', (e) => {
         const type = pill.getAttribute('data-node-type');
         e.dataTransfer.setData('application/json', JSON.stringify({
@@ -696,149 +1735,1643 @@ export class FlowStudioView {
           type
         }));
         e.dataTransfer.effectAllowed = 'copy';
+
+        // Custom Drop-Symbol (Squircle) als Drag-Ghost anzeigen!
+        const ghost = this._createSquircleDragGhost(type);
+        if (ghost) {
+          document.body.appendChild(ghost);
+          e.dataTransfer.setDragImage(ghost, 21, 21);
+          const cleanGhost = () => {
+            ghost.remove();
+            window.removeEventListener('dragend', cleanGhost);
+          };
+          window.addEventListener('dragend', cleanGhost);
+        }
       });
     });
   }
 
-  _initSplitters() {
-    // 1. Splitter Palette (horizontal resize)
-    const palSplitter = this.container.querySelector('#flow-palette-splitter');
-    const palContainer = this.container.querySelector('#flow-palette-container');
-    if (palSplitter && palContainer && !this.paletteCollapsed) {
-      palSplitter.onmousedown = (e) => {
-        e.preventDefault();
-        const startX = e.clientX;
-        const startWidth = palContainer.offsetWidth;
-        palSplitter.classList.add('is-dragging');
-        document.body.style.cursor = 'ew-resize';
-        document.body.style.userSelect = 'none';
+  /**
+   * Erzeugt das exakte visuelle Drop-Symbol (42x42 Squircle mit Ports & Icon) als Drag-Ghost
+   */
+  _createSquircleDragGhost(type) {
+    const plugin = pluginRegistry.get(type);
+    const category = plugin?.category || 'request';
+    const icon = plugin?.icon || 'box';
+    const isStart = type === 'flow.start';
+    const isStop = type === 'flow.stop';
+    const isIf = type === 'flow.if';
+    const isHttp = type.startsWith('http.');
+    const isTool = type.startsWith('extractor.') || type.startsWith('check.') || category === 'tools';
+    const isExtractor = type.startsWith('extractor.');
+    const isCheck = type.startsWith('check.');
+    const isTiming = type === 'timing.think';
+    const isTransaction = type === 'flow.transaction';
 
-        const onMouseMove = (ev) => {
-          const diff = ev.clientX - startX;
-          const newWidth = Math.max(180, Math.min(startWidth + diff, 480));
-          palContainer.style.width = `${newWidth}px`;
-          this.paletteWidth = newWidth;
-        };
+    let roleBorder = '#3f3f46';
+    let iconColor = '#94a3b8';
+    if (isHttp) { roleBorder = '#818cf8'; iconColor = '#818cf8'; }
+    else if (isIf) { roleBorder = '#f59e0b'; iconColor = '#f59e0b'; }
+    else if (isStart) { roleBorder = '#10b981'; iconColor = '#10b981'; }
+    else if (isStop) { roleBorder = '#94a3b8'; iconColor = '#dc2626'; }
+    else if (isTiming) { roleBorder = '#06b6d4'; iconColor = '#06b6d4'; }
+    else if (isTransaction) { roleBorder = '#a855f7'; iconColor = '#a855f7'; }
+    else if (isExtractor) { roleBorder = '#2dd4bf'; iconColor = '#2dd4bf'; }
+    else if (isCheck) { roleBorder = '#10b981'; iconColor = '#10b981'; }
 
-        const onMouseUp = () => {
-          palSplitter.classList.remove('is-dragging');
-          document.body.style.cursor = '';
-          document.body.style.userSelect = '';
-          this._saveLayoutSettings();
-          window.removeEventListener('mousemove', onMouseMove);
-          window.removeEventListener('mouseup', onMouseUp);
-        };
+    const isLight = document.documentElement.classList.contains('light');
+    const bgColor = isLight ? '#ffffff' : '#222328';
 
-        window.addEventListener('mousemove', onMouseMove);
-        window.addEventListener('mouseup', onMouseUp);
+    const ghost = document.createElement('div');
+    ghost.className = 'flow-drag-ghost-squircle';
+    ghost.style.position = 'fixed';
+    ghost.style.top = '-1000px';
+    ghost.style.left = '-1000px';
+    ghost.style.width = '42px';
+    ghost.style.height = '42px';
+    ghost.style.borderRadius = '10px';
+    ghost.style.backgroundColor = bgColor;
+    ghost.style.border = `2px solid ${roleBorder}`;
+    ghost.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.45)';
+    ghost.style.display = 'flex';
+    ghost.style.alignItems = 'center';
+    ghost.style.justifyContent = 'center';
+    ghost.style.color = iconColor;
+    ghost.style.zIndex = '99999';
+    ghost.style.pointerEvents = 'none';
+
+    let portsHtml = '';
+    if (!isStart && !isTool) {
+      portsHtml += '<span style="position: absolute; left: -4px; top: 17px; width: 7px; height: 7px; border-radius: 50%; background: #27272a; border: 1.5px solid #71717a;"></span>';
+    }
+    if (!isStop && !isTool) {
+      portsHtml += '<span style="position: absolute; right: -4px; top: 17px; width: 7px; height: 7px; border-radius: 50%; background: #27272a; border: 1.5px solid #71717a;"></span>';
+    }
+    if (isHttp) {
+      portsHtml += '<span style="position: absolute; bottom: -4px; left: 17px; width: 7px; height: 7px; transform: rotate(45deg); background: #10b981; border: 1px solid #059669;"></span>';
+    }
+    if (isTool) {
+      portsHtml += '<span style="position: absolute; top: -4px; left: 17px; width: 7px; height: 7px; transform: rotate(45deg); background: #10b981; border: 1px solid #059669;"></span>';
+    }
+
+    const iconHtml = renderFlowIconTemplate(icon, 'w-5 h-5');
+    ghost.innerHTML = `
+      ${portsHtml}
+      <div style="width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;">
+        ${iconHtml}
+      </div>
+    `;
+
+    if (window.lucide && typeof window.lucide.createIcons === 'function') {
+      window.lucide.createIcons({ root: ghost });
+    }
+
+    return ghost;
+  }
+
+  _findNodeByIdInAllSections(nodeId) {
+    if (!nodeId || !this.flow) return null;
+    const res = findNodeById(this.flow, nodeId);
+    return res ? res.node : null;
+  }
+
+  _findNodeInCurrentPhase(nodeId) {
+    const nodes = this.flow?.sections?.[this.activePhaseTab] || [];
+    for (const n of nodes) {
+      if (n.id === nodeId) return n;
+      if (n.slots) {
+        for (const slotList of Object.values(n.slots)) {
+          if (Array.isArray(slotList)) {
+            const found = slotList.find(c => c.id === nodeId);
+            if (found) return found;
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  /**
+   * Führt den Flow bis zum angegebenen Zielknoten (oder komplett bei null) in einem 1-VU Debug-Lauf aus
+   */
+  async runFlowUpTo(targetNodeId = null) {
+    const nodes = this.flow?.sections?.[this.activePhaseTab] || [];
+    if (nodes.length === 0) {
+      if (window.app?.appHeader) {
+        window.app.appHeader.showMessage('Keine Schritte in der aktuellen Phase vorhanden.', 'info');
+      }
+      return;
+    }
+
+    const targetNode = targetNodeId ? this._findNodeByIdInAllSections(targetNodeId) : nodes[nodes.length - 1];
+    const targetTitle = targetNodeId 
+      ? (targetNode?.name || targetNode?.type || targetNodeId)
+      : `Gesamter Ablauf (${nodes.length} Schritte)`;
+
+    if (window.app?.appHeader) {
+      window.app.appHeader.showMessage(`Führe Flow aus: "${targetTitle}" (1 VU Test)...`, 'info');
+    }
+
+    try {
+      const vars = { ...(this.flow.variables || {}) };
+      const res = await executeFlowUpToNode(
+        this.flow,
+        targetNodeId,
+        this.activePhaseTab,
+        vars
+      );
+
+      // Falls Target-Knoten ausgeführt wurde, Tab auf 'live' setzen
+      if (targetNode) {
+        targetNode._activeInspectorTab = 'live';
+        if (targetNode._baseExecution && targetNode._lastExecution) {
+          targetNode._diffSummary = compareWithBaseline(targetNode._baseExecution, targetNode._lastExecution);
+        }
+      }
+
+      const executedCount = res?.executedCount || 0;
+      const allOk = res?.success;
+      const lastExecution = targetNode?._lastExecution || res?.lastNode?._lastExecution;
+
+      if (window.app?.appHeader) {
+        if (allOk) {
+          window.app.appHeader.showMessage(
+            `1-VU Test erfolgreich: ${executedCount} Schritte ausgeführt${lastExecution?.durationMs ? ` (letzter Schritt ${lastExecution.durationMs}ms)` : ''}.`,
+            'success',
+            3500
+          );
+        } else {
+          window.app.appHeader.showMessage(
+            `1-VU Test mit Abweichung/Fehler: ${executedCount} Schritte ausgeführt. Siehe rot markierte Karte oder Tab "Live / Diff".`,
+            'warning',
+            4500
+          );
+        }
+      }
+
+      this.render(this.container);
+    } catch (err) {
+      console.error('runFlowUpTo Fehler:', err);
+      if (window.app?.appHeader) {
+        window.app.appHeader.showMessage(`Fehler beim Debug-Lauf: ${err.message}`, 'error');
+      }
+    }
+  }
+
+  /**
+   * Analysiert Fehler, Differenzen oder Konfiguration eines Knotens mittels Ollama KI
+   */
+  async analyzeNodeWithAI(nodeId) {
+    const node = this._findNodeByIdInAllSections(nodeId);
+    if (!node) return;
+
+    // Sofort Popover öffnen und Lade-Spinner anzeigen!
+    this.openAiNodeId = nodeId;
+    node._aiAnalyzing = true;
+    this.render(this.container);
+
+    if (window.app?.appHeader) {
+      window.app.appHeader.showMessage(`Analysiere "${node.name || node.type}" mit KI...`, 'info', 2500);
+    }
+
+    // Wenn der Knoten noch keine Live-Daten hat: Automatisch im Hintergrund ausführen
+    if (!node._lastExecution) {
+      try {
+        await this.runFlowUpTo(nodeId);
+      } catch (err) {
+        console.warn('Auto-Run vor KI-Analyse:', err);
+      }
+    }
+
+    try {
+      // Ollama-Konfiguration aus Settings oder Default
+      let settings = {};
+      try {
+        const raw = localStorage.getItem('luprunner_settings');
+        if (raw) settings = JSON.parse(raw);
+      } catch (e) {}
+
+      const ollamaConfig = {
+        endpoint: settings.ollama_endpoint || 'http://localhost:11434',
+        model: settings.ollama_model || 'qwen2.5-coder:7b'
+      };
+
+      let result;
+      if (node._lastExecution) {
+        result = await analyzeDiffWithLLM(
+          node._baseExecution,
+          node._lastExecution,
+          node.name || node.type,
+          ollamaConfig
+        );
+      } else {
+        // Falls der Schritt nicht live ausgeführt werden konnte: Statische Konfigurations-Prüfung via Ollama
+        result = await this._analyzeNodeConfigWithLLM(node, ollamaConfig);
+      }
+
+      node._aiAnalysis = result;
+      node._aiAnalyzing = false;
+      this.openAiNodeId = nodeId;
+
+      if (window.app?.appHeader) {
+        window.app.appHeader.showMessage(`KI-Analyse abgeschlossen (${result.source})`, 'success', 3000);
+      }
+
+      this.render(this.container);
+    } catch (err) {
+      console.error('analyzeNodeWithAI Fehler:', err);
+      node._aiAnalyzing = false;
+      node._aiAnalysis = {
+        success: false,
+        explanation: `Analyse-Fehler: ${err.message}`,
+        source: 'Fehler'
+      };
+      this.openAiNodeId = nodeId;
+      this.render(this.container);
+      if (window.app?.appHeader) {
+        window.app.appHeader.showMessage(`KI-Analyse fehlgeschlagen: ${err.message}`, 'error', 3500);
+      }
+    }
+  }
+
+  /**
+   * Statische Analyse der Knoten-Konfiguration via Ollama LLM (wenn keine Live-Daten vorliegen)
+   */
+  async _analyzeNodeConfigWithLLM(node, ollamaConfig) {
+    const prompt = `Du bist ein erfahrener Experte für HTTP-Protokolle, Lasttests und Performance-Engineering.
+Analysiere die Konfiguration dieses Lasttest-Knotens und gib prägnante Empfehlungen:
+
+KNOTEN: ${node.name || node.type} (${node.type})
+METHODE & URL: ${node.config?.method || 'GET'} ${node.config?.url || '(keine URL)'}
+HEADERS: ${JSON.stringify(node.config?.headers || {})}
+QUERY / PARAMS: ${JSON.stringify(node.config?.params || {})}
+BODY: ${typeof node.config?.body === 'string' ? node.config.body.substring(0, 300) : JSON.stringify(node.config?.body || '')}
+
+BITTE PRÜFE:
+1. Fehlen wichtige Header (z. B. Content-Type, Accept, Authorization)?
+2. Gibt es dynamische Werte (Session, CSRF, IDs) in der URL oder im Body, die korreliert werden sollten?
+3. Welche automatischen Checks (Statuscode, Antwortdauer, Antwortinhalt) sind hier sinnvoll?
+
+Antworte kurz, präzise und strukturiert in maximal 4 Sätzen auf Deutsch.`;
+
+    try {
+      const res = await queryOllama(prompt, ollamaConfig);
+      return {
+        success: true,
+        explanation: res.text,
+        analysis: res.text,
+        source: `Ollama (${ollamaConfig.model || 'qwen2.5-coder:7b'})`,
+        model: ollamaConfig.model || 'qwen2.5-coder:7b',
+        diff: { hasBaseline: false }
+      };
+    } catch (err) {
+      return {
+        success: false,
+        explanation: `Statische Konfigurations-Prüfung:\n` +
+          `• Methode & URL: ${node.config?.method || 'GET'} ${node.config?.url || 'Keine URL definiert'}\n` +
+          `• Header: ${Object.keys(node.config?.headers || {}).length} Header definiert\n` +
+          `• Hinweis: Führe den Schritt mit "Ausführen" aus, um Live-Serverantworten zu vergleichen. (Ollama: ${err.message})`,
+        analysis: `Statische Analyse für ${node.name || node.type}`,
+        source: 'Heuristische Konfigurationsanalyse',
+        model: 'Heuristik',
+        diff: { hasBaseline: false }
       };
     }
   }
 
-  _loadLayoutSettings() {
+  async saveFlow(saveAs = false) {
+    // Falls der IR-Code-Tab aktiv ist, ungesicherte Änderungen im Textbereich prüfen & übernehmen
+    if (this.activeTab === 'ir' && this.container) {
+      const irEditor = this.container.querySelector('#flow-ir-code-editor');
+      if (irEditor && irEditor.value) {
+        try {
+          const parsed = JSON.parse(irEditor.value);
+          this.flow = parsed;
+          this.irParseError = null;
+        } catch (e) {
+          alert(`Flow IR Code enthält Syntaxfehler: ${e.message}\nBitte korrigiere den JSON-Code vor dem Speichern.`);
+          return;
+        }
+      }
+    }
+
+    const project = this.project || window.app?.activeProject;
+    if (!project) {
+      if (window.app?.appHeader) {
+        window.app.appHeader.showMessage('Bitte wähle zuerst ein aktives Projekt im Workspace aus.', 'warning');
+      } else {
+        alert('Kein aktives Projekt ausgewählt. Bitte wähle zuerst ein Projekt aus.');
+      }
+      return;
+    }
+
+    const token = localStorage.getItem('luprunner_token');
+    const defaultStem = this.flow?.meta?.name || 'user_flow';
+    const defaultFileName = (this.activeScript?.name && !saveAs)
+      ? this.activeScript.name
+      : (defaultStem.toLowerCase().endsWith('.flow.json') ? defaultStem : `${defaultStem}.flow.json`);
+
+    let targetName = this.activeScript?.name;
+    if (saveAs || !this.activeScript) {
+      const inputName = window.prompt(
+        'Flow-Dateiname im Workspace speichern unter (.flow.json):',
+        defaultFileName
+      );
+      if (!inputName || !inputName.trim()) return;
+      targetName = inputName.trim();
+      if (!targetName.toLowerCase().endsWith('.flow.json') && !targetName.toLowerCase().endsWith('.flow')) {
+        targetName += '.flow.json';
+      }
+    }
+
+    // Flow-Metadaten synchronisieren
+    this.flow.meta = this.flow.meta || {};
+    this.flow.meta.name = targetName.replace(/\.flow(\.json)?$/i, '');
+    this.flow.meta.updated = new Date().toISOString();
+
+    const flowContent = JSON.stringify(this.flow, null, 2);
+
     try {
-      const raw = localStorage.getItem('luprunner.flowStudio.layout');
-      return raw ? JSON.parse(raw) : {};
+      let savedScript = null;
+      const existing = (project.scripts || []).find(s => s.name.toLowerCase() === targetName.toLowerCase());
+
+      if (!saveAs && this.activeScript) {
+        const res = await fetch(`/api/v1/projects/${project.id}/scripts/${this.activeScript.id}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+          },
+          body: JSON.stringify({ content: flowContent })
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || 'Fehler beim Speichern des Flows.');
+        }
+        savedScript = await res.json();
+      } else if (existing) {
+        const res = await fetch(`/api/v1/projects/${project.id}/scripts/${existing.id}`, {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+          },
+          body: JSON.stringify({ content: flowContent })
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || 'Fehler beim Überschreiben des Flows.');
+        }
+        savedScript = await res.json();
+      } else {
+        const res = await fetch(`/api/v1/projects/${project.id}/scripts`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+          },
+          body: JSON.stringify({
+            name: targetName,
+            content: flowContent,
+            folder_id: null
+          })
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.detail || 'Fehler beim Erstellen des Flows.');
+        }
+        savedScript = await res.json();
+      }
+
+      this.activeScript = savedScript;
+      this.project = project;
+
+      // Tab aktualisieren
+      if (window.app?.tabBar) {
+        const activeTab = window.app.tabBar.getActiveTab();
+        if (activeTab && activeTab.type === 'flow_studio') {
+          activeTab.name = targetName;
+          activeTab.script = savedScript;
+          window.app.tabBar.markDirty(activeTab.id, false);
+          window.app.tabBar.render();
+        }
+      }
+
+      if (window.app?.appHeader) {
+        window.app.appHeader.showMessage(`Flow '${targetName}' erfolgreich im Workspace gesichert!`, 'success');
+      }
+
+      // Projektbaum aktualisieren
+      if (window.app?.sidebar?.loadProjects) {
+        window.app.sidebar.loadProjects();
+      }
+
+      this.render(this.container);
     } catch (e) {
-      return {};
+      console.error('saveFlow Fehler:', e);
+      alert(`Fehler beim Speichern des Flows: ${e.message}`);
     }
   }
 
-  _saveLayoutSettings() {
+  async loadRecordingToFlow(scriptId) {
+    const project = this.project || window.app?.activeProject;
+    if (!project) return;
+    const script = (project.scripts || []).find(s => s.id === scriptId);
+    if (!script) return;
+
+    let rawHarContent = script.content || script.raw_har_content;
+    if (!rawHarContent) {
+      try {
+        const token = localStorage.getItem('luprunner_token');
+        const res = await fetch(`/api/v1/projects/${project.id}/scripts/${script.id}`, {
+          headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+        });
+        if (res.ok) {
+          const fullScript = await res.json();
+          rawHarContent = fullScript.content || fullScript.raw_har_content;
+        }
+      } catch (err) {
+        console.warn('Fehler beim Laden des HAR-Inhalts:', err);
+      }
+    }
+
+    if (!rawHarContent) {
+      alert(`Konnte den Inhalt der HAR-Aufzeichnung "${script.name}" nicht laden.`);
+      return;
+    }
+
     try {
-      localStorage.setItem('luprunner.flowStudio.layout', JSON.stringify({
-        paletteWidth: this.paletteWidth,
-        paletteCollapsed: this.paletteCollapsed
-      }));
-    } catch (e) {
-      console.warn('Layout-Einstellungen konnten nicht gespeichert werden:', e);
+      const effectiveName = script.script_options_json?.display_name || script.display_name || script.name;
+      const transpiledFlow = harToFlowIR(rawHarContent, {
+        name: effectiveName.replace(/\.har$/i, '')
+      });
+      this.flow = transpiledFlow;
+      this.activeScript = null; // Neuer Flow, noch nicht als .flow.json gespeichert
+      this.activeTab = 'flow';
+      this.selectedNodeIds.clear();
+      this.selectedNodeId = null;
+      this.importRecordingModalOpen = false;
+      this.render(this.container);
+
+      if (window.app?.appHeader) {
+        window.app.appHeader.showMessage(`Aufzeichnung "${effectiveName}" erfolgreich in Flow Studio importiert.`, 'success');
+      }
+    } catch (err) {
+      alert(`Fehler beim Konvertieren der HAR in Flow: ${err.message}`);
     }
   }
 
-  _createDemoFlow() {
-    let flow = createEmptyFlow('ECommerce_Checkout_Flow');
-    flow.testdata.push({ name: 'users', source: { type: 'redis', pool: 'perf_users' } });
+  /**
+   * Ordnet alle Knoten der aktiven Phase in einem kompakten, mehrzeiligen Raster an
+   * und stellt sicher, dass die Sequenz lückenlos verbunden ist.
+   */
+  autoLayoutNodes(itemsPerRow) {
+    if (!this.flow || !this.flow.sections) return;
+    const nodes = this.flow.sections[this.activePhaseTab] || [];
+    if (nodes.length === 0) return;
 
-    // Init: Testdaten ziehen & Login Request
-    flow = insertNode(flow, {
-      id: 'n_init_td',
-      type: 'data.fetch',
-      config: { testdata: 'users' },
-      position: { x: 60, y: 130 },
-      wires: [['n_init_login']]
-    }, { section: 'init' });
+    // Dynamische Spaltenanzahl basierend auf der tatsächlichen Viewport-Breite (oder default 6)
+    if (!itemsPerRow) {
+      const vpWidth = this.container.querySelector('#flow-canvas-viewport')?.clientWidth || 1150;
+      itemsPerRow = Math.max(4, Math.min(8, Math.floor((vpWidth - 60) / 160)));
+    }
 
-    flow = insertNode(flow, {
-      id: 'n_init_login',
-      type: 'http.request',
-      name: 'POST /api/login',
-      config: {
-        method: 'POST',
-        url: '{{ base_url }}/api/login',
-        extract: [{ type: 'boundary', left: 'token":"', right: '"', var: 'authToken' }],
-        checks: [{ type: 'status', op: 'eq', value: 200, on_fail: 'stop_vu' }]
-      },
-      position: { x: 310, y: 130 },
-      wires: [[]]
-    }, { section: 'init' });
+    const startX = 60;
+    const startY = 80;
+    const colSpacing = 160;
+    const rowSpacing = 110;
 
-    // Action: Suche -> Wenn/Sonst (Status 200?) -> Dann: Denkzeit | Sonst: VU Beenden
-    flow = insertNode(flow, {
-      id: 'n_act_search',
-      type: 'http.request',
-      name: 'GET /search',
-      config: {
-        method: 'GET',
-        url: '{{ base_url }}/search?q=notebook',
-        headers: { 'Authorization': 'Bearer {{ authToken }}' }
-      },
-      position: { x: 60, y: 150 },
-      wires: [['n_act_if']]
-    }, { section: 'action' });
+    // 1. Positionen im kompakten Raster vergeben
+    nodes.forEach((node, idx) => {
+      const col = idx % itemsPerRow;
+      const row = Math.floor(idx / itemsPerRow);
+      node.position = {
+        x: startX + col * colSpacing,
+        y: startY + row * rowSpacing
+      };
+      node.width = 42;
+      node.height = 42;
+    });
 
-    flow = insertNode(flow, {
-      id: 'n_act_if',
-      type: 'flow.if',
-      name: 'Status 200?',
-      config: {
-        condition: { all: [{ left: '{{ last.status }}', op: 'eq', right: '200' }] }
-      },
-      position: { x: 310, y: 150 },
-      wires: [['n_act_wait'], ['n_act_stop']]
-    }, { section: 'action' });
+    // 2. Lückenlose sequentielle Verdrahtung wiederherstellen (falls Wires fehlen oder getrennt sind)
+    for (let i = 0; i < nodes.length - 1; i++) {
+      if (!Array.isArray(nodes[i].wires) || nodes[i].wires.length === 0) {
+        nodes[i].wires = [[]];
+      }
+      const nextId = nodes[i + 1].id;
+      // Bei normalen Knoten (nicht flow.if Verzweigungen) sicherstellen, dass Port 0 zum nächsten Knoten führt
+      if (nodes[i].type !== 'flow.if') {
+        if (!nodes[i].wires[0] || nodes[i].wires[0].length === 0) {
+          nodes[i].wires[0] = [nextId];
+        }
+      }
+    }
 
-    flow = insertNode(flow, {
-      id: 'n_act_wait',
-      type: 'timing.think',
-      name: 'Denkzeit',
-      config: { mode: 'random', max_ms: 3000, recorded_ms: 2500 },
-      position: { x: 560, y: 90 },
-      wires: [[]]
-    }, { section: 'action' });
+    // 3. Visuelle Gruppenrahmen automatisch um ihre enthaltenen Knoten anpassen
+    if (Array.isArray(this.flow.groups)) {
+      this.flow.groups.forEach(g => {
+        if ((g.section || 'action') !== this.activePhaseTab) return;
+        const memberNodes = nodes.filter(n => n.groupId === g.id);
+        if (memberNodes.length > 0) {
+          const minX = Math.min(...memberNodes.map(n => n.position.x));
+          const maxX = Math.max(...memberNodes.map(n => n.position.x + 42));
+          const minY = Math.min(...memberNodes.map(n => n.position.y));
+          const maxY = Math.max(...memberNodes.map(n => n.position.y + 75));
+          g.position = { x: Math.max(20, minX - 16), y: Math.max(40, minY - 36) };
+          g.width = Math.max(140, maxX - minX + 32);
+          g.height = Math.max(80, maxY - minY + 48);
+        }
+      });
+    }
 
-    flow = insertNode(flow, {
-      id: 'n_act_stop',
-      type: 'flow.stop',
-      name: 'VU Beenden',
-      config: { scope: 'iteration' },
-      position: { x: 560, y: 200 },
-      wires: [[]]
-    }, { section: 'action' });
+    this._saveLayoutSettings();
+    this.render(this.container);
 
-    // Finish: Logout
-    flow = insertNode(flow, {
-      id: 'n_fin_logout',
-      type: 'http.request',
-      name: 'POST /api/logout',
-      config: {
-        method: 'POST',
-        url: '{{ base_url }}/api/logout',
-        headers: { 'Authorization': 'Bearer {{ authToken }}' }
-      },
-      position: { x: 60, y: 130 },
-      wires: [[]]
-    }, { section: 'finish' });
+    if (window.app?.appHeader) {
+      window.app.appHeader.showMessage(`Knoten im kompakten Raster (${itemsPerRow} Spalten) angeordnet und verbunden.`, 'success', 2500);
+    }
+  }
 
-    return flow;
+  /**
+   * Passt die Bounding Box des optischen Gruppenrahmens in Echtzeit an, wenn ein Mitgliedsknoten verschoben wird.
+   */
+  _updateGroupFrameRealtime(lanesRoot, groupId, movedNodeId, movedX, movedY) {
+    if (!groupId) return;
+    const frameEl = lanesRoot.querySelector(`.flow-visual-group-frame[data-group-id="${groupId}"]`);
+    if (!frameEl) return;
+
+    const nodes = this.flow?.sections?.[this.activePhaseTab] || [];
+    const memberNodes = nodes.filter(n => n.groupId === groupId);
+    if (memberNodes.length === 0) return;
+
+    const minX = Math.min(...memberNodes.map(n => (n.id === movedNodeId ? movedX : (n.position?.x ?? 80)))) - 24;
+    const minY = Math.min(...memberNodes.map(n => (n.id === movedNodeId ? movedY : (n.position?.y ?? 140)))) - 38;
+    const maxX = Math.max(...memberNodes.map(n => (n.id === movedNodeId ? movedX : (n.position?.x ?? 80)) + (n.width || 42) + 30)) + 24;
+    const maxY = Math.max(...memberNodes.map(n => (n.id === movedNodeId ? movedY : (n.position?.y ?? 140)) + (n.height || 42) + 40)) + 24;
+    const frameW = Math.max(maxX - minX, 220);
+    const frameH = Math.max(maxY - minY, 90);
+
+    frameEl.style.left = `${minX}px`;
+    frameEl.style.top = `${minY}px`;
+    frameEl.style.width = `${frameW}px`;
+    frameEl.style.height = `${frameH}px`;
+  }
+
+  /**
+   * Berechnet die gespeicherten Positions- und Abmessungswerte einer Gruppe final neu.
+   */
+  _syncGroupBounds(groupId) {
+    if (!groupId || !Array.isArray(this.flow?.groups)) return;
+    const grp = this.flow.groups.find(g => g.id === groupId);
+    if (!grp) return;
+
+    const nodes = this.flow?.sections?.[this.activePhaseTab] || [];
+    const memberNodes = nodes.filter(n => n.groupId === groupId);
+    if (memberNodes.length === 0) return;
+
+    const minX = Math.min(...memberNodes.map(n => n.position?.x ?? 80)) - 24;
+    const minY = Math.min(...memberNodes.map(n => n.position?.y ?? 140)) - 38;
+    const maxX = Math.max(...memberNodes.map(n => (n.position?.x ?? 80) + (n.width || 42) + 30)) + 24;
+    const maxY = Math.max(...memberNodes.map(n => (n.position?.y ?? 140) + (n.height || 42) + 40)) + 24;
+
+    grp.position = { x: minX, y: minY };
+    grp.width = Math.max(maxX - minX, 220);
+    grp.height = Math.max(maxY - minY, 90);
+  }
+
+  /**
+   * Bindet alle Event-Listener der n8n-inspirierten 3-Spalten Workbench
+   */
+  _attachWorkbenchEvents() {
+    const wb = this.container.querySelector('#flow-node-workbench');
+    if (!wb) return;
+
+    const nodeId = wb.getAttribute('data-node-id');
+    const node = this._findNodeByIdInAllSections(nodeId);
+    if (!node) return;
+    if (!node.config) node.config = {};
+
+    // Nicht-HTTP spezifische Formular-Events (Pause, Transaktion, Bedingung, Testdaten)
+    if (typeof this._attachInspectorCardEvents === 'function') {
+      this._attachInspectorCardEvents(wb, node);
+    }
+
+    // Schließen
+    wb.querySelectorAll('[data-action="close-workbench"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.workbenchNodeId = null;
+        this.render(this.container);
+      });
+    });
+
+    // Titel
+    const titleInput = wb.querySelector('[data-field="node-name"]');
+    if (titleInput) {
+      titleInput.addEventListener('change', (e) => {
+        node.name = e.target.value.trim();
+        this._saveLayoutSettings();
+      });
+    }
+
+    // Methode
+    const methodSel = wb.querySelector('#wb-req-method');
+    if (methodSel) {
+      methodSel.addEventListener('change', (e) => {
+        node.config.method = e.target.value;
+        this._saveLayoutSettings();
+        this.render(this.container);
+      });
+    }
+
+    // URL
+    const urlInput = wb.querySelector('#wb-req-url');
+    if (urlInput) {
+      urlInput.addEventListener('change', (e) => {
+        node.config.url = e.target.value.trim();
+        this._saveLayoutSettings();
+      });
+    }
+
+    // Notiz / Dokumentation
+    const noteInput = wb.querySelector('#wb-node-note');
+    if (noteInput) {
+      noteInput.addEventListener('input', (e) => {
+        const val = e.target.value.trim();
+        if (val) {
+          node.note = val;
+        } else {
+          delete node.note;
+        }
+        this._saveLayoutSettings();
+      });
+    }
+
+    // Body Type
+    const bodyTypeSel = wb.querySelector('#wb-req-body-type');
+    const bodyEditorWrap = wb.querySelector('#wb-body-editor-wrap');
+    if (bodyTypeSel) {
+      bodyTypeSel.addEventListener('change', (e) => {
+        if (!node.config.body) node.config.body = {};
+        node.config.body.type = e.target.value;
+        if (bodyEditorWrap) bodyEditorWrap.classList.toggle('hidden', e.target.value === 'none');
+        this._saveLayoutSettings();
+      });
+    }
+
+    // Body Content
+    const bodyContentArea = wb.querySelector('#wb-req-body-content');
+    if (bodyContentArea) {
+      bodyContentArea.addEventListener('input', (e) => {
+        if (!node.config.body) node.config.body = {};
+        node.config.body.content = e.target.value;
+        if (node.config.body.type === 'json') {
+          node.config.body.json = e.target.value;
+        } else {
+          node.config.body.raw = e.target.value;
+        }
+        this._saveLayoutSettings();
+      });
+    }
+
+    // Header Zeile hinzufügen
+    const btnAddHeader = wb.querySelector('#wb-btn-add-header');
+    if (btnAddHeader) {
+      btnAddHeader.addEventListener('click', () => {
+        if (!node.config.headers) node.config.headers = {};
+        const key = `Header-${Object.keys(node.config.headers).length + 1}`;
+        node.config.headers[key] = '';
+        this.render(this.container);
+      });
+    }
+
+    // Headers bearbeiten / löschen
+    wb.querySelectorAll('#wb-headers-list .header-row').forEach(row => {
+      const idx = parseInt(row.getAttribute('data-idx'), 10);
+      const keyInp = row.querySelector('.hdr-key');
+      const valInp = row.querySelector('.hdr-val');
+      const delBtn = row.querySelector('.btn-del-hdr');
+
+      const headers = node.config.headers || {};
+      const keys = Object.keys(headers);
+      const oldKey = keys[idx];
+
+      if (keyInp) {
+        keyInp.addEventListener('change', (e) => {
+          const newKey = e.target.value.trim();
+          if (newKey && newKey !== oldKey) {
+            const val = headers[oldKey] || '';
+            delete headers[oldKey];
+            headers[newKey] = val;
+            this.render(this.container);
+          }
+        });
+      }
+      if (valInp) {
+        valInp.addEventListener('change', (e) => {
+          if (oldKey) headers[oldKey] = e.target.value;
+        });
+      }
+      if (delBtn) {
+        delBtn.addEventListener('click', () => {
+          if (oldKey) delete headers[oldKey];
+          this.render(this.container);
+        });
+      }
+    });
+
+    // Query Parameter Zeile hinzufügen
+    const btnAddQuery = wb.querySelector('#wb-btn-add-query');
+    if (btnAddQuery) {
+      btnAddQuery.addEventListener('click', () => {
+        if (!node.config.query) node.config.query = {};
+        const key = `param_${Object.keys(node.config.query).length + 1}`;
+        node.config.query[key] = '';
+        this.render(this.container);
+      });
+    }
+
+    // Query Parameter bearbeiten / löschen
+    wb.querySelectorAll('#wb-query-list .query-row').forEach(row => {
+      const idx = parseInt(row.getAttribute('data-idx'), 10);
+      const keyInp = row.querySelector('.qry-key');
+      const valInp = row.querySelector('.qry-val');
+      const delBtn = row.querySelector('.btn-del-qry');
+
+      const query = node.config.query || {};
+      const keys = Object.keys(query);
+      const oldKey = keys[idx];
+
+      if (keyInp) {
+        keyInp.addEventListener('change', (e) => {
+          const newKey = e.target.value.trim();
+          if (newKey && newKey !== oldKey) {
+            const val = query[oldKey] || '';
+            delete query[oldKey];
+            query[newKey] = val;
+            this.render(this.container);
+          }
+        });
+      }
+      if (valInp) {
+        valInp.addEventListener('change', (e) => {
+          if (oldKey) query[oldKey] = e.target.value;
+        });
+      }
+      if (delBtn) {
+        delBtn.addEventListener('click', () => {
+          if (oldKey) delete query[oldKey];
+          this.render(this.container);
+        });
+      }
+    });
+
+    // + Extraktor anheften
+    const btnAddExtractor = wb.querySelector('#wb-btn-add-extractor');
+    if (btnAddExtractor) {
+      btnAddExtractor.addEventListener('click', () => {
+        if (!node.config.extract) node.config.extract = [];
+        node.config.extract.push({
+          type: 'json',
+          name: `var_${node.config.extract.length + 1}`,
+          variable: `var_${node.config.extract.length + 1}`,
+          expression: '$.data.id'
+        });
+        node._showSatellites = true;
+        this.render(this.container);
+      });
+    }
+
+    // Extraktoren bearbeiten & löschen
+    wb.querySelectorAll('.extractor-card').forEach(card => {
+      const idx = parseInt(card.getAttribute('data-idx'), 10);
+      const nameInp = card.querySelector('.ext-name');
+      const exprInp = card.querySelector('.ext-expr');
+      const delBtn = card.querySelector('.btn-del-extractor');
+
+      if (nameInp) {
+        nameInp.addEventListener('change', (e) => {
+          if (node.config.extract?.[idx]) {
+            node.config.extract[idx].name = e.target.value.trim();
+            node.config.extract[idx].variable = e.target.value.trim();
+            this.render(this.container);
+          }
+        });
+      }
+      if (exprInp) {
+        exprInp.addEventListener('change', (e) => {
+          if (node.config.extract?.[idx]) {
+            node.config.extract[idx].expression = e.target.value.trim();
+            this.render(this.container);
+          }
+        });
+      }
+      if (delBtn) {
+        delBtn.addEventListener('click', () => {
+          node.config.extract.splice(idx, 1);
+          this.render(this.container);
+        });
+      }
+    });
+
+    // + Status Check
+    const btnAddStatusCheck = wb.querySelector('#wb-btn-add-check-status');
+    if (btnAddStatusCheck) {
+      btnAddStatusCheck.addEventListener('click', () => {
+        if (!node.config.checks) node.config.checks = [];
+        node.config.checks.push({
+          type: 'status',
+          op: 'eq',
+          value: 200,
+          on_fail: 'continue'
+        });
+        node._showSatellites = true;
+        this.render(this.container);
+      });
+    }
+
+    // + Dauer Check
+    const btnAddDurationCheck = wb.querySelector('#wb-btn-add-check-duration');
+    if (btnAddDurationCheck) {
+      btnAddDurationCheck.addEventListener('click', () => {
+        if (!node.config.checks) node.config.checks = [];
+        node.config.checks.push({
+          type: 'duration',
+          op: 'lt',
+          value: 1000,
+          on_fail: 'continue'
+        });
+        node._showSatellites = true;
+        this.render(this.container);
+      });
+    }
+
+    // Checks bearbeiten & löschen
+    wb.querySelectorAll('.check-card').forEach(card => {
+      const idx = parseInt(card.getAttribute('data-idx'), 10);
+      const valInp = card.querySelector('.chk-val');
+      const onFailSel = card.querySelector('.chk-onfail');
+      const delBtn = card.querySelector('.btn-del-check');
+
+      if (valInp) {
+        valInp.addEventListener('change', (e) => {
+          if (node.config.checks?.[idx]) {
+            node.config.checks[idx].value = parseInt(e.target.value, 10) || e.target.value;
+            this.render(this.container);
+          }
+        });
+      }
+      if (onFailSel) {
+        onFailSel.addEventListener('change', (e) => {
+          if (node.config.checks?.[idx]) {
+            node.config.checks[idx].on_fail = e.target.value;
+          }
+        });
+      }
+      if (delBtn) {
+        delBtn.addEventListener('click', () => {
+          node.config.checks.splice(idx, 1);
+          this.render(this.container);
+        });
+      }
+    });
+
+    // SLA & Performance-Ziele (Goals)
+    const slaClassSel = wb.querySelector('#wb-node-sla-class');
+    if (slaClassSel) {
+      slaClassSel.addEventListener('change', (e) => {
+        const val = e.target.value.trim();
+        node.config.sla_class = val || null;
+        if (val) {
+          const slas = (this.availableSlas && this.availableSlas.length > 0) ? this.availableSlas : (window.app?.backlogView?.slas || []);
+          const match = slas.find(s => s.name === val);
+          if (match && match.max_response_time_ms && !node.config.sla_ms) {
+            node.config.sla_ms = match.max_response_time_ms;
+            const msInp = wb.querySelector('#wb-node-sla-ms');
+            if (msInp) msInp.value = match.max_response_time_ms;
+          }
+        }
+        this._saveLayoutSettings();
+        this._renderCanvasLanes();
+      });
+    }
+
+    const slaMsInp = wb.querySelector('#wb-node-sla-ms');
+    if (slaMsInp) {
+      slaMsInp.addEventListener('change', (e) => {
+        const num = e.target.value ? parseInt(e.target.value, 10) : null;
+        node.config.sla_ms = num;
+        this._saveLayoutSettings();
+        this._renderCanvasLanes();
+      });
+    }
+
+    wb.querySelectorAll('.wb-sla-preset').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        const ms = parseInt(btn.getAttribute('data-ms'), 10);
+        node.config.sla_ms = ms;
+        const msInp = wb.querySelector('#wb-node-sla-ms');
+        if (msInp) msInp.value = ms;
+        this._saveLayoutSettings();
+        this._renderCanvasLanes();
+      });
+    });
+
+    const btnSyncSlaCheck = wb.querySelector('#wb-btn-sync-sla-check');
+    if (btnSyncSlaCheck) {
+      btnSyncSlaCheck.addEventListener('click', () => {
+        if (!node.config.checks) node.config.checks = [];
+        const targetMs = node.config.sla_ms || 1500;
+        const existing = node.config.checks.find(c => c.type === 'duration');
+        if (existing) {
+          existing.value = targetMs;
+        } else {
+          node.config.checks.push({
+            id: `chk_${Date.now()}`,
+            type: 'duration',
+            op: 'lt',
+            value: targetMs,
+            on_fail: 'continue'
+          });
+        }
+        this._saveLayoutSettings();
+        this.render(this.container);
+      });
+    }
+
+    wb.querySelectorAll('[data-action="wb-open-backlog-slas"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (window.app?.openBacklogView) {
+          window.app.openBacklogView();
+          if (window.app.activityBar) {
+            window.app.activityBar.setActive('backlog');
+          }
+        }
+      });
+    });
+
+    // Response Ansicht Umschalter (Aufzeichnung vs. Live)
+    wb.querySelectorAll('[data-action="wb-switch-response-view"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        node._responseViewMode = btn.getAttribute('data-view');
+        this.render(this.container);
+      });
+    });
+
+    // Body kopieren
+    const btnCopy = wb.querySelector('#wb-btn-copy-response');
+    if (btnCopy) {
+      btnCopy.addEventListener('click', async () => {
+        const pre = wb.querySelector('#wb-response-pre');
+        if (pre) {
+          try {
+            await navigator.clipboard.writeText(pre.innerText || pre.textContent);
+            if (window.app?.appHeader) {
+              window.app.appHeader.showMessage('Response Body in Zwischenablage kopiert.', 'success', 2000);
+            }
+          } catch (_) {}
+        }
+      });
+    }
+
+    // Schnell-Aktionen: Schritt testen
+    const btnRunNode = wb.querySelector('[data-action="workbench-run-node"]');
+    if (btnRunNode) {
+      btnRunNode.addEventListener('click', async () => {
+        await this.runFlowUpTo(node.id);
+      });
+    }
+
+    // Schnell-Aktionen: Baseline festlegen
+    const btnSetBaseline = wb.querySelector('[data-action="workbench-set-baseline"]');
+    if (btnSetBaseline) {
+      btnSetBaseline.addEventListener('click', () => {
+        if (node._lastExecution) {
+          node._baseExecution = JSON.parse(JSON.stringify(node._lastExecution));
+          if (window.app?.appHeader) {
+            window.app.appHeader.showMessage(`Schritt "${node.name || node.type}" als Baseline gespeichert.`, 'success', 2500);
+          }
+          this.render(this.container);
+        } else if (window.app?.appHeader) {
+          window.app.appHeader.showMessage('Bitte zuerst den Schritt ausführen, um eine Baseline zu setzen.', 'warning', 2500);
+        }
+      });
+    }
+
+    // Schnell-Aktionen: KI Analyse
+    const btnAi = wb.querySelector('[data-action="workbench-analyze-ai"]');
+    if (btnAi) {
+      btnAi.addEventListener('click', async () => {
+        if (typeof this.analyzeNodeWithAI === 'function') {
+          await this.analyzeNodeWithAI(node.id);
+        }
+      });
+    }
+
+    // Klick auf Variable in Spalte 1 (Eingang) -> Einfügen an Cursor-Position oder ins aktive Feld
+    wb.querySelectorAll('[data-action="wb-insert-variable"]').forEach(chip => {
+      chip.addEventListener('click', () => {
+        const varName = chip.getAttribute('data-var-name');
+        if (!varName) return;
+        const tag = `{{ ${varName} }}`;
+
+        // Aktives Input-Feld in Spalte 2 ermitteln (oder Fallback auf URL)
+        const activeElem = document.activeElement && wb.contains(document.activeElement) ? document.activeElement : null;
+        const targetInput = (activeElem && (activeElem.tagName === 'INPUT' || activeElem.tagName === 'TEXTAREA'))
+          ? activeElem
+          : wb.querySelector('#wb-req-url');
+
+        if (targetInput) {
+          const start = targetInput.selectionStart ?? targetInput.value.length;
+          const end = targetInput.selectionEnd ?? targetInput.value.length;
+          const val = targetInput.value;
+          targetInput.value = val.substring(0, start) + tag + val.substring(end);
+          targetInput.focus();
+          targetInput.selectionStart = targetInput.selectionEnd = start + tag.length;
+          targetInput.dispatchEvent(new Event('input', { bubbles: true }));
+          targetInput.dispatchEvent(new Event('change', { bubbles: true }));
+
+          if (window.app?.appHeader) {
+            window.app.appHeader.showMessage(`Variable ${tag} eingefügt.`, 'success', 1500);
+          }
+        }
+      });
+    });
+
+    // Text-Markierung im Response-Body für interaktive Extraktion & Validierung (Select-to-Extract)
+    const resPreWrap = wb.querySelector('#wb-response-pre-wrap');
+    const selPopover = wb.querySelector('#wb-selection-popover');
+    let lastSelectedText = '';
+
+    if (resPreWrap && selPopover) {
+      resPreWrap.addEventListener('mouseup', (e) => {
+        const sel = window.getSelection();
+        const text = sel ? sel.toString().trim() : '';
+        if (text && text.length > 0 && text.length < 500) {
+          lastSelectedText = text;
+          const rect = resPreWrap.getBoundingClientRect();
+          selPopover.style.top = `${Math.max(4, e.clientY - rect.top - 40)}px`;
+          selPopover.style.left = `${Math.max(10, e.clientX - rect.left - 40)}px`;
+          selPopover.classList.remove('hidden');
+        } else {
+          selPopover.classList.add('hidden');
+        }
+      });
+
+      // Klick außerhalb verbirgt das Popover
+      wb.addEventListener('mousedown', (e) => {
+        if (!e.target.closest('#wb-selection-popover') && !e.target.closest('#wb-response-pre-wrap')) {
+          selPopover.classList.add('hidden');
+        }
+      });
+
+      // [+ Als Extraktor anlegen]
+      const btnExtractSel = wb.querySelector('#wb-btn-extract-selection');
+      if (btnExtractSel) {
+        btnExtractSel.addEventListener('click', (e) => {
+          e.stopPropagation();
+          selPopover.classList.add('hidden');
+          if (!lastSelectedText) return;
+
+          const defaultVarName = 'var_' + ((node.config.extract?.length || 0) + 1);
+          const varName = prompt(`Variablenname für "${lastSelectedText.substring(0, 30)}...":`, defaultVarName);
+          if (!varName) return;
+
+          if (!node.config.extract) node.config.extract = [];
+          
+          let isJson = false;
+          try {
+            JSON.parse(node.recordedResponse?.body || node._lastExecution?.response?.body || '');
+            isJson = true;
+          } catch (_) {}
+
+          if (isJson) {
+            node.config.extract.push({
+              type: 'jsonpath',
+              var: varName.trim(),
+              path: `$.${varName.trim()}`,
+              name: varName.trim()
+            });
+          } else {
+            node.config.extract.push({
+              type: 'boundary',
+              var: varName.trim(),
+              left: '',
+              right: '',
+              name: varName.trim()
+            });
+          }
+
+          node._showSatellites = true;
+          this._saveLayoutSettings();
+          this.render(this.container);
+
+          if (window.app?.appHeader) {
+            window.app.appHeader.showMessage(`Extraktor {{ ${varName.trim()} }} angelegt!`, 'success', 2500);
+          }
+        });
+      }
+
+      // [+ Als Check anlegen]
+      const btnCheckSel = wb.querySelector('#wb-btn-check-selection');
+      if (btnCheckSel) {
+        btnCheckSel.addEventListener('click', (e) => {
+          e.stopPropagation();
+          selPopover.classList.add('hidden');
+          if (!lastSelectedText) return;
+
+          if (!node.config.checks) node.config.checks = [];
+          node.config.checks.push({
+            type: 'contains',
+            value: lastSelectedText,
+            on_fail: 'continue'
+          });
+
+          this._saveLayoutSettings();
+          this.render(this.container);
+
+          if (window.app?.appHeader) {
+            window.app.appHeader.showMessage('Inhalts-Check für markierten Text angelegt!', 'success', 2000);
+          }
+        });
+      }
+    }
+  }
+
+  /**
+   * Öffnet das n8n-Style Node Actions Menü an Position (posX, posY)
+   */
+  _openNodeContextMenu(nodeId, posX, posY) {
+    this._closeNodeContextMenu();
+    const node = this._findNodeInCurrentPhase(nodeId);
+    if (!node) return;
+
+    const plane = this.container.querySelector('#flow-canvas-plane');
+    if (!plane) return;
+
+    this.selectedNodeId = nodeId;
+    const isMac = navigator.platform.toUpperCase().includes('MAC');
+    const selectedCount = (this.selectedNodeIds && this.selectedNodeIds.has(nodeId)) ? this.selectedNodeIds.size : 1;
+    const menuHtml = renderNodeContextMenuTemplate({ node, posX, posY, isMac, selectedCount });
+    
+    const wrapper = document.createElement('div');
+    wrapper.innerHTML = menuHtml;
+    const menuEl = wrapper.firstElementChild;
+    plane.appendChild(menuEl);
+
+    if (window.lucide) window.lucide.createIcons({ root: menuEl });
+
+    // Menu Actions binden
+    menuEl.querySelectorAll('[data-menu-action]').forEach(item => {
+      item.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const action = item.getAttribute('data-menu-action');
+        this._closeNodeContextMenu();
+        this._handleNodeMenuAction(action, nodeId);
+      });
+    });
+  }
+
+  _closeNodeContextMenu() {
+    const existing = this.container.querySelector('#flow-node-context-menu');
+    if (existing) existing.remove();
+  }
+
+  _handleNodeMenuAction(action, nodeId) {
+    const node = this._findNodeInCurrentPhase(nodeId);
+    if (!node) return;
+
+    switch (action) {
+      case 'add-to-chat':
+        if (typeof this.analyzeNodeWithAI === 'function') {
+          this.analyzeNodeWithAI(nodeId);
+        } else if (window.app?.appHeader) {
+          window.app.appHeader.showMessage(`✨ "${node.name || node.type}" an KI-Assistent übergeben.`, 'info', 3000);
+        }
+        break;
+      case 'open-workbench':
+        this.selectedNodeId = nodeId;
+        this.openWorkbench();
+        break;
+      case 'execute-step':
+        this.runFlowUpTo(nodeId);
+        break;
+      case 'rename-node':
+        this._renameNode(nodeId);
+        break;
+      case 'add-step-inside': {
+        const btn = this.container.querySelector(`[data-action="quick-add-step"][data-node-id="${nodeId}"]`);
+        const plane = this.container.querySelector('#flow-canvas-plane');
+        let x = (node.position?.x ?? 80) + 120;
+        let y = (node.position?.y ?? 80) + 20;
+        if (btn && plane) {
+          const btnRect = btn.getBoundingClientRect();
+          const planeRect = plane.getBoundingClientRect();
+          x = btnRect.right - planeRect.left + 8;
+          y = btnRect.top - planeRect.top - 6;
+        }
+        this._openQuickAddPicker(nodeId, x, y, 'inside');
+        break;
+      }
+      case 'add-step-outside': {
+        const btn = this.container.querySelector(`[data-action="quick-add-step"][data-node-id="${nodeId}"]`);
+        const plane = this.container.querySelector('#flow-canvas-plane');
+        let x = (node.position?.x ?? 80) + 120;
+        let y = (node.position?.y ?? 80) + 20;
+        if (btn && plane) {
+          const btnRect = btn.getBoundingClientRect();
+          const planeRect = plane.getBoundingClientRect();
+          x = btnRect.right - planeRect.left + 8;
+          y = btnRect.top - planeRect.top - 6;
+        }
+        this._openQuickAddPicker(nodeId, x, y, 'outside');
+        break;
+      }
+      case 'add-node-note':
+      case 'edit-node-note': {
+        this.openNoteNodeId = nodeId;
+        this.editingNoteNodeId = nodeId;
+        this.render(this.container);
+        break;
+      }
+      case 'delete-node-note': {
+        delete node.note;
+        if (this.openNoteNodeId === nodeId) this.openNoteNodeId = null;
+        this.render(this.container);
+        if (window.app?.appHeader) {
+          window.app.appHeader.showMessage('Notiz entfernt.', 'info', 2000);
+        }
+        break;
+      }
+      case 'toggle-disable': {
+        const targetIds = (this.selectedNodeIds && this.selectedNodeIds.has(nodeId)) ? Array.from(this.selectedNodeIds) : [nodeId];
+        const nextDisabled = !node.disabled;
+        targetIds.forEach(id => {
+          const n = this._findNodeInCurrentPhase(id);
+          if (n) n.disabled = nextDisabled;
+        });
+        this.render(this.container);
+        break;
+      }
+      case 'duplicate-node':
+        this._duplicateNode(nodeId);
+        break;
+      case 'tidy-up':
+        this.autoLayoutNodes();
+        break;
+      case 'group-node':
+        this._groupNode(nodeId);
+        break;
+      case 'select-all':
+        this._selectAllNodes();
+        break;
+      case 'clear-selection':
+        this.selectedNodeId = null;
+        this.markedNodeIds = new Set();
+        this._renderCanvasLanes();
+        break;
+      case 'delete-node': {
+        const targetIds = (this.selectedNodeIds && this.selectedNodeIds.has(nodeId)) ? Array.from(this.selectedNodeIds) : [nodeId];
+        targetIds.forEach(id => {
+          this.flow = removeNode(this.flow, id);
+          if (this.selectedNodeIds) this.selectedNodeIds.delete(id);
+        });
+        this.selectedNodeId = null;
+        this.render(this.container);
+        break;
+      }
+    }
+  }
+
+  _duplicateNode(nodeId) {
+    const node = this._findNodeInCurrentPhase(nodeId);
+    if (!node) return;
+    const clone = JSON.parse(JSON.stringify(node));
+    clone.id = `n_${Math.random().toString(36).substring(2, 6)}`;
+    clone.name = `${node.name || 'Knoten'} (Kopie)`;
+    clone.position = {
+      x: (node.position?.x ?? 60) + 160,
+      y: (node.position?.y ?? 80)
+    };
+    clone.wires = [[]];
+    this.flow = insertNode(this.flow, clone, { section: this.activePhaseTab });
+    this.selectedNodeId = clone.id;
+    this.render(this.container);
+    if (window.app?.appHeader) {
+      window.app.appHeader.showMessage(`Knoten dupliziert: ${clone.name}`, 'success', 2000);
+    }
+  }
+
+  _renameNode(nodeId) {
+    const node = this._findNodeInCurrentPhase(nodeId);
+    if (!node) return;
+    const newName = prompt('Knoten umbenennen:', node.name || '');
+    if (newName !== null && newName.trim()) {
+      node.name = newName.trim();
+      this.render(this.container);
+    }
+  }
+
+  _groupNode(nodeId) {
+    const targetNodeIds = (this.selectedNodeIds && this.selectedNodeIds.size > 0 && this.selectedNodeIds.has(nodeId))
+      ? Array.from(this.selectedNodeIds)
+      : [nodeId];
+
+    if (!this.flow.groups) this.flow.groups = [];
+    const grpId = 'grp_' + Math.random().toString(36).substring(2, 6);
+    const grpIndex = this.flow.groups.length + 1;
+    const newGroupName = `0${grpIndex}_Transaktion`;
+
+    this.flow.groups.push({
+      id: grpId,
+      name: newGroupName,
+      section: this.activePhaseTab,
+      sla_ms: 1500,
+      collapsed: false
+    });
+
+    targetNodeIds.forEach(id => {
+      const n = this._findNodeInCurrentPhase(id);
+      if (n) n.groupId = grpId;
+    });
+
+    if (this.selectedNodeIds) this.selectedNodeIds.clear();
+    this.autoLayoutNodes();
+
+    if (window.app?.appHeader) {
+      window.app.appHeader.showMessage(`${targetNodeIds.length} Schritte in Transaktion "${newGroupName}" gruppiert.`, 'success', 2500);
+    }
+  }
+
+  _selectAllNodes() {
+    const nodes = this.flow?.sections?.[this.activePhaseTab] || [];
+    this.markedNodeIds = new Set(nodes.map(n => n.id));
+    this._renderCanvasLanes();
+  }
+
+  /**
+   * Zoom & Pan Methoden für die Floating Canvas Navigation Pill (unten links)
+   */
+  _zoomCanvas(delta) {
+    const current = this.canvasZoom || 1.0;
+    const next = Math.max(0.35, Math.min(2.0, Math.round((current + delta) * 100) / 100));
+    this._applyCanvasZoom(next);
+  }
+
+  _applyCanvasZoom(scale) {
+    this.canvasZoom = scale;
+    const plane = this.container.querySelector('#flow-canvas-plane');
+    if (plane) {
+      plane.style.transform = `scale(${this.canvasZoom})`;
+      plane.style.transformOrigin = '0 0';
+    }
+  }
+
+  _fitCanvasView() {
+    const nodes = this.flow?.sections?.[this.activePhaseTab] || [];
+    const vp = this.container.querySelector('#flow-canvas-viewport');
+    if (!vp) return;
+
+    if (nodes.length === 0) {
+      this._applyCanvasZoom(1.0);
+      vp.scrollLeft = 0;
+      vp.scrollTop = 0;
+      return;
+    }
+
+    const minX = Math.min(...nodes.map(n => n.position?.x ?? 60));
+    const maxX = Math.max(...nodes.map(n => (n.position?.x ?? 60) + 42));
+    const minY = Math.min(...nodes.map(n => n.position?.y ?? 80));
+    const maxY = Math.max(...nodes.map(n => (n.position?.y ?? 80) + 75));
+
+    const contentW = Math.max(200, maxX - minX + 80);
+    const contentH = Math.max(160, maxY - minY + 80);
+
+    const vpW = vp.clientWidth || 1000;
+    const vpH = vp.clientHeight || 700;
+
+    const scaleX = (vpW - 60) / contentW;
+    const scaleY = (vpH - 60) / contentH;
+    const fitZoom = Math.max(0.4, Math.min(1.2, Math.min(scaleX, scaleY)));
+
+    this._applyCanvasZoom(Math.round(fitZoom * 100) / 100);
+
+    // Scrollen, sodass Inhalt zentriert ist
+    const targetScrollX = Math.max(0, (minX - 40) * fitZoom - (vpW - contentW * fitZoom) / 2);
+    const targetScrollY = Math.max(0, (minY - 40) * fitZoom - (vpH - contentH * fitZoom) / 2);
+
+    vp.scrollTo({
+      left: targetScrollX,
+      top: targetScrollY,
+      behavior: 'smooth'
+    });
+
+    if (window.app?.appHeader) {
+      window.app.appHeader.showMessage(`Zoom angepasst: ${Math.round(fitZoom * 100)}% (Fit View)`, 'info', 1800);
+    }
+  }
+
+  /**
+   * Berechnet und aktualisiert die Rahmen-Dimensionen einer visuellen Gruppe automatisch
+   */
+  _updateGroupBounds(groupId) {
+    if (!this.flow || !Array.isArray(this.flow.groups)) return;
+    const group = this.flow.groups.find(g => g.id === groupId);
+    if (!group) return;
+
+    const nodes = this.flow.sections?.[this.activePhaseTab] || [];
+    const memberNodes = nodes.filter(n => n.groupId === groupId);
+    if (memberNodes.length === 0) return;
+
+    const minX = Math.min(...memberNodes.map(n => n.position?.x ?? 80)) - 24;
+    const minY = Math.min(...memberNodes.map(n => n.position?.y ?? 140)) - 38;
+    const maxX = Math.max(...memberNodes.map(n => (n.position?.x ?? 80) + (n.width || 120))) + 24;
+    const maxY = Math.max(...memberNodes.map(n => (n.position?.y ?? 140) + (n.height || 75))) + 24;
+
+    group.position = { x: minX, y: minY };
+    group.width = Math.max(group.width || 0, maxX - minX, 220);
+    group.height = Math.max(group.height || 0, maxY - minY, 90);
+    this._saveLayoutSettings();
+  }
+
+  /**
+   * Quick Add Picker Methoden (Auswahl des nächsten Knotens bei Klick auf '+')
+   */
+  _openQuickAddPicker(srcNodeId, posX, posY, defaultScope = 'inside') {
+    this._closeQuickAddPicker();
+    const plane = this.container.querySelector('#flow-canvas-plane');
+    if (!plane) return;
+
+    const srcNode = this._findNodeInCurrentPhase(srcNodeId);
+    const isInTransaction = Boolean(srcNode?.groupId);
+    const currentGroup = isInTransaction ? (this.flow.groups || []).find(g => g.id === srcNode.groupId) : null;
+    const groupName = currentGroup?.name || 'Transaktion';
+
+    let currentScope = defaultScope;
+
+    const html = renderQuickAddPickerTemplate({
+      nodeId: srcNodeId,
+      posX,
+      posY,
+      isInTransaction,
+      groupName,
+      activeScope: currentScope
+    });
+    const wrapper = document.createElement('div');
+    wrapper.innerHTML = html;
+    const pickerEl = wrapper.firstElementChild;
+    plane.appendChild(pickerEl);
+
+    if (window.lucide) window.lucide.createIcons({ root: pickerEl });
+
+    pickerEl.querySelector('[data-action="close-quick-picker"]')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this._closeQuickAddPicker();
+    });
+
+    pickerEl.querySelectorAll('.flow-picker-scope-btn').forEach(scopeBtn => {
+      scopeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        currentScope = scopeBtn.getAttribute('data-scope');
+        pickerEl.querySelectorAll('.flow-picker-scope-btn').forEach(b => {
+          const isAct = b.getAttribute('data-scope') === currentScope;
+          b.classList.toggle('is-active', isAct);
+        });
+      });
+    });
+
+    pickerEl.querySelectorAll('.flow-quick-picker-item').forEach(item => {
+      item.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const pluginType = item.getAttribute('data-plugin-type');
+        this._closeQuickAddPicker();
+        this._addNextStepFromPlugin(srcNodeId, pluginType, currentScope);
+      });
+    });
+  }
+
+  _closeQuickAddPicker() {
+    const existing = this.container.querySelector('#flow-quick-add-picker');
+    if (existing) existing.remove();
+  }
+
+  _addNextStepFromPlugin(srcNodeId, pluginType, targetScope = 'inside') {
+    const srcNode = this._findNodeInCurrentPhase(srcNodeId);
+    if (!srcNode) return;
+    const plugin = pluginRegistry.get(pluginType) || pluginRegistry.all()[0];
+    if (!plugin) return;
+
+    const nodes = this.flow?.sections?.[this.activePhaseTab] || [];
+    const isInTransaction = Boolean(srcNode.groupId);
+    const stayInside = isInTransaction && targetScope === 'inside';
+
+    if (pluginType === 'flow.transaction') {
+      // Transaktion als Visual Group (Frame) mit initialem Request erstellen
+      const httpPlugin = pluginRegistry.get('http.request') || pluginRegistry.all()[0];
+      if (!this.flow.groups) this.flow.groups = [];
+      const grpId = 'grp_' + Math.random().toString(36).substring(2, 6);
+      const grpIndex = this.flow.groups.length + 1;
+      const newGroupName = `0${grpIndex}_Transaktion`;
+
+      let startX = (srcNode?.position?.x ?? 60) + 160;
+      let startY = srcNode?.position?.y ?? 80;
+      if (isInTransaction) {
+        const parentGrp = (this.flow.groups || []).find(g => g.id === srcNode.groupId);
+        if (parentGrp) {
+          const parentMembers = nodes.filter(n => n.groupId === parentGrp.id);
+          const maxParentX = Math.max(...parentMembers.map(n => (n.position?.x ?? 80) + (n.width || 120)));
+          startX = Math.max(startX, maxParentX + 80);
+        }
+      }
+
+      this.flow.groups.push({
+        id: grpId,
+        name: newGroupName,
+        section: this.activePhaseTab,
+        sla_ms: 1500,
+        collapsed: false,
+        position: { x: startX - 24, y: startY - 38 },
+        width: 240,
+        height: 110
+      });
+
+      const newNode = {
+        id: `n_${Math.random().toString(36).substring(2, 6)}`,
+        type: 'http.request',
+        name: 'HTTP Request',
+        config: httpPlugin.defaults(),
+        position: { x: startX, y: startY },
+        groupId: grpId,
+        wires: [[]]
+      };
+
+      if (!Array.isArray(srcNode.wires)) srcNode.wires = [[]];
+      if (!srcNode.wires[0]) srcNode.wires[0] = [];
+      srcNode.wires[0].push(newNode.id);
+
+      this.flow = insertNode(this.flow, newNode, { section: this.activePhaseTab });
+      this.selectedNodeId = newNode.id;
+      this.render(this.container);
+
+      if (window.app?.appHeader) {
+        window.app.appHeader.showMessage(`Transaktion "${newGroupName}" angelegt und verbunden.`, 'success', 2500);
+      }
+      return;
+    }
+
+    let newPosX = (srcNode.position?.x ?? 60) + 160;
+    let newPosY = srcNode.position?.y ?? 80;
+
+    let targetGroupId = undefined;
+    if (stayInside) {
+      targetGroupId = srcNode.groupId;
+    } else if (isInTransaction && targetScope === 'outside') {
+      targetGroupId = undefined;
+      const parentGrp = (this.flow.groups || []).find(g => g.id === srcNode.groupId);
+      if (parentGrp) {
+        const parentMembers = nodes.filter(n => n.groupId === parentGrp.id);
+        const maxParentX = Math.max(...parentMembers.map(n => (n.position?.x ?? 80) + (n.width || 120)));
+        newPosX = Math.max(newPosX, maxParentX + 80);
+      }
+    }
+
+    const newNode = {
+      id: `n_${Math.random().toString(36).substring(2, 6)}`,
+      type: plugin.type,
+      name: plugin.title,
+      config: plugin.defaults(),
+      position: { x: newPosX, y: newPosY },
+      groupId: targetGroupId,
+      wires: plugin.type === 'flow.if' ? [[], []] : [[]]
+    };
+
+    if (!Array.isArray(srcNode.wires)) srcNode.wires = [[]];
+    if (!srcNode.wires[0]) srcNode.wires[0] = [];
+    srcNode.wires[0].push(newNode.id);
+
+    this.flow = insertNode(this.flow, newNode, { section: this.activePhaseTab });
+
+    // Wenn der Knoten IN der Transaktion gelandet ist -> Gruppe sofort mitwachsen lassen!
+    if (targetGroupId) {
+      this._updateGroupBounds(targetGroupId);
+    }
+
+    this.selectedNodeId = newNode.id;
+    this.render(this.container);
+
+    if (window.app?.appHeader) {
+      const msg = targetGroupId 
+        ? `Schritt "${plugin.title}" in Transaktion hinzugefügt (Rahmen erweitert).` 
+        : (isInTransaction ? `Schritt "${plugin.title}" nach Transaktion (außerhalb) fortgesetzt.` : `Schritt "${plugin.title}" hinzugefügt & verbunden.`);
+      window.app.appHeader.showMessage(msg, 'success', 2200);
+    }
   }
 }
+
+// Composition der Mixins nach dem gleichen Muster wie editor.js und output_panel.js
+Object.assign(
+  FlowStudioView.prototype,
+  flowStudioCardsMixin,
+  flowStudioDndMixin,
+  flowStudioDemoMixin
+);

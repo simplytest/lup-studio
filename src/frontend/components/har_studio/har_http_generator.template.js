@@ -7,6 +7,10 @@
  */
 
 import { escapeHtml } from '../../utils/html.js';
+import {
+  CORRELATION_VENDORS,
+  getAllCorrelationRules
+} from '../../../shared/flow/correlate/correlation_rules_catalog.js';
 
 export function sortHierarchicalTransactions(transactions = []) {
   const result = [];
@@ -1443,15 +1447,19 @@ function renderGenResTabContent(entry, tab, mode) {
 
 function renderRuleModal({ editingRule = null }) {
   const r = editingRule || {};
-  const defaultType = r.type || 'EXTRACTION';
+  const defaultType = r.type || 'CORRELATION';
   const defaultScope = r.scope || 'All requests';
   const defaultDesc = r.description || (r.tokenName ? `Extract ${r.tokenName}` : 'Custom rule');
   const defaultToken = r.tokenName || '';
   const defaultValue = r.tokenValue || '';
+  const defaultExtractor = r.extractorType || 'boundary';
+  const defaultLb = r.leftBoundary || '';
+  const defaultRb = r.rightBoundary || '';
+  const catalogRules = getAllCorrelationRules();
 
   return `
     <div id="rule-modal-overlay" class="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div class="panel shadow-2xl max-w-lg w-full overflow-hidden text-[var(--text-main)] bg-[var(--bg-elevated)]">
+      <div class="panel shadow-2xl max-w-xl w-full overflow-hidden text-[var(--text-main)] bg-[var(--bg-elevated)]">
         <div class="panel-header">
           <div class="flex items-center space-x-2">
             <i data-lucide="wand-2" class="w-4 h-4 tone-primary-fg"></i>
@@ -1462,37 +1470,90 @@ function renderRuleModal({ editingRule = null }) {
           </button>
         </div>
 
-        <div class="panel-body space-y-4 text-xs">
-          <!-- REGEL-TYP AUSWAHL -->
-          <div>
-            <label class="block font-semibold mb-1 text-[var(--text-muted)]">Regeltyp:</label>
-            <select id="modal-rule-type" class="field">
-              <option value="EXTRACTION" ${defaultType === 'EXTRACTION' ? 'selected' : ''}>1. EXTRACTION – Token / Wert aus Body/Header in Variable speichern</option>
-              <option value="CORRELATION" ${defaultType === 'CORRELATION' ? 'selected' : ''}>2. CORRELATION – Automatische Korrelation (Extractor & Replacer)</option>
-              <option value="VERIFICATION" ${defaultType === 'VERIFICATION' ? 'selected' : ''}>3. VERIFICATION – Status-Code Check (z. B. status == 200)</option>
-              <option value="CRITERIA" ${defaultType === 'CRITERIA' ? 'selected' : ''}>4. CRITERIA – SLA / Antwortzeit-Schwellenwert (z. B. &lt; 500ms)</option>
+        <div class="panel-body space-y-3.5 text-xs">
+          <!-- VORLAGE AUS LOADRUNNER / EIGENEM KATALOG -->
+          <div class="p-2.5 rounded border border-[var(--border-color)] bg-[var(--bg-subtle)] space-y-1.5">
+            <label class="block font-semibold text-[var(--text-main)] flex items-center gap-1.5">
+              <i data-lucide="library" class="w-3.5 h-3.5 tone-primary-fg"></i>
+              <span>Vorlage aus Regel-Katalog laden (Microsoft, Oracle, SAP, Eigene Regeln):</span>
+            </label>
+            <select id="modal-rule-catalog-select" class="field cursor-pointer text-xs">
+              <option value="">-- Manuelle Regel oder Katalog-Vorlage wählen --</option>
+              ${CORRELATION_VENDORS.map(v => {
+                const vendorRules = catalogRules.filter(cr => cr.vendor === v.id);
+                if (vendorRules.length === 0) return '';
+                return `
+                  <optgroup label="${escapeHtml(v.label)}">
+                    ${vendorRules.map(cr => `
+                      <option value="${escapeHtml(cr.id)}">${escapeHtml(cr.name)} (\${${escapeHtml(cr.varName)}})</option>
+                    `).join('')}
+                  </optgroup>
+                `;
+              }).join('')}
             </select>
           </div>
 
-          <div>
-            <label class="block font-semibold mb-1 text-[var(--text-muted)]">Variablen- / Tokenname:</label>
-            <input type="text" id="modal-rule-token-name" placeholder="z. B. auth_token oder session_id" value="${escapeHtml(defaultToken)}" class="field font-mono">
+          <!-- REGEL-TYP AUSWAHL -->
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block font-semibold mb-1 text-[var(--text-muted)]">Regeltyp:</label>
+              <select id="modal-rule-type" class="field">
+                <option value="CORRELATION" ${defaultType === 'CORRELATION' ? 'selected' : ''}>1. CORRELATION – Auto-Extractor &amp; Replacer</option>
+                <option value="EXTRACTION" ${defaultType === 'EXTRACTION' ? 'selected' : ''}>2. EXTRACTION – Wert in Variable speichern</option>
+                <option value="VERIFICATION" ${defaultType === 'VERIFICATION' ? 'selected' : ''}>3. VERIFICATION – Status-Code Check</option>
+                <option value="CRITERIA" ${defaultType === 'CRITERIA' ? 'selected' : ''}>4. CRITERIA – SLA / Antwortzeit-Schwelle</option>
+              </select>
+            </div>
+            <div>
+              <label class="block font-semibold mb-1 text-[var(--text-muted)]">Extraktions-Methode:</label>
+              <select id="modal-rule-extractor-type" class="field">
+                <option value="boundary" ${defaultExtractor === 'boundary' ? 'selected' : ''}>Left / Right Boundary (LoadRunner)</option>
+                <option value="json_body" ${defaultExtractor === 'json_body' ? 'selected' : ''}>JSON Pfad (z.B. access_token)</option>
+                <option value="html_input" ${defaultExtractor === 'html_input' ? 'selected' : ''}>HTML Hidden Input (name="...")</option>
+                <option value="regex" ${defaultExtractor === 'regex' ? 'selected' : ''}>Regulärer Ausdruck (RegExp)</option>
+                <option value="header" ${defaultExtractor === 'header' ? 'selected' : ''}>HTTP Response Header</option>
+                <option value="cookie" ${defaultExtractor === 'cookie' ? 'selected' : ''}>Set-Cookie Name</option>
+              </select>
+            </div>
           </div>
 
-          <div>
-            <label class="block font-semibold mb-1 text-[var(--text-muted)]">Extrahierter Beispielwert / Pfad:</label>
-            <input type="text" id="modal-rule-token-value" placeholder="z. B. eyJhbGciOi... oder json.token" value="${escapeHtml(defaultValue)}" class="field font-mono">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block font-semibold mb-1 text-[var(--text-muted)]">Variablen- / Tokenname:</label>
+              <input type="text" id="modal-rule-token-name" placeholder="z. B. viewstate oder adf_ctrl_state" value="${escapeHtml(defaultToken)}" class="field font-mono">
+            </div>
+            <div>
+              <label class="block font-semibold mb-1 text-[var(--text-muted)]">Extrahierter Beispielwert / Pfad:</label>
+              <input type="text" id="modal-rule-token-value" placeholder="z. B. eyJhbGciOi... oder access_token" value="${escapeHtml(defaultValue)}" class="field font-mono">
+            </div>
           </div>
 
-          <div>
-            <label class="block font-semibold mb-1 text-[var(--text-muted)]">Gültigkeitsbereich (Scope):</label>
-            <input type="text" id="modal-rule-scope" placeholder="All requests oder URL-Pattern (z.B. */api/*)" value="${escapeHtml(defaultScope)}" class="field font-mono">
+          <div id="modal-rule-boundary-row" class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block font-semibold mb-1 text-[var(--text-muted)]">Left Boundary (LB):</label>
+              <input type="text" id="modal-rule-left-boundary" placeholder='z. B. name="__VIEWSTATE" value="' value="${escapeHtml(defaultLb)}" class="field font-mono">
+            </div>
+            <div>
+              <label class="block font-semibold mb-1 text-[var(--text-muted)]">Right Boundary (RB):</label>
+              <input type="text" id="modal-rule-right-boundary" placeholder='z. B. "' value="${escapeHtml(defaultRb)}" class="field font-mono">
+            </div>
           </div>
 
-          <div>
-            <label class="block font-semibold mb-1 text-[var(--text-muted)]">Beschreibung / Regelname:</label>
-            <input type="text" id="modal-rule-desc" placeholder="z. B. Extract CSRF Token" value="${escapeHtml(defaultDesc)}" class="field font-mono">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block font-semibold mb-1 text-[var(--text-muted)]">Gültigkeitsbereich (Scope):</label>
+              <input type="text" id="modal-rule-scope" placeholder="All requests oder Request #0" value="${escapeHtml(defaultScope)}" class="field font-mono">
+            </div>
+            <div>
+              <label class="block font-semibold mb-1 text-[var(--text-muted)]">Beschreibung / Regelname:</label>
+              <input type="text" id="modal-rule-desc" placeholder="z. B. Microsoft ASP.NET ViewState" value="${escapeHtml(defaultDesc)}" class="field font-mono">
+            </div>
           </div>
+
+          <label class="flex items-center space-x-2 pt-1 cursor-pointer">
+            <input type="checkbox" id="modal-rule-save-to-library" class="rounded tone-primary-fg focus:ring-0">
+            <span class="text-[11px] text-[var(--text-subtle)]">Dauerhaft in meinen <strong>„Eigenen Regeln“ (Einstellungen)</strong> ablegen</span>
+          </label>
         </div>
 
         <div class="panel-footer">

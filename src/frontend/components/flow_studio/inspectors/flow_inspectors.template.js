@@ -1,18 +1,21 @@
 /**
  * flow_inspectors.template.js
- * Spezifische, strukturierte Editoren für Node-Typen (AGENTS.md Regel 1 & 9).
- * Kein JSON-Gefrickel, sondern Formularfelder, Dropdowns, Checkboxen und Tabs.
+ * Spezifische, strukturierte Editoren für Ablaufsteuerungs-Nodes (AGENTS.md Regel 1 & 9).
+ * HTTP-Request-Inspector ist modular ausgelagert in http_inspector.template.js.
  * Strikte Clean-Code-Trennung: Reines HTML, escapeHtml, keine Event-Listener.
  */
 
 import { escapeHtml } from '../../../utils/html.js';
+import { renderHttpRequestInspector } from './http_inspector.template.js';
 
-export function renderNodeInspectorForm({ node, testdataList = [] }) {
+export function renderNodeInspectorForm({ node, testdataList = [], activePhaseTab = 'action', availableSlas = [] }) {
   if (!node) return '';
 
+  if (node.type.startsWith('http.')) {
+    return renderHttpRequestInspector(node);
+  }
+
   switch (node.type) {
-    case 'http.request':
-      return renderHttpRequestInspector(node);
     case 'timing.think':
       return renderThinkTimeInspector(node);
     case 'data.fetch':
@@ -20,153 +23,14 @@ export function renderNodeInspectorForm({ node, testdataList = [] }) {
     case 'flow.if':
       return renderFlowIfInspector(node);
     case 'flow.transaction':
-      return renderTransactionInspector(node);
+      return renderTransactionInspector(node, testdataList, activePhaseTab, availableSlas);
+    case 'flow.start':
+      return renderFlowStartInspector(node, activePhaseTab);
     case 'flow.stop':
-      return renderFlowStopInspector(node);
+      return renderFlowStopInspector(node, activePhaseTab);
     default:
       return renderGenericInspector(node);
   }
-}
-
-function renderHttpRequestInspector(node) {
-  const c = node.config || {};
-  const activeTab = node._activeInspectorTab || 'request';
-
-  return `
-    <div class="space-y-3">
-      <!-- Tabs für Request-Karte (Anti-JMeter Prinzip) -->
-      <div class="flex border-b border-[var(--border-color)] space-x-1 text-xs">
-        <button class="px-2.5 py-1 border-b-2 font-medium ${activeTab === 'request' ? 'border-teal-400 text-teal-400 font-semibold' : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-insp-tab="request">
-          Request
-        </button>
-        <button class="px-2.5 py-1 border-b-2 font-medium ${activeTab === 'headers' ? 'border-teal-400 text-teal-400 font-semibold' : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-insp-tab="headers">
-          Headers
-        </button>
-        <button class="px-2.5 py-1 border-b-2 font-medium ${activeTab === 'extract' ? 'border-teal-400 text-teal-400 font-semibold' : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-insp-tab="extract">
-          Extraktoren (${(c.extract || []).length})
-        </button>
-        <button class="px-2.5 py-1 border-b-2 font-medium ${activeTab === 'checks' ? 'border-teal-400 text-teal-400 font-semibold' : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-main)]'}" data-insp-tab="checks">
-          Checks (${(c.checks || []).length})
-        </button>
-      </div>
-
-      <!-- Tab: Request -->
-      <div class="space-y-2.5 ${activeTab === 'request' ? '' : 'hidden'}" id="insp-tab-pane-request">
-        <div class="flex space-x-2">
-          <div class="w-28 shrink-0">
-            <label class="block text-[11px] font-semibold text-[var(--text-muted)] uppercase mb-1">Methode</label>
-            <select id="inp-req-method" class="w-full px-2 py-1.5 rounded bg-[var(--vscode-editor-background)] border border-[var(--border-color)] text-xs text-[var(--text-main)] font-semibold outline-none focus:border-teal-500">
-              ${['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD'].map(m => `
-                <option value="${m}" ${c.method === m ? 'selected' : ''}>${m}</option>
-              `).join('')}
-            </select>
-          </div>
-          <div class="flex-1">
-            <label class="block text-[11px] font-semibold text-[var(--text-muted)] uppercase mb-1">URL oder Pfad</label>
-            <input type="text" id="inp-req-url" value="${escapeHtml(c.url || '')}" placeholder="{{ base_url }}/api/..." class="w-full px-2 py-1.5 rounded bg-[var(--vscode-editor-background)] border border-[var(--border-color)] text-xs text-[var(--text-main)] font-mono outline-none focus:border-teal-500" />
-          </div>
-        </div>
-
-        <div>
-          <label class="block text-[11px] font-semibold text-[var(--text-muted)] uppercase mb-1">Body Typ</label>
-          <select id="inp-req-body-type" class="w-full px-2 py-1 rounded bg-[var(--vscode-editor-background)] border border-[var(--border-color)] text-xs text-[var(--text-main)] mb-1.5 outline-none focus:border-teal-500">
-            <option value="none" ${!c.body || c.body.type === 'none' ? 'selected' : ''}>Kein Payload (None)</option>
-            <option value="json" ${c.body?.type === 'json' ? 'selected' : ''}>JSON Payload</option>
-            <option value="form" ${c.body?.type === 'form' ? 'selected' : ''}>Form URL-Encoded</option>
-            <option value="raw" ${c.body?.type === 'raw' ? 'selected' : ''}>Raw Text</option>
-          </select>
-          <div class="${(!c.body || c.body.type === 'none') ? 'hidden' : ''}" id="inp-req-body-content-wrap">
-            <label class="block text-[10px] text-[var(--text-muted)] mb-1">Body Inhalt (Unterstützt {{ variables }})</label>
-            <textarea id="inp-req-body-content" rows="4" class="w-full px-2 py-1.5 rounded bg-[var(--vscode-editor-background)] border border-[var(--border-color)] text-xs font-mono text-[var(--text-main)] outline-none focus:border-teal-500">${escapeHtml(c.body?.content || '')}</textarea>
-          </div>
-        </div>
-      </div>
-
-      <!-- Tab: Headers -->
-      <div class="space-y-2.5 ${activeTab === 'headers' ? '' : 'hidden'}" id="insp-tab-pane-headers">
-        <div class="text-[11px] text-[var(--text-muted)]">Zusätzliche Header für diesen Request:</div>
-        <div id="insp-headers-list" class="space-y-1.5">
-          ${Object.entries(c.headers || {}).map(([key, val], idx) => `
-            <div class="flex items-center space-x-1.5 header-row">
-              <input type="text" value="${escapeHtml(key)}" placeholder="Header Name" class="w-1/2 px-2 py-1 rounded bg-[var(--vscode-editor-background)] border border-[var(--border-color)] text-xs text-[var(--text-main)] header-key outline-none focus:border-teal-500" />
-              <input type="text" value="${escapeHtml(val)}" placeholder="Wert" class="w-1/2 px-2 py-1 rounded bg-[var(--vscode-editor-background)] border border-[var(--border-color)] text-xs text-[var(--text-main)] header-val outline-none focus:border-teal-500" />
-              <button class="p-1 text-red-400 hover:bg-[var(--bg-hover)] rounded btn-remove-header" title="Entfernen">
-                <i data-lucide="x" class="w-3.5 h-3.5"></i>
-              </button>
-            </div>
-          `).join('')}
-        </div>
-        <button id="btn-add-header" class="text-xs text-teal-400 hover:text-teal-300 flex items-center space-x-1 mt-1 font-medium">
-          <i data-lucide="plus" class="w-3 h-3"></i>
-          <span>Header hinzufügen</span>
-        </button>
-      </div>
-
-      <!-- Tab: Extraktoren -->
-      <div class="space-y-2.5 ${activeTab === 'extract' ? '' : 'hidden'}" id="insp-tab-pane-extract">
-        <div class="text-[11px] text-[var(--text-muted)]">Variablen aus der Antwort extrahieren:</div>
-        <div id="insp-extract-list" class="space-y-2">
-          ${(c.extract || []).map((ext, idx) => `
-            <div class="p-2 border border-[var(--border-color)] rounded bg-[var(--vscode-editor-background)] space-y-1.5 extract-card" data-idx="${idx}">
-              <div class="flex items-center justify-between">
-                <div class="flex items-center space-x-1.5">
-                  <span class="text-[10px] font-semibold text-teal-400 uppercase">${escapeHtml(ext.type)}</span>
-                  <span class="text-xs font-mono font-bold text-[var(--text-main)]">→ vars.${escapeHtml(ext.var || 'neu')}</span>
-                </div>
-                <button class="text-red-400 p-0.5 hover:bg-[var(--bg-hover)] rounded btn-remove-extract">
-                  <i data-lucide="trash-2" class="w-3 h-3"></i>
-                </button>
-              </div>
-              <div class="grid grid-cols-2 gap-1.5 text-xs">
-                <div>
-                  <span class="text-[10px] text-[var(--text-muted)]">Zielvariable</span>
-                  <input type="text" value="${escapeHtml(ext.var || '')}" class="w-full px-1.5 py-0.5 rounded bg-[var(--vscode-sidebar)] border border-[var(--border-color)] ext-field-var" />
-                </div>
-                <div>
-                  <span class="text-[10px] text-[var(--text-muted)]">${ext.type === 'boundary' ? 'Links' : (ext.type === 'jsonpath' ? 'JSONPath' : 'Regex')}</span>
-                  <input type="text" value="${escapeHtml(ext.left || ext.path || ext.expression || '')}" class="w-full px-1.5 py-0.5 rounded bg-[var(--vscode-sidebar)] border border-[var(--border-color)] ext-field-expr font-mono" />
-                </div>
-              </div>
-            </div>
-          `).join('')}
-        </div>
-        <div class="flex space-x-2 pt-1">
-          <button id="btn-add-extract-boundary" class="text-xs text-teal-400 hover:text-teal-300 font-medium flex items-center space-x-1">
-            <i data-lucide="plus" class="w-3 h-3"></i><span>+ Boundary</span>
-          </button>
-          <button id="btn-add-extract-jsonpath" class="text-xs text-teal-400 hover:text-teal-300 font-medium flex items-center space-x-1">
-            <i data-lucide="plus" class="w-3 h-3"></i><span>+ JSONPath</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Tab: Checks -->
-      <div class="space-y-2.5 ${activeTab === 'checks' ? '' : 'hidden'}" id="insp-tab-pane-checks">
-        <div class="text-[11px] text-[var(--text-muted)]">Prüfungen & Antwort-Validierung:</div>
-        <div id="insp-checks-list" class="space-y-1.5">
-          ${(c.checks || []).map((ch, idx) => `
-            <div class="p-2 border border-[var(--border-color)] rounded bg-[var(--vscode-editor-background)] flex items-center justify-between text-xs check-row" data-idx="${idx}">
-              <div class="flex items-center space-x-2">
-                <span class="font-semibold text-teal-400">${escapeHtml(ch.type === 'status' ? 'HTTP Status' : (ch.type === 'duration' ? 'Max Dauer' : 'Body Text'))}</span>
-                <span class="font-mono">${escapeHtml(String(ch.op || 'eq'))}</span>
-                <span class="font-bold text-[var(--text-main)]">${escapeHtml(String(ch.value ?? '200'))}</span>
-              </div>
-              <div class="flex items-center space-x-2">
-                <span class="text-[10px] text-[var(--text-muted)]">Bei Fehler: ${escapeHtml(ch.on_fail || 'continue')}</span>
-                <button class="text-red-400 p-0.5 hover:bg-[var(--bg-hover)] rounded btn-remove-check">
-                  <i data-lucide="trash-2" class="w-3 h-3"></i>
-                </button>
-              </div>
-            </div>
-          `).join('')}
-        </div>
-        <button id="btn-add-check" class="text-xs text-teal-400 hover:text-teal-300 flex items-center space-x-1 mt-1 font-medium">
-          <i data-lucide="plus" class="w-3 h-3"></i>
-          <span>Check hinzufügen (z. B. Status 200)</span>
-        </button>
-      </div>
-    </div>
-  `;
 }
 
 function renderThinkTimeInspector(node) {
@@ -233,25 +97,27 @@ function renderFlowIfInspector(node) {
 
   return `
     <div class="space-y-3 text-xs">
-      <div class="text-[11px] font-semibold text-[var(--text-muted)] uppercase">Bedingung (Wenn / Dann)</div>
-      
-      <div class="p-3 rounded-lg border border-[var(--border-color)] bg-[var(--vscode-editor-background)] space-y-2">
+      <div class="p-2 rounded bg-blue-500/10 border border-blue-500/20 text-blue-300 text-[11px] leading-tight">
+        Verzweigung: Wenn die Bedingung erfüllt ist, wird der <strong>obere Ausgang (Dann)</strong> ausgeführt, andernfalls der <strong>untere Ausgang (Sonst)</strong>.
+      </div>
+
+      <div class="space-y-2">
         <div>
-          <label class="block text-[10px] text-[var(--text-muted)] uppercase mb-1">Prüfwert (Links)</label>
+          <label class="block text-[10px] text-[var(--text-muted)] uppercase mb-1">Linker Wert (Ausdruck)</label>
           <input type="text" id="inp-if-left" value="${escapeHtml(cond.left || '')}" placeholder="{{ last.status }}" class="w-full px-2 py-1 rounded bg-[var(--vscode-sidebar)] border border-[var(--border-color)] font-mono text-xs text-[var(--text-main)] outline-none focus:border-teal-500" />
         </div>
 
         <div>
-          <label class="block text-[10px] text-[var(--text-muted)] uppercase mb-1">Vergleichsoperator</label>
-          <select id="inp-if-op" class="w-full px-2 py-1 rounded bg-[var(--vscode-sidebar)] border border-[var(--border-color)] text-xs text-[var(--text-main)] outline-none focus:border-teal-500 font-semibold">
+          <label class="block text-[10px] text-[var(--text-muted)] uppercase mb-1">Operator</label>
+          <select id="inp-if-op" class="w-full px-2 py-1 rounded bg-[var(--vscode-sidebar)] border border-[var(--border-color)] text-xs text-[var(--text-main)] outline-none focus:border-teal-500">
             <option value="eq" ${cond.op === 'eq' ? 'selected' : ''}>Gleich (==)</option>
             <option value="ne" ${cond.op === 'ne' ? 'selected' : ''}>Ungleich (!=)</option>
+            <option value="lt" ${cond.op === 'lt' ? 'selected' : ''}>Kleiner (&lt;)</option>
+            <option value="lte" ${cond.op === 'lte' ? 'selected' : ''}>Kleiner gleich (&le;)</option>
+            <option value="gt" ${cond.op === 'gt' ? 'selected' : ''}>Größer (&gt;)</option>
+            <option value="gte" ${cond.op === 'gte' ? 'selected' : ''}>Größer gleich (&ge;)</option>
             <option value="contains" ${cond.op === 'contains' ? 'selected' : ''}>Enthält (contains)</option>
-            <option value="not_contains" ${cond.op === 'not_contains' ? 'selected' : ''}>Enthält nicht</option>
-            <option value="gt" ${cond.op === 'gt' ? 'selected' : ''}>Größer als (&gt;)</option>
-            <option value="lt" ${cond.op === 'lt' ? 'selected' : ''}>Kleiner als (&lt;)</option>
-            <option value="not_empty" ${cond.op === 'not_empty' ? 'selected' : ''}>Ist nicht leer</option>
-            <option value="is_empty" ${cond.op === 'is_empty' ? 'selected' : ''}>Ist leer</option>
+            <option value="exists" ${cond.op === 'exists' ? 'selected' : ''}>Existiert (is defined)</option>
           </select>
         </div>
 
@@ -264,24 +130,265 @@ function renderFlowIfInspector(node) {
   `;
 }
 
-function renderTransactionInspector(node) {
+function renderTransactionInspector(node, testdataList = [], activePhaseTab = 'action', availableSlas = []) {
+  const c = node.config || {};
+  const isNet = c.ignore_think_time !== false;
+  const childSteps = node.slots?.body || [];
+
+  return `
+    <div class="space-y-4 text-xs">
+      
+      <!-- 1. Allgemeine Transaktions-Einstellungen -->
+      <div class="p-2.5 rounded-lg bg-[var(--vscode-sidebar)] border border-[var(--border-color)] space-y-3">
+        <div>
+          <label class="block text-[11px] font-semibold text-[var(--text-muted)] uppercase mb-1">Transaktions-Name</label>
+          <input type="text" id="inp-tx-name" value="${escapeHtml(c.name || node.name || '')}" placeholder="01_Login" class="w-full px-2 py-1.5 rounded bg-[var(--vscode-editor-background)] border border-[var(--border-color)] text-xs text-[var(--text-main)] outline-none focus:border-purple-500 font-semibold" />
+        </div>
+
+        <!-- Denkzeiten-Option (Netto vs Brutto) -->
+        <div>
+          <label class="block text-[11px] font-semibold text-[var(--text-muted)] uppercase mb-1">Wartezeiten (Think Times)</label>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="flex items-start space-x-2 p-2 rounded border border-[var(--border-color)] bg-[var(--vscode-editor-background)] cursor-pointer hover:border-purple-500/60 ${isNet ? 'border-purple-500/50 bg-purple-500/5' : ''}">
+              <input type="radio" name="tx-think-mode" value="net" ${isNet ? 'checked' : ''} class="mt-0.5 text-purple-500 focus:ring-0" />
+              <div>
+                <div class="font-semibold text-emerald-400">⚡ Netto</div>
+                <div class="text-[10px] text-[var(--text-muted)] leading-tight">Denkzeiten abziehen (reine Serverzeit)</div>
+              </div>
+            </label>
+
+            <label class="flex items-start space-x-2 p-2 rounded border border-[var(--border-color)] bg-[var(--vscode-editor-background)] cursor-pointer hover:border-purple-500/60 ${!isNet ? 'border-purple-500/50 bg-purple-500/5' : ''}">
+              <input type="radio" name="tx-think-mode" value="gross" ${!isNet ? 'checked' : ''} class="mt-0.5 text-purple-500 focus:ring-0" />
+              <div>
+                <div class="font-semibold text-amber-300">⏱ Brutto</div>
+                <div class="text-[10px] text-[var(--text-muted)] leading-tight">Inklusive aller Denkzeiten</div>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <!-- SLA-Klasse Dropdown -->
+        <div>
+          <label class="block text-[11px] font-semibold text-[var(--text-muted)] uppercase mb-1">SLA-Klasse (Projekt)</label>
+          <select id="inp-tx-sla-class" class="w-full px-2 py-1.5 rounded bg-[var(--vscode-editor-background)] border border-[var(--border-color)] text-xs text-[var(--text-main)] outline-none focus:border-purple-500 font-semibold">
+            <option value="">– Keine SLA-Klasse zugewiesen –</option>
+            ${(availableSlas || []).map(s => `
+              <option value="${escapeHtml(s.name)}" ${(c.sla_class === s.name) ? 'selected' : ''}>
+                ${escapeHtml(s.name)} (P95: &lt; ${s.max_response_time_ms || 1500}ms)
+              </option>
+            `).join('')}
+          </select>
+        </div>
+
+        <!-- SLA Schwellenwert -->
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="text-[11px] font-semibold text-[var(--text-muted)] uppercase">SLA-Ziel (ms)</label>
+            <span class="text-[10px] text-[var(--text-muted)]">Maximal erlaubte Reaktionszeit</span>
+          </div>
+          <div class="relative">
+            <input type="number" id="inp-tx-sla" value="${c.sla_ms != null ? escapeHtml(c.sla_ms) : ''}" placeholder="z. B. 1500" class="w-full px-2 py-1.5 rounded bg-[var(--vscode-editor-background)] border border-[var(--border-color)] font-mono text-xs text-[var(--text-main)] outline-none focus:border-purple-500" />
+            <span class="absolute right-2 top-1.5 text-[10px] text-[var(--text-muted)] font-mono">ms</span>
+          </div>
+          <div class="flex items-center space-x-1.5 mt-1.5">
+            <button type="button" class="px-1.5 py-0.5 rounded bg-[var(--vscode-sidebar)] border border-[var(--border-color)] hover:border-purple-500/50 text-[10px] font-mono text-purple-300 cursor-pointer tx-sla-preset" data-ms="500">500ms</button>
+            <button type="button" class="px-1.5 py-0.5 rounded bg-[var(--vscode-sidebar)] border border-[var(--border-color)] hover:border-purple-500/50 text-[10px] font-mono text-purple-300 cursor-pointer tx-sla-preset" data-ms="1000">1.0s</button>
+            <button type="button" class="px-1.5 py-0.5 rounded bg-[var(--vscode-sidebar)] border border-[var(--border-color)] hover:border-purple-500/50 text-[10px] font-mono text-purple-300 cursor-pointer tx-sla-preset" data-ms="1500">1.5s</button>
+            <button type="button" class="px-1.5 py-0.5 rounded bg-[var(--vscode-sidebar)] border border-[var(--border-color)] hover:border-purple-500/50 text-[10px] font-mono text-purple-300 cursor-pointer tx-sla-preset" data-ms="2500">2.5s</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. Inkludierte Requests & Schritte (1:1 wie außerhalb bedienbar) -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between">
+          <label class="text-[11px] font-semibold text-[var(--text-muted)] uppercase flex items-center space-x-1.5">
+            <i data-lucide="layers" class="w-3.5 h-3.5 text-purple-400"></i>
+            <span>Enthaltene Aktionen (${childSteps.length})</span>
+          </label>
+          <div class="flex items-center space-x-1.5">
+            <button type="button" class="px-2 py-1 rounded text-[10px] font-semibold bg-teal-500/15 hover:bg-teal-500/25 text-teal-300 border border-teal-500/30 transition-all cursor-pointer flex items-center space-x-1" data-action="tx-add-http">
+              <i data-lucide="plus" class="w-3 h-3"></i>
+              <span>HTTP-Request</span>
+            </button>
+            <button type="button" class="px-2 py-1 rounded text-[10px] font-semibold bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 transition-all cursor-pointer flex items-center space-x-1" data-action="tx-add-think">
+              <i data-lucide="clock" class="w-3 h-3"></i>
+              <span>Denkzeit</span>
+            </button>
+          </div>
+        </div>
+
+        ${childSteps.length === 0 ? `
+          <div class="p-6 rounded-lg border border-dashed border-[var(--border-color)] text-center text-[var(--text-muted)] space-y-1">
+            <div class="font-semibold text-xs">Noch keine Aktionen in dieser Transaktion.</div>
+            <div class="text-[11px]">Klicke oben auf <strong>+ HTTP-Request</strong>, um den ersten Request hinzuzufügen.</div>
+          </div>
+        ` : `
+          <div class="space-y-2" id="tx-substeps-list">
+            ${childSteps.map((step, idx) => {
+              const isHttp = step.type.startsWith('http.');
+              const stepMethod = isHttp ? (step.config?.method || 'GET') : '';
+              const stepTitle = step.name || (isHttp && step.config?.url ? step.config.url : step.type);
+              const isSubExpanded = step._expanded !== false;
+
+              return `
+                <div class="flow-tx-substep-card rounded-lg border border-[var(--border-color)] bg-[var(--vscode-sidebar)] overflow-hidden" data-substep-id="${escapeHtml(step.id)}">
+                  
+                  <!-- Substep Header -->
+                  <div class="flex items-center justify-between px-2.5 py-1.5 bg-[var(--bg-hover)] cursor-pointer select-none border-b border-[var(--border-color)]" data-action="substep-toggle-expand" data-substep-id="${escapeHtml(step.id)}">
+                    <div class="flex items-center space-x-2 min-w-0 flex-1">
+                      <span class="font-mono text-[10px] font-bold text-[var(--text-muted)]">${idx + 1}.</span>
+                      ${isHttp ? `
+                        <span class="flow-card-method flow-card-method--${escapeHtml(stepMethod.toLowerCase())}">${escapeHtml(stepMethod)}</span>
+                      ` : `
+                        <span class="flow-card-badge text-sky-300 font-mono">WAIT</span>
+                      `}
+                      <span class="text-xs font-semibold text-[var(--text-main)] truncate" title="${escapeHtml(stepTitle)}">${escapeHtml(stepTitle)}</span>
+                    </div>
+
+                    <div class="flex items-center space-x-1 shrink-0 ml-2">
+                      ${idx > 0 ? `
+                        <button type="button" class="p-1 rounded hover:bg-[var(--vscode-editor-background)] text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer" data-action="substep-move-up" data-substep-id="${escapeHtml(step.id)}" title="Nach oben verschieben">
+                          <i data-lucide="arrow-up" class="w-3 h-3"></i>
+                        </button>
+                      ` : ''}
+                      ${idx < childSteps.length - 1 ? `
+                        <button type="button" class="p-1 rounded hover:bg-[var(--vscode-editor-background)] text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer" data-action="substep-move-down" data-substep-id="${escapeHtml(step.id)}" title="Nach unten verschieben">
+                          <i data-lucide="arrow-down" class="w-3 h-3"></i>
+                        </button>
+                      ` : ''}
+                      
+                      <!-- Auf-/Zuklappen -->
+                      <button type="button" class="p-1 rounded hover:bg-[var(--vscode-editor-background)] text-teal-400 cursor-pointer" data-action="substep-toggle-expand" data-substep-id="${escapeHtml(step.id)}" title="${isSubExpanded ? 'Einklappen' : 'Bearbeiten'}">
+                        <i data-lucide="${isSubExpanded ? 'chevron-up' : 'chevron-down'}" class="w-3.5 h-3.5"></i>
+                      </button>
+
+                      <!-- Löschen -->
+                      <button type="button" class="p-1 rounded hover:bg-[var(--vscode-editor-background)] text-red-400 hover:text-red-300 cursor-pointer" data-action="substep-delete" data-substep-id="${escapeHtml(step.id)}" title="Aus Transaktion entfernen">
+                        <i data-lucide="trash-2" class="w-3 h-3"></i>
+                      </button>
+                    </div>
+                  </div>
+
+                  <!-- Substep Body: Exakt das gleiche Formular wie außerhalb! -->
+                  ${isSubExpanded ? `
+                    <div class="p-2.5 bg-[var(--vscode-editor-background)] flow-tx-substep-form" data-node-id="${escapeHtml(step.id)}">
+                      <div class="mb-2.5">
+                        <label class="block text-[10px] text-[var(--text-muted)] uppercase font-semibold mb-0.5">Titel / Name</label>
+                        <input type="text" class="w-full px-2 py-1 rounded bg-[var(--field-bg)] border border-[var(--border-color)] text-xs text-[var(--text-main)] font-semibold outline-none focus:border-teal-500" data-field="node-name" data-node-id="${escapeHtml(step.id)}" value="${escapeHtml(step.name || '')}" placeholder="${escapeHtml(stepTitle)}" />
+                      </div>
+                      ${renderNodeInspectorForm({ node: step, testdataList, activePhaseTab })}
+                    </div>
+                  ` : ''}
+
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
+      </div>
+
+    </div>
+  `;
+}
+
+function renderFlowStartInspector(node, activePhaseTab = 'action') {
+  const c = node.config || {};
+  const isActionPhase = activePhaseTab === 'action';
+  const targetPhase = isActionPhase ? 'init' : 'action';
+  const targetTitle = isActionPhase ? 'VU Init' : 'VU Run';
+  const targetDesc = isActionPhase 
+    ? 'Vor der Iterationsschleife: Testdaten bereitstellen, Login & Authentifizierung 1x pro VU ausführen.' 
+    : 'Zurück zur iterativen Hauptschleife des Lasttests wechseln.';
+  const btnIcon = isActionPhase ? 'log-in' : 'repeat';
+
   return `
     <div class="space-y-3 text-xs">
-      <div>
-        <label class="block text-[11px] font-semibold text-[var(--text-muted)] uppercase mb-1">Transaktions-Name</label>
-        <input type="text" id="inp-tx-name" value="${escapeHtml(node.config?.name || node.name || '')}" placeholder="01_Login" class="w-full px-2 py-1.5 rounded bg-[var(--vscode-editor-background)] border border-[var(--border-color)] text-xs text-[var(--text-main)] outline-none focus:border-teal-500 font-semibold" />
+      <div class="p-2.5 rounded bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-[11px] leading-relaxed flex items-center space-x-2.5">
+        <svg viewBox="0 0 24 24" width="18" height="18" class="shrink-0" aria-label="Ampel Grün">
+          <rect x="6" y="2" width="12" height="20" rx="3.5" fill="#18181b" stroke="#3f3f46" stroke-width="1.2"/>
+          <circle cx="12" cy="6" r="2.2" fill="#450a0a"/>
+          <circle cx="12" cy="12" r="2.2" fill="#422006"/>
+          <circle cx="12" cy="18" r="2.5" fill="#22c55e"/>
+          <circle cx="12" cy="18" r="1.2" fill="#86efac"/>
+        </svg>
+        <div>
+          <span class="font-bold">Einstiegspunkt (Go / Run):</span> Hier beginnt der Ablauf. Jede VU-Iteration startet an diesem Baustein.
+        </div>
       </div>
-      <div class="text-[11px] text-[var(--text-muted)]">
-        Fasst die darin liegenden Requests als k6 <code class="text-teal-400">group(...)</code> zusammen und misst die kumulierte Antwortzeit.
+
+      <!-- Direktlink zu VU Init -->
+      <div class="p-2.5 rounded-lg bg-[var(--vscode-sidebar)] border border-[var(--border-color)] space-y-2">
+        <div class="flex items-center justify-between text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider">
+          <span>${isActionPhase ? 'Initialisierung (VU Setup)' : 'Ablauf-Navigation'}</span>
+          <span class="text-[10px] text-teal-400 font-normal">${isActionPhase ? '1x vor Start' : 'Schleife'}</span>
+        </div>
+        <p class="text-[11px] text-[var(--text-muted)] leading-tight">
+          ${targetDesc}
+        </p>
+        <button type="button"
+                data-action="select-phase"
+                data-phase-id="${targetPhase}"
+                class="w-full flex items-center justify-between px-3 py-2 rounded-md bg-teal-500/15 hover:bg-teal-500/25 border border-teal-500/40 text-teal-300 hover:text-teal-200 text-xs font-semibold transition-all cursor-pointer group shadow-sm">
+          <span class="flex items-center space-x-2">
+            <i data-lucide="${btnIcon}" class="w-3.5 h-3.5 text-teal-400"></i>
+            <span>Zu &bdquo;${targetTitle}&ldquo; Tab wechseln</span>
+          </span>
+          <i data-lucide="arrow-right" class="w-3.5 h-3.5 text-teal-400 transition-transform group-hover:translate-x-1"></i>
+        </button>
+      </div>
+
+      <div>
+        <label class="block text-[11px] font-semibold text-[var(--text-muted)] uppercase mb-1">Ablauf-Bezeichnung / Start-Label</label>
+        <input type="text" id="inp-start-label" value="${escapeHtml(c.label || node.name || 'Start (Go)')}" placeholder="z. B. VU Run Start" class="w-full px-2 py-1.5 rounded bg-[var(--vscode-editor-background)] border border-[var(--border-color)] text-xs text-[var(--text-main)] outline-none focus:border-teal-500" />
       </div>
     </div>
   `;
 }
 
-function renderFlowStopInspector(node) {
+function renderFlowStopInspector(node, activePhaseTab = 'action') {
   const c = node.config || {};
+  const isActionPhase = activePhaseTab === 'action';
+  const targetPhase = isActionPhase ? 'finish' : 'action';
+  const targetTitle = isActionPhase ? 'VU Finish' : 'VU Run';
+  const targetDesc = isActionPhase 
+    ? 'Nach allen Iterationen: Logout, Sitzungsabbau und Ressourcen-Cleanup am Testende durchführen.' 
+    : 'Zurück zur iterativen Hauptschleife des Lasttests wechseln.';
+  const btnIcon = isActionPhase ? 'log-out' : 'repeat';
+
   return `
     <div class="space-y-3 text-xs">
+      <div class="p-2.5 rounded bg-red-500/10 border border-red-500/20 text-red-300 text-[11px] leading-relaxed flex items-center space-x-2.5">
+        <svg viewBox="0 0 24 24" width="18" height="18" class="shrink-0" aria-label="Stoppschild">
+          <polygon points="7.86,2 16.14,2 22,7.86 22,16.14 16.14,22 7.86,22 2,16.14 2,7.86" fill="#dc2626" stroke="#ffffff" stroke-width="1.2"/>
+          <text x="12" y="14" text-anchor="middle" font-size="5.8" font-weight="900" font-family="system-ui, -apple-system, sans-serif" fill="#ffffff" letter-spacing="0.4">STOP</text>
+        </svg>
+        <div>
+          <span class="font-bold">Ablauf-Ende (STOP):</span> Beendet den Ablauf oder die Iteration an dieser Stelle.
+        </div>
+      </div>
+
+      <!-- Direktlink zu VU Finish -->
+      <div class="p-2.5 rounded-lg bg-[var(--vscode-sidebar)] border border-[var(--border-color)] space-y-2">
+        <div class="flex items-center justify-between text-[11px] font-semibold text-[var(--text-muted)] uppercase tracking-wider">
+          <span>${isActionPhase ? 'Nachbereitung (Cleanup)' : 'Ablauf-Navigation'}</span>
+          <span class="text-[10px] text-amber-400 font-normal">${isActionPhase ? 'Nach Testende' : 'Schleife'}</span>
+        </div>
+        <p class="text-[11px] text-[var(--text-muted)] leading-tight">
+          ${targetDesc}
+        </p>
+        <button type="button"
+                data-action="select-phase"
+                data-phase-id="${targetPhase}"
+                class="w-full flex items-center justify-between px-3 py-2 rounded-md bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 hover:text-amber-200 text-xs font-semibold transition-all cursor-pointer group shadow-sm">
+          <span class="flex items-center space-x-2">
+            <i data-lucide="${btnIcon}" class="w-3.5 h-3.5 text-amber-400"></i>
+            <span>Zu &bdquo;${targetTitle}&ldquo; Tab wechseln</span>
+          </span>
+          <i data-lucide="arrow-right" class="w-3.5 h-3.5 text-amber-400 transition-transform group-hover:translate-x-1"></i>
+        </button>
+      </div>
+
       <div>
         <label class="block text-[11px] font-semibold text-[var(--text-muted)] uppercase mb-1">Abbruch-Reichweite</label>
         <select id="inp-stop-scope" class="w-full px-2 py-1.5 rounded bg-[var(--vscode-editor-background)] border border-[var(--border-color)] text-xs text-[var(--text-main)] font-semibold outline-none focus:border-teal-500">

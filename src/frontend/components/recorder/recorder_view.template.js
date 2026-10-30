@@ -98,6 +98,10 @@ export function renderRecorderViewTemplate({
                 <span>Aufnahme beenden & öffnen</span>
               </button>
             ` : `
+              <button id="btn-open-recording-wizard" class="btn btn-secondary btn-xs flex items-center gap-1.5 border tone-accent-bd tone-accent-fg hover-tone-accent-bg font-semibold" title="Geführten 6-Stufen Recording-to-Flow Wizard starten (HAR -> Filter -> Event Replay -> Dual-HAR Korrelation -> Flow -> Skript)">
+                <i data-lucide="wand-2" class="w-3.5 h-3.5"></i>
+                <span>6-Stufen Flow-Wizard</span>
+              </button>
               <span class="text-[11px] text-[var(--text-muted)] flex items-center gap-1.5">
                 <span class="w-1.5 h-1.5 rounded-full tone-success-solid"></span>
                 <span>Bereit für Aufzeichnung</span>

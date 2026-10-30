@@ -27,6 +27,7 @@ export function renderExplorerTemplate({
   hasProjects = false,
   isK6 = true,
   hasActiveFolder = false,
+  followInTree = true,
   projects = [],
   activeProjectId = null,
   selectedCount = 0,
@@ -70,6 +71,11 @@ export function renderExplorerTemplate({
                   <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
                 </button>
 
+                <!-- 4b. FOLLOW IN TREE SCHNELLSCHALTER -->
+                <button id="btn-toggle-follow-in-tree" class="btn btn-icon ${followInTree ? 'tone-primary-fg tone-primary-bg' : 'tone-neutral-fg hover:text-white'}" title="Follow in Tree (${followInTree ? 'Aktiv – Klick zum Deaktivieren' : 'Inaktiv – Klick zum Aktivieren'}): Aktive Datei automatisch im Projektbaum markieren">
+                  <i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i>
+                </button>
+
                 <!-- 5. WEITERE PROJEKT-AKTIONEN DROPDOWN TRIGGER -->
                 <button id="btn-project-more-trigger" class="btn btn-icon tone-neutral-fg hover:text-white" title="Weitere Projekt-Aktionen...">
                   <i data-lucide="more-vertical" class="w-3.5 h-3.5"></i>
@@ -92,6 +98,10 @@ export function renderExplorerTemplate({
                   <button id="opt-record" class="dropdown-item">
                     <i data-lucide="video" class="w-3.5 h-3.5 tone-primary-fg shrink-0"></i>
                     <span>Browser-Aufzeichnung (Record)</span>
+                  </button>
+                  <button id="opt-recording-wizard" class="dropdown-item">
+                    <i data-lucide="wand-2" class="w-3.5 h-3.5 tone-accent-fg shrink-0"></i>
+                    <span>Recording → Flow Wizard (6 Stufen)</span>
                   </button>
                   <div class="dropdown-separator border-t tone-neutral-bd my-1 mx-1"></div>
                   <button id="opt-add-folder" class="dropdown-item">

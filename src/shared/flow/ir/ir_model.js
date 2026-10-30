@@ -132,6 +132,26 @@ export function removeNode(flow, nodeId) {
   if (!found) return flow;
 
   found.parentList.splice(found.index, 1);
+
+  // Alle Drahtverbindungen (wires), die auf diesen gelöschten Knoten verwiesen haben, bereinigen
+  const cleanWiresInList = (nodes) => {
+    if (!Array.isArray(nodes)) return;
+    nodes.forEach(n => {
+      if (Array.isArray(n.wires)) {
+        n.wires = n.wires.map(portWires => 
+          Array.isArray(portWires) ? portWires.filter(id => id !== nodeId) : []
+        );
+      }
+      if (n.config && Array.isArray(n.config.bodyNodes)) {
+        cleanWiresInList(n.config.bodyNodes);
+      }
+    });
+  };
+
+  if (next.sections) {
+    Object.values(next.sections).forEach(list => cleanWiresInList(list));
+  }
+
   return next;
 }
 
@@ -220,4 +240,99 @@ export function wrapInContainer(flow, nodeIds, containerNode, slotName = 'body')
   parentList.splice(insertIndex, 0, containerNode);
 
   return next;
+}
+
+/**
+ * Ermittelt alle Variablen, die einem Knoten an seiner aktuellen Position im Flow zur Verfügung stehen.
+ * - Variablen aus vorherigen Schritten (Extraktoren aus Vorläufer-Knoten)
+ * - Testdaten-Spalten (aus flow.testdata)
+ * - Globale Variablen & Settings (flow.variables, flow.settings.base_url)
+ */
+export function getAvailableVariablesForNode(flow, targetNodeId = null, activePhase = 'action') {
+  const vars = [];
+  if (!flow) return vars;
+
+  // 1. Globale Variablen & Settings
+  const baseUrl = flow.settings?.base_url || flow.config?.baseUrl || flow.variables?.base_url;
+  if (baseUrl) {
+    vars.push({
+      name: 'base_url',
+      source: 'Settings',
+      category: 'global',
+      value: baseUrl
+    });
+  }
+
+  if (Array.isArray(flow.variables)) {
+    flow.variables.forEach(v => {
+      if (v.name && v.name !== 'base_url') {
+        vars.push({
+          name: v.name,
+          source: 'Global',
+          category: 'global',
+          value: v.default || v.value || ''
+        });
+      }
+    });
+  } else if (flow.variables && typeof flow.variables === 'object') {
+    Object.entries(flow.variables).forEach(([k, v]) => {
+      if (k !== 'base_url') {
+        vars.push({
+          name: k,
+          source: 'Global',
+          category: 'global',
+          value: typeof v === 'string' ? v : JSON.stringify(v)
+        });
+      }
+    });
+  }
+
+  // 2. Testdaten (Datapools / CSV)
+  if (Array.isArray(flow.testdata)) {
+    flow.testdata.forEach(td => {
+      const srcName = td.name || td.file || 'Testdaten';
+      (td.columns || td.vars || []).forEach(col => {
+        vars.push({
+          name: col,
+          source: `Testdaten (${srcName})`,
+          category: 'testdata',
+          value: td.preview?.[col] || ''
+        });
+      });
+    });
+  }
+
+  // 3. Vorherige Schritte in Phasen durchgehen
+  const phaseOrder = ['setup', 'init', 'action', 'finish', 'teardown'];
+  const currentPhaseIdx = phaseOrder.indexOf(activePhase);
+
+  for (let pIdx = 0; pIdx <= currentPhaseIdx; pIdx++) {
+    const pName = phaseOrder[pIdx];
+    const nodes = flow.sections?.[pName] || [];
+
+    for (const n of nodes) {
+      if (pName === activePhase && n.id === targetNodeId) {
+        // Zielknoten erreicht: Alle folgenden Knoten erzeugen Variablen erst DANACH
+        return vars;
+      }
+
+      // Extraktoren des Knotens sammeln
+      if (n.config && Array.isArray(n.config.extract)) {
+        n.config.extract.forEach(e => {
+          if (e.var) {
+            vars.push({
+              name: e.var,
+              source: n.name || n.type,
+              nodeId: n.id,
+              category: 'extracted',
+              type: e.type,
+              value: e.default !== undefined ? e.default : ''
+            });
+          }
+        });
+      }
+    }
+  }
+
+  return vars;
 }

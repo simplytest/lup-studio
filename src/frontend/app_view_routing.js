@@ -149,14 +149,28 @@ export const appViewRoutingMixin = {
     if (this.settingsContainer) this.settingsContainer.classList.add('hidden');
     if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
     if (this.flowStudioContainer) this.flowStudioContainer.classList.add('hidden');
+    if (this.recordingWizardContainer) this.recordingWizardContainer.classList.add('hidden');
     if (this.calendarView) this.calendarView.closeModals();
     if (this.clusterMonitor) this.clusterMonitor.destroy();
 
-    const activeTab = this.tabBar.getActiveTab();
-    if (activeTab) {
-      this.handleTabChange(activeTab);
-    } else if (this.editorContainer) {
-      this.editorContainer.classList.remove('hidden');
+    const activeTab = this.tabBar?.getActiveTab ? this.tabBar.getActiveTab() : null;
+    if (activeTab && activeTab.type !== 'settings') {
+      this.handleTabChange(activeTab, true);
+    } else {
+      const fallbackTab = (this.tabBar?.tabs || []).find(t => t.type !== 'settings') || null;
+      if (fallbackTab) {
+        this.tabBar.tabs.forEach(t => t.active = (String(t.id) === String(fallbackTab.id)));
+        this.tabBar.render();
+        this.handleTabChange(fallbackTab, true);
+      } else {
+        if (this.tabBar?.tabs) {
+          this.tabBar.tabs.forEach(t => t.active = false);
+          this.tabBar.render();
+        }
+        if (this.editorContainer) {
+          this.editorContainer.classList.remove('hidden');
+        }
+      }
     }
     if (this.statusBar) {
       this.statusBar.setActiveFile(this.activeScript?.name || '');
@@ -171,6 +185,9 @@ export const appViewRoutingMixin = {
         break;
       case 'open-recorder':
         this.openRecorderTab();
+        break;
+      case 'open-recording-wizard':
+        this.openRecordingWizard(this.activeProject, this.activeScript);
         break;
       case 'open-har-studio':
         this.openHarStudio(this.activeProject, this.activeScript);
@@ -225,6 +242,7 @@ export const appViewRoutingMixin = {
     if (this.settingsContainer) this.settingsContainer.classList.add('hidden');
     if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
     if (this.flowStudioContainer) this.flowStudioContainer.classList.add('hidden');
+    if (this.recordingWizardContainer) this.recordingWizardContainer.classList.add('hidden');
     if (this.calendarView) this.calendarView.closeModals();
     if (this.clusterMonitor) this.clusterMonitor.destroy();
 
@@ -262,6 +280,7 @@ export const appViewRoutingMixin = {
     if (this.settingsContainer) this.settingsContainer.classList.add('hidden');
     if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
     if (this.flowStudioContainer) this.flowStudioContainer.classList.add('hidden');
+    if (this.recordingWizardContainer) this.recordingWizardContainer.classList.add('hidden');
     if (this.calendarView) this.calendarView.closeModals();
 
     if (this.clusterMonitorContainer) {
@@ -299,6 +318,7 @@ export const appViewRoutingMixin = {
     if (this.settingsContainer) this.settingsContainer.classList.add('hidden');
     if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
     if (this.flowStudioContainer) this.flowStudioContainer.classList.add('hidden');
+    if (this.recordingWizardContainer) this.recordingWizardContainer.classList.add('hidden');
     if (this.calendarView) this.calendarView.closeModals();
 
     if (this.datapoolsContainer) {
@@ -334,6 +354,7 @@ export const appViewRoutingMixin = {
     if (this.settingsContainer) this.settingsContainer.classList.add('hidden');
     if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
     if (this.flowStudioContainer) this.flowStudioContainer.classList.add('hidden');
+    if (this.recordingWizardContainer) this.recordingWizardContainer.classList.add('hidden');
     if (this.calendarView) this.calendarView.closeModals();
     if (this.clusterMonitor) this.clusterMonitor.destroy();
 
@@ -373,14 +394,28 @@ export const appViewRoutingMixin = {
     if (this.settingsContainer) this.settingsContainer.classList.add('hidden');
     if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
     if (this.flowStudioContainer) this.flowStudioContainer.classList.add('hidden');
+    if (this.recordingWizardContainer) this.recordingWizardContainer.classList.add('hidden');
     if (this.calendarView) this.calendarView.closeModals();
     if (this.clusterMonitor) this.clusterMonitor.destroy();
 
-    const activeTab = this.tabBar.getActiveTab();
-    if (activeTab) {
-      this.handleTabChange(activeTab);
-    } else if (this.editorContainer) {
-      this.editorContainer.classList.remove('hidden');
+    const activeTab = this.tabBar?.getActiveTab ? this.tabBar.getActiveTab() : null;
+    if (activeTab && activeTab.type !== 'settings') {
+      this.handleTabChange(activeTab, true);
+    } else {
+      const fallbackTab = (this.tabBar?.tabs || []).find(t => t.type !== 'settings') || null;
+      if (fallbackTab) {
+        this.tabBar.tabs.forEach(t => t.active = (String(t.id) === String(fallbackTab.id)));
+        this.tabBar.render();
+        this.handleTabChange(fallbackTab, true);
+      } else {
+        if (this.tabBar?.tabs) {
+          this.tabBar.tabs.forEach(t => t.active = false);
+          this.tabBar.render();
+        }
+        if (this.editorContainer) {
+          this.editorContainer.classList.remove('hidden');
+        }
+      }
     }
 
     if (this.searchView) {
@@ -402,6 +437,7 @@ export const appViewRoutingMixin = {
     if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.add('hidden');
     if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
     if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
+    if (this.settingsSidebarContainer) this.settingsSidebarContainer.classList.add('hidden');
     if (this.calendarSidebarContainer) this.calendarSidebarContainer.classList.add('hidden');
     if (this.gitSidebarContainer) this.gitSidebarContainer.classList.remove('hidden');
 
@@ -414,14 +450,28 @@ export const appViewRoutingMixin = {
     if (this.settingsContainer) this.settingsContainer.classList.add('hidden');
     if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
     if (this.flowStudioContainer) this.flowStudioContainer.classList.add('hidden');
+    if (this.recordingWizardContainer) this.recordingWizardContainer.classList.add('hidden');
     if (this.calendarView) this.calendarView.closeModals();
     if (this.clusterMonitor) this.clusterMonitor.destroy();
 
-    const activeTab = this.tabBar.getActiveTab();
-    if (activeTab) {
-      this.handleTabChange(activeTab);
-    } else if (this.editorContainer) {
-      this.editorContainer.classList.remove('hidden');
+    const activeTab = this.tabBar?.getActiveTab ? this.tabBar.getActiveTab() : null;
+    if (activeTab && activeTab.type !== 'settings') {
+      this.handleTabChange(activeTab, true);
+    } else {
+      const fallbackTab = (this.tabBar?.tabs || []).find(t => t.type !== 'settings') || null;
+      if (fallbackTab) {
+        this.tabBar.tabs.forEach(t => t.active = (String(t.id) === String(fallbackTab.id)));
+        this.tabBar.render();
+        this.handleTabChange(fallbackTab, true);
+      } else {
+        if (this.tabBar?.tabs) {
+          this.tabBar.tabs.forEach(t => t.active = false);
+          this.tabBar.render();
+        }
+        if (this.editorContainer) {
+          this.editorContainer.classList.remove('hidden');
+        }
+      }
     }
 
     if (this.gitSidebar) {
@@ -447,27 +497,33 @@ export const appViewRoutingMixin = {
     if (this.calendarSidebarContainer) this.calendarSidebarContainer.classList.add('hidden');
     if (this.settingsSidebarContainer) this.settingsSidebarContainer.classList.remove('hidden');
 
-    if (this.editorContainer) this.editorContainer.classList.add('hidden');
-    if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
-    if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
-    if (this.backlogContainer) this.backlogContainer.classList.add('hidden');
-    if (this.clusterMonitorContainer) this.clusterMonitorContainer.classList.add('hidden');
-    if (this.datapoolsContainer) this.datapoolsContainer.classList.add('hidden');
-    if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
-    if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
-    if (this.flowStudioContainer) this.flowStudioContainer.classList.add('hidden');
     if (this.calendarView) this.calendarView.closeModals();
     if (this.clusterMonitor) this.clusterMonitor.destroy();
 
-    if (this.settingsContainer) {
-      this.settingsContainer.classList.remove('hidden');
-      if (this.settingsView) {
-        this.settingsView.setCurrentUser(this.authModal?.currentUser);
-        this.settingsView.mount(this.settingsContainer, this.settingsSidebarContainer);
+    if (this.tabBar) {
+      this.tabBar.openSettingsTab();
+    } else {
+      if (this.editorContainer) this.editorContainer.classList.add('hidden');
+      if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
+      if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
+      if (this.backlogContainer) this.backlogContainer.classList.add('hidden');
+      if (this.clusterMonitorContainer) this.clusterMonitorContainer.classList.add('hidden');
+      if (this.datapoolsContainer) this.datapoolsContainer.classList.add('hidden');
+      if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
+      if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
+      if (this.flowStudioContainer) this.flowStudioContainer.classList.add('hidden');
+      if (this.recordingWizardContainer) this.recordingWizardContainer.classList.add('hidden');
+
+      if (this.settingsContainer) {
+        this.settingsContainer.classList.remove('hidden');
+        if (this.settingsView) {
+          this.settingsView.setCurrentUser(this.authModal?.currentUser);
+          this.settingsView.mount(this.settingsContainer, this.settingsSidebarContainer);
+        }
       }
-    }
-    if (this.statusBar) {
-      this.statusBar.setActiveFile('Einstellungen & Benutzerverwaltung');
+      if (this.statusBar) {
+        this.statusBar.setActiveFile('Einstellungen & Benutzerverwaltung');
+      }
     }
   },
 
@@ -506,7 +562,10 @@ export const appViewRoutingMixin = {
     }
   },
 
-  openFlowStudioView() {
+  openFlowStudioView(flowData = null, script = null, project = null) {
+    if (this.activityBar) {
+      this.activityBar.setActive('flow', this.activityBarContainer);
+    }
     // Flow Studio verwendet ein eigenes integriertes Layout mit Palette links
     this.sidebarContainer.classList.add('hidden');
 
@@ -519,17 +578,66 @@ export const appViewRoutingMixin = {
     if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
     if (this.settingsContainer) this.settingsContainer.classList.add('hidden');
     if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
+    if (this.recordingWizardContainer) this.recordingWizardContainer.classList.add('hidden');
     if (this.calendarView) this.calendarView.closeModals();
     if (this.clusterMonitor) this.clusterMonitor.destroy();
+
+    const proj = project || this.activeProject;
+    const scr = script || this.activeScript;
 
     if (this.flowStudioContainer) {
       this.flowStudioContainer.classList.remove('hidden');
       if (this.flowStudioView) {
-        this.flowStudioView.render(this.flowStudioContainer);
+        this.flowStudioView.open(proj, scr, this.flowStudioContainer, flowData);
       }
     }
     if (this.statusBar) {
-      this.statusBar.setActiveFile('Flow Studio (Visueller Lasttest-Flows Editor)');
+      this.statusBar.setActiveFile(scr ? `Flow: ${scr.name}` : 'Flow Studio (Visueller Lasttest-Flows Editor)');
+    }
+  },
+
+  async openFlowFromHar(project, harScript) {
+    const proj = project || this.activeProject;
+    if (!proj || !harScript) return;
+    const token = localStorage.getItem('luprunner_token');
+    let harData = null;
+    try {
+      if (harScript.raw_har_content) {
+        harData = typeof harScript.raw_har_content === 'string'
+          ? JSON.parse(harScript.raw_har_content)
+          : harScript.raw_har_content;
+      } else if (harScript.content) {
+        harData = JSON.parse(harScript.content);
+      } else if (harScript.id) {
+        const res = await fetch(`/api/v1/projects/${proj.id}/scripts/${harScript.id}`, {
+          headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+        });
+        if (res.ok) {
+          const full = await res.json();
+          harData = JSON.parse(full.content);
+        }
+      }
+    } catch (e) {
+      console.error('Fehler beim Laden der HAR-Datei für Flow-Import:', e);
+      alert(`HAR konnte nicht geladen werden: ${e.message}`);
+      return;
+    }
+
+    if (harData) {
+      const { harToFlowIR } = await import('../shared/flow/transpile/har_to_flow.js');
+      const flow = harToFlowIR(harData, {
+        name: (harScript.name || 'Imported_Flow').replace(/\.har$/i, ''),
+        baseUrl: ''
+      });
+      const syntheticScript = {
+        name: `${(harScript.name || 'flow').replace(/\.har$/i, '')}.flow.json`,
+        isNew: true
+      };
+      if (this.tabBar) {
+        this.tabBar.openFlowStudioTab(syntheticScript, flow);
+      } else {
+        this.openFlowStudioView(flow, syntheticScript, proj);
+      }
     }
   },
 };

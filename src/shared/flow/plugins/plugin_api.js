@@ -25,8 +25,8 @@ export function definePlugin(plugin) {
     }
   }
 
-  if (!['step', 'container'].includes(plugin.kind)) {
-    throw new Error(`Ungültige kind '${plugin.kind}' für Plugin '${plugin.type}'. Erlaubt: 'step' | 'container'.`);
+  if (!['step', 'container', 'attachment', 'tool'].includes(plugin.kind)) {
+    throw new Error(`Ungültige kind '${plugin.kind}' für Plugin '${plugin.type}'. Erlaubt: 'step' | 'container' | 'attachment' | 'tool'.`);
   }
 
   if (plugin.kind === 'container' && (!plugin.slots || !Array.isArray(plugin.slots) || plugin.slots.length === 0)) {

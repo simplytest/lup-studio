@@ -607,12 +607,17 @@ def get_har_catalog(
             size = stat.st_size
             mtime = datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat()
 
-            # Hash ermitteln (schnell über DB Cache oder file read)
+            # Hash & Sprechenden Anzeigenamen ermitteln (über DB Cache oder file read)
             file_hash = None
+            resolved_display_name = None
             for s in all_db_scripts:
                 if s.name.lower() == har_file.name.lower():
-                    file_hash = (s.script_options_json or {}).get("sha256_hash")
-                    if file_hash:
+                    s_opts = s.script_options_json or {}
+                    if not file_hash:
+                        file_hash = s_opts.get("sha256_hash")
+                    if not resolved_display_name and s_opts.get("display_name"):
+                        resolved_display_name = s_opts.get("display_name")
+                    if file_hash and resolved_display_name:
                         break
             if not file_hash:
                 try:
@@ -651,7 +656,7 @@ def get_har_catalog(
 
             found_items.append({
                 "file_name": har_file.name,
-                "display_name": har_file.stem,
+                "display_name": resolved_display_name or har_file.stem,
                 "sha256_hash": file_hash,
                 "file_size_bytes": size,
                 "size_formatted": size_str,
@@ -746,8 +751,15 @@ def link_har_from_catalog(
         except Exception:
             file_hash = ""
 
+    source_display_name = None
+    for s in db.query(ProjectScript).filter(ProjectScript.name == req.file_name).all():
+        s_disp = (s.script_options_json or {}).get("display_name")
+        if s_disp and s_disp != target_har.stem:
+            source_display_name = s_disp
+            break
+
     opts = {
-        "display_name": target_har.stem,
+        "display_name": source_display_name or target_har.stem,
         "sha256_hash": file_hash,
         "file_size_bytes": stat.st_size,
         "imported_from": "server_catalog"

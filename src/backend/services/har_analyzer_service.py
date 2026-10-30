@@ -28,12 +28,34 @@ KNOWN_TRACKER_DOMAINS = {
     "adroll.com"
 }
 
-# Typische Token-Schlüssel in JSON oder Form-Data
+# Typische Token-Schlüssel in JSON oder Form-Data (inkl. LoadRunner Microsoft, Oracle, SAP, Java, SAML/OAuth)
 TOKEN_KEY_PATTERNS = [
-    re.compile(r"^(?:_?csrf|csrf[-_]?token|authenticity[-_]?token|xsrf[-_]?token)$", re.IGNORECASE),
-    re.compile(r"^(?:access[-_]?token|id[-_]?token|auth[-_]?token|bearer[-_]?token)$", re.IGNORECASE),
-    re.compile(r"^(?:session[-_]?id|sessid|phpsessid|jsessionid|token)$", re.IGNORECASE),
-    re.compile(r"^(?:state|code|nonce|ticket)$", re.IGNORECASE),
+    re.compile(r"^(?:_?csrf|csrf[-_]?token|authenticity[-_]?token|xsrf[-_]?token|csrfmiddlewaretoken|__requestverificationtoken|__requestdigest)$", re.IGNORECASE),
+    re.compile(r"^(?:access[-_]?token|id[-_]?token|auth[-_]?token|bearer[-_]?token|refresh[-_]?token|flowtoken|sft|canary|ctx)$", re.IGNORECASE),
+    re.compile(r"^(?:session[-_]?id|sessid|phpsessid|jsessionid|asp\.net_sessionid|aspsessionid\w*|mysapsso2|sap_sessionid\w*|ltpatoken2?|token)$", re.IGNORECASE),
+    re.compile(r"^(?:state|code|nonce|ticket|samlrequest|samlresponse|relaystate)$", re.IGNORECASE),
+    re.compile(r"^(?:__viewstate|__viewstategenerator|__eventvalidation|__previouspage)$", re.IGNORECASE),
+    re.compile(r"^(?:javax\.faces\.viewstate|jakarta\.faces\.viewstate|_adf\.ctrl-state|_afrloop|icsid|icstatenum|swets|swec|srn|_sn|p_instance|p_page_submission_id)$", re.IGNORECASE),
+    re.compile(r"^(?:x-csrf-token|sap-contextid|sap-wd-secure-id|sap-ext-sid|_wpnonce|_token|execution)$", re.IGNORECASE),
+]
+
+# LoadRunner-inspirierte Boundary-/Regex-Regeln für Enterprise-Systeme (Microsoft, Oracle, SAP, Java)
+ENTERPRISE_RESPONSE_RULES = [
+    # Microsoft (.NET / Entra ID)
+    {"name": "ASP.NET __VIEWSTATE", "var_name": "ms_viewstate", "source": "html_input", "pattern": re.compile(r'name=["\']__VIEWSTATE["\'][^>]*value=["\']([^"\']{8,})["\']', re.IGNORECASE)},
+    {"name": "ASP.NET __EVENTVALIDATION", "var_name": "ms_eventvalidation", "source": "html_input", "pattern": re.compile(r'name=["\']__EVENTVALIDATION["\'][^>]*value=["\']([^"\']{8,})["\']', re.IGNORECASE)},
+    {"name": "ASP.NET __RequestVerificationToken", "var_name": "ms_verification_token", "source": "html_input", "pattern": re.compile(r'name=["\']__RequestVerificationToken["\'][^>]*value=["\']([^"\']{8,})["\']', re.IGNORECASE)},
+    {"name": "Microsoft Entra flowToken (sFT)", "var_name": "ms_flow_token", "source": "regex", "extract_path": r'(?:"sFT"\s*:\s*"|name="flowToken"[^>]*value=")([^"]+)"', "pattern": re.compile(r'(?:"sFT"\s*:\s*"|name="flowToken"[^>]*value=")([^"]{12,})"', re.IGNORECASE)},
+    # Oracle (ADF, Siebel, PeopleSoft, APEX)
+    {"name": "Oracle ADF ViewState", "var_name": "ora_adf_viewstate", "source": "regex", "extract_path": r'(?:name="(?:javax|jakarta)\.faces\.ViewState"[^>]*value="|ViewState[^"]*"[^>]*><!\[CDATA\[)([^"\]]+)', "pattern": re.compile(r'(?:name=["\'](?:javax|jakarta)\.faces\.ViewState["\'][^>]*value=["\']|ViewState[^"]*["\'][^>]*><!\[CDATA\[)([^"\'\]]{4,})', re.IGNORECASE)},
+    {"name": "Oracle ADF _adf.ctrl-state", "var_name": "ora_adf_ctrl_state", "source": "regex", "extract_path": r'_adf\.ctrl-state=([A-Za-z0-9_!-]+)', "pattern": re.compile(r'_adf\.ctrl-state=([A-Za-z0-9_!-]{6,})')},
+    {"name": "Oracle Siebel SWETS", "var_name": "siebel_swets", "source": "regex", "extract_path": r'SWETS=([0-9]{6,})', "pattern": re.compile(r'SWETS=([0-9]{6,})')},
+    {"name": "Oracle Siebel SRN", "var_name": "siebel_srn", "source": "regex", "extract_path": r'SRN=([A-Za-z0-9_-]{6,})', "pattern": re.compile(r'SRN=([A-Za-z0-9_-]{6,})')},
+    {"name": "Oracle PeopleSoft ICSID", "var_name": "ps_icsid", "source": "html_input", "pattern": re.compile(r'name=["\']ICSID["\'][^>]*value=["\']([^"\']{4,})["\']', re.IGNORECASE)},
+    {"name": "Oracle APEX p_page_submission_id", "var_name": "apex_submission_id", "source": "html_input", "pattern": re.compile(r'name=["\']p_page_submission_id["\'][^>]*value=["\']([^"\']{4,})["\']', re.IGNORECASE)},
+    # SAP (Gateway, Web Dynpro, NetWeaver)
+    {"name": "SAP Web Dynpro sap-wd-secure-id", "var_name": "sap_wd_secure_id", "source": "regex", "extract_path": r'sap-wd-secure-id=([A-Za-z0-9_%-]+)', "pattern": re.compile(r'sap-wd-secure-id=([A-Za-z0-9_%-]{6,})')},
+    {"name": "SAP NetWeaver sap-ext-sid", "var_name": "sap_ext_sid", "source": "regex", "extract_path": r'sap-ext-sid=([A-Za-z0-9_%*-]+)', "pattern": re.compile(r'sap-ext-sid=([A-Za-z0-9_%*-]{6,})')},
 ]
 
 
@@ -278,9 +300,10 @@ class HarAnalyzerService:
             headers = {h.get("name", "").lower(): h.get("value", "") for h in (res.get("headers") or [])}
             body_text = (res.get("content") or {}).get("text", "") or ""
 
-            # Check Set-Cookie
+            # Check Set-Cookie & bekannte Enterprise Response-Header (z.B. SAP x-csrf-token, sap-contextid)
             for h in (res.get("headers") or []):
-                if h.get("name", "").lower() == "set-cookie":
+                h_name_lower = h.get("name", "").lower()
+                if h_name_lower == "set-cookie":
                     cookie_val = h.get("value", "")
                     cookie_parts = cookie_val.split(";")[0].split("=")
                     if len(cookie_parts) == 2:
@@ -294,6 +317,30 @@ class HarAnalyzerService:
                                 "source": "cookie",
                                 "var_name": cls._to_var_name(c_name)
                             })
+                elif h_name_lower in ("x-csrf-token", "sap-contextid", "x-xsrf-token", "x-auth-token"):
+                    h_val = h.get("value", "").strip()
+                    if len(h_val) >= 6 and h_val.lower() != "fetch":
+                        extracted_tokens.append({
+                            "entry_id": idx,
+                            "name": h.get("name", h_name_lower),
+                            "value": h_val,
+                            "source": "header",
+                            "var_name": cls._to_var_name(h_name_lower)
+                        })
+
+            # Check Enterprise LoadRunner Rules (Microsoft, Oracle, SAP)
+            if body_text:
+                for erule in ENTERPRISE_RESPONSE_RULES:
+                    m = erule["pattern"].search(body_text)
+                    if m and m.group(1):
+                        extracted_tokens.append({
+                            "entry_id": idx,
+                            "name": erule["name"],
+                            "extract_path": erule.get("extract_path") or erule["name"],
+                            "value": m.group(1),
+                            "source": erule["source"],
+                            "var_name": erule["var_name"]
+                        })
 
             # Check JSON Body
             if "{" in body_text and "}" in body_text:

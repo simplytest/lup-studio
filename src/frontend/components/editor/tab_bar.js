@@ -98,11 +98,12 @@ export class TabBar {
   }
 
   openTab(script) {
+    const displayName = script.script_options_json?.display_name || script.name;
     let tab = this.tabs.find(t => String(t.id) === String(script.id));
     if (!tab) {
       tab = {
         id: script.id,
-        name: script.name,
+        name: displayName,
         script: script,
         content: script.content,
         isDirty: false,
@@ -113,6 +114,7 @@ export class TabBar {
     } else {
       this.tabs.forEach(t => t.active = false);
       tab.active = true;
+      tab.name = displayName;
       tab.script = script;
     }
 
@@ -123,8 +125,9 @@ export class TabBar {
   openHarStudioTab(script, existingRecipe = null, targetScript = null) {
     const tabId = `har_studio_${script.id}`;
     const displayName = script.script_options_json?.display_name || script.name;
+    const targetDisplayName = targetScript?.script_options_json?.display_name || targetScript?.name;
     const tabName = targetScript 
-      ? `Rezept: ${targetScript.name}` 
+      ? `Rezept: ${targetDisplayName}` 
       : `HAR: ${displayName}`;
 
     let tab = this.tabs.find(t => String(t.id) === String(tabId));
@@ -148,6 +151,36 @@ export class TabBar {
       tab.script = script;
       tab.existingRecipe = existingRecipe;
       tab.targetScript = targetScript;
+    }
+
+    this.render();
+    if (this.onTabChange) this.onTabChange(tab);
+  }
+
+  openFlowStudioTab(script, flowData = null) {
+    const tabId = `flow_studio_${script?.id || 'new'}`;
+    const displayName = script?.script_options_json?.display_name || script?.name;
+    const tabName = displayName || (flowData?.meta?.name ? `${flowData.meta.name}.flow.json` : 'Neuer Flow.flow.json');
+
+    let tab = this.tabs.find(t => String(t.id) === String(tabId));
+    if (!tab) {
+      tab = {
+        id: tabId,
+        name: tabName,
+        script: script,
+        flowData: flowData,
+        type: 'flow_studio',
+        isDirty: false,
+        active: true
+      };
+      this.tabs.forEach(t => t.active = false);
+      this.tabs.push(tab);
+    } else {
+      this.tabs.forEach(t => t.active = false);
+      tab.active = true;
+      tab.name = tabName;
+      tab.script = script;
+      if (flowData) tab.flowData = flowData;
     }
 
     this.render();
@@ -230,6 +263,59 @@ export class TabBar {
       tab.active = true;
       tab.project = project;
       tab.folderId = folderId;
+    }
+
+    this.render();
+    if (this.onTabChange) this.onTabChange(tab);
+  }
+
+  openRecordingWizardTab(project, script = null) {
+    const tabId = 'recording_wizard_tab';
+    const displayName = script?.script_options_json?.display_name || script?.name;
+    const tabName = displayName
+      ? `Wizard: ${displayName}`
+      : 'Wizard: Recording → Flow';
+    let tab = this.tabs.find(t => String(t.id) === String(tabId));
+    if (!tab) {
+      tab = {
+        id: tabId,
+        name: tabName,
+        type: 'recording_wizard',
+        project: project,
+        script: script,
+        isDirty: false,
+        active: true
+      };
+      this.tabs.forEach(t => t.active = false);
+      this.tabs.push(tab);
+    } else {
+      this.tabs.forEach(t => t.active = false);
+      tab.active = true;
+      tab.name = tabName;
+      tab.project = project;
+      tab.script = script;
+    }
+
+    this.render();
+    if (this.onTabChange) this.onTabChange(tab);
+  }
+
+  openSettingsTab() {
+    const tabId = 'settings_tab';
+    let tab = this.tabs.find(t => String(t.id) === String(tabId));
+    if (!tab) {
+      tab = {
+        id: tabId,
+        name: 'Einstellungen',
+        type: 'settings',
+        isDirty: false,
+        active: true
+      };
+      this.tabs.forEach(t => t.active = false);
+      this.tabs.push(tab);
+    } else {
+      this.tabs.forEach(t => t.active = false);
+      tab.active = true;
     }
 
     this.render();

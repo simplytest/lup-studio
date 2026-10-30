@@ -194,11 +194,13 @@ export function getSleepTime(recordedSeconds = 1.0) {
                 val_sample = corr.get("exact_value") or corr.get("value_sample", "")
                 extractor_type = corr.get("extractor_type", "json_body")
                 extract_path = corr.get("extract_path") or corr.get("token_name", "")
+                left_boundary = corr.get("left_boundary", "")
+                right_boundary = corr.get("right_boundary", "")
                 source_url = corr.get("source_url", "")
 
                 # Extraktions-Code generieren und nach Quell-Request injizieren
-                if source_url and extract_path:
-                    ext_code = cls._build_extraction_code(var_name, extractor_type, extract_path)
+                if source_url and (extract_path or left_boundary):
+                    ext_code = cls._build_extraction_code(var_name, extractor_type, extract_path, left_boundary, right_boundary)
                     script = cls._inject_code_after_request(script, source_url, ext_code)
 
                 # Wenn der Token-Wert im Skript auftaucht, ersetze ihn durch die Variable
@@ -313,10 +315,32 @@ export function getSleepTime(recordedSeconds = 1.0) {
         return script
 
     @classmethod
-    def _build_extraction_code(cls, var_name: str, extractor_type: str, extract_path: str) -> str:
+    def _build_extraction_code(
+        cls,
+        var_name: str,
+        extractor_type: str,
+        extract_path: str,
+        left_boundary: str = "",
+        right_boundary: str = ""
+    ) -> str:
         """Erzeugt sauberen JavaScript Extraktions-Code für k6."""
         indent = "    "
-        if extractor_type in ["json_body", "json"]:
+        if extractor_type == "boundary":
+            lb = (left_boundary or extract_path).replace("\\", "\\\\").replace("'", "\\'")
+            rb = (right_boundary or '"').replace("\\", "\\\\").replace("'", "\\'")
+            return (
+                f"{indent}// Extrahierter Wert via Boundary (LB/RB): {var_name}\n"
+                f"{indent}{{\n"
+                f"{indent}  const _body = response.body || '';\n"
+                f"{indent}  const _s = _body.indexOf('{lb}');\n"
+                f"{indent}  if (_s !== -1) {{\n"
+                f"{indent}    const _vs = _s + '{lb}'.length;\n"
+                f"{indent}    const _e = _body.indexOf('{rb}', _vs);\n"
+                f"{indent}    if (_e !== -1) {var_name} = _body.substring(_vs, _e);\n"
+                f"{indent}  }}\n"
+                f"{indent}}}"
+            )
+        elif extractor_type in ["json_body", "json"]:
             parts = extract_path.split(".")
             access = "_j." + ".".join(parts) if parts else f"_j['{extract_path}']"
             return (

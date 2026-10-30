@@ -1,4 +1,10 @@
 /** har_events.js – Event-Binding-Mixin für HarHttpGenerator. */
+import {
+  getAllCorrelationRules,
+  extractValueWithCatalogRule,
+  saveCustomRuleToLibrary
+} from '../../../shared/flow/correlate/correlation_rules_catalog.js';
+
 export const harEventsMixin = {
   bindEvents(container, filteredEntries = []) {
     if (!container) return;
@@ -940,22 +946,91 @@ export const harEventsMixin = {
     if (btnCloseModal) btnCloseModal.onclick = () => { this.isRuleModalOpen = false; this.editingRule = null; this.render(container); };
     if (btnCancelModal) btnCancelModal.onclick = () => { this.isRuleModalOpen = false; this.editingRule = null; this.render(container); };
 
+    const catalogSelect = container.querySelector('#modal-rule-catalog-select');
+    if (catalogSelect) {
+      catalogSelect.onchange = () => {
+        const ruleId = catalogSelect.value;
+        if (!ruleId) return;
+        const tpl = getAllCorrelationRules().find(r => r.id === ruleId);
+        if (!tpl) return;
+        const typeEl = container.querySelector('#modal-rule-type');
+        const extTypeEl = container.querySelector('#modal-rule-extractor-type');
+        const tokenNameEl = container.querySelector('#modal-rule-token-name');
+        const tokenValEl = container.querySelector('#modal-rule-token-value');
+        const lbEl = container.querySelector('#modal-rule-left-boundary');
+        const rbEl = container.querySelector('#modal-rule-right-boundary');
+        const scopeEl = container.querySelector('#modal-rule-scope');
+        const descEl = container.querySelector('#modal-rule-desc');
+
+        if (typeEl) typeEl.value = 'CORRELATION';
+        if (extTypeEl) extTypeEl.value = tpl.extractorType || 'boundary';
+        if (tokenNameEl) tokenNameEl.value = tpl.varName || '';
+        if (lbEl) lbEl.value = tpl.leftBoundary || '';
+        if (rbEl) rbEl.value = tpl.rightBoundary || '';
+        if (descEl) descEl.value = `${tpl.name} (${tpl.vendor || 'Catalog'})`;
+        if (tokenValEl && tpl.extractPath && tpl.extractorType !== 'boundary') {
+          tokenValEl.value = tpl.extractPath;
+        }
+
+        const entries = this.studioView?.analysis?.entries || [];
+        for (const entry of entries) {
+          const resBody = entry.response_body || entry.response?.content?.text || '';
+          const resHeaders = entry.response_headers || entry.response?.headers || [];
+          const matchedVal = extractValueWithCatalogRule(tpl, resBody, resHeaders);
+          if (matchedVal) {
+            if (tokenValEl) tokenValEl.value = matchedVal;
+            if (scopeEl) scopeEl.value = `Request #${entry.id}`;
+            break;
+          }
+        }
+      };
+    }
+
     const btnConfirmModal = container.querySelector('#btn-confirm-rule-modal');
     if (btnConfirmModal) {
       btnConfirmModal.onclick = () => {
         const typeEl = container.querySelector('#modal-rule-type');
+        const extTypeEl = container.querySelector('#modal-rule-extractor-type');
         const scopeEl = container.querySelector('#modal-rule-scope');
         const descEl = container.querySelector('#modal-rule-desc');
         const tokenNameEl = container.querySelector('#modal-rule-token-name');
         const tokenValEl = container.querySelector('#modal-rule-token-value');
+        const lbEl = container.querySelector('#modal-rule-left-boundary');
+        const rbEl = container.querySelector('#modal-rule-right-boundary');
+        const saveLibEl = container.querySelector('#modal-rule-save-to-library');
+
+        const extractorType = extTypeEl?.value || 'boundary';
+        const leftBoundary = lbEl?.value || '';
+        const rightBoundary = rbEl?.value || '';
+        const tokenName = (tokenNameEl?.value || '').trim();
+        const tokenValue = (tokenValEl?.value || '').trim();
+        const description = (descEl?.value || 'Custom rule').trim();
+
+        if (saveLibEl?.checked && tokenName) {
+          saveCustomRuleToLibrary({
+            name: description || tokenName,
+            vendor: 'custom',
+            varName: tokenName,
+            extractorType,
+            leftBoundary: extractorType === 'boundary' ? leftBoundary : '',
+            rightBoundary: extractorType === 'boundary' ? rightBoundary : '',
+            extractPath: extractorType === 'boundary' ? '' : tokenValue,
+            description
+          });
+        }
+
         this.testRules.push({
           id: `rule_${Date.now()}`,
-          type: typeEl?.value || 'EXTRACTION',
+          type: typeEl?.value || 'CORRELATION',
+          extractorType,
+          leftBoundary,
+          rightBoundary,
+          extractPath: extractorType !== 'boundary' ? tokenValue : '',
           scope: scopeEl?.value || (this.selectedEntryId ? `Request #${this.selectedEntryId}` : 'All requests'),
-          tokenName: tokenNameEl?.value || '',
-          tokenValue: tokenValEl?.value || '',
+          tokenName,
+          tokenValue,
           sourceEntryId: this.selectedEntryId || 0,
-          description: descEl?.value || 'Custom rule',
+          description,
           active: true
         });
         this.isRuleModalOpen = false;

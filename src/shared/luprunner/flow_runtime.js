@@ -11,9 +11,17 @@
  * - VU-Lifecycle Hooks (onVuFinish)
  */
 
-import { sleep } from 'k6';
+import { sleep, group } from 'k6';
+import { Trend } from 'k6/metrics';
 import exec from 'k6/execution';
 import { tdm } from './tdm/tdm.js';
+
+let txTrend = null;
+try {
+  txTrend = new Trend('flow_transaction_duration', true);
+} catch (e) {
+  // Fallback in Testumgebungen ohne k6/metrics
+}
 
 export class StopIteration extends Error {
   constructor(message = 'Iteration abgebrochen') {
@@ -26,18 +34,84 @@ class FlowRuntime {
   constructor() {
     this.last = { status: 0, time: 0 };
     this._vuFinished = false;
+    this._activeTransactions = [];
+  }
+
+  trackThink(ms) {
+    if (this._activeTransactions.length > 0 && ms > 0) {
+      for (const tx of this._activeTransactions) {
+        tx.thinkTimeMs += ms;
+      }
+    }
+  }
+
+  transaction(name, options, fn) {
+    if (typeof options === 'function') {
+      fn = options;
+      options = {};
+    }
+    const ignoreThink = options?.ignore_think_time !== false;
+    const txState = { name, thinkTimeMs: 0 };
+    this._activeTransactions.push(txState);
+    const t0 = Date.now();
+
+    const runBody = () => {
+      try {
+        fn();
+      } finally {
+        const idx = this._activeTransactions.indexOf(txState);
+        if (idx !== -1) {
+          this._activeTransactions.splice(idx, 1);
+        }
+        const elapsed = Date.now() - t0;
+        const netDuration = ignoreThink ? Math.max(0, elapsed - txState.thinkTimeMs) : elapsed;
+        if (txTrend && typeof txTrend.add === 'function') {
+          txTrend.add(netDuration, { transaction: name, mode: ignoreThink ? 'net' : 'gross' });
+        }
+        if (options?.sla_ms && netDuration > options.sla_ms) {
+          console.warn(`[SLA BREACH] Transaktion "${name}": ${netDuration}ms > SLA ${options.sla_ms}ms`);
+        }
+      }
+    };
+
+    if (typeof group === 'function') {
+      group(name, runBody);
+    } else {
+      runBody();
+    }
   }
 
   vars(initial = {}) {
     return { ...initial };
   }
 
-  params(vars, additionalHeaders = null) {
+  params(vars, options = null) {
     const params = { headers: {} };
-    if (additionalHeaders && typeof additionalHeaders === 'object') {
-      Object.assign(params.headers, additionalHeaders);
+    if (options && typeof options === 'object') {
+      if (options.headers && typeof options.headers === 'object') {
+        Object.assign(params.headers, options.headers);
+      } else if (!options.cookies && !options.headers) {
+        Object.assign(params.headers, options);
+      }
+      if (options.cookies && typeof options.cookies === 'object') {
+        params.cookies = options.cookies;
+      }
+      if (options.tags) params.tags = options.tags;
     }
     return params;
+  }
+
+  buildUrl(baseUrl, query = null) {
+    if (!query || typeof query !== 'object' || Object.keys(query).length === 0) return baseUrl;
+    const parts = [];
+    for (const [k, v] of Object.entries(query)) {
+      if (v !== undefined && v !== null && v !== '') {
+        parts.push(`${encodeURIComponent(k)}=${encodeURIComponent(v)}`);
+      }
+    }
+    if (parts.length === 0) return baseUrl;
+    const sep = baseUrl.includes('?') ? '&' : '?';
+    return `${baseUrl}${sep}${parts.join('&')}`;
   }
 
   uuid() {
@@ -122,6 +196,7 @@ class ThinkManager {
 
     const finalMs = durationMs * factor;
     if (finalMs > 0) {
+      flow.trackThink(finalMs);
       sleep(finalMs / 1000);
     }
   }
@@ -153,51 +228,153 @@ export const pacing = {
  * Extraktionshelfer
  */
 export const extract = {
-  boundary(res, vars, targetVar, left, right, defaultValue = 'NOT_FOUND') {
-    if (!res || !res.body) {
+  boundary(res, vars, targetVar, left, right, defaultValue = 'NOT_FOUND', ordinal = 1, source = 'body') {
+    try {
+      const content = source === 'header' 
+        ? Object.entries(res?.headers || {}).map(([k, v]) => `${k}: ${v}`).join('\n')
+        : String(res?.body || '');
+
+      if (!content || !left) {
+        vars[targetVar] = defaultValue;
+        return;
+      }
+
+      const matches = [];
+      let startPos = 0;
+      while (true) {
+        const leftIdx = content.indexOf(left, startPos);
+        if (leftIdx === -1) break;
+        const valStart = leftIdx + left.length;
+        const rightIdx = right ? content.indexOf(right, valStart) : content.length;
+        if (rightIdx === -1) break;
+        matches.push(content.substring(valStart, rightIdx));
+        startPos = right ? rightIdx + right.length : content.length;
+      }
+
+      if (matches.length === 0) {
+        vars[targetVar] = defaultValue;
+        return;
+      }
+
+      if (ordinal === 'all') {
+        vars[targetVar] = matches;
+      } else if (ordinal === 'random') {
+        vars[targetVar] = matches[Math.floor(Math.random() * matches.length)];
+      } else if (ordinal === -1 || ordinal === 'last') {
+        vars[targetVar] = matches[matches.length - 1];
+      } else {
+        const idx = Math.max(0, parseInt(ordinal, 10) - 1);
+        vars[targetVar] = matches[idx] !== undefined ? matches[idx] : defaultValue;
+      }
+    } catch (e) {
       vars[targetVar] = defaultValue;
-      return;
     }
-    const bodyStr = String(res.body);
-    const startIdx = bodyStr.indexOf(left);
-    if (startIdx === -1) {
-      vars[targetVar] = defaultValue;
-      return;
-    }
-    const valStart = startIdx + left.length;
-    const endIdx = bodyStr.indexOf(right, valStart);
-    if (endIdx === -1) {
-      vars[targetVar] = defaultValue;
-      return;
-    }
-    vars[targetVar] = bodyStr.substring(valStart, endIdx);
   },
 
-  jsonpath(res, vars, targetVar, path) {
+  jsonpath(res, vars, targetVar, path, defaultValue = 'NOT_FOUND') {
     try {
       const json = res.json();
-      const parts = path.replace(/^\$\.?/, '').split('.');
-      let cur = json;
-      for (const p of parts) {
-        if (cur == null) break;
-        cur = cur[p];
+      if (!json) {
+        vars[targetVar] = defaultValue;
+        return;
       }
-      vars[targetVar] = cur !== undefined ? cur : 'NOT_FOUND';
+      const cleanPath = path.replace(/^\$\.?/, '');
+      const segments = cleanPath.split(/\.|\[(\d+)\]/).filter(Boolean);
+      let cur = json;
+      for (const seg of segments) {
+        if (cur == null) break;
+        cur = cur[seg];
+      }
+      vars[targetVar] = cur !== undefined ? cur : defaultValue;
     } catch (e) {
-      vars[targetVar] = 'NOT_FOUND';
+      vars[targetVar] = defaultValue;
     }
   },
 
-  regex(res, vars, targetVar, pattern, defaultValue = 'NOT_FOUND') {
+  regex(res, vars, targetVar, pattern, group = 1, defaultValue = 'NOT_FOUND', ordinal = 1, source = 'body') {
     try {
-      const bodyStr = String(res?.body || '');
-      const re = new RegExp(pattern);
-      const match = bodyStr.match(re);
-      if (match) {
-        vars[targetVar] = match[1] !== undefined ? match[1] : match[0];
+      let content = '';
+      if (source === 'header') {
+        content = Object.entries(res?.headers || {}).map(([k, v]) => `${k}: ${v}`).join('\n');
+      } else if (source === 'url') {
+        content = String(res?.url || '');
       } else {
-        vars[targetVar] = defaultValue;
+        content = String(res?.body || '');
       }
+
+      const flags = pattern.startsWith('/') && pattern.lastIndexOf('/') > 0 ? '' : 'g';
+      const re = new RegExp(pattern, flags);
+      const matches = [];
+      let match;
+
+      while ((match = re.exec(content)) !== null) {
+        const val = match[group] !== undefined ? match[group] : match[0];
+        matches.push(val);
+        if (!flags.includes('g')) break;
+      }
+
+      if (matches.length === 0) {
+        vars[targetVar] = defaultValue;
+        return;
+      }
+
+      if (ordinal === 'all') {
+        vars[targetVar] = matches;
+      } else if (ordinal === 'random') {
+        vars[targetVar] = matches[Math.floor(Math.random() * matches.length)];
+      } else if (ordinal === -1 || ordinal === 'last') {
+        vars[targetVar] = matches[matches.length - 1];
+      } else {
+        const idx = Math.max(0, parseInt(ordinal, 10) - 1);
+        vars[targetVar] = matches[idx] !== undefined ? matches[idx] : defaultValue;
+      }
+    } catch (e) {
+      vars[targetVar] = defaultValue;
+    }
+  },
+
+  header(res, vars, targetVar, headerName, defaultValue = 'NOT_FOUND') {
+    try {
+      const headers = res?.headers || {};
+      const val = headers[headerName] || headers[headerName.toLowerCase()];
+      vars[targetVar] = val !== undefined ? val : defaultValue;
+    } catch (e) {
+      vars[targetVar] = defaultValue;
+    }
+  },
+
+  cookie(res, vars, targetVar, cookieName, defaultValue = 'NOT_FOUND') {
+    try {
+      if (res?.cookies && res.cookies[cookieName] && res.cookies[cookieName].length > 0) {
+        vars[targetVar] = res.cookies[cookieName][0].value;
+        return;
+      }
+      const sc = res?.headers?.['Set-Cookie'] || res?.headers?.['set-cookie'];
+      if (sc) {
+        const re = new RegExp(`${cookieName}=([^;]+)`);
+        const m = String(sc).match(re);
+        if (m) {
+          vars[targetVar] = m[1];
+          return;
+        }
+      }
+      vars[targetVar] = defaultValue;
+    } catch (e) {
+      vars[targetVar] = defaultValue;
+    }
+  },
+
+  css(res, vars, targetVar, selector, attr = 'value', defaultValue = 'NOT_FOUND') {
+    try {
+      if (typeof res?.html === 'function') {
+        const doc = res.html();
+        const sel = doc.find(selector);
+        if (sel && sel.size() > 0) {
+          vars[targetVar] = attr === 'text' ? sel.text() : (sel.attr(attr) || defaultValue);
+          return;
+        }
+      }
+      vars[targetVar] = defaultValue;
     } catch (e) {
       vars[targetVar] = defaultValue;
     }
@@ -226,6 +403,14 @@ export const checks = {
   bodyContains(res, text, onFail = 'continue') {
     const passed = String(res?.body || '').includes(text);
     if (!passed) checks._handleFail(`Text nicht in Antwort gefunden: "${text}"`, onFail);
+    return passed;
+  },
+
+  header(res, headerName, expectedValue, onFail = 'continue') {
+    const headers = res?.headers || {};
+    const val = headers[headerName] || headers[headerName.toLowerCase()];
+    const passed = String(val) === String(expectedValue);
+    if (!passed) checks._handleFail(`Header '${headerName}' erwartet: "${expectedValue}", erhalten: "${val}"`, onFail);
     return passed;
   },
 

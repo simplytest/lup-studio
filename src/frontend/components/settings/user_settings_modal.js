@@ -36,6 +36,7 @@ export class UserSettingsModal {
 
     const showHarGuide = themeService.getSetting('show_har_guide', true);
     const autoSave = themeService.getSetting('auto_save_scripts', true);
+    const followInTree = themeService.getSetting('followInTree', themeService.getSetting('follow_in_tree', true));
     const defaultEngine = themeService.getSetting('default_engine', 'k6');
     const defaultVus = themeService.getSetting('default_vus', 1);
     const isDark = themeService.getTheme() === 'dark';
@@ -45,6 +46,7 @@ export class UserSettingsModal {
       currentUser: this.currentUser,
       showHarGuide,
       autoSave,
+      followInTree,
       defaultEngine,
       defaultVus,
       isDark
@@ -91,6 +93,22 @@ export class UserSettingsModal {
     const chkGuide = modal.querySelector('#setting-show-har-guide');
     if (chkGuide) {
       await themeService.updateSetting('show_har_guide', chkGuide.checked);
+    }
+
+    const chkFollowTree = modal.querySelector('#setting-follow-in-tree');
+    if (chkFollowTree) {
+      const enabled = !!chkFollowTree.checked;
+      await themeService.saveSettings({ followInTree: enabled, follow_in_tree: enabled });
+      try {
+        const raw = localStorage.getItem('luprunner_settings');
+        const cur = raw ? JSON.parse(raw) : {};
+        cur.followInTree = enabled;
+        cur.follow_in_tree = enabled;
+        localStorage.setItem('luprunner_settings', JSON.stringify(cur));
+      } catch (e) {}
+      if (enabled && window.app?.explorer && window.app?.activeScript) {
+        window.app.explorer.revealScriptInTree(window.app.activeScript);
+      }
     }
 
     const chkAutoSave = modal.querySelector('#setting-auto-save');

@@ -51,12 +51,14 @@ class PluginRegistry {
    */
   getPaletteCategories() {
     const categories = [
-      { id: 'flow', title: 'Ablaufsteuerung & Blöcke', icon: 'git-branch', items: [] },
-      { id: 'request', title: 'HTTP & Protokolle', icon: 'globe', items: [] },
-      { id: 'data', title: 'Testdaten & Variablen', icon: 'database', items: [] },
-      { id: 'timing', title: 'Denkzeit & Synchronisation', icon: 'clock', items: [] },
-      { id: 'check', title: 'Prüfungen & Assertions', icon: 'check-circle', items: [] },
-      { id: 'code', title: 'Code & Debug', icon: 'terminal', items: [] }
+      { id: 'flow', title: 'Ablaufsteuerung & Blöcke', icon: 'git-branch', description: 'Start, Stopp, Verzweigung & Transaktion', items: [] },
+      { id: 'request', title: 'HTTP & Protokolle', icon: 'globe', description: 'HTTP/S Anfragen, REST & APIs', items: [] },
+      { id: 'check', title: 'Prüfungen & Assertions', icon: 'check-circle', description: 'Statuscode, Dauer/SLA & Body Checks', items: [] },
+      { id: 'tools', title: 'Tools & Extraktoren', icon: 'wrench', description: 'JSON- & RegEx-Extraktoren', items: [] },
+      { id: 'data', title: 'Testdaten & Variablen', icon: 'database', description: 'Testdatenpools & CSV-Parameter', items: [] },
+      { id: 'timing', title: 'Denkzeit & Synchronisation', icon: 'clock', description: 'Think Time, Pausen & Pacing', items: [] },
+      { id: 'general', title: 'Dokumentation & Notizen', icon: 'sticky-note', description: 'Markdown-Notizen auf dem Canvas', items: [] },
+      { id: 'code', title: 'Code & Debug', icon: 'terminal', description: 'Skripte & Debug-Funktionen', items: [] }
     ];
 
     const catMap = new Map(categories.map(c => [c.id, c]));

@@ -1,7 +1,13 @@
 /** har_save.js – Speicher-/Export-Mixin für HarHttpGenerator. */
+import { scanHarEntriesWithCatalogRules } from '../../../shared/flow/correlate/correlation_rules_catalog.js';
+
 export const harSaveMixin = {
   runAutocorrelation() {
-    const corrs = this.studioView.analysis?.correlations || [];
+    const entries = this.studioView.analysis?.entries || [];
+    const baseCorrs = this.studioView.analysis?.correlations || [];
+    const catalogCorrs = scanHarEntriesWithCatalogRules(entries, baseCorrs);
+    const corrs = [...baseCorrs, ...catalogCorrs];
+
     if (corrs.length === 0) {
       if (window.luprunnerNotify) {
         window.luprunnerNotify('Keine dynamischen Tokens zur Autokorrelation in den Responses gefunden.', 'info', 3000);
@@ -19,11 +25,13 @@ export const harSaveMixin = {
           scope: c.source_url ? `Request #${c.source_entry_id}` : 'Body',
           description: `Auto-correlate: ${c.token_name || 'token'} (${c.extractor_type || 'JSON'})`,
           tokenName: c.var_name || c.token_name || 'token',
-          tokenValue: c.value_sample || c.exact_value || '',
+          tokenValue: c.exact_value || c.value_sample || '',
           sourceEntryId: c.source_entry_id,
           targetEntryIds: c.target_entry_ids,
           extractorType: c.extractor_type,
           extractPath: c.extract_path,
+          leftBoundary: c.left_boundary || '',
+          rightBoundary: c.right_boundary || '',
           active: true
         });
         addedCount++;

@@ -451,6 +451,104 @@ class CDPRecorder:
             "active": self._is_running
         }
 
+    def execute_replay_actions(self, actions: List[Dict[str, Any]], step_delay_sec: float = 0.8) -> List[Dict[str, Any]]:
+        """
+        Führt eine Liste von aufgezeichneten Browser-Events / Aktionen (navigate, click, fill, wait)
+        automatisiert über CDP im gestarteten Browser aus, während der Netzwerkverkehr als HAR aufgezeichnet wird.
+        """
+        if not self._loop or not self._is_running:
+            return []
+
+        execution_log: List[Dict[str, Any]] = []
+        # Kurz warten bis die initiale Startseite geladen ist
+        time.sleep(max(step_delay_sec, 1.0))
+
+        for idx, act in enumerate(actions):
+            if not self._is_running:
+                break
+
+            raw_type = (act.get("type") or "").lower()
+            payload = act.get("payload") if isinstance(act.get("payload"), dict) else act
+            selector = payload.get("selector") or act.get("selector") or ""
+            url = payload.get("url") or act.get("url") or ""
+            value = payload.get("value") if payload.get("value") is not None else act.get("value", "")
+            tx_name = payload.get("transaction_name") or act.get("transaction") or ""
+
+            try:
+                if raw_type in ("transaction_start", "transaction") and tx_name:
+                    self.current_transaction = tx_name
+                    if tx_name not in self.transactions:
+                        self.transactions.append(tx_name)
+                    execution_log.append({"step": idx + 1, "type": "transaction", "status": "ok", "detail": tx_name})
+                    continue
+
+                if raw_type in ("navigation", "navigate") and url:
+                    # Wenn es exakt die initiale Start-URL beim ersten Schritt ist, nicht doppelt navigieren
+                    if idx == 0 and url.rstrip("/") == (self.target_url or "").rstrip("/"):
+                        execution_log.append({"step": idx + 1, "type": "navigate", "status": "ok", "detail": f"{url} (initial)"})
+                        continue
+                    fut = asyncio.run_coroutine_threadsafe(
+                        self._send_command("Page.navigate", {"url": url}),
+                        self._loop
+                    )
+                    fut.result(timeout=5.0)
+                    time.sleep(max(step_delay_sec, 1.2))
+                    execution_log.append({"step": idx + 1, "type": "navigate", "status": "ok", "detail": url})
+
+                elif raw_type in ("dom_input", "fill") and selector:
+                    js_expr = f"""
+                    (function() {{
+                        const sel = {json.dumps(selector)};
+                        const val = {json.dumps(str(value))};
+                        const el = document.querySelector(sel);
+                        if (!el) return {{ ok: false, error: 'Selector not found: ' + sel }};
+                        el.focus();
+                        el.value = val;
+                        el.dispatchEvent(new Event('input', {{ bubbles: true }}));
+                        el.dispatchEvent(new Event('change', {{ bubbles: true }}));
+                        return {{ ok: true }};
+                    }})()
+                    """
+                    fut = asyncio.run_coroutine_threadsafe(
+                        self._send_command("Runtime.evaluate", {"expression": js_expr, "returnByValue": True}),
+                        self._loop
+                    )
+                    fut.result(timeout=4.0)
+                    time.sleep(max(step_delay_sec * 0.6, 0.4))
+                    execution_log.append({"step": idx + 1, "type": "fill", "status": "ok", "detail": selector})
+
+                elif raw_type in ("dom_click", "click") and selector:
+                    js_expr = f"""
+                    (function() {{
+                        const sel = {json.dumps(selector)};
+                        let el = document.querySelector(sel);
+                        if (!el) return {{ ok: false, error: 'Selector not found: ' + sel }};
+                        el.scrollIntoView({{ block: 'center' }});
+                        el.click();
+                        return {{ ok: true }};
+                    }})()
+                    """
+                    fut = asyncio.run_coroutine_threadsafe(
+                        self._send_command("Runtime.evaluate", {"expression": js_expr, "returnByValue": True}),
+                        self._loop
+                    )
+                    fut.result(timeout=4.0)
+                    time.sleep(max(step_delay_sec, 0.9))
+                    execution_log.append({"step": idx + 1, "type": "click", "status": "ok", "detail": selector})
+
+                elif raw_type in ("wait_timeout", "sleep", "wait"):
+                    dur_ms = float(payload.get("duration_ms") or act.get("duration_ms") or 1000)
+                    wait_s = min(max(dur_ms / 1000.0, 0.2), 5.0)
+                    time.sleep(wait_s)
+                    execution_log.append({"step": idx + 1, "type": "wait", "status": "ok", "detail": f"{wait_s:.1f}s"})
+
+            except Exception as e:
+                execution_log.append({"step": idx + 1, "type": raw_type, "status": "warn", "detail": str(e)})
+
+        # Abschließende Wartezeit damit alle ausgelösten XHR/Fetch-Requests sauber abgeschlossen werden
+        time.sleep(1.5)
+        return execution_log
+
     def stop(self) -> Dict[str, Any]:
         """Beendet den CDP-Recorder und liefert alle gesammelten Daten."""
         self._is_running = False

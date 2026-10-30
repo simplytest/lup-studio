@@ -58,26 +58,46 @@ class BrowserService:
                     "bin_path": "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
                     "icon": "shield",
                     "supports_devtools_auto_open": True
+                },
+                {
+                    "id": "vivaldi",
+                    "name": "Vivaldi",
+                    "app_path": "/Applications/Vivaldi.app",
+                    "bin_path": "/Applications/Vivaldi.app/Contents/MacOS/Vivaldi",
+                    "icon": "compass",
+                    "supports_devtools_auto_open": True
+                },
+                {
+                    "id": "chromium",
+                    "name": "Chromium",
+                    "app_path": "/Applications/Chromium.app",
+                    "bin_path": "/Applications/Chromium.app/Contents/MacOS/Chromium",
+                    "icon": "chrome",
+                    "supports_devtools_auto_open": True
                 }
             ]
 
             for d in definitions:
                 installed = Path(d["app_path"]).exists()
+                is_chromium = d["id"] in {"chrome", "vivaldi", "brave", "edge", "chromium"}
                 browsers.append({
                     "id": d["id"],
                     "name": d["name"],
                     "installed": installed,
                     "path": d["bin_path"] if installed else None,
                     "icon": d["icon"],
-                    "supports_devtools_auto_open": d["supports_devtools_auto_open"]
+                    "supports_devtools_auto_open": d["supports_devtools_auto_open"],
+                    "is_chromium": is_chromium
                 })
 
         else:  # Linux / Standard
             candidates = [
                 ("chrome", "Google Chrome", ["google-chrome", "google-chrome-stable"], True),
+                ("vivaldi", "Vivaldi", ["vivaldi", "vivaldi-stable"], True),
+                ("brave", "Brave Browser", ["brave-browser", "brave"], True),
                 ("chromium", "Chromium", ["chromium", "chromium-browser"], True),
                 ("firefox", "Mozilla Firefox", ["firefox"], False),
-                ("edge", "Microsoft Edge", ["microsoft-edge"], True)
+                ("edge", "Microsoft Edge", ["microsoft-edge", "microsoft-edge-stable"], True)
             ]
             for bid, name, bins, auto_dev in candidates:
                 found_bin = None
@@ -92,7 +112,8 @@ class BrowserService:
                     "installed": found_bin is not None,
                     "path": found_bin,
                     "icon": "globe",
-                    "supports_devtools_auto_open": auto_dev
+                    "supports_devtools_auto_open": auto_dev,
+                    "is_chromium": bid in {"chrome", "vivaldi", "brave", "edge", "chromium"}
                 })
 
         return browsers

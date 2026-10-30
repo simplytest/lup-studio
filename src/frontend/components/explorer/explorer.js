@@ -55,7 +55,17 @@ export class Explorer {
       (newProj) => this.handleProjectCreated(newProj),
       (updatedProj) => this.handleProjectUpdated(updatedProj)
     );
-    this.newItemModal = new NewItemModal(() => this.reloadProjects());
+    this.newItemModal = new NewItemModal(async (createdItem, type) => {
+      await this.loadProjects();
+      if (createdItem) {
+        const isFlow = type === 'flow' || (createdItem.name || '').toLowerCase().endsWith('.flow.json') || (createdItem.name || '').toLowerCase().endsWith('.flow');
+        if (isFlow && window.openFlowStudio) {
+          window.openFlowStudio(this.activeProject, createdItem);
+        } else if (type === 'script') {
+          this.selectScript(createdItem.id);
+        }
+      }
+    });
     this.saveAsModal = new SaveAsModal((newScript) => this.handleSaveAsCompleted(newScript));
     this.recordModal = new RecordModal((newScript) => this.handleScriptCreated(newScript));
     this.harCatalogModal = new HarCatalogModal(async () => {
@@ -186,6 +196,7 @@ export class Explorer {
       hasProjects,
       isK6,
       hasActiveFolder: !!this.activeFolderId,
+      followInTree: this.isFollowInTreeEnabled ? this.isFollowInTreeEnabled() : true,
       projects: this.projects,
       activeProjectId: this.activeProject ? this.activeProject.id : null,
       selectedCount: this.selectedScriptIds.size,

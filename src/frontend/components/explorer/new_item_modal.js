@@ -11,20 +11,25 @@ export class NewItemModal {
 
   open(type = 'script', projectId, folderId = null, engineType = 'k6') {
     this.close();
-    this.type = type; // 'script' oder 'folder'
+    this.type = type; // 'script', 'folder' oder 'flow'
     this.projectId = projectId;
     this.folderId = folderId;
 
-    const isScript = type === 'script';
-    const title = isScript ? 'Neues Lasttest-Skript anlegen' : 'Neuen Ordner anlegen';
-    const defaultPlaceholder = isScript 
-      ? (engineType === 'jmeter' ? 'user_login.jmx' : 'user_login.js')
-      : 'z. B. api_scenarios';
+    const isFlow = type === 'flow';
+    const isScript = type === 'script' || isFlow;
+    const title = isFlow
+      ? 'Neuen Luprunner Flow (.flow.json) anlegen'
+      : (isScript ? 'Neues Lasttest-Skript anlegen' : 'Neuen Ordner anlegen');
+    const defaultPlaceholder = isFlow
+      ? 'user_journey.flow.json'
+      : (isScript 
+        ? (engineType === 'jmeter' ? 'user_login.jmx' : 'user_login.js')
+        : 'z. B. api_scenarios');
 
     const modal = document.createElement('div');
     modal.id = 'modal-new-item';
     modal.className = 'fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4';
-    modal.innerHTML = renderNewItemModalTemplate({ isScript, title, defaultPlaceholder });
+    modal.innerHTML = renderNewItemModalTemplate({ isScript, isFlow, title, defaultPlaceholder });
 
     document.body.appendChild(modal);
     if (window.lucide) window.lucide.createIcons();
@@ -55,11 +60,40 @@ export class NewItemModal {
 
     try {
       let endpoint = `/api/v1/projects/${this.projectId}/scripts`;
-      let payload = { name, folder_id: this.folderId, content: '// luprunner script\n' };
+      let finalName = name;
+      let payload = { name: finalName, folder_id: this.folderId, content: '// luprunner script\n' };
 
       if (this.type === 'folder') {
         endpoint = `/api/v1/projects/${this.projectId}/folders`;
-        payload = { name, parent_id: this.folderId };
+        payload = { name: finalName, parent_id: this.folderId };
+      } else if (this.type === 'flow' || finalName.toLowerCase().endsWith('.flow.json') || finalName.toLowerCase().endsWith('.flow')) {
+        if (!finalName.toLowerCase().endsWith('.flow.json') && !finalName.toLowerCase().endsWith('.flow')) {
+          finalName += '.flow.json';
+        }
+        const defaultFlow = {
+          version: '1.0',
+          meta: {
+            name: finalName.replace(/\.flow(\.json)?$/i, ''),
+            description: 'Visueller Lasttest-Flow',
+            created: new Date().toISOString()
+          },
+          config: {
+            baseUrl: 'https://example.com',
+            iterations: 1,
+            vus: 1,
+            duration: '10s'
+          },
+          sections: {
+            init: [],
+            action: [],
+            finish: []
+          }
+        };
+        payload = {
+          name: finalName,
+          folder_id: this.folderId,
+          content: JSON.stringify(defaultFlow, null, 2)
+        };
       }
 
       const res = await fetch(endpoint, {

@@ -39,7 +39,20 @@ export class RecorderModal {
     }
 
     const installed = this.browsers.filter(b => b.installed);
-    this.selectedBrowserId = installed.length > 0 ? installed[0].id : 'chrome';
+    let pref = 'auto';
+    try {
+      const raw = localStorage.getItem('luprunner_settings');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed.preferredBrowserId) pref = parsed.preferredBrowserId;
+      }
+    } catch (_) {}
+
+    if (pref && pref !== 'auto' && installed.some(b => b.id === pref)) {
+      this.selectedBrowserId = pref;
+    } else {
+      this.selectedBrowserId = installed.length > 0 ? installed[0].id : 'chrome';
+    }
 
     const modal = document.createElement('div');
     modal.id = 'modal-lup-recorder';

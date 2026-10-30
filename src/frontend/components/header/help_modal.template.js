@@ -49,9 +49,28 @@ export function renderHelpModalTemplate() {
 
         <!-- SCHNELLSTART INFOS -->
         <div class="text-[11px] tone-neutral-fg space-y-1">
-          <span class="tone-neutral-fg block font-semibold uppercase text-[10px] tracking-wider">Schnellstart</span>
-          <p>• <strong>HAR Studio:</strong> Klicke auf ein Skript oder erstelle eine Browser-Aufzeichnung zur automatischen k6-Generierung.</p>
-          <p>• <strong>1-VU Output:</strong> Das Terminal-Panel unten streamt Live-HTTP-Aufrufe und Antwortzeiten direkt auf deiner Festplatte.</p>
+          <span class="tone-neutral-fg block font-semibold uppercase text-[10px] tracking-wider">Schnellstart &amp; Workflows</span>
+          <p>• <strong>Recording-to-Flow Wizard (6 Stufen):</strong> Über das <code>+</code> Menü im Projekt-Explorer starten Sie den geführten Dual-HAR &amp; Event-Driven Korrelations-Wizard.</p>
+          <p>• <strong>HAR &amp; Flow Studio:</strong> Klicken Sie auf eine HAR- oder Flow-Datei zur visuellen Filterung, Korrelation und k6/JMeter-Generierung.</p>
+          <p>• <strong>Chromium Browser:</strong> Unterstützt automatisch Google Chrome, Vivaldi, Brave, Microsoft Edge und Chromium.</p>
+        </div>
+
+        <!-- OLLAMA KI HILFE -->
+        <div class="p-2.5 rounded border border-[var(--border-color)] bg-[var(--bg-subtle)] text-[11px] space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-purple-400 flex items-center gap-1.5">
+              <i data-lucide="bot" class="w-3.5 h-3.5"></i>
+              <span>Lokale KI (Ollama) Einrichtung &amp; Hilfe</span>
+            </span>
+            <span class="badge badge-slate text-[9px] font-mono">Port 11434</span>
+          </div>
+          <p class="text-[var(--text-muted)]">
+            Für lokale KI-Autokorrelation im Flow Studio &amp; 1-VU Fehlerdiagnose (100% offline):
+          </p>
+          <pre class="p-1.5 rounded bg-[var(--bg-darkest)] font-mono text-[10px] text-purple-300 select-all">ollama pull qwen2.5-coder:7b &amp;&amp; ollama serve</pre>
+          <p class="text-[10px] text-[var(--text-muted)]">
+            Ausführliche Dokumentation &amp; Verbindungstest unter: <strong>Einstellungen (⚙️) → KI &amp; Automation → KI &amp; LLM (Ollama)</strong>.
+          </p>
         </div>
       </div>
 

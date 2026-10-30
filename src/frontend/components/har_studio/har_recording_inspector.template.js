@@ -51,12 +51,14 @@ export function renderRecordingInspectorTemplate({
         </div>
 
         <div class="flex items-center space-x-2 shrink-0">
-        <div class="flex items-center space-x-2 shrink-0">
+          <button id="btn-inspector-open-wizard" class="btn btn-secondary btn-sm flex items-center gap-1.5 border tone-accent-bd tone-accent-fg hover-tone-accent-bg font-semibold" title="Im 6-Stufen Recording-to-Flow Wizard öffnen (Bereinigung, Event-Replay, Dual-HAR Korrelation, Flow & Skript-Export)">
+            <i data-lucide="wand-2" class="w-3.5 h-3.5"></i>
+            <span>6-Stufen Flow-Wizard</span>
+          </button>
           <button id="btn-create-script" class="btn btn-primary btn-sm flex items-center gap-1.5 shadow font-semibold" title="Lasttest-Skript aus HAR erstellen">
             <i data-lucide="file-code" class="w-4 h-4"></i>
             <span>Skript erstellen</span>
           </button>
-        </div>
         </div>
       </div>
       ${hasManualEdits ? `
