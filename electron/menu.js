@@ -82,6 +82,7 @@ function installApplicationMenu({ app, getWindow, cfg }) {
         // Import
         { label: 'Skript importieren…', click: () => send('import-script') },
         { label: 'HAR importieren…', click: () => send('import-har') },
+        { label: 'Externe Datei öffnen…', click: () => send('open-external-file') },
         { type: 'separator' },
         // Speichern
         { label: 'Speichern', accelerator: 'CmdOrCtrl+S', click: () => send('save') },

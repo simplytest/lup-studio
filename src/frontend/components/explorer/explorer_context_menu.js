@@ -1,8 +1,196 @@
 /** Explorer-Mixin: Kontextmenüs für Skripte, Ordner und Baum-Hintergrund. */
 export const explorerContextMenuMixin = {
+  openSharedObjectMenu(event, target) {
+    const project = this.activeProject;
+    const isProjectActive = Boolean(project) && !this.showingTrash;
+    const name = (target.script?.name || target.folder?.name || '').toLowerCase();
+    const fileType = (target.script?.script_options_json?.file_type || '').toLowerCase();
+    const isFlow = name.endsWith('.flow.json') || name.endsWith('.flow')
+      || fileType === 'flow' || target.area === 'flows';
+    const isRequest = name.endsWith('.requests.json')
+      || fileType === 'request_collection' || target.area === 'requests';
+    const isHar = name.endsWith('.har') || fileType === 'har';
+    const isFile = target.kind === 'script';
+    const isPhysicalFolder = target.kind === 'folder';
+    const isVirtualFolder = target.kind === 'section';
+    const virtualAreas = ['flows', 'requests', 'assets'];
+    const targetArea = virtualAreas.includes(target.folderId) ? target.folderId : null;
+    const folderId = isPhysicalFolder
+      ? target.folder.id
+      : (isFile ? target.script.folder_id : (targetArea ? null : target.folderId ?? null));
+    const area = target.area || targetArea || 'scripts';
+    const canCreateScript = isProjectActive && area === 'scripts' && !isHar;
+    const canCreateFlow = isProjectActive && area === 'flows';
+    const canCreateRequest = isProjectActive && area === 'requests';
+    const canCreateFolder = isProjectActive && !isHar;
+    const recordingsFolderId = (project?.folders || [])
+      .find(folder => (folder.name || '').toLowerCase() === 'recordings')?.id || null;
+    const disabledUnless = (condition) => !condition;
+
+    this.contextMenu.open(event.clientX, event.clientY, [
+      { section: 'Datei' },
+      {
+        label: 'Öffnen',
+        icon: 'file-text',
+        disabled: disabledUnless(isFile),
+        action: () => this.openScript(target.script.id)
+      },
+      {
+        label: 'Im Flow Studio öffnen',
+        icon: 'workflow',
+        disabled: disabledUnless(isFile && isFlow),
+        action: () => window.openFlowStudio?.(project, target.script)
+      },
+      {
+        label: 'Im HAR Studio öffnen',
+        icon: 'sliders',
+        disabled: disabledUnless(isFile && (isHar || target.script.script_options_json?.har_recipe)),
+        action: () => this.openHarStudioForScript(target.script)
+      },
+      {
+        label: 'Speichern',
+        icon: 'save',
+        shortcut: 'Cmd+S',
+        disabled: disabledUnless(isFile && isProjectActive),
+        action: () => {
+          this.openScript(target.script.id);
+          this.onSaveRequest?.();
+        }
+      },
+      {
+        label: 'Speichern unter…',
+        icon: 'copy',
+        shortcut: 'Cmd+Shift+S',
+        disabled: disabledUnless(isFile && isProjectActive),
+        action: () => this.onSaveAsRequest
+          ? this.onSaveAsRequest(target.script)
+          : this.promptSaveAs(target.script)
+      },
+      {
+        label: 'Datei exportieren…',
+        icon: 'download',
+        disabled: disabledUnless(isFile && isProjectActive),
+        action: () => this.exportWorkspaceFile(target.script)
+      },
+      { separator: true },
+      { section: 'Workspace' },
+      {
+        label: 'Neues Skript…',
+        icon: 'file-plus',
+        disabled: disabledUnless(canCreateScript),
+        action: () => this.newItemModal.open('script', project.id, folderId, project.engine_type)
+      },
+      {
+        label: 'Neuer Flow…',
+        icon: 'workflow',
+        disabled: disabledUnless(canCreateFlow),
+        action: () => this.newItemModal.open('flow', project.id, folderId)
+      },
+      {
+        label: 'Neue Request-Sammlung…',
+        icon: 'send',
+        disabled: disabledUnless(canCreateRequest),
+        action: () => this.newItemModal.open('requests', project.id, folderId)
+      },
+      {
+        label: 'Neuer Ordner…',
+        icon: 'folder-plus',
+        disabled: disabledUnless(canCreateFolder && !isFile),
+        action: () => this.newItemModal.open('folder', project.id, folderId)
+      },
+      {
+        label: 'Skript importieren…',
+        icon: 'upload',
+        disabled: disabledUnless(canCreateScript && !isFile),
+        action: () => this.triggerWorkspaceImport('script', folderId)
+      },
+      {
+        label: 'HAR importieren…',
+        icon: 'file-up',
+        disabled: disabledUnless(isProjectActive && area === 'assets' && !isFile),
+        action: () => this.triggerWorkspaceImport('har', recordingsFolderId || folderId)
+      },
+      {
+        label: 'Browser-Aufzeichnung starten…',
+        icon: 'video',
+        disabled: disabledUnless(isProjectActive && area === 'assets' && !isFile),
+        action: () => this.startBrowserRecording(recordingsFolderId || folderId)
+      },
+      ...(isVirtualFolder || target.kind === 'workspace' ? [{
+        label: 'Workspace aktualisieren',
+        icon: 'refresh-cw',
+        disabled: !isProjectActive,
+        action: () => this.reloadProjects()
+      }] : []),
+      { separator: true },
+      { section: 'Dateiaktionen' },
+      {
+        label: 'In Ordner verschieben…',
+        icon: 'folder-symlink',
+        disabled: disabledUnless(isFile && isProjectActive),
+        action: () => this.promptMoveScript(target.script)
+      },
+      {
+        label: 'Umbenennen…',
+        icon: 'edit-2',
+        disabled: disabledUnless((isFile || isPhysicalFolder) && isProjectActive),
+        action: () => isFile ? this.renameScript(target.script) : this.renameFolder(target.folder)
+      },
+      {
+        label: 'Duplizieren',
+        icon: 'copy',
+        disabled: disabledUnless(isFile && isProjectActive),
+        action: () => this.duplicateScript(target.script)
+      },
+      {
+        label: 'Eigenschaften anzeigen / bearbeiten',
+        icon: 'sliders-horizontal',
+        disabled: disabledUnless(isFile && isProjectActive),
+        action: () => this.showScriptProperties(target.script.id)
+      },
+      {
+        label: 'Im Datei-Manager anzeigen',
+        icon: 'folder-open',
+        disabled: disabledUnless(isFile || isPhysicalFolder),
+        action: () => isFile
+          ? this.revealInExplorer({ scriptId: target.script.id })
+          : this.revealInExplorer({ folderId: target.folder.id })
+      },
+      { separator: true },
+      {
+        label: isPhysicalFolder ? 'Ordner löschen' : 'Datei löschen',
+        icon: 'trash-2',
+        danger: true,
+        disabled: disabledUnless((isFile || isPhysicalFolder) && isProjectActive),
+        action: () => isFile ? this.deleteScript(target.script) : this.deleteFolder(target.folder)
+      }
+    ]);
+  },
+
   bindContextMenus() {
+    this.container.querySelectorAll('.workspace-trash-node').forEach(node => {
+      node.addEventListener('contextmenu', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        const projectId = node.getAttribute('data-workspace-trash-id');
+        this.contextMenu.open(event.clientX, event.clientY, [
+          {
+            label: 'Workspace wiederherstellen',
+            icon: 'rotate-ccw',
+            action: () => this.restoreDeletedWorkspace(projectId)
+          },
+          {
+            label: 'Workspace endgültig löschen…',
+            icon: 'trash-2',
+            danger: true,
+            action: () => this.purgeDeletedWorkspace(projectId)
+          }
+        ]);
+      });
+    });
+
     // 0. Kontextmenü auf Papierkorb-Einträgen (Wiederherstellen / Endgültig löschen)
-    this.container.querySelectorAll('.trash-node').forEach(node => {
+    this.container.querySelectorAll('.trash-node:not(.workspace-trash-node)').forEach(node => {
       node.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -34,6 +222,18 @@ export const explorerContextMenuMixin = {
         const scriptId = node.getAttribute('data-script-id');
         const script = this.activeProject?.scripts?.find(s => s.id === scriptId);
         if (!script) return;
+        const name = (script.name || '').toLowerCase();
+        const fileType = (script.script_options_json?.file_type || '').toLowerCase();
+        const area = name.endsWith('.flow.json') || name.endsWith('.flow') || fileType === 'flow'
+          ? 'flows'
+          : (name.endsWith('.requests.json') || fileType === 'request_collection' ? 'requests' : (
+            name.endsWith('.har') || fileType === 'har' || (this.activeProject?.folders || [])
+              .some(folder => folder.id === script.folder_id && ['recordings', 'recipes', 'testdata', 'testdata_local', 'runs', 'runs_local'].includes((folder.name || '').toLowerCase()))
+              ? 'assets'
+              : 'scripts'
+          ));
+        this.openSharedObjectMenu(e, { kind: 'script', script, area });
+        return;
 
         const isHar = (script.name || '').toLowerCase().endsWith('.har');
         const isFlow = (script.name || '').toLowerCase().endsWith('.flow.json') || (script.name || '').toLowerCase().endsWith('.flow');
@@ -300,6 +500,75 @@ export const explorerContextMenuMixin = {
         e.stopPropagation();
         const folderId = header.getAttribute('data-folder-id');
         const isK6 = this.activeProject?.engine_type === 'k6';
+        const virtualAreas = ['flows', 'requests', 'assets'];
+        if (virtualAreas.includes(folderId)) {
+          this.openSharedObjectMenu(e, { kind: 'section', area: folderId, folderId: null });
+          return;
+        }
+        if (folderId === 'root') {
+          this.openSharedObjectMenu(e, { kind: 'section', area: 'scripts', folderId: null });
+          return;
+        }
+        const sharedFolder = this.activeProject?.folders?.find(folder => folder.id === folderId);
+        if (sharedFolder) {
+          const folderName = (sharedFolder.name || '').toLowerCase();
+          const area = ['recordings', 'recipes', 'testdata', 'testdata_local', 'runs', 'runs_local']
+            .includes(folderName) ? 'assets' : 'scripts';
+          this.openSharedObjectMenu(e, { kind: 'folder', area, folder: sharedFolder });
+          return;
+        }
+
+        if (['flows', 'requests', 'assets'].includes(folderId)) {
+          const recordingsFolderId = (this.activeProject?.folders || [])
+            .find(folder => (folder.name || '').toLowerCase() === 'recordings')?.id || null;
+          const isFlows = folderId === 'flows';
+          const isRequests = folderId === 'requests';
+          const isAssets = folderId === 'assets';
+          this.contextMenu.open(e.clientX, e.clientY, [
+            {
+              label: 'Neues Skript',
+              icon: 'file-plus',
+              disabled: !isAssets && (isFlows || isRequests),
+              action: () => this.newItemModal.open('script', this.activeProject.id, null, this.activeProject.engine_type)
+            },
+            {
+              label: 'Neuer Flow',
+              icon: 'workflow',
+              disabled: !isFlows,
+              action: () => this.newItemModal.open('flow', this.activeProject.id, null)
+            },
+            {
+              label: 'Neue Request-Sammlung',
+              icon: 'send',
+              disabled: !isRequests,
+              action: () => this.newItemModal.open('requests', this.activeProject.id, null)
+            },
+            {
+              label: 'Neuer Ordner',
+              icon: 'folder-plus',
+              action: () => this.newItemModal.open('folder', this.activeProject.id, null)
+            },
+            {
+              label: isK6 ? 'Skript importieren' : 'JMeter-Skript importieren',
+              icon: 'upload',
+              disabled: !isAssets && (isFlows || isRequests),
+              action: () => this.triggerWorkspaceImport('script', null)
+            },
+            {
+              label: 'HAR importieren',
+              icon: 'file-up',
+              disabled: !isAssets,
+              action: () => this.triggerWorkspaceImport('har', recordingsFolderId)
+            },
+            {
+              label: 'Browser-Aufzeichnung starten',
+              icon: 'video',
+              disabled: !isAssets,
+              action: () => this.startBrowserRecording(recordingsFolderId)
+            }
+          ]);
+          return;
+        }
 
         // 2a. Root-Ordner 'Skripte' (kann nicht umbenannt oder gelöscht werden)
         if (folderId === 'root') {
@@ -507,6 +776,21 @@ export const explorerContextMenuMixin = {
 
         // Im Papierkorb keinen Anlage-Kontext anbieten
         if (this.showingTrash) return;
+
+        const selectedFolder = (this.activeProject?.folders || [])
+          .find(folder => folder.id === this.activeFolderId);
+        const folderName = (selectedFolder?.name || '').toLowerCase();
+        const area = this.activeFolderId === 'flows' || this.activeFolderId === 'requests' || this.activeFolderId === 'assets'
+          ? this.activeFolderId
+          : (['recordings', 'recipes', 'testdata', 'testdata_local', 'runs', 'runs_local'].includes(folderName)
+            ? 'assets'
+            : 'scripts');
+        this.openSharedObjectMenu(e, {
+          kind: 'workspace',
+          area,
+          folderId: selectedFolder?.id || null
+        });
+        return;
 
         this.contextMenu.open(e.clientX, e.clientY, [
           {

@@ -335,6 +335,8 @@ export const explorerScriptOpsMixin = {
   selectScript(scriptId) {
     this.activeScriptId = scriptId;
     this.activeCompanionFile = null;
+    this.selectedScriptIds.clear();
+    this.selectionAnchorId = scriptId;
     this.render();
 
     if (this.isFollowInTreeEnabled() && window.app?.tabBar) {
@@ -356,13 +358,17 @@ export const explorerScriptOpsMixin = {
   openScript(scriptId, forceCodeEditor = false) {
     this.activeScriptId = scriptId;
     this.activeCompanionFile = null;
+    this.selectedScriptIds.clear();
+    this.selectionAnchorId = scriptId;
     if (this.activeProject && this.activeProject.scripts) {
       const script = this.activeProject.scripts.find(s => s.id === scriptId);
       if (!script) return;
 
-      const isHar = (script.name || '').toLowerCase().endsWith('.har');
-      const isFlow = (script.name || '').toLowerCase().endsWith('.flow.json') || (script.name || '').toLowerCase().endsWith('.flow');
-      const isRequests = (script.name || '').toLowerCase().endsWith('.requests.json');
+      const name = (script.name || '').toLowerCase();
+      const fileType = (script.script_options_json?.file_type || '').toLowerCase();
+      const isHar = name.endsWith('.har') || fileType === 'har';
+      const isFlow = name.endsWith('.flow.json') || name.endsWith('.flow') || fileType === 'flow';
+      const isRequests = name.endsWith('.requests.json') || fileType === 'request_collection';
 
       if (!forceCodeEditor) {
         if (isFlow && window.openFlowStudio) {

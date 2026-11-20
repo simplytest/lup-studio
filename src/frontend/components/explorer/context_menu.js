@@ -2,7 +2,7 @@
  * Kontextmenü Komponente für VS-Code-Style Rechtsklick
  */
 
-import { renderContextMenuItemsTemplate } from './context_menu.template.js';
+import { renderContextMenuItemsTemplate } from './context_menu.template.js?v=20261120c';
 
 export class ContextMenu {
   constructor() {
@@ -18,21 +18,20 @@ export class ContextMenu {
 
     const menu = document.createElement('div');
     menu.id = 'explorer-context-menu';
-    menu.className = 'context-menu panel';
-
-    // Position anpassen, damit Menü nicht aus dem Viewport ragt
-    const maxX = window.innerWidth - 210;
-    const maxY = window.innerHeight - 260;
-    const finalX = Math.max(10, Math.min(x, maxX));
-    const finalY = Math.max(10, Math.min(y, maxY));
-
-    menu.style.left = `${finalX}px`;
-    menu.style.top = `${finalY}px`;
+    menu.className = 'context-menu';
 
     menu.innerHTML = renderContextMenuItemsTemplate(items);
 
     document.body.appendChild(menu);
     this.menuEl = menu;
+
+    // Measure after attaching to the viewport portal so narrow sidebars cannot clip it.
+    const bounds = menu.getBoundingClientRect();
+    const padding = 8;
+    const finalX = Math.max(padding, Math.min(x, window.innerWidth - bounds.width - padding));
+    const finalY = Math.max(padding, Math.min(y, window.innerHeight - bounds.height - padding));
+    menu.style.left = `${finalX}px`;
+    menu.style.top = `${finalY}px`;
 
     if (window.lucide) window.lucide.createIcons();
 
@@ -40,6 +39,7 @@ export class ContextMenu {
     menu.querySelectorAll('.context-menu-item').forEach(btn => {
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
+        if (btn.disabled) return;
         const idx = parseInt(btn.getAttribute('data-idx'), 10);
         const item = items[idx];
         this.close();

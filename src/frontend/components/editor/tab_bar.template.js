@@ -14,6 +14,10 @@ export function renderTabBarTemplate({
   const hasActiveTab = !!activeTab;
   const isRecorderTab = activeTab?.type === 'recorder';
   const isSettingsTab = activeTab?.type === 'settings';
+  const canRunActiveTab = hasActiveTab
+    && !isRecorderTab
+    && !isSettingsTab
+    && !activeTab?.isExternalFile;
 
   const tabsHtml = tabs.map(tab => {
     const isSettings = tab.type === 'settings';
@@ -22,6 +26,7 @@ export function renderTabBarTemplate({
     const isFile = tab.type === 'file';
     const isDiff = tab.type === 'diff';
     const isManifest = tab.type === 'manifest';
+    const isExternalFile = tab.isExternalFile;
     const safeName = escapeHtml(tab.name || '');
     const safeTitle = isSettings
       ? 'Globale Einstellungen & Benutzerverwaltung'
@@ -33,6 +38,8 @@ export function renderTabBarTemplate({
             ? `${safeName} (Git Versionsvergleich)`
             : isManifest
               ? `${safeName} (Workspace-Manifest, zentraler Index)`
+              : isExternalFile
+                ? `${safeName} (extern geöffnet, nicht im Workspace)`
               : isFile 
                 ? `${safeName} (Testrun-Datei, schreibgeschützt)` 
                 : safeName;
@@ -49,7 +56,7 @@ export function renderTabBarTemplate({
           ? 'workflow'
           : (tab.type === 'har_studio'
             ? 'sliders'
-            : (isRecorder ? 'video' : isDiff ? 'git-compare' : isManifest ? 'file-json' : isFile ? 'file-text' : (isJmx ? 'feather' : isEventDriven ? 'activity' : isBrowser ? 'globe' : 'zap'))));
+              : (isRecorder ? 'video' : isDiff ? 'git-compare' : isManifest ? 'file-json' : isExternalFile ? 'external-link' : isFile ? 'file-text' : (isJmx ? 'feather' : isEventDriven ? 'activity' : isBrowser ? 'globe' : 'zap'))));
     const iconClass = isSettings
       ? (tab.active ? 'tone-info-fg font-bold' : 'tone-info-fg')
       : isWizard
@@ -62,6 +69,8 @@ export function renderTabBarTemplate({
             ? 'tone-warning-fg'
             : isManifest
               ? (tab.active ? 'tone-info-fg font-bold' : 'tone-info-fg')
+            : isExternalFile
+              ? (tab.active ? 'tone-neutral-fg-strong font-bold' : 'tone-neutral-fg')
             : isFile
               ? (tab.active ? 'tone-success-fg' : 'tone-neutral-fg')
               : isJmx
@@ -120,19 +129,19 @@ export function renderTabBarTemplate({
           <div class="h-3.5 w-px bg-[#27272a] mx-0.5"></div>
 
           <!-- RUN (GRÜN) -->
-          <button id="btn-debug-run" class="btn btn-icon btn-debug-run ${hasActiveTab && !isRecorderTab && !isSettingsTab ? '' : 'opacity-30 pointer-events-none'}" title="Ausführen / 1-VU Probelauf (F5)">
+          <button id="btn-debug-run" class="btn btn-icon btn-debug-run ${canRunActiveTab ? '' : 'is-disabled'}" ${canRunActiveTab ? '' : 'disabled'} title="Ausführen / 1-VU Probelauf (F5)">
             <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
           </button>
           <!-- PAUSE (GELB / AMBER) -->
-          <button id="btn-debug-pause" class="btn btn-icon btn-debug-pause ${hasActiveTab && !isRecorderTab && !isSettingsTab ? '' : 'opacity-30 pointer-events-none'}" title="Pausieren (F6)">
+          <button id="btn-debug-pause" class="btn btn-icon btn-debug-pause ${canRunActiveTab ? '' : 'is-disabled'}" ${canRunActiveTab ? '' : 'disabled'} title="Pausieren (F6)">
             <i data-lucide="pause" class="w-3.5 h-3.5 fill-current"></i>
           </button>
           <!-- STEP OVER (BLAU / SKY) -->
-          <button id="btn-debug-step" class="btn btn-icon btn-debug-step ${hasActiveTab && !isRecorderTab && !isSettingsTab ? '' : 'opacity-30 pointer-events-none'}" title="Einzelschritt (Step Over / F10)">
+          <button id="btn-debug-step" class="btn btn-icon btn-debug-step ${canRunActiveTab ? '' : 'is-disabled'}" ${canRunActiveTab ? '' : 'disabled'} title="Einzelschritt (Step Over / F10)">
             <i data-lucide="step-forward" class="w-3.5 h-3.5"></i>
           </button>
           <!-- STOP (ROT) -->
-          <button id="btn-debug-stop" class="btn btn-icon btn-debug-stop ${hasActiveTab && !isRecorderTab && !isSettingsTab ? '' : 'opacity-30 pointer-events-none'}" title="Stoppen / Abbrechen (Shift+F5)">
+          <button id="btn-debug-stop" class="btn btn-icon btn-debug-stop ${canRunActiveTab ? '' : 'is-disabled'}" ${canRunActiveTab ? '' : 'disabled'} title="Stoppen / Abbrechen (Shift+F5)">
             <i data-lucide="square" class="w-3.5 h-3.5 fill-current"></i>
           </button>
         </div>

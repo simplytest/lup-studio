@@ -17,6 +17,8 @@ from src.backend.models.project_dto import (
     ProjectCreateRequest,
     ProjectUpdateRequest,
     ProjectResponse,
+    ProjectTrashEntryResponse,
+    ProjectTrashPurgeResponse,
     FolderCreateRequest,
     FolderUpdateRequest,
     FolderResponse,
@@ -32,6 +34,7 @@ import json
 import os
 import shutil
 import subprocess
+import zipfile
 from pathlib import Path
 from sqlalchemy import func
 from src.backend.db.models import ProjectScript
@@ -39,6 +42,7 @@ from src.backend.services.git_workspace_service import GitWorkspaceService
 from src.backend.services.har_service import HarConverterService, ENTRIES_DIR_SUFFIX, compact_recipe_entry_map
 from src.backend.services.recorder_service import RecorderService
 from src.backend.services.jmeter_service import JMeterService
+from src.backend.services.workspace_trash_service import WorkspaceTrashService
 from src.backend.api.har_router import _find_har_text_for_script
 
 router = APIRouter(prefix="/api/v1/projects", tags=["Projects"])
@@ -188,6 +192,107 @@ def list_projects(
     # Keine blockierende Git-Synchronisation bei reinem GET-Listing
     return [enrich_project_with_companions(p, strip_heavy_content=True) for p in projects]
 
+def _workspace_archive_path(owner_id: uuid.UUID, project_id: uuid.UUID) -> Path:
+    return Path.home() / ".luprunner" / "trash" / "workspaces" / str(owner_id) / f"{project_id}.zip"
+
+
+@router.get("/workspace-trash", response_model=List[ProjectTrashEntryResponse])
+def list_deleted_workspaces(
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    return ProjectRepository(db).list_deleted_by_owner(current_user.id)
+
+
+@router.post("/{project_id}/restore", response_model=ProjectResponse)
+def restore_deleted_workspace(
+    project_id: uuid.UUID,
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    repo = ProjectRepository(db)
+    project = repo.get_deleted_by_id(project_id, current_user.id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workspace im Papierkorb nicht gefunden.")
+
+    archive_path = project.trash_archive_path or ""
+    try:
+        restored_path = WorkspaceTrashService.restore_workspace(
+            archive_path,
+            project.deleted_workspace_path or ""
+        )
+        repo.restore_deleted(project, str(restored_path))
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except FileExistsError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except (ValueError, OSError, zipfile.BadZipFile) as exc:
+        shutil.rmtree(project.deleted_workspace_path or "", ignore_errors=True)
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    WorkspaceTrashService.purge_archive(archive_path)
+    project = repo.get_by_id(project_id, current_user.id)
+    return enrich_project_with_companions(project)
+
+
+@router.delete("/workspace-trash/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
+def purge_deleted_workspace(
+    project_id: uuid.UUID,
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    repo = ProjectRepository(db)
+    project = repo.get_deleted_by_id(project_id, current_user.id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Workspace im Papierkorb nicht gefunden.")
+
+    archive = Path(project.trash_archive_path).expanduser() if project.trash_archive_path else None
+    staged_archive = archive.with_name(f".{archive.name}.{uuid.uuid4().hex}.purge") if archive else None
+    try:
+        if archive and archive.exists():
+            os.replace(archive, staged_archive)
+        if not repo.delete(project_id, current_user.id):
+            raise FileNotFoundError("Workspace im Papierkorb nicht gefunden.")
+    except Exception as exc:
+        db.rollback()
+        if staged_archive and staged_archive.exists():
+            os.replace(staged_archive, archive)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Workspace konnte nicht endgültig gelöscht werden.") from exc
+    if staged_archive:
+        staged_archive.unlink(missing_ok=True)
+    return None
+
+
+@router.delete("/workspace-trash", response_model=ProjectTrashPurgeResponse)
+def purge_all_deleted_workspaces(
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    projects = ProjectRepository(db).list_deleted_by_owner(current_user.id)
+    staged_archives = []
+    try:
+        for project in projects:
+            if not project.trash_archive_path:
+                continue
+            archive = Path(project.trash_archive_path).expanduser()
+            if archive.exists():
+                staged = archive.with_name(f".{archive.name}.{uuid.uuid4().hex}.purge")
+                os.replace(archive, staged)
+                staged_archives.append((staged, archive))
+        for project in projects:
+            db.delete(project)
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        for staged, archive in staged_archives:
+            if staged.exists():
+                os.replace(staged, archive)
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Papierkorb konnte nicht geleert werden.") from exc
+
+    for staged, _archive in staged_archives:
+        staged.unlink(missing_ok=True)
+    return ProjectTrashPurgeResponse(deleted_count=len(projects))
 
 
 @router.post("", response_model=ProjectResponse, status_code=status.HTTP_201_CREATED)
@@ -318,13 +423,29 @@ def delete_project(
     if not project:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
 
-    local_path = project.config_json.get("local_disk_path") if project.config_json else None
-    if local_path:
-        GitWorkspaceService.delete_project_workspace(local_path)
-
-    deleted = repo.delete(project_id, current_user.id)
-    if not deleted:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
+    local_path = (project.config_json or {}).get("local_disk_path")
+    if not local_path:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Workspace-Pfad fehlt; das Projekt kann nicht archiviert werden.")
+    archive_path = _workspace_archive_path(current_user.id, project.id)
+    source = Path(local_path).expanduser().resolve()
+    staged_workspace = source.with_name(f".{source.name}.trash-pending-{uuid.uuid4().hex}")
+    try:
+        WorkspaceTrashService.archive_workspace(str(source), str(archive_path))
+        os.replace(source, staged_workspace)
+        repo.mark_deleted(project, str(source), str(archive_path))
+    except FileNotFoundError as exc:
+        if staged_workspace.exists() and not source.exists():
+            os.replace(staged_workspace, source)
+        WorkspaceTrashService.purge_archive(str(archive_path))
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except Exception as exc:
+        if staged_workspace.exists() and not source.exists():
+            os.replace(staged_workspace, source)
+        WorkspaceTrashService.purge_archive(str(archive_path))
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Workspace konnte nicht in den Papierkorb verschoben werden.") from exc
+    shutil.rmtree(staged_workspace, ignore_errors=True)
     return None
 
 # ==========================================
@@ -1875,7 +1996,10 @@ def search_project(
                 ))
 
         # Lokale Workspace-Dateien auf Festplatte
-        project = db.query(Project).filter(Project.id == project_id).first()
+        project = db.query(Project).filter(
+            Project.id == project_id,
+            Project.deleted_at.is_(None)
+        ).first()
         local_path = (project.config_json or {}).get("local_path") if project else None
         if local_path and total_matches_count < req.max_results:
             disk_path = Path(local_path).resolve()
@@ -1938,7 +2062,10 @@ def search_project(
                 except Exception as e:
                     logger.warning(f"Fehler bei Festplatten-Suche: {e}")
     else:
-        project = db.query(Project).filter(Project.id == project_id).first()
+        project = db.query(Project).filter(
+            Project.id == project_id,
+            Project.deleted_at.is_(None)
+        ).first()
 
     # --------------------------------------------------------------------------
     # BEREICH 2: TESTDATEN (DataPools, Tabellenspalten, Redis-Keys, SQL Queries)

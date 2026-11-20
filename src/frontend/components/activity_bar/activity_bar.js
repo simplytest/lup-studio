@@ -20,7 +20,6 @@ export class ActivityBar {
     this.items = [
       { id: 'explorer', icon: 'folder', group: 'work', title: 'Projekt-Explorer (Flows, Skripte, Rezepte, Recordings)' },
       { id: 'search', icon: 'search', group: 'work', title: 'Projektweite Suche' },
-      { id: 'flow', icon: 'workflow', group: 'work', title: 'Flow Studio (Visueller Lasttest-Flows Editor)' },
       { id: 'stands', icon: 'layers', group: 'work', title: 'Stände & Team-Stand (Teststände, Arbeitskopie)' },
       { id: 'backlog', icon: 'check-square', group: 'work', title: 'Backlog & Anforderungen (Projekt)' },
       { id: 'calendar', icon: 'calendar', group: 'test', title: 'Ressourcen- & Reservierungskalender (SUT, Agenten, Tester)' },

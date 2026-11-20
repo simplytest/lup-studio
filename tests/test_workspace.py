@@ -12,10 +12,12 @@ damit die Services ohne Mocking gegen das Dateisystem laufen.
 import json
 import subprocess
 import uuid
+import zipfile
 from pathlib import Path
 
 from pytest_bdd import given, when, then, scenarios, parsers
 
+from src.backend.api import project_router
 from src.backend.db.models import Project
 from src.backend.services.portable_sync_service import PortableSyncService
 from src.backend.services.workspace_manifest_service import (
@@ -75,6 +77,16 @@ def _make_project(db, owner_id, workspace_path: Path, name: str = DEFAULT_WORKSP
     return project
 
 
+def _isolate_workspace_archive_path(monkeypatch, tmp_path):
+    monkeypatch.setattr(
+        project_router,
+        "_workspace_archive_path",
+        lambda owner_id, project_id: (
+            tmp_path / ".trash" / str(owner_id) / f"{project_id}.zip"
+        ),
+    )
+
+
 def _workspace_url(context, suffix: str = "") -> str:
     return f"/api/v1/projects/{context['project'].id}/workspace{suffix}"
 
@@ -93,7 +105,8 @@ def _create_stand(backend_client, context, name: str, version: str):
 
 # --- Given ------------------------------------------------------------------
 @given("a project with a physical workspace")
-def _given_project_with_workspace(current_user, db, context, tmp_path):
+def _given_project_with_workspace(current_user, db, context, tmp_path, monkeypatch):
+    _isolate_workspace_archive_path(monkeypatch, tmp_path)
     workspace = _make_git_workspace(tmp_path)
     context["workspace_path"] = workspace
     context["project"] = _make_project(db, current_user.id, workspace)
@@ -125,6 +138,22 @@ def _given_test_stand(backend_client, context, name, version):
     _create_stand(backend_client, context, name, version)
 
 
+@given("a second project with a physical workspace")
+def _given_second_project_with_workspace(current_user, db, context, tmp_path, monkeypatch):
+    _isolate_workspace_archive_path(monkeypatch, tmp_path)
+    workspace = _make_git_workspace(tmp_path / "second")
+    project = _make_project(db, current_user.id, workspace, name="Second BDD Workspace")
+    context["second_workspace_path"] = workspace
+    context["second_project"] = project
+
+
+@when("I create conflicting content at the original workspace destination")
+def _when_create_workspace_destination_conflict(context):
+    destination = context["workspace_path"]
+    destination.mkdir(parents=True, exist_ok=True)
+    (destination / "README.md").write_text("keep this destination", encoding="utf-8")
+
+
 # --- When -------------------------------------------------------------------
 @when("I request the workspace overview")
 def _when_request_overview(backend_client, context):
@@ -139,6 +168,82 @@ def _when_request_overview_random_project(backend_client, context):
 @when("I request the workspace manifest")
 def _when_request_manifest(backend_client, context):
     context["response"] = backend_client.get(_workspace_url(context, "/manifest"))
+
+
+def _delete_workspace(backend_client, db, project, workspace_path):
+    response = backend_client.delete(f"/api/v1/projects/{project.id}")
+    if response.status_code == 204:
+        db.expire_all()
+        row = db.query(Project).filter(Project.id == project.id).one_or_none()
+        return response, {
+            "archive_path": Path(row.trash_archive_path) if row and row.trash_archive_path else None,
+            "workspace_path": workspace_path,
+            "project_id": project.id,
+        }
+    return response, None
+
+
+@when("I delete the project workspace")
+def _when_delete_project_workspace(backend_client, db, context):
+    response, archived = _delete_workspace(
+        backend_client,
+        db,
+        context["project"],
+        context["workspace_path"],
+    )
+    context["response"] = response
+    if archived:
+        context["deleted_workspace"] = archived
+
+
+@when("I request the project list")
+def _when_request_project_list(backend_client, context):
+    context["response"] = backend_client.get("/api/v1/projects")
+
+
+@when("I request the workspace trash")
+def _when_request_workspace_trash(backend_client, context):
+    context["response"] = backend_client.get("/api/v1/projects/workspace-trash")
+    context["trash_entries"] = context["response"].json()
+
+
+@when("I restore the deleted workspace")
+def _when_restore_deleted_workspace(backend_client, context):
+    project_id = context["deleted_workspace"]["project_id"]
+    context["response"] = backend_client.post(f"/api/v1/projects/{project_id}/restore")
+
+
+@when("I purge the deleted workspace")
+def _when_purge_deleted_workspace(backend_client, context):
+    project_id = context["deleted_workspace"]["project_id"]
+    context["response"] = backend_client.delete(
+        f"/api/v1/projects/workspace-trash/{project_id}"
+    )
+
+
+@when("I delete both project workspaces")
+def _when_delete_both_workspaces(backend_client, db, context):
+    first_response, first = _delete_workspace(
+        backend_client,
+        db,
+        context["project"],
+        context["workspace_path"],
+    )
+    assert first_response.status_code == 204, first_response.text
+    second_response, second = _delete_workspace(
+        backend_client,
+        db,
+        context["second_project"],
+        context["second_workspace_path"],
+    )
+    context["response"] = second_response
+    assert second_response.status_code == 204, second_response.text
+    context["deleted_workspaces"] = [first, second]
+
+
+@when("I purge all workspaces in the trash")
+def _when_purge_all_workspaces(backend_client, context):
+    context["response"] = backend_client.delete("/api/v1/projects/workspace-trash")
 
 
 @when(parsers.parse('I save a valid workspace manifest with workspace name "{name}"'))
@@ -302,6 +407,87 @@ def _then_stand_has_kind(context, kind):
 @then("the action result is ok")
 def _then_action_ok(context):
     assert context["response"].json()["ok"] is True
+
+
+@then("the workspace archive exists and contains its files")
+def _then_workspace_archive_exists(context):
+    archive = context["deleted_workspace"]["archive_path"]
+    assert archive is not None and archive.is_file()
+    with zipfile.ZipFile(archive) as zipped:
+        names = set(zipped.namelist())
+        assert "README.md" in names
+        assert "workspace.json" in names
+
+
+@then("the project row is soft-deleted")
+def _then_project_row_is_soft_deleted(db, context):
+    project_id = context["deleted_workspace"]["project_id"]
+    row = db.query(Project).filter(Project.id == project_id).one_or_none()
+    assert row is not None
+    assert row.deleted_at is not None
+    assert row.deleted_workspace_path == str(context["workspace_path"])
+    assert row.trash_archive_path == str(context["deleted_workspace"]["archive_path"])
+    assert not context["workspace_path"].exists()
+
+
+@then("the deleted project is hidden from the project list")
+def _then_deleted_project_hidden(context):
+    project_ids = {project["id"] for project in context["response"].json()}
+    assert str(context["deleted_workspace"]["project_id"]) not in project_ids
+
+
+@then("the deleted project is listed in the workspace trash")
+def _then_deleted_project_listed_in_trash(context):
+    entry_ids = {entry["id"] for entry in context["trash_entries"]}
+    assert str(context["deleted_workspace"]["project_id"]) in entry_ids
+
+
+@then("the workspace files and active database status are restored")
+def _then_workspace_files_and_status_restored(db, backend_client, context):
+    project_id = context["deleted_workspace"]["project_id"]
+    workspace_path = context["workspace_path"]
+    assert workspace_path.is_dir()
+    assert (workspace_path / "README.md").read_text(encoding="utf-8") == "# Workspace"
+    db.expire_all()
+    row = db.query(Project).filter(Project.id == project_id).one()
+    assert row.deleted_at is None
+    assert row.deleted_workspace_path is None
+    assert row.trash_archive_path is None
+    assert row.config_json["local_disk_path"] == str(workspace_path)
+    assert backend_client.get(f"/api/v1/projects/{project_id}").status_code == 200
+
+
+@then("the destination content and archived workspace remain unchanged")
+def _then_conflict_preserves_destination_and_archive(db, context):
+    destination = context["workspace_path"]
+    assert (destination / "README.md").read_text(encoding="utf-8") == "keep this destination"
+    archive = context["deleted_workspace"]["archive_path"]
+    assert archive is not None and archive.is_file()
+    db.expire_all()
+    row = db.query(Project).filter(
+        Project.id == context["deleted_workspace"]["project_id"]
+    ).one()
+    assert row.deleted_at is not None
+
+
+@then("the purged workspace archive and database row are removed")
+def _then_purged_workspace_is_removed(db, context):
+    deleted = context["deleted_workspace"]
+    assert deleted["archive_path"] is not None
+    assert not deleted["archive_path"].exists()
+    assert db.query(Project).filter(Project.id == deleted["project_id"]).one_or_none() is None
+
+
+@then("all purged workspace archives and database rows are removed")
+def _then_all_purged_workspaces_are_removed(backend_client, db, context):
+    for deleted in context["deleted_workspaces"]:
+        assert deleted["archive_path"] is not None
+        assert not deleted["archive_path"].exists()
+        assert db.query(Project).filter(Project.id == deleted["project_id"]).one_or_none() is None
+    response = backend_client.get("/api/v1/projects/workspace-trash")
+    assert response.status_code == 200, response.text
+    assert response.json() == []
+    assert context["response"].json()["deleted_count"] == len(context["deleted_workspaces"])
 
 
 @then("the action result reports no update")

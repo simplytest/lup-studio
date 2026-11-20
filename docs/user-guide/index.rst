@@ -72,10 +72,6 @@ Die Aktivitätsleiste ist in vier Gruppen unterteilt:
      - Suche
      - Arbeiten
      - Projektweite Volltextsuche in Skripten und Flows
-   * - 🔀
-     - Flow Studio
-     - Arbeiten
-     - Visueller Editor für Lasttest-Flows (k6/JMeter)
    * - 🗂️
      - Stände
      - Arbeiten
@@ -226,6 +222,9 @@ Flow Studio
 
 Das Flow Studio erlaubt es, Lasttests visuell als Flussdiagramm zu
 modellieren und anschließend nach k6 oder JMeter zu kompilieren.
+Eine eigene Schnelltaste in der Aktivitätsleiste gibt es nicht mehr. Öffne
+einen Flow im Projekt-Explorer über **Öffnen** oder **Im Flow Studio öffnen**;
+dadurch bleibt der visuelle Editor erreichbar.
 
 Aufbau
 ~~~~~~
@@ -663,14 +662,132 @@ Ressourcen (SUT, Agenten, Tester).
 Stände
 ------
 
-Unter **Stände** verwaltest du Testumgebungen:
+Die Ansicht **Stände & Team** verwaltet die Versionen der Workspace-Dateien
+und deren Austausch. Ein Teststand ist dabei kein Satz von SUT-Verbindungsdaten
+wie URL, Zertifikaten oder Zugangsdaten. Er bezeichnet einen fachlich benannten
+Arbeits- oder Referenzstand der Dateien; die SUT-Version und die verwendete
+Engine werden ergänzend angezeigt.
 
-- **Teststand** – Eine Konfiguration (URL, Zertifikate, Credentials) für
-  ein zu testendes System.
-- **Referenzstand** – Ein als stabil markierter Stand, der als Vergleich
-  dient.
-- **Team-Arbeitskopie** – Eine Kopie eines Stands für die individuelle
-  Arbeit eines Teammitglieds.
+Übersicht lesen
+~~~~~~~~~~~~~~~
+
+- **Aktiver SUT-Stand** zeigt den Namen der Arbeitskopie, den aktiven Teststand,
+  eine gegebenenfalls hinterlegte SUT-Version und die Standard-Engine.
+- Das Badge **„ungenau gesichert“** bedeutet, dass Git Änderungen im
+  Workspace erkennt. Dazu zählen geänderte, neue oder zum Commit vorgemerkte
+  Dateien. Es ist kein Indikator für den ungespeicherten Zustand eines
+  einzelnen Editor-Tabs. **„Abgeglichen“** bedeutet nur, dass Git aktuell
+  keine solchen Änderungen meldet; es beweist nicht, dass Änderungen auf
+  einen Team-Server übertragen wurden.
+- **Team-Stand** benennt die gemeinsame Quelle und zeigt, ob sie lokal oder
+  serverbasiert konfiguriert ist. **„Lokale Arbeitskopie“** und eine Quelle
+  wie **„Lokaler Team-Stand“** kennzeichnen keine Remote-Verbindung.
+- **Mehrrechner (Portable)** zeigt den Portable-Schalter, den vorgesehenen
+  Nutzer-Branch und die Remote-Quelle. Der Schalterstatus allein belegt nicht,
+  dass eine Remote-Quelle eingerichtet oder erreichbar ist.
+- **Teststände** listet die Stände des Workspaces. Ein **Arbeitsstand** ist
+  veränderbar; ein als **Referenzstand** fixierter Stand dient als feste
+  Vergleichsbasis. Der markierte Eintrag ist der aktive Teststand.
+
+Im bereitgestellten Screenshot ist **„Mein-web-test“** die Arbeitskopie,
+**„Lokaler Stand“** der aktive Arbeitsstand und **k6** die Engine. Die
+SUT-Version ist nicht angegeben. Das Badge **„ungenau gesichert“** weist auf
+Git-Änderungen hin. Der Team-Stand ist lokal konfiguriert. Portable ist zwar
+aktiv und zeigt den Branch
+``homeoffice/alexey-ziganow/mein-web-test``, aber **„Remote: nicht
+konfiguriert“**. In diesem Zustand kann der Mehrrechner-Sync nichts von einer
+Remote-Quelle abrufen. Der Status „aktiv“ allein bedeutet also noch keine
+funktionierende Synchronisation.
+
+Stände anlegen, fixieren und vergleichen
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+- **Neuen SUT-Stand anlegen** fragt eine Bezeichnung und optional die
+  SUT-Version ab. Der neue Stand wird aus dem aktiven Stand abgeleitet und
+  anschließend aktiviert.
+- **Stand aktivieren** wechselt zum ausgewählten Stand. Erkennt die Ansicht
+  offene Git-Änderungen, kannst du sie vor dem Wechsel als Zwischenstand im
+  aktuellen Teststand sichern lassen.
+- **Regression fixieren** macht den aktiven Stand zu einem Referenzstand. Die
+  offenen Änderungen werden dabei standardmäßig gesichert; der feste
+  Referenzpunkt kann später als Vergleichsbasis dienen.
+- **Änderungen vergleichen** vergleicht zwei ausgewählte Teststände. Der
+  Vergleich bezieht sich auf deren gespeicherte Referenzen, nicht auf
+  ungesicherte Änderungen im Arbeitsverzeichnis.
+
+Team-Stand veröffentlichen und aktualisieren
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+- **Änderungen veröffentlichen** sichert erkannte Workspace-Änderungen als
+  Git-Commit. Ist der Team-Stand als **Server** konfiguriert, versucht die
+  Anwendung zusätzlich, diesen Commit zu pushen. Bei einem lokalen Team-Stand
+  entsteht nur der lokale Commit; dadurch werden Dateien nicht automatisch
+  auf einen anderen Rechner übertragen.
+- **Team-Stand aktualisieren** holt Änderungen nur bei einem serverbasierten
+  Team-Stand ab und übernimmt sie mit einem Fast-Forward. Bei einer lokalen
+  Quelle gibt es keinen Remote-Abgleich.
+- Für den normalen Team-Austausch sind eine passende serverbasierte
+  Team-Stand-Quelle und verfügbare Git-Zugangsdaten erforderlich.
+- **Rückmeldung beachten:** Die Oberfläche zeigt nach diesen beiden Aktionen
+  derzeit einen generischen Erfolgshinweis und wertet das detaillierte
+  Push-/Pull-Ergebnis nicht zuverlässig aus. Der Hinweis allein bestätigt also
+  keine erfolgreiche Übertragung. Prüfe bei wichtigen Änderungen zusätzlich
+  den Remote-Stand beziehungsweise die technischen Versionsdetails.
+
+Arbeitskopie anlegen
+~~~~~~~~~~~~~~~~~~~~
+
+**Arbeitskopie anlegen** erstellt einen neuen Workspace-Ordner. Der Zielordner
+muss leer sein. Die Dateien werden ohne den bisherigen ``.git``-Ordner
+kopiert; die neue Arbeitskopie erhält ein frisches Git-Repository und übernimmt
+damit nicht die Commit-Historie der Quelle.
+
+Der Dialog bietet drei Auswahlmöglichkeiten:
+
+- **Nur aktiver Teststand** – übernimmt den aktiven Teststand in den
+  Stand-Einträgen der neuen Arbeitskopie.
+- **Aktiver Stand plus ausgewählte Stände** – übernimmt zusätzlich die
+  ausgewählten Teststand-Einträge.
+- **Alle Teststände inkl. Historie** – übernimmt alle Teststand-Einträge.
+
+Die Auswahl steuert, welche Teststand-Einträge im Manifest der Kopie bleiben.
+Der aktuelle Implementierungsstand kopiert dennoch die Workspace-Dateien als
+Ganzes; die Auswahl ist kein Filter, der Dateien anderer Stände entfernt.
+„Historie“ meint hier die übernommenen Teststand-Einträge, nicht die Git-
+Commit-Historie. Die Kopie erhält eine neue Workspace-Identität.
+
+Mehrrechner (Portable)
+~~~~~~~~~~~~~~~~~~~~~~
+
+Portable ist für einen nutzereigenen Branch nach dem Muster
+``homeoffice/<nutzer>/<workspace>`` vorgesehen. Als Remote dient die
+serverbasierte Team-Stand-Quelle; es gibt keine unabhängige zweite
+Remote-Konfiguration. Beim Aktivieren ohne bereits konfigurierte Quelle muss
+eine Remote-URL angegeben werden.
+
+Der Screenshot zeigt den unvollständigen Zustand **Portable aktiv, Remote
+nicht konfiguriert**. Der Button **Mehrrechner-Sync** kann dann nicht
+synchronisieren und meldet, dass keine Remote-Quelle konfiguriert ist. Ist
+eine Quelle vorhanden, ruft die aktuelle Aktion den Nutzer-Branch ab und
+übernimmt ihn nur bei einem konfliktfreien Fast-Forward. Ist der Branch noch
+nicht auf dem Remote vorhanden, bleibt es beim lokalen Stand; bei voneinander
+abweichenden Änderungen gibt es keinen automatischen Merge.
+
+Wichtig zum aktuellen Funktionsumfang: Der sichtbare Button **Mehrrechner-Sync**
+führt derzeit den Abruf/Abgleich aus. Er veröffentlicht nicht automatisch
+lokale Änderungen in den Nutzer-Branch. **Änderungen veröffentlichen** bedient
+den Team-Stand und pusht nur dann, wenn dieser als Server konfiguriert ist.
+Portable darf deshalb nicht mit einer bereits funktionierenden bidirektionalen
+Synchronisation gleichgesetzt werden.
+
+Weitere Bedienelemente
+~~~~~~~~~~~~~~~~~~~~~
+
+- Das Aktualisieren-Symbol am Kopf lädt die Übersicht neu.
+- Der Schalter für den Expertenmodus öffnet die technische Detail- und
+  Versionshistorienansicht.
+- **Portabilität deaktivieren** schaltet das Flag aus. Ein bereits vorhandener
+  Nutzer-Branch wird dadurch nicht gelöscht.
 
 Cluster & Agenten
 -----------------

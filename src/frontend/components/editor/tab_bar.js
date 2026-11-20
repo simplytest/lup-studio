@@ -3,7 +3,7 @@
  * Mit VS Code Debug/Execution Leiste (Run, Pause, Step Over, Stop)
  */
 
-import { renderTabBarTemplate } from './tab_bar.template.js';
+import { renderTabBarTemplate } from './tab_bar.template.js?v=20261120d';
 
 export class TabBar {
   constructor(onTabChange, onDebugAction, onOpenHarStudio, onOpenRecorder, onStopRecorder) {
@@ -31,6 +31,7 @@ export class TabBar {
 
     if (window.lucide) window.lucide.createIcons();
     this.bindEvents();
+    window.dispatchEvent(new Event('luprunner:open-editors-changed'));
   }
 
   bindEvents() {
@@ -120,6 +121,38 @@ export class TabBar {
 
     this.render();
     if (this.onTabChange) this.onTabChange(tab);
+  }
+
+  openExternalFileTab({ name, content = '', sourceId = null } = {}) {
+    if (!name) return null;
+    let tab = sourceId
+      ? this.tabs.find(item => item.isExternalFile && item.sourceId === sourceId)
+      : null;
+
+    if (!tab) {
+      const id = `external_${globalThis.crypto?.randomUUID?.() || `${Date.now()}_${Math.random().toString(16).slice(2)}`}`;
+      const script = { id, name, content, isExternalFile: true };
+      tab = {
+        id,
+        name,
+        script,
+        content,
+        type: 'external_file',
+        isExternalFile: true,
+        sourceId,
+        isDirty: false,
+        active: true
+      };
+      this.tabs.forEach(item => { item.active = false; });
+      this.tabs.push(tab);
+    } else {
+      this.tabs.forEach(item => { item.active = false; });
+      tab.active = true;
+    }
+
+    this.render();
+    if (this.onTabChange) this.onTabChange(tab);
+    return tab;
   }
 
   openHarStudioTab(script, existingRecipe = null, targetScript = null) {
@@ -386,7 +419,10 @@ export class TabBar {
     if (idx === -1) return;
 
     const wasActive = this.tabs[idx].active;
-    this.tabs.splice(idx, 1);
+    const [closedTab] = this.tabs.splice(idx, 1);
+    if (closedTab?.sourceId) {
+      window.luprunnerFiles?.releaseExternal?.(closedTab.sourceId)?.catch?.(() => {});
+    }
 
     if (activateNext && wasActive && this.tabs.length > 0) {
       const nextTab = this.tabs[Math.max(0, idx - 1)];

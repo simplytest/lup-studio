@@ -38,6 +38,14 @@ contextBridge.exposeInMainWorld('luprunnerMenu', {
   },
 });
 
+// Dateioperationen nutzen native Dialoge; absolute Pfade verlassen den Main-Prozess nie.
+contextBridge.exposeInMainWorld('luprunnerFiles', {
+  openExternal: () => ipcRenderer.invoke('file:open-external'),
+  saveExternal: (payload) => ipcRenderer.invoke('file:save-external', payload),
+  saveAs: (payload) => ipcRenderer.invoke('file:save-as', payload),
+  releaseExternal: (sourceId) => ipcRenderer.invoke('file:release-external', sourceId),
+});
+
 // Lokale Terminal-Ausführung (ersetzt den Backend-Endpunkt).
 contextBridge.exposeInMainWorld('luprunnerTerminal', {
   execute: (payload) => ipcRenderer.invoke('terminal:execute', payload),

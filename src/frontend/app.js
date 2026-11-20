@@ -1,6 +1,6 @@
 import { ActivityBar } from './components/activity_bar/activity_bar.js?v=20261030i';
-import { Explorer } from './components/explorer/explorer.js?v=20261118a';
-import { TabBar } from './components/editor/tab_bar.js?v=20261030i';
+import { Explorer } from './components/explorer/explorer.js?v=20261120e';
+import { TabBar } from './components/editor/tab_bar.js?v=20261120d';
 import { Editor } from './components/editor/editor.js?v=20261030r';
 import { OutputPanel } from './components/output_panel/output_panel.js?v=20261109c';
 import { StatusBar } from './components/status_bar/status_bar.js?v=20261030i';
@@ -26,9 +26,9 @@ import { logService } from './services/log_service.js';
 import { navigationHistoryService } from './services/navigation_history_service.js';
 import { CommandPalette } from './components/header/command_palette.js?v=20261030i';
 import { renderAppSidebarTemplate } from './app_shell.template.js?v=20261030i';
-import { appLifecycleMixin } from './app_lifecycle.js?v=20261109c';
+import { appLifecycleMixin } from './app_lifecycle.js?v=20261120d';
 import { appHarMixin } from './app_har.js';
-import { appViewRoutingMixin } from './app_view_routing.js?v=20261109c';
+import { appViewRoutingMixin } from './app_view_routing.js?v=20261120d';
 import { appGitSearchMixin } from './app_git_search.js';
 
 class App {

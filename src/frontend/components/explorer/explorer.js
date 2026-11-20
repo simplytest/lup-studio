@@ -18,17 +18,17 @@ import { ProjectModal } from './project_modal.js';
 import { NewItemModal } from './new_item_modal.js';
 import { SaveAsModal } from './save_as_modal.js';
 import { RecorderModal as RecordModal } from '../recorder/recorder_modal.js';
-import { ContextMenu } from './context_menu.js';
+import { ContextMenu } from './context_menu.js?v=20261120c';
 import { HarCatalogModal } from './har_catalog_modal.js';
 import { renderPropertiesPanelTemplate } from './properties_panel.template.js?v=20261118a';
-import { renderExplorerTemplate } from './explorer.template.js?v=20261119b';
+import { renderExplorerTemplate } from './explorer.template.js?v=20261120e';
 
-import { explorerTreeRenderMixin } from './explorer_tree_render.js?v=20261119b';
-import { explorerEventsMixin } from './explorer_events.js?v=20261119b';
+import { explorerTreeRenderMixin } from './explorer_tree_render.js?v=20261120e';
+import { explorerEventsMixin } from './explorer_events.js?v=20261120e';
 import { explorerDndMixin } from './explorer_dnd.js';
-import { explorerContextMenuMixin } from './explorer_context_menu.js?v=20261119b';
-import { explorerScriptOpsMixin } from './explorer_script_ops.js';
-import { explorerProjectOpsMixin } from './explorer_project_ops.js?v=20261119b';
+import { explorerContextMenuMixin } from './explorer_context_menu.js?v=20261120d';
+import { explorerScriptOpsMixin } from './explorer_script_ops.js?v=20261120c';
+import { explorerProjectOpsMixin } from './explorer_project_ops.js?v=20261120d';
 
 export class Explorer {
   constructor(onScriptSelect, onSaveRequest, onProjectChange, onSaveAsRequest = null) {
@@ -50,6 +50,7 @@ export class Explorer {
     this.inputResolver = null;
     this.showingTrash = false;
     this.trashEntries = [];
+    this.workspaceTrashEntries = [];
     this.trashLoading = false;
     this.trashError = '';
 

@@ -8,6 +8,44 @@ export const explorerEventsMixin = {
       });
       this._dockTabListenerBound = true;
     }
+    if (!this._openEditorsListenerBound) {
+      window.addEventListener('luprunner:open-editors-changed', () => this.render());
+      this._openEditorsListenerBound = true;
+    }
+
+    const openEditorsHeader = this.container.querySelector('[data-action="toggle-open-editors"]');
+    if (openEditorsHeader) {
+      openEditorsHeader.onclick = () => {
+        const key = 'external-open-editors';
+        if (this.collapsedFolders.has(key)) this.collapsedFolders.delete(key);
+        else this.collapsedFolders.add(key);
+        this.render();
+      };
+    }
+    this.container.querySelectorAll('.open-editor-node').forEach(node => {
+      const activateTab = () => {
+        const tabId = node.getAttribute('data-open-editor-tab-id');
+        if (tabId) window.app?.tabBar?.setActive(tabId);
+      };
+      node.onclick = (event) => {
+        if (event.target.closest('[data-import-open-editor-tab-id]')) return;
+        activateTab();
+      };
+      node.onkeydown = (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          activateTab();
+        }
+      };
+    });
+    this.container.querySelectorAll('[data-import-open-editor-tab-id]').forEach(button => {
+      button.onclick = (event) => {
+        event.stopPropagation();
+        const tabId = button.getAttribute('data-import-open-editor-tab-id');
+        const tab = window.app?.tabBar?.tabs.find(item => String(item.id) === String(tabId));
+        if (tab) this.importExternalEditorTab(tab);
+      };
+    });
 
     // 1. Sidebar Resizer Splitter Drag Handling
     const splitter = this.container.querySelector('#sidebar-splitter');
@@ -50,9 +88,6 @@ export const explorerEventsMixin = {
     }
 
     const defaultWs = this.currentUser?.local_workspace_path || '~/.luprunner/workspaces';
-    const createBtn = this.container.querySelector('#btn-create-project');
-    if (createBtn) createBtn.onclick = () => this.projectModal.open(defaultWs);
-
     const emptyCreateBtn = this.container.querySelector('#btn-empty-create-proj');
     if (emptyCreateBtn) emptyCreateBtn.onclick = () => this.projectModal.open(defaultWs);
 
@@ -63,6 +98,8 @@ export const explorerEventsMixin = {
         const keepTrash = this.showingTrash;
         this.activeProject = this.projects.find(p => p.id === projId);
         this.activeFolderId = null;
+        this.activeScriptId = null;
+        this.activeCompanionFile = null;
         this.selectedScriptIds.clear();
         this.selectionAnchorId = null;
         await this.loadTestrunStatuses();
@@ -101,42 +138,28 @@ export const explorerEventsMixin = {
         this.purgeTrashEntry(button.getAttribute('data-trash-entry-id'));
       };
     });
-
-    // 1. Plus Dropdown Menü & Weitere Aktionen Dropdown Menü
-    const addTrigger = this.container.querySelector('#btn-add-object-trigger');
-    const addDropdown = this.container.querySelector('#dropdown-add-object');
-    const moreTrigger = this.container.querySelector('#btn-project-more-trigger');
-    const moreDropdown = this.container.querySelector('#dropdown-project-more');
-
-    if (addTrigger && addDropdown) {
-      addTrigger.onclick = (e) => {
+    this.container.querySelectorAll('.btn-restore-workspace-trash').forEach((button) => {
+      button.onclick = (e) => {
         e.stopPropagation();
-        if (moreDropdown) moreDropdown.classList.add('hidden');
-        addDropdown.classList.toggle('hidden');
+        this.restoreDeletedWorkspace(button.getAttribute('data-workspace-trash-id'));
       };
-    }
+    });
+    this.container.querySelectorAll('.btn-purge-workspace-trash').forEach((button) => {
+      button.onclick = (e) => {
+        e.stopPropagation();
+        this.purgeDeletedWorkspace(button.getAttribute('data-workspace-trash-id'));
+      };
+    });
 
-    if (moreTrigger && moreDropdown) {
+    // Workspace-Aktionen werden über das viewportfeste gemeinsame Menü geöffnet.
+    const moreTrigger = this.container.querySelector('#btn-project-more-trigger');
+    if (moreTrigger) {
       moreTrigger.onclick = (e) => {
         e.stopPropagation();
-        if (addDropdown) addDropdown.classList.add('hidden');
-        moreDropdown.classList.toggle('hidden');
+        const bounds = moreTrigger.getBoundingClientRect();
+        this.contextMenu.open(bounds.left, bounds.bottom, this.buildWorkspaceActionMenu());
       };
-      moreDropdown.querySelectorAll('.dropdown-item, button').forEach(item => {
-        item.addEventListener('click', () => {
-          moreDropdown.classList.add('hidden');
-        });
-      });
     }
-
-    document.addEventListener('click', (e) => {
-      if (addTrigger && addDropdown && !addTrigger.contains(e.target) && !addDropdown.contains(e.target)) {
-        addDropdown.classList.add('hidden');
-      }
-      if (moreTrigger && moreDropdown && !moreTrigger.contains(e.target) && !moreDropdown.contains(e.target)) {
-        moreDropdown.classList.add('hidden');
-      }
-    });
 
     // Alle Begleitdateien umschalten Button in Toolbar
     const toggleAllCompanionsBtn = this.container.querySelector('#btn-toggle-all-companions');
@@ -144,99 +167,11 @@ export const explorerEventsMixin = {
       toggleAllCompanionsBtn.onclick = () => this.toggleAllCompanions();
     }
 
-    // Dropdown Aktionen (berücksichtigen automatisch this.activeFolderId)
-    const optAddScript = this.container.querySelector('#opt-add-script');
-    if (optAddScript && this.activeProject) {
-      optAddScript.onclick = () => {
-        addDropdown.classList.add('hidden');
-        this.newItemModal.open('script', this.activeProject.id, this.activeFolderId, this.activeProject.engine_type);
-      };
-    }
-
-    const optAddFolder = this.container.querySelector('#opt-add-folder');
-    if (optAddFolder && this.activeProject) {
-      optAddFolder.onclick = () => {
-        addDropdown.classList.add('hidden');
-        this.newItemModal.open('folder', this.activeProject.id, this.activeFolderId);
-      };
-    }
-
-    const optImportScript = this.container.querySelector('#opt-import-script');
-    const inputImportScript = this.container.querySelector('#input-import-script-file');
-    if (optImportScript && inputImportScript && this.activeProject) {
-      optImportScript.onclick = () => {
-        addDropdown.classList.add('hidden');
-        this.targetImportFolderId = this.activeFolderId;
-        inputImportScript.accept = this.activeProject.engine_type === 'jmeter' ? '.jmx,.xml' : '.js';
-        inputImportScript.value = '';
-        inputImportScript.click();
-      };
-      inputImportScript.onchange = (e) => {
-        const file = e.target.files[0];
-        if (file) this.handleFileUpload(file, 'script', this.targetImportFolderId);
-      };
-    }
-
-    const optImportHar = this.container.querySelector('#opt-import-har');
-    const inputImportHar = this.container.querySelector('#input-import-har-file');
-    if (optImportHar && inputImportHar && this.activeProject) {
-      optImportHar.onclick = () => {
-        addDropdown.classList.add('hidden');
-        let targetId = this.activeFolderId;
-        if (!targetId && this.activeProject.folders) {
-          const recFolder = this.activeProject.folders.find(f => (f.name || '').toLowerCase() === 'recordings');
-          if (recFolder) targetId = recFolder.id;
-        }
-        this.targetImportFolderId = targetId;
-        inputImportHar.value = '';
-        inputImportHar.click();
-      };
-      inputImportHar.onchange = (e) => {
-        const file = e.target.files[0];
-        if (file) this.handleFileUpload(file, 'har', this.targetImportFolderId);
-      };
-    }
-
-    const optRecord = this.container.querySelector('#opt-record');
-    if (optRecord) {
-      optRecord.onclick = () => {
-        addDropdown.classList.add('hidden');
-        let targetId = this.activeFolderId;
-        if (!targetId && this.activeProject?.folders) {
-          const recFolder = this.activeProject.folders.find(f => (f.name || '').toLowerCase() === 'recordings');
-          if (recFolder) targetId = recFolder.id;
-        }
-        this.startBrowserRecording(targetId);
-      };
-    }
-
-    const optRecordingWizard = this.container.querySelector('#opt-recording-wizard');
-    if (optRecordingWizard) {
-      optRecordingWizard.onclick = () => {
-        addDropdown.classList.add('hidden');
-        if (window.openRecordingWizard && this.activeProject) {
-          window.openRecordingWizard(this.activeProject, null);
-        }
-      };
-    }
-
     // Speichern Button in Toolbar
     const saveBtn = this.container.querySelector('#btn-save-project');
     if (saveBtn) {
       saveBtn.onclick = () => {
         if (this.onSaveRequest) this.onSaveRequest();
-      };
-    }
-
-    // Speichern unter... Button in Toolbar
-    const saveAsBtn = this.container.querySelector('#btn-save-as-project');
-    if (saveAsBtn) {
-      saveAsBtn.onclick = () => {
-        if (this.onSaveAsRequest) {
-          this.onSaveAsRequest();
-        } else {
-          this.promptSaveAsActiveScript();
-        }
       };
     }
 
@@ -254,30 +189,6 @@ export const explorerEventsMixin = {
           this.toggleFollowInTree();
         }
       };
-    }
-
-    // Eigenschaften-Inspector (rechts) ein-/ausblenden
-    const togglePropsBtn = this.container.querySelector('#btn-toggle-explorer-properties');
-    if (togglePropsBtn) {
-      togglePropsBtn.onclick = () => this.toggleInspector();
-    }
-
-    // Projekt editieren / umbenennen
-    const editBtn = this.container.querySelector('#btn-edit-project');
-    if (editBtn && this.activeProject) {
-      editBtn.onclick = () => this.renameActiveProject();
-    }
-
-    // In DB freigeben (Release Snapshot)
-    const releaseBtn = this.container.querySelector('#btn-release-project');
-    if (releaseBtn && this.activeProject) {
-      releaseBtn.onclick = () => this.releaseActiveProject();
-    }
-
-    // Projekt löschen
-    const deleteBtn = this.container.querySelector('#btn-delete-project');
-    if (deleteBtn && this.activeProject) {
-      deleteBtn.onclick = () => this.deleteActiveProject();
     }
 
     // Ordner Einklappen/Ausklappen Chevron
@@ -299,6 +210,10 @@ export const explorerEventsMixin = {
       header.onclick = (e) => {
         if (e.target.closest('.btn-toggle-folder') || e.target.closest('.btn-add-script-to-folder') || e.target.closest('.btn-add-flow-to-project') || e.target.closest('.btn-add-requests-to-project') || e.target.closest('.btn-record-in-folder') || e.target.closest('.btn-import-har-to-folder')) return;
         const fId = header.getAttribute('data-folder-id');
+        this.activeScriptId = null;
+        this.activeCompanionFile = null;
+        this.selectedScriptIds.clear();
+        this.selectionAnchorId = null;
         if (fId === 'root' || fId === 'flows') {
           this.activeFolderId = (this.activeFolderId === fId) ? null : fId;
         } else {

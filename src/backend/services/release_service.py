@@ -124,7 +124,10 @@ class ReleaseService:
         req: ReleaseCreateRequest,
         user: Optional[UserResponse] = None
     ) -> ProjectReleaseDTO:
-        project = db.query(Project).filter(Project.id == project_id).first()
+        project = db.query(Project).filter(
+            Project.id == project_id,
+            Project.deleted_at.is_(None)
+        ).first()
         if not project:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
 

@@ -6,6 +6,31 @@ import { logService } from './services/log_service.js';
 const FULL_HEIGHT_TAB_TYPES = new Set(['har_studio', 'recorder', 'recording_wizard', 'flow_studio', 'request_workbench', 'settings']);
 
 export const appLifecycleMixin = {
+  async openExternalFile() {
+    const bridge = window.luprunnerFiles;
+    if (!bridge?.openExternal) {
+      this.explorer?.openExternalFilePicker?.();
+      return;
+    }
+
+    try {
+      const result = await bridge.openExternal();
+      if (result?.canceled) return;
+      if (!result?.ok) {
+        this.appHeader?.showMessage(result?.error || 'Datei konnte nicht geöffnet werden.', 'error');
+        return;
+      }
+      this.openExternalEditorFile(result);
+    } catch (error) {
+      this.appHeader?.showMessage(error.message || 'Datei konnte nicht geöffnet werden.', 'error');
+    }
+  },
+
+  openExternalEditorFile({ name, content = '', sourceId = null } = {}) {
+    if (!name || !this.tabBar) return null;
+    return this.tabBar.openExternalFileTab({ name, content, sourceId });
+  },
+
   handleOpenAgentsView() {
     this.activityBar.setActive('agents');
     this.openAgentsClusterView();
@@ -210,6 +235,21 @@ export const appLifecycleMixin = {
       return;
     }
 
+    if (tab.isExternalFile) {
+      this.activeScript = tab.script;
+      if (this.statusBar) this.statusBar.setActiveFile(`Extern: ${tab.name}`);
+      if (this.outputPanel) this.outputPanel.setActiveScript(null);
+      if (this.editorContainer) this.editorContainer.classList.remove('hidden');
+      if (this.editor) {
+        this.editor.setActiveScript(tab.script, null);
+        this.editor.setReadOnly(false);
+        this.editor.setContent(tab.content || '', tab.name);
+        this.editor.layout();
+      }
+      this.explorer?.render?.();
+      return;
+    }
+
     if (tab.type === 'settings') {
       this.activeScript = null;
       if (this.statusBar) this.statusBar.setActiveFile('Einstellungen & Benutzerverwaltung');
@@ -381,13 +421,21 @@ export const appLifecycleMixin = {
     const activeTab = this.tabBar.getActiveTab();
     if (activeTab) {
       activeTab.content = newCode;
+      if (activeTab.script) activeTab.script.content = newCode;
       this.tabBar.markDirty(activeTab.id, true);
     }
   },
 
   async handleSave(targetTab = null) {
     const tab = targetTab || this.tabBar.getActiveTab();
-    if (!tab || !this.activeProject) return;
+    if (!tab) return;
+
+    if (tab.isExternalFile) {
+      await this.saveExternalEditorFile(tab, this.editor.getValue());
+      return;
+    }
+
+    if (!this.activeProject) return;
 
     // Falls Flow Studio Tab aktiv ist, triggere Flow Speichern
     if (tab.type === 'flow_studio') {
@@ -467,6 +515,49 @@ export const appLifecycleMixin = {
     }
   },
 
+  async saveExternalEditorFile(tab, content, saveAs = false) {
+    const fileBridge = window.luprunnerFiles;
+    try {
+      let result = null;
+      if (!saveAs && tab.sourceId && fileBridge?.saveExternal) {
+        result = await fileBridge.saveExternal({ sourceId: tab.sourceId, content });
+      } else if (fileBridge?.saveAs) {
+        result = await fileBridge.saveAs({ name: tab.name, content });
+      } else {
+        const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = tab.name;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        result = { ok: true };
+      }
+
+      if (result?.canceled) return;
+      if (result?.error || result?.ok === false) {
+        throw new Error(result.error || 'Datei konnte nicht gespeichert werden.');
+      }
+      if (result?.sourceId) {
+        if (tab.sourceId && tab.sourceId !== result.sourceId) {
+          fileBridge?.releaseExternal?.(tab.sourceId)?.catch?.(() => {});
+        }
+        tab.sourceId = result.sourceId;
+      }
+      if (result?.name) {
+        tab.name = result.name;
+        if (tab.script) tab.script.name = result.name;
+        if (this.editor) this.editor.setContent(content, result.name);
+      }
+      tab.content = content;
+      if (tab.script) tab.script.content = content;
+      this.tabBar.markDirty(tab.id, false);
+      this.appHeader?.showMessage(`Externe Datei '${tab.name}' gespeichert`, 'success');
+    } catch (error) {
+      this.appHeader?.showMessage(error.message || 'Externe Datei konnte nicht gespeichert werden.', 'error');
+    }
+  },
+
   async saveWorkspaceManifest(tab) {
     const token = localStorage.getItem('luprunner_token');
     if (!token || !this.activeProject) return;
@@ -506,7 +597,17 @@ export const appLifecycleMixin = {
     }
   },
 
-  handleSaveAs(targetTab = null, targetScript = null, explicitContent = null, initialEngine = null) {
+  async handleSaveAs(targetTab = null, targetScript = null, explicitContent = null, initialEngine = null) {
+    const activeTab = targetTab || this.tabBar.getActiveTab();
+    if (activeTab?.isExternalFile) {
+      await this.saveExternalEditorFile(
+        activeTab,
+        explicitContent ?? this.editor.getValue(),
+        true
+      );
+      return;
+    }
+
     if (!this.activeProject) return;
 
     let script = targetScript;

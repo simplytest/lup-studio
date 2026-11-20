@@ -6,6 +6,10 @@ export const explorerProjectOpsMixin = {
     this.projects.unshift(newProject);
     this.activeProject = newProject;
     this.activeFolderId = null;
+    this.activeScriptId = null;
+    this.activeCompanionFile = null;
+    this.selectedScriptIds.clear();
+    this.selectionAnchorId = null;
     this.render();
     if (newProject.scripts && newProject.scripts.length > 0) {
       this.selectScript(newProject.scripts[0].id);
@@ -16,11 +20,271 @@ export const explorerProjectOpsMixin = {
     await this.loadProjects();
   },
 
-  async openTrash() {
+  buildWorkspaceActionMenu() {
+    const project = this.activeProject;
+    const hasProject = Boolean(project) && !this.showingTrash;
+    const defaultWorkspace = this.currentUser?.local_workspace_path || '~/.luprunner/workspaces';
+    const selectedFolder = (project?.folders || []).find(folder => folder.id === this.activeFolderId);
+    const isAssetFolder = ['recordings', 'recipes', 'testdata', 'testdata_local', 'runs', 'runs_local']
+      .includes((selectedFolder?.name || '').toLowerCase());
+    const targetFolderId = selectedFolder && !isAssetFolder ? selectedFolder.id : null;
+    const recordingsFolderId = (project?.folders || [])
+      .find(folder => (folder.name || '').toLowerCase() === 'recordings')?.id || null;
+    const isFollowing = Boolean(this.isFollowInTreeEnabled?.());
+
+    return [
+      { section: 'Workspace' },
+      {
+        label: 'Neuer Workspace…',
+        icon: 'folder-plus',
+        action: () => this.projectModal.open(defaultWorkspace)
+      },
+      {
+        label: 'Speichern',
+        icon: 'save',
+        shortcut: 'Cmd+S',
+        disabled: !hasProject,
+        action: () => this.onSaveRequest?.()
+      },
+      {
+        label: 'Speichern unter… (Workspace klonen)',
+        icon: 'copy',
+        shortcut: 'Cmd+Shift+S',
+        disabled: !hasProject,
+        action: () => window.app?.handlePaletteCommand?.('clone-workspace')
+      },
+      {
+        label: 'Follow in Tree',
+        icon: isFollowing ? 'check' : 'locate-fixed',
+        disabled: !hasProject,
+        action: () => this.toggleFollowInTree?.()
+      },
+      {
+        label: `Portabilität ${project?.config_json?.portable ? 'deaktivieren' : 'aktivieren'}`,
+        icon: 'laptop',
+        disabled: !hasProject,
+        action: () => this.toggleActiveWorkspacePortable()
+      },
+      {
+        label: 'Workspace umbenennen…',
+        icon: 'edit-3',
+        disabled: !hasProject,
+        action: () => this.renameActiveProject()
+      },
+      {
+        label: 'Release-Snapshot erstellen…',
+        icon: 'folder-up',
+        disabled: !hasProject,
+        action: () => this.releaseActiveProject()
+      },
+      { separator: true },
+      { section: 'Dateien' },
+      {
+        label: 'Externe Datei öffnen…',
+        icon: 'folder-open',
+        action: () => {
+          if (window.luprunnerFiles?.openExternal) window.app?.openExternalFile?.();
+          else this.openExternalFilePicker();
+        }
+      },
+      {
+        label: 'Neues Skript…',
+        icon: 'file-plus',
+        disabled: !hasProject || isAssetFolder,
+        action: () => this.newItemModal.open('script', project.id, targetFolderId, project.engine_type)
+      },
+      {
+        label: 'Neuer Flow…',
+        icon: 'workflow',
+        disabled: !hasProject,
+        action: () => this.newItemModal.open('flow', project.id, null)
+      },
+      {
+        label: 'Neue Request-Sammlung…',
+        icon: 'send',
+        disabled: !hasProject,
+        action: () => this.newItemModal.open('requests', project.id, null)
+      },
+      {
+        label: 'Neuer Ordner…',
+        icon: 'folder-plus',
+        disabled: !hasProject,
+        action: () => this.newItemModal.open('folder', project.id, targetFolderId)
+      },
+      {
+        label: 'Skript importieren…',
+        icon: 'upload',
+        disabled: !hasProject || isAssetFolder,
+        action: () => this.triggerWorkspaceImport('script', targetFolderId)
+      },
+      {
+        label: 'HAR importieren…',
+        icon: 'file-up',
+        disabled: !hasProject,
+        action: () => this.triggerWorkspaceImport('har', recordingsFolderId)
+      },
+      {
+        label: 'Browser-Aufzeichnung starten…',
+        icon: 'video',
+        disabled: !hasProject,
+        action: () => this.startBrowserRecording(recordingsFolderId)
+      },
+      {
+        label: 'Recording → Flow Wizard…',
+        icon: 'wand-2',
+        disabled: !hasProject,
+        action: () => window.openRecordingWizard?.(project, null)
+      },
+      ...(this.showingTrash ? [
+        { separator: true },
+        { section: 'Papierkorb' },
+        {
+          label: 'Workspace-Papierkorb leeren…',
+          icon: 'trash-2',
+          danger: true,
+          disabled: !this.workspaceTrashEntries?.length,
+          action: () => this.emptyWorkspaceTrash()
+        }
+      ] : [
+        { separator: true },
+        {
+          label: 'Workspace in den Papierkorb verschieben',
+          icon: 'trash-2',
+          danger: true,
+          disabled: !hasProject,
+          action: () => this.deleteActiveProject()
+        }
+      ])
+    ];
+  },
+
+  triggerWorkspaceImport(type, folderId) {
+    if (!this.activeProject) return;
+    const inputId = type === 'har' ? '#input-import-har-file' : '#input-import-script-file';
+    const input = this.container?.querySelector(inputId);
+    if (!input) return;
+    this.targetImportFolderId = folderId;
+    input.accept = type === 'har'
+      ? '.har'
+      : (this.activeProject.engine_type === 'jmeter' ? '.jmx,.xml' : '.js');
+    input.value = '';
+    input.onchange = event => {
+      const file = event.target.files?.[0];
+      if (file) this.handleFileUpload(file, type, this.targetImportFolderId);
+    };
+    input.click();
+  },
+
+  openExternalFilePicker() {
+    const input = this.container?.querySelector('#input-open-external-file');
+    if (!input) return;
+    input.value = '';
+    input.onchange = async event => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      try {
+        const content = await file.text();
+        window.app?.openExternalEditorFile?.({ name: file.name, content });
+      } catch (error) {
+        this.showExplorerNotice(error.message || 'Datei konnte nicht geöffnet werden.', 'error');
+      }
+    };
+    input.click();
+  },
+
+  async importExternalEditorTab(tab) {
     if (!this.activeProject) {
       this.showExplorerNotice('Bitte zuerst einen Workspace auswählen.', 'error');
       return;
     }
+    if (!tab?.isExternalFile) return;
+    const file = new File([tab.content || ''], tab.name, { type: 'text/plain' });
+    const type = tab.name.toLowerCase().endsWith('.har') ? 'har' : 'script';
+    const virtualFolders = new Set(['root', 'flows', 'requests', 'assets']);
+    const targetFolderId = virtualFolders.has(this.activeFolderId) ? null : this.activeFolderId;
+    await this.handleFileUpload(file, type, targetFolderId);
+  },
+
+  async exportWorkspaceFile(script) {
+    if (!this.activeProject || !script?.id) return;
+    try {
+      const isHar = (script.name || '').toLowerCase().endsWith('.har')
+        || (script.script_options_json?.file_type || '').toLowerCase() === 'har';
+      let content = isHar ? (script.raw_har_content || null) : script.content;
+
+      if (isHar && !content) {
+        const companion = (script.companion_files || []).find(file =>
+          file.type === 'har' || (file.name || '').toLowerCase().endsWith('.har')
+        );
+        const stem = (script.name || 'recording.har').replace(/\.[^.]+$/, '');
+        const filename = companion?.name || `${stem}.har`;
+        const companionResponse = await apiFetch(
+          `/api/v1/projects/${this.activeProject.id}/scripts/${script.id}/companion/${encodeURIComponent(filename)}`
+        );
+        const companionData = await companionResponse.json().catch(() => ({}));
+        if (companionResponse.ok) content = companionData.content;
+      }
+
+      if (content === undefined || content === null || (!isHar && content === '')) {
+        const response = await apiFetch(`/api/v1/projects/${this.activeProject.id}/scripts/${script.id}`);
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.detail || 'Dateiinhalt konnte nicht geladen werden.');
+        content = isHar ? (result.raw_har_content || result.content || '') : (result.content || '');
+      }
+
+      const name = script.name || 'workspace-file.txt';
+      const fileBridge = window.luprunnerFiles;
+      if (fileBridge?.saveAs) {
+        const result = await fileBridge.saveAs({ name, content });
+        if (result?.canceled) return;
+        if (result?.error || result?.ok === false) {
+          throw new Error(result.error || 'Datei konnte nicht exportiert werden.');
+        }
+        if (result?.sourceId) fileBridge.releaseExternal?.(result.sourceId);
+        this.showExplorerNotice(`'${name}' wurde exportiert.`);
+        return;
+      }
+
+      const blob = new Blob([content], { type: 'application/octet-stream' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      this.showExplorerNotice(`'${name}' wurde exportiert.`);
+    } catch (error) {
+      this.showExplorerNotice(error.message || 'Datei konnte nicht exportiert werden.', 'error');
+    }
+  },
+
+  async toggleActiveWorkspacePortable() {
+    if (!this.activeProject) return;
+    const projectId = this.activeProject.id;
+    try {
+      const statusResponse = await apiFetch(`/api/v1/projects/${projectId}/workspace/portable`);
+      const status = await statusResponse.json().catch(() => ({}));
+      if (!statusResponse.ok) throw new Error(status.detail || 'Portabilitätsstatus konnte nicht geladen werden.');
+
+      const response = await apiFetch(`/api/v1/projects/${projectId}/workspace/portable`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          enabled: !status.portable,
+          source_location: status.remote_url || null
+        })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.detail || 'Portabilität konnte nicht geändert werden.');
+
+      await this.loadProjects();
+      this.showExplorerNotice(status.portable ? 'Portabilität deaktiviert.' : 'Portabilität aktiviert.');
+    } catch (error) {
+      this.showExplorerNotice(error.message || 'Portabilität konnte nicht geändert werden.', 'error');
+    }
+  },
+
+  async openTrash() {
     this.showingTrash = true;
     this.trashLoading = true;
     this.trashError = '';
@@ -36,23 +300,31 @@ export const explorerProjectOpsMixin = {
   },
 
   async loadTrash() {
-    if (!this.activeProject) return;
-    const projectId = this.activeProject.id;
+    const projectId = this.activeProject?.id || null;
     this.trashLoading = true;
     this.trashError = '';
-    this.render();
     try {
-      const res = await apiFetch(`/api/v1/projects/${projectId}/workspace/trash`);
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.detail || 'Papierkorb konnte nicht geladen werden.');
+      if (projectId) {
+        const res = await apiFetch(`/api/v1/projects/${projectId}/workspace/trash`);
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          throw new Error(data.detail || 'Datei-Papierkorb konnte nicht geladen werden.');
+        }
+        const data = await res.json();
+        if (this.activeProject?.id === projectId) this.trashEntries = data.entries || [];
+      } else {
+        this.trashEntries = [];
       }
-      const data = await res.json();
-      if (this.activeProject?.id === projectId) {
-        this.trashEntries = data.entries || [];
+
+      const workspaceResponse = await apiFetch('/api/v1/projects/workspace-trash');
+      const workspaceData = await workspaceResponse.json().catch(() => []);
+      if (!workspaceResponse.ok) {
+        throw new Error(workspaceData.detail || 'Workspace-Papierkorb konnte nicht geladen werden.');
       }
+      this.workspaceTrashEntries = Array.isArray(workspaceData) ? workspaceData : [];
     } catch (error) {
-      this.trashEntries = [];
+      if (!projectId) this.trashEntries = [];
+      this.workspaceTrashEntries = [];
       this.trashError = error.message || 'Papierkorb konnte nicht geladen werden.';
     } finally {
       this.trashLoading = false;
@@ -110,6 +382,62 @@ export const explorerProjectOpsMixin = {
     }
   },
 
+  async restoreDeletedWorkspace(projectId) {
+    try {
+      const response = await apiFetch(`/api/v1/projects/${projectId}/restore`, { method: 'POST' });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.detail || 'Workspace konnte nicht wiederhergestellt werden.');
+      this.showingTrash = true;
+      await this.loadProjects();
+      await this.loadTrash();
+      this.showExplorerNotice(`Workspace "${result.name || 'Workspace'}" wurde wiederhergestellt.`);
+    } catch (error) {
+      this.showExplorerNotice(error.message || 'Workspace konnte nicht wiederhergestellt werden.', 'error');
+    }
+  },
+
+  async purgeDeletedWorkspace(projectId) {
+    const entry = (this.workspaceTrashEntries || []).find(item => item.id === projectId);
+    const confirmed = await this.requestExplorerConfirmation({
+      title: 'Workspace endgültig löschen?',
+      message: `Workspace "${entry?.name || 'Workspace'}" und sein ZIP-Archiv werden unwiderruflich gelöscht.`,
+      confirmLabel: 'Endgültig löschen'
+    });
+    if (!confirmed) return;
+    try {
+      const response = await apiFetch(`/api/v1/projects/workspace-trash/${projectId}`, { method: 'DELETE' });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.detail || 'Workspace konnte nicht endgültig gelöscht werden.');
+      }
+      await this.loadTrash();
+      this.showExplorerNotice('Workspace wurde endgültig gelöscht.');
+    } catch (error) {
+      this.showExplorerNotice(error.message || 'Workspace konnte nicht endgültig gelöscht werden.', 'error');
+    }
+  },
+
+  async emptyWorkspaceTrash() {
+    const count = this.workspaceTrashEntries?.length || 0;
+    if (!count) return;
+    const confirmed = await this.requestExplorerConfirmation({
+      title: 'Workspace-Papierkorb leeren?',
+      message: `${count} Workspace(s) und die zugehörigen ZIP-Archive werden unwiderruflich gelöscht.`,
+      confirmLabel: 'Papierkorb leeren'
+    });
+    if (!confirmed) return;
+    try {
+      const response = await apiFetch('/api/v1/projects/workspace-trash', { method: 'DELETE' });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.detail || 'Workspace-Papierkorb konnte nicht geleert werden.');
+      await this.loadProjects();
+      await this.loadTrash();
+      this.showExplorerNotice(`${result.deleted_count || count} Workspace(s) endgültig gelöscht.`);
+    } catch (error) {
+      this.showExplorerNotice(error.message || 'Workspace-Papierkorb konnte nicht geleert werden.', 'error');
+    }
+  },
+
   async handleScriptCreated(createdScript) {
     await this.loadProjects();
     if (createdScript && createdScript.id) {
@@ -117,13 +445,13 @@ export const explorerProjectOpsMixin = {
     }
   },
 
-  async handleFileUpload(file, type = 'script', explicitFolderId = null) {
+  async handleFileUpload(file, type = 'script', explicitFolderId = undefined) {
     const token = localStorage.getItem('luprunner_token');
     if (!token || !this.activeProject) return;
 
-    let targetFolderId = explicitFolderId !== undefined && explicitFolderId !== null 
-      ? explicitFolderId 
-      : this.activeFolderId;
+    let targetFolderId = explicitFolderId === undefined
+      ? this.activeFolderId
+      : explicitFolderId;
 
     if (type === 'har' && !targetFolderId && this.activeProject?.folders) {
       const recFolder = this.activeProject.folders.find(f => (f.name || '').toLowerCase() === 'recordings');
@@ -562,9 +890,9 @@ export const explorerProjectOpsMixin = {
     if (!this.activeProject) return;
     const projectName = this.activeProject.name;
     const confirmed = await this.requestExplorerConfirmation({
-      title: 'Projekt löschen?',
-      message: `Projekt "${projectName}" wirklich unwiderruflich löschen?`,
-      confirmLabel: 'Projekt löschen'
+      title: 'Workspace in den Papierkorb verschieben?',
+      message: `Workspace "${projectName}" wird als ZIP archiviert und kann aus dem Papierkorb wiederhergestellt werden.`,
+      confirmLabel: 'In Papierkorb verschieben'
     });
     if (!confirmed) return;
 
@@ -575,10 +903,11 @@ export const explorerProjectOpsMixin = {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
-        this.activeProject = null;
+        this.showingTrash = true;
         this.activeFolderId = null;
         await this.loadProjects();
-        this.showExplorerNotice(`Projekt "${projectName}" wurde gelöscht.`);
+        await this.loadTrash();
+        this.showExplorerNotice(`Workspace "${projectName}" wurde in den Papierkorb verschoben.`);
       } else {
         this.showExplorerNotice(await this.getOperationError(res, 'Projekt löschen fehlgeschlagen'), 'error');
       }

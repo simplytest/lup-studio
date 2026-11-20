@@ -36,6 +36,9 @@ class Project(Base):
     description = Column(Text, nullable=True)
     engine_type = Column(String(32), default="k6", nullable=False) # 'k6' oder 'jmeter'
     config_json = Column(JSONB, default=dict, nullable=False)
+    deleted_at = Column(DateTime(timezone=True), nullable=True, index=True)
+    deleted_workspace_path = Column(String(2048), nullable=True)
+    trash_archive_path = Column(String(2048), nullable=True)
     created_at = Column(DateTime(timezone=True), default=utc_now)
     updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
 
@@ -459,4 +462,3 @@ class ResourceReservation(Base):
     __table_args__ = (
         Index("idx_res_reservation_times", "start_time", "end_time", "status"),
     )
-

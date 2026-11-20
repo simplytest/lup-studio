@@ -117,7 +117,11 @@ class GitDiffResponse(BaseModel):
 
 def get_project_workspace_path(project_id: uuid.UUID, db: Session, user: UserResponse) -> Path:
     """Ermittelt das physische Git-Workspace-Verzeichnis eines Projekts."""
-    project = db.query(Project).filter(Project.id == project_id).first()
+    project = db.query(Project).filter(
+        Project.id == project_id,
+        Project.owner_id == user.id,
+        Project.deleted_at.is_(None)
+    ).first()
     if not project:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
 
@@ -642,4 +646,3 @@ def get_stash_details(
         "diff": diff_res.stdout,
         "files": files
     }
-

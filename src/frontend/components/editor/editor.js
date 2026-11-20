@@ -100,13 +100,13 @@ export class Editor {
     });
   }
 
-  setActiveScript(script, project = null) {
+  setActiveScript(script, project = undefined) {
     this.activeScript = script;
-    if (project) {
+    if (project !== undefined) {
       this.project = project;
       this.projectTasks = project?.config_json?.tasks || [];
     }
-    this.jmeterTreeView.setContext(project || this.project, script);
+    this.jmeterTreeView.setContext(this.project, script);
     this.updateHelperPanel();
     this.updateViewModes();
   }

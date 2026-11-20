@@ -405,6 +405,9 @@ export const appViewRoutingMixin = {
         this.activityBar?.setActive?.('trash');
         this.handleViewChange('trash');
         break;
+      case 'open-external-file':
+        this.openExternalFile();
+        break;
       case 'save':
         this.handleSave();
         break;

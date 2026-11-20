@@ -11,7 +11,9 @@
  */
 
 const path = require('path');
-const { app, BrowserWindow, shell, ipcMain } = require('electron');
+const fs = require('fs/promises');
+const { randomUUID } = require('crypto');
+const { app, BrowserWindow, shell, ipcMain, dialog } = require('electron');
 
 const { loadConfig } = require('./config');
 const { SCHEME, registerScheme, registerHandler } = require('./app-protocol');
@@ -28,6 +30,7 @@ const cfg = loadConfig();
 let source = { frontendDir: cfg.frontendDir, sharedDir: cfg.sharedDir, version: cfg.version };
 let mainWindow = null;
 let quitLogged = false;
+const externalFiles = new Map();
 // Referenz für die Laufzeit-Angabe in der Abschlusszeile.
 const startedAt = Date.now();
 
@@ -176,6 +179,75 @@ function registerLogIpc() {
 }
 
 /**
+ * Datei-IPC: Pfade bleiben ausschließlich im Main-Prozess.
+ * Renderer-Tabs erhalten nur eine zufällige Referenz zum erneuten Speichern.
+ */
+function registerExternalFileIpc() {
+  const showDialog = (options) => {
+    const win = mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined;
+    return win ? dialog[options.type](win, options.config) : dialog[options.type](options.config);
+  };
+
+  ipcMain.handle('file:open-external', async () => {
+    try {
+      const result = await showDialog({
+        type: 'showOpenDialog',
+        config: {
+          properties: ['openFile']
+        }
+      });
+      if (result.canceled || !result.filePaths?.[0]) return { canceled: true };
+
+      const filePath = result.filePaths[0];
+      const content = await fs.readFile(filePath, 'utf8');
+      const sourceId = randomUUID();
+      externalFiles.set(sourceId, filePath);
+      return { ok: true, name: path.basename(filePath), content, sourceId };
+    } catch (err) {
+      return { ok: false, error: String((err && err.message) || err) };
+    }
+  });
+
+  ipcMain.handle('file:save-external', async (_event, payload = {}) => {
+    const filePath = externalFiles.get(payload.sourceId);
+    if (!filePath) return { ok: false, error: 'Die externe Datei-Referenz ist nicht mehr verfügbar.' };
+    if (typeof payload.content !== 'string') return { ok: false, error: 'Ungültiger Dateiinhalt.' };
+    try {
+      await fs.writeFile(filePath, payload.content, 'utf8');
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: String((err && err.message) || err) };
+    }
+  });
+
+  ipcMain.handle('file:save-as', async (_event, payload = {}) => {
+    if (typeof payload.content !== 'string') return { ok: false, error: 'Ungültiger Dateiinhalt.' };
+    try {
+      const result = await showDialog({
+        type: 'showSaveDialog',
+        config: {
+          defaultPath: path.basename(String(payload.name || 'export.txt')),
+          buttonLabel: 'Speichern'
+        }
+      });
+      if (result.canceled || !result.filePath) return { canceled: true };
+
+      await fs.writeFile(result.filePath, payload.content, 'utf8');
+      const sourceId = randomUUID();
+      externalFiles.set(sourceId, result.filePath);
+      return { ok: true, sourceId, name: path.basename(result.filePath) };
+    } catch (err) {
+      return { ok: false, error: String((err && err.message) || err) };
+    }
+  });
+
+  ipcMain.handle('file:release-external', (_event, sourceId) => {
+    if (typeof sourceId === 'string') externalFiles.delete(sourceId);
+    return { ok: true };
+  });
+}
+
+/**
  * Schreibt eine Lebenszyklus-Zeile (App-Start/-Stop) nach <log_root>/frontend/ui.log,
  * damit Desktop-Sitzungen in derselben Datei wie die UI-Logs erscheinen.
  */
@@ -194,6 +266,7 @@ app.whenReady().then(() => {
   registerAgentIpc();
   registerTerminalIpc();
   registerLogIpc();
+  registerExternalFileIpc();
 
   createWindow();
   installApplicationMenu({ app, getWindow: () => mainWindow, cfg });
@@ -212,7 +285,7 @@ app.whenReady().then(() => {
   }
 
   // Update-Check nach dem Start (blockiert das Laden nicht).
-  checkAndPrompt(app, cfg, () => mainWindow);
+  checkAndPrompt(app, { ...cfg, version: source.version }, () => mainWindow);
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

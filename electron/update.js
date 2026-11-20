@@ -50,7 +50,7 @@ async function checkAndPrompt(app, cfg, getWindow) {
 
   try {
     await installBundle(app, cfg, remoteVersion);
-    dialog.showMessageBox(getWindow(), {
+    const { response } = await dialog.showMessageBox(getWindow(), {
       type: 'info',
       buttons: ['Jetzt neu starten', 'Später'],
       defaultId: 0,
@@ -58,6 +58,10 @@ async function checkAndPrompt(app, cfg, getWindow) {
       message: `Frontend ${remoteVersion} wurde installiert.`,
       detail: 'Die neue Version ist nach einem Neustart der App aktiv.',
     });
+    if (response === 0) {
+      app.relaunch();
+      app.quit();
+    }
   } catch (err) {
     dialog.showErrorBox('Installation fehlgeschlagen', String((err && err.message) || err));
   }

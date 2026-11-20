@@ -37,10 +37,13 @@ class LoadtestScenarioService:
     def create_scenario(cls, db: Session, project_id: Optional[uuid.UUID], req: CreateLoadtestScenarioRequest) -> LoadtestScenarioDTO:
         target_project = None
         if project_id:
-            target_project = db.query(Project).filter(Project.id == project_id).first()
+            target_project = db.query(Project).filter(
+                Project.id == project_id,
+                Project.deleted_at.is_(None)
+            ).first()
         
         if not target_project:
-            target_project = db.query(Project).first()
+            target_project = db.query(Project).filter(Project.deleted_at.is_(None)).first()
             if not target_project:
                 first_u = db.query(User).first()
                 if not first_u:

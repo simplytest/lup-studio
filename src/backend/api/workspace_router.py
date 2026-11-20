@@ -48,7 +48,11 @@ router = APIRouter(prefix="/api/v1/projects/{project_id}", tags=["Workspace Mana
 
 
 def _get_project(project_id: uuid.UUID, db: Session, user: UserResponse) -> Project:
-    project = db.query(Project).filter(Project.id == project_id, Project.owner_id == user.id).first()
+    project = db.query(Project).filter(
+        Project.id == project_id,
+        Project.owner_id == user.id,
+        Project.deleted_at.is_(None)
+    ).first()
     if not project:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
     return project

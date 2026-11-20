@@ -110,6 +110,10 @@ try:
     Base.metadata.create_all(bind=engine)
     with engine.connect() as conn:
         conn.execute(text("ALTER TABLE data_pools ADD COLUMN IF NOT EXISTS metadata_json JSONB DEFAULT '{}'"))
+        conn.execute(text("ALTER TABLE projects ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ"))
+        conn.execute(text("ALTER TABLE projects ADD COLUMN IF NOT EXISTS deleted_workspace_path VARCHAR(2048)"))
+        conn.execute(text("ALTER TABLE projects ADD COLUMN IF NOT EXISTS trash_archive_path VARCHAR(2048)"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_projects_deleted_at ON projects (deleted_at)"))
         conn.commit()
 except Exception as e:
     print(f"[DB Init Notice] {e}")

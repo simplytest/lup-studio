@@ -1,4 +1,8 @@
 /** Explorer-Mixin: Rendering der Baumansicht (Ordner & Skripte). */
+import {
+  renderOpenFilesSectionTemplate,
+  renderWorkspaceTrashSectionTemplate
+} from './explorer_tree_render.template.js?v=20261120e';
 
 // Asset-Ordner: unterstützendes Material, das nicht direkt ausgeführt wird.
 const ASSET_FOLDER_NAMES = new Set([
@@ -10,6 +14,7 @@ export const explorerTreeRenderMixin = {
   renderTreeHtml() {
     if (!this.activeProject) {
       return `
+        ${this.renderOpenFilesSection()}
         <div class="h-48 flex flex-col items-center justify-center text-center p-4 tone-neutral-fg">
           <i data-lucide="folder-open" class="w-8 h-8 tone-neutral-fg-subtle mb-2"></i>
           <span class="text-xs">Kein Projekt geöffnet</span>
@@ -23,12 +28,15 @@ export const explorerTreeRenderMixin = {
     const { folders = [], scripts = [] } = this.activeProject;
 
     let html = '';
+    html += this.renderOpenFilesSection();
 
     // 1. REKURSIVER RENDERER FÜR BENUTZER-ORDNER & UNTERORDNER
     // isAsset = true: alle Dateien anzeigen (HAR, JSON, CSV, ...)
     // isAsset = false: nur ausführbare Skripte (.js, .jmx), keine Flows/HARs
     const renderFolderNode = (folder, depth = 0, isAsset = false) => {
-      const isSelected = this.activeFolderId === folder.id;
+      const isSelected = this.activeFolderId === folder.id
+        && !this.activeScriptId
+        && this.selectedScriptIds.size === 0;
       const isCollapsed = this.collapsedFolders.has(folder.id);
       const childFolders = folders.filter(f => f.parent_id === folder.id);
       let folderScripts = scripts.filter(s => s.folder_id === folder.id);
@@ -118,7 +126,8 @@ export const explorerTreeRenderMixin = {
     });
 
     // 1. "Flows" Container (dedizierter Hauptbereich für alle Flows im Projekt)
-    const isFlowsActive = (this.activeFolderId === 'flows');
+    const hasSelectedScript = Boolean(this.activeScriptId) || this.selectedScriptIds.size > 0;
+    const isFlowsActive = this.activeFolderId === 'flows' && !hasSelectedScript;
     const isFlowsCollapsed = this.collapsedFolders.has('flows');
 
     html += `
@@ -150,7 +159,7 @@ export const explorerTreeRenderMixin = {
     `;
 
     // 1b. "Requests" Container (Request-Sammlungen .requests.json – Postman-fachliche Werkbank)
-    const isRequestsActive = (this.activeFolderId === 'requests');
+    const isRequestsActive = this.activeFolderId === 'requests' && !hasSelectedScript;
     const isRequestsCollapsed = this.collapsedFolders.has('requests');
 
     html += `
@@ -183,7 +192,7 @@ export const explorerTreeRenderMixin = {
 
     // 2. "Skripte" Container (ausführbare k6 / JMeter Skripte & benutzerdefinierte Unterordner)
     if (rootExecutableScripts.length > 0 || scriptFolders.length > 0 || scriptsFolderChildren.length > 0) {
-      const isRootActive = (this.activeFolderId === null);
+      const isRootActive = this.activeFolderId === null && !hasSelectedScript;
       const isRootCollapsed = this.collapsedFolders.has('root');
 
       html += `
@@ -217,7 +226,7 @@ export const explorerTreeRenderMixin = {
 
     // 3. "Assets" Container (recordings, recipes, testdata, runs, ... – unterstützendes Material)
     if (assetFolders.length > 0) {
-      const isAssetsActive = (this.activeFolderId === 'assets');
+      const isAssetsActive = this.activeFolderId === 'assets' && !hasSelectedScript;
       const isAssetsCollapsed = this.collapsedFolders.has('assets');
 
       html += `
@@ -245,6 +254,16 @@ export const explorerTreeRenderMixin = {
     }
 
     return html;
+  },
+
+  renderOpenFilesSection() {
+    const nonFileTabTypes = new Set(['settings', 'recorder', 'recording_wizard']);
+    const tabs = (window.app?.tabBar?.tabs || [])
+      .filter(tab => !nonFileTabTypes.has(tab.type));
+    return renderOpenFilesSectionTemplate(
+      tabs,
+      this.collapsedFolders.has('external-open-editors')
+    );
   },
 
   renderScriptItem(script) {
@@ -276,7 +295,9 @@ export const explorerTreeRenderMixin = {
     const companion = stemMatches.length > 0 ? stemMatches[0] : (allComps.length > 0 ? allComps[0] : null);
     const hasCompanion = !!companion || hasRecipe;
 
-    const isScriptActive = this.activeScriptId === script.id && !this.activeCompanionFile;
+    const isScriptActive = this.activeScriptId === script.id
+      && !this.activeCompanionFile
+      && this.selectedScriptIds.size === 0;
     const isCompanionActive = (hasCompanion && companion) && this.activeScriptId === script.id && this.activeCompanionFile === companion.name;
 
     const runInfo = this.testrunStatuses ? this.testrunStatuses[script.name] : null;
@@ -434,19 +455,14 @@ export const explorerTreeRenderMixin = {
 
   /** Rendert den Papierkorb als Baum: gelöschte Elemente in Flows/Requests/Skripte/Assets. */
   renderTrashTreeHtml() {
-    if (!this.activeProject) {
-      return `
-        <div class="h-48 flex flex-col items-center justify-center text-center p-4 tone-neutral-fg">
-          <i data-lucide="trash-2" class="w-8 h-8 tone-neutral-fg-subtle mb-2"></i>
-          <span class="text-xs">Kein Projekt geöffnet</span>
-        </div>
-      `;
-    }
     if (this.trashLoading) {
       return '<div class="explorer-trash-state" role="status">Papierkorb wird geladen…</div>';
     }
     if (this.trashError) {
       return `<div class="explorer-trash-state is-error" role="alert">${this.escape(this.trashError)}</div>`;
+    }
+    if (!this.activeProject) {
+      return this.renderWorkspaceTrashSection();
     }
 
     const entries = Array.isArray(this.trashEntries) ? this.trashEntries : [];
@@ -464,7 +480,12 @@ export const explorerTreeRenderMixin = {
 
     return sections
       .map((section) => this.renderTrashSection(section, buckets[section.key]))
-      .join('');
+      .join('') + this.renderWorkspaceTrashSection();
+  },
+
+  renderWorkspaceTrashSection() {
+    const entries = Array.isArray(this.workspaceTrashEntries) ? this.workspaceTrashEntries : [];
+    return renderWorkspaceTrashSectionTemplate(entries);
   },
 
   /** Rendert einen einklappbaren Papierkorb-Container mit seinen gelöschten Elementen. */

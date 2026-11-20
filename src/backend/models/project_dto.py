@@ -103,3 +103,17 @@ class ProjectResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+class ProjectTrashEntryResponse(BaseModel):
+    id: uuid.UUID
+    name: str
+    engine_type: str
+    deleted_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class ProjectTrashPurgeResponse(BaseModel):
+    deleted_count: int

@@ -202,20 +202,37 @@ Fachliche Festlegungen aus ``architecture/RULES_AND_SPECIFICATIONS.md`` §11
        Stände **automatisch und idempotent** migriert (``3.1`` → ``4.0``).
    * - **``portable``**
      - Flag je Workspace (**Default aus**; geführt im Manifest + DB-Spiegel).
-       Aktiv → DB-Eintrag + Nutzer-Branch ``homeoffice/<user>/<workspace>`` zur
-       Nutzung auf mehreren Rechnern. Beim Sichern Hinweis „wird in Branch
-       gepusht" (Meldung **abstellbar**, Portabilität **abschaltbar**).
+       Zielbild: Nutzer-Branch ``homeoffice/<user>/<workspace>`` zur Nutzung
+       auf mehreren Rechnern. Ist-Stand: Die Mehrrechner-Sync-Aktion ruft den
+       Branch ab (Fast-Forward, kein Auto-Merge); lokale Änderungen werden
+       über diese Aktion derzeit nicht in den Branch gepusht. Eine konfigurierte
+       serverbasierte Team-Stand-Quelle ist Voraussetzung.
    * - **``.trash/``**
      - Papierkorb im Workspace: Löschen verschiebt Artefakt samt
        Begleitdateien dorthin (**reversibel**, **keine TTL**); per
        ``.gitignore`` ausgenommen und vom Reconcile ignoriert.
    * - **Team-Stand**
-     - Gemeinsame Quelle für Workspace-Dateien; Austausch über **Remote-Git**
-       (local dev → remote → clone/checkout → Lasttest).
+     - Fachliche Quelle für Workspace-Dateien. Sie kann lokal oder
+       serverbasiert konfiguriert sein. Ein Remote-Austausch erfolgt nur beim
+       serverbasierten Modus; „Änderungen veröffentlichen“ erstellt lokal einen
+       Commit und pusht nur in diesem Modus.
    * - **Teststand**
-     - Fachliche Sicht auf einen Git-Snapshot/-Branch; als **DB-Referenz** auf
-       ``commit_sha``/Branch gehalten (nicht als Kopie). Ein **Run** entsteht
-       daraus als **immutable Snapshot** (Copy-on-Run) mit ``tested_hash``.
+     - Fachlich benannter Arbeits- oder Referenzstand der Workspace-Dateien.
+       Im aktuellen Workspace wird ein Arbeitsstand intern als Git-Branch
+       geführt; Fixieren ergänzt eine Referenz für reproduzierbare Vergleiche.
+       Ein **Run** entsteht daraus als **immutable Snapshot** (Copy-on-Run)
+       mit ``tested_hash``.
+   * - **Referenzstand**
+     - Fixierter Teststand, der als stabile Vergleichsbasis für Regressionen
+       dient.
+   * - **Arbeitskopie**
+     - Separater Workspace-Ordner mit eigener Identität und frischem Git-
+       Repository. Beim Anlegen werden Dateien kopiert, die bisherige
+       Commit-Historie jedoch nicht übernommen.
+   * - **Ungesicherte Änderungen** (Stände-Ansicht)
+     - Änderungen, die ``git status --porcelain`` im Workspace meldet. Das
+       Badge sagt nichts über ungespeicherte Inhalte eines einzelnen
+       Editor-Tabs aus.
    * - **Remote-Knoten**
      - Read-only Knoten im selben Baum (Badge **„remote"** / **„geerbt"**);
        zentrale Admin-Entitäten sind sichtbar, aber **nicht editierbar**.
@@ -255,7 +272,11 @@ weichen vom aktuellen Ist-Stand ab und sind **noch nicht implementiert**:
        im Manifest; Migration auf ``4.0`` offen.
    * - **Overlay-Knoten & ``.trash/``**
      - Zielbild: Remote-DB-Entitäten **read-only** im selben Baum (Badge
-       „remote"/„geerbt"); Löschen reversibel in **``.trash/``**;
-       **``portable``**-Flag mit Nutzer-Branch.
-     - Noch **nicht** implementiert (kein ``.trash/``, kein ``portable``,
-       keine Remote-Knoten im Baum).
+       „remote"/„geerbt").
+     - Remote-Knoten sind in der Workspace-Ansicht noch nicht umgesetzt.
+       ``.trash/`` und das ``portable``-Flag sind davon unabhängige Funktionen.
+   * - **Portable-Veröffentlichung**
+     - Änderungen einer Portable-Arbeitskopie werden in den Nutzer-Branch
+       gepusht; der Mehrrechner-Abgleich ist bidirektional.
+     - Die UI-Sync-Aktion führt derzeit nur Fetch/Fast-Forward-Pull aus. Ein
+       Aufruf zum Push in den Nutzer-Branch ist nicht an die UI/API angebunden.

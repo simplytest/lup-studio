@@ -176,3 +176,55 @@ Feature: Workspace management
     When I update that script with a HAR recipe that mixes default and explicit transaction assignments
     Then the response status is 200
     And the stored HAR recipe keeps only explicit non-default transaction assignments
+
+  # --- Wiederherstellbarer Workspace-Papierkorb -----------------------------
+  Scenario: Deleting a workspace creates an archive and soft-deletes its database row
+    Given a project with a physical workspace
+    When I delete the project workspace
+    Then the response status is 204
+    And the workspace archive exists and contains its files
+    And the project row is soft-deleted
+
+  Scenario: Deleted workspaces are hidden from the project list and shown in the trash
+    Given a project with a physical workspace
+    When I delete the project workspace
+    Then the response status is 204
+    When I request the project list
+    Then the response status is 200
+    And the deleted project is hidden from the project list
+    When I request the workspace trash
+    Then the response status is 200
+    And the deleted project is listed in the workspace trash
+
+  Scenario: Restoring a deleted workspace restores its files and active status
+    Given a project with a physical workspace
+    When I delete the project workspace
+    Then the response status is 204
+    When I restore the deleted workspace
+    Then the response status is 200
+    And the workspace files and active database status are restored
+
+  Scenario: Restoring a workspace with a destination conflict returns 409 without overwriting
+    Given a project with a physical workspace
+    When I delete the project workspace
+    Then the response status is 204
+    When I create conflicting content at the original workspace destination
+    When I restore the deleted workspace
+    Then the response status is 409
+    And the destination content and archived workspace remain unchanged
+
+  Scenario: Explicitly purging one workspace removes its archive and database row
+    Given a project with a physical workspace
+    When I delete the project workspace
+    Then the response status is 204
+    When I purge the deleted workspace
+    Then the response status is 204
+    And the purged workspace archive and database row are removed
+
+  Scenario: Explicitly purging all workspaces removes every archive and database row
+    Given a project with a physical workspace
+    And a second project with a physical workspace
+    When I delete both project workspaces
+    When I purge all workspaces in the trash
+    Then the response status is 200
+    And all purged workspace archives and database rows are removed

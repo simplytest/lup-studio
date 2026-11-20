@@ -109,6 +109,7 @@ def list_project_runs(
     project = db.query(Project).filter(
         Project.id == project_id,
         Project.owner_id == current_user.id,
+        Project.deleted_at.is_(None),
     ).first()
     if not project:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
@@ -173,6 +174,7 @@ def get_run_detail(
     project = db.query(Project).filter(
         Project.id == project_id,
         Project.owner_id == current_user.id,
+        Project.deleted_at.is_(None),
     ).first()
     if not project:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")

@@ -39,7 +39,10 @@ def sync_all_portable(
     db: Session = Depends(get_db),
 ):
     """Gleicht alle zugeordneten portable-Workspaces des Nutzers ab."""
-    projects = db.query(Project).filter(Project.owner_id == current_user.id).all()
+    projects = db.query(Project).filter(
+        Project.owner_id == current_user.id,
+        Project.deleted_at.is_(None)
+    ).all()
 
     entries = []
     for project in projects:
