@@ -1,7 +1,15 @@
 /** Explorer-Mixin: Event-Binding (Toolbar, Baum, Eigenschaften-Panel). */
 export const explorerEventsMixin = {
   bindEvents() {
-    // 0. Sidebar Resizer Splitter Drag Handling
+    // 0. Rechten Dock-Tab mit dem Editor synchron halten (Editor ist die Quelle)
+    if (!this._dockTabListenerBound) {
+      window.addEventListener('luprunner:right-dock-tab-changed', (e) => {
+        this.applyRightDockTab(e.detail?.tab === 'properties' ? 'properties' : 'snippets');
+      });
+      this._dockTabListenerBound = true;
+    }
+
+    // 1. Sidebar Resizer Splitter Drag Handling
     const splitter = this.container.querySelector('#sidebar-splitter');
     if (splitter) {
       let isDragging = false;
@@ -52,12 +60,47 @@ export const explorerEventsMixin = {
     if (select) {
       select.onchange = async (e) => {
         const projId = e.target.value;
+        const keepTrash = this.showingTrash;
         this.activeProject = this.projects.find(p => p.id === projId);
         this.activeFolderId = null;
+        this.selectedScriptIds.clear();
+        this.selectionAnchorId = null;
         await this.loadTestrunStatuses();
+        if (keepTrash) {
+          this.trashEntries = [];
+          await this.loadTrash();
+          return;
+        }
+        this.showingTrash = false;
+        this.trashEntries = [];
         this.render();
       };
     }
+
+    // Papierkorb-Container ein-/ausklappen (Flows/Requests/Skripte/Assets)
+    this.container.querySelectorAll('.btn-trash-toggle').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const key = btn.getAttribute('data-trash-section');
+        if (this.collapsedFolders.has(key)) this.collapsedFolders.delete(key);
+        else this.collapsedFolders.add(key);
+        this.render();
+      };
+    });
+
+    // Papierkorb-Einträge: Wiederherstellen & endgültig löschen
+    this.container.querySelectorAll('.btn-restore-trash').forEach((button) => {
+      button.onclick = (e) => {
+        e.stopPropagation();
+        this.restoreTrashEntry(button.getAttribute('data-trash-entry-id'));
+      };
+    });
+    this.container.querySelectorAll('.btn-purge-trash').forEach((button) => {
+      button.onclick = (e) => {
+        e.stopPropagation();
+        this.purgeTrashEntry(button.getAttribute('data-trash-entry-id'));
+      };
+    });
 
     // 1. Plus Dropdown Menü & Weitere Aktionen Dropdown Menü
     const addTrigger = this.container.querySelector('#btn-add-object-trigger');
@@ -213,6 +256,12 @@ export const explorerEventsMixin = {
       };
     }
 
+    // Eigenschaften-Inspector (rechts) ein-/ausblenden
+    const togglePropsBtn = this.container.querySelector('#btn-toggle-explorer-properties');
+    if (togglePropsBtn) {
+      togglePropsBtn.onclick = () => this.toggleInspector();
+    }
+
     // Projekt editieren / umbenennen
     const editBtn = this.container.querySelector('#btn-edit-project');
     if (editBtn && this.activeProject) {
@@ -248,7 +297,7 @@ export const explorerEventsMixin = {
     // Ordner Auswählen (Klick wechselt, erneuter Klick springt zurück zu 'Skripte' / Root)
     this.container.querySelectorAll('.folder-header').forEach(header => {
       header.onclick = (e) => {
-        if (e.target.closest('.btn-toggle-folder') || e.target.closest('.btn-add-script-to-folder') || e.target.closest('.btn-add-flow-to-project') || e.target.closest('.btn-record-in-folder') || e.target.closest('.btn-import-har-to-folder')) return;
+        if (e.target.closest('.btn-toggle-folder') || e.target.closest('.btn-add-script-to-folder') || e.target.closest('.btn-add-flow-to-project') || e.target.closest('.btn-add-requests-to-project') || e.target.closest('.btn-record-in-folder') || e.target.closest('.btn-import-har-to-folder')) return;
         const fId = header.getAttribute('data-folder-id');
         if (fId === 'root' || fId === 'flows') {
           this.activeFolderId = (this.activeFolderId === fId) ? null : fId;
@@ -264,6 +313,14 @@ export const explorerEventsMixin = {
       btn.onclick = (e) => {
         e.stopPropagation();
         this.newItemModal.open('flow', this.activeProject.id, null);
+      };
+    });
+
+    // Request-Sammlung im Projekt erstellen (+) Icon im Requests-Header
+    this.container.querySelectorAll('.btn-add-requests-to-project').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        this.newItemModal.open('requests', this.activeProject.id, null);
       };
     });
 
@@ -390,6 +447,51 @@ export const explorerEventsMixin = {
     if (clearSelBtn) {
       clearSelBtn.onclick = () => {
         this.selectedScriptIds.clear();
+        this.selectionAnchorId = null;
+        this.render();
+      };
+    }
+
+    const confirmCancel = this.container.querySelector('#explorer-confirm-cancel');
+    const confirmAccept = this.container.querySelector('#explorer-confirm-accept');
+    const settleConfirmation = (confirmed) => {
+      const resolve = this.confirmationResolver;
+      this.confirmationResolver = null;
+      this.pendingConfirmation = null;
+      this.render();
+      if (resolve) resolve(confirmed);
+    };
+    if (confirmCancel) confirmCancel.onclick = () => settleConfirmation(false);
+    if (confirmAccept) confirmAccept.onclick = () => settleConfirmation(true);
+
+    const promptInput = this.container.querySelector('#explorer-prompt-input');
+    const promptAccept = this.container.querySelector('#explorer-prompt-accept');
+    const promptCancel = this.container.querySelector('#explorer-prompt-cancel');
+    const settleInput = (value) => {
+      const resolve = this.inputResolver;
+      this.inputResolver = null;
+      this.pendingInput = null;
+      this.render();
+      if (resolve) resolve(value);
+    };
+    if (promptCancel) promptCancel.onclick = () => settleInput(null);
+    if (promptAccept) promptAccept.onclick = () => settleInput(promptInput ? promptInput.value : '');
+    if (promptInput) {
+      promptInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          settleInput(promptInput.value);
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          settleInput(null);
+        }
+      });
+    }
+
+    const noticeDismiss = this.container.querySelector('#explorer-notice-dismiss');
+    if (noticeDismiss) {
+      noticeDismiss.onclick = () => {
+        this.operationNotice = null;
         this.render();
       };
     }
@@ -399,12 +501,7 @@ export const explorerEventsMixin = {
       btn.onclick = (e) => {
         e.stopPropagation();
         const sId = btn.getAttribute('data-script-id');
-        if (this.selectedScriptIds.has(sId)) {
-          this.selectedScriptIds.delete(sId);
-        } else {
-          this.selectedScriptIds.add(sId);
-        }
-        this.render();
+        this.applyScriptPointerSelection(sId, e);
       };
     });
 
@@ -416,15 +513,12 @@ export const explorerEventsMixin = {
         const sId = item.getAttribute('data-script-id');
 
         if (e.ctrlKey || e.metaKey || e.shiftKey) {
-          if (this.selectedScriptIds.has(sId)) {
-            this.selectedScriptIds.delete(sId);
-          } else {
-            this.selectedScriptIds.add(sId);
-          }
-          this.render();
+          this.applyScriptPointerSelection(sId, e);
           return;
         }
 
+        this.selectedScriptIds.clear();
+        this.selectionAnchorId = sId;
         this.selectScript(sId);
       };
 
@@ -446,37 +540,63 @@ export const explorerEventsMixin = {
     this.bindContextMenus();
   },
 
-  bindPropertiesPanelEvents() {
-    // 0. Vertikaler Splitter (Höhe anpassen)
-    const propSplitter = this.container.querySelector('#properties-panel-splitter');
-    if (propSplitter) {
-      let isDragging = false;
-      let startY = 0;
-      let startHeight = this.propertiesHeight;
+  applyScriptPointerSelection(scriptId, event) {
+    const additive = event.ctrlKey || event.metaKey;
+    if (event.shiftKey && this.selectionAnchorId) {
+      const visibleItems = Array.from(this.container.querySelectorAll('.script-item'))
+        .filter(item => item.getClientRects().length > 0);
+      const ids = visibleItems.map(item => item.getAttribute('data-script-id'));
+      const anchorIndex = ids.indexOf(this.selectionAnchorId);
+      const targetIndex = ids.indexOf(scriptId);
 
+      if (anchorIndex !== -1 && targetIndex !== -1) {
+        if (!additive) this.selectedScriptIds.clear();
+        const start = Math.min(anchorIndex, targetIndex);
+        const end = Math.max(anchorIndex, targetIndex);
+        ids.slice(start, end + 1).forEach(id => this.selectedScriptIds.add(id));
+        this.render();
+        return;
+      }
+    }
+
+    if (this.selectedScriptIds.has(scriptId)) {
+      this.selectedScriptIds.delete(scriptId);
+    } else {
+      this.selectedScriptIds.add(scriptId);
+    }
+    this.selectionAnchorId = scriptId;
+    this.render();
+  },
+
+  bindPropertiesPanelEvents() {
+    // Der Eigenschaften-Inspector liegt außerhalb der Seitenleiste im zentralen Arbeitsbereich.
+    const root = document.getElementById('inspector-mount');
+    if (!root) return;
+
+    // 0. Horizontaler Splitter (Breite anpassen)
+    const propSplitter = root.querySelector('#explorer-properties-splitter');
+    if (propSplitter) {
       propSplitter.onmousedown = (e) => {
-        isDragging = true;
-        startY = e.clientY;
-        startHeight = this.propertiesHeight;
-        document.body.style.cursor = 'ns-resize';
+        e.preventDefault();
+        const startX = e.clientX;
+        const startWidth = this.inspectorWidth;
+        document.body.style.cursor = 'col-resize';
         document.body.style.userSelect = 'none';
 
         const onMouseMove = (moveEvt) => {
-          if (!isDragging) return;
-          const deltaY = startY - moveEvt.clientY; // nach oben ziehen vergrößert
-          const newHeight = Math.max(80, Math.min(550, startHeight + deltaY));
-          this.propertiesHeight = newHeight;
-          try {
-            localStorage.setItem('luprunner_explorer_props_height', String(newHeight));
-          } catch (_) {}
-          const body = this.container.querySelector('#explorer-properties-body');
-          if (body) body.style.height = `${newHeight}px`;
+          const delta = startX - moveEvt.clientX; // nach links ziehen vergrößert
+          const newWidth = Math.max(200, Math.min(600, startWidth + delta));
+          this.inspectorWidth = newWidth;
+          const section = root.querySelector('#explorer-properties-section');
+          if (section) section.style.width = `${newWidth}px`;
         };
 
         const onMouseUp = () => {
-          isDragging = false;
           document.body.style.cursor = '';
           document.body.style.userSelect = '';
+          try {
+            localStorage.setItem('luprunner_explorer_inspector_width', String(this.inspectorWidth));
+          } catch (_) {}
           window.removeEventListener('mousemove', onMouseMove);
           window.removeEventListener('mouseup', onMouseUp);
         };
@@ -486,22 +606,18 @@ export const explorerEventsMixin = {
       };
     }
 
-    // 1. Accordion Toggle (Auf-/Zuklappen)
-    const btnToggle = this.container.querySelector('#btn-toggle-properties');
-    if (btnToggle) {
-      btnToggle.onclick = (e) => {
+    // 0b. Eingeklappten Eigenschaften-Tab (rechter Rand) wieder ausklappen
+    const btnExpand = root.querySelector('#btn-expand-explorer-properties');
+    if (btnExpand) {
+      btnExpand.onclick = (e) => {
         e.preventDefault();
         e.stopPropagation();
-        this.isPropertiesCollapsed = !this.isPropertiesCollapsed;
-        try {
-          localStorage.setItem('luprunner_explorer_props_collapsed', String(this.isPropertiesCollapsed));
-        } catch (_) {}
-        this.render();
+        this.toggleInspector();
       };
     }
 
     // 2. Eigenschaften speichern
-    const btnSave = this.container.querySelector('#btn-save-properties');
+    const btnSave = root.querySelector('#btn-save-properties');
     if (btnSave) {
       btnSave.onclick = async (e) => {
         e.preventDefault();
@@ -510,11 +626,11 @@ export const explorerEventsMixin = {
         const script = (this.activeProject.scripts || []).find(s => s.id === this.activeScriptId);
         if (!script) return;
 
-        const inpDisplay = this.container.querySelector('#prop-display-name');
-        const txtDesc = this.container.querySelector('#prop-description');
-        const inpTags = this.container.querySelector('#prop-tags');
-        const inpTicket = this.container.querySelector('#prop-ticket-url');
-        const selSourceHar = this.container.querySelector('#prop-source-har-id');
+        const inpDisplay = root.querySelector('#prop-display-name');
+        const txtDesc = root.querySelector('#prop-description');
+        const inpTags = root.querySelector('#prop-tags');
+        const inpTicket = root.querySelector('#prop-ticket-url');
+        const selSourceHar = root.querySelector('#prop-source-har-id');
 
         const displayName = inpDisplay ? inpDisplay.value.trim() : script.name;
         const description = txtDesc ? txtDesc.value.trim() : '';
@@ -590,13 +706,19 @@ export const explorerEventsMixin = {
 
           if (!res.ok) {
             const err = await res.json().catch(() => ({}));
-            alert(`Fehler beim Speichern der Eigenschaften: ${err.detail || 'Serverfehler'}`);
+            if (window.luprunnerNotify) {
+              window.luprunnerNotify(`Fehler beim Speichern der Eigenschaften: ${err.detail || 'Serverfehler'}`, 'error', 4000);
+            }
             btnSave.disabled = false;
             return;
           }
 
           const updated = await res.json();
           script.script_options_json = updated.script_options_json;
+
+          window.dispatchEvent(new CustomEvent('luprunner:script-properties-saved', {
+            detail: { scriptId: script.id, scriptOptions: script.script_options_json }
+          }));
 
           if (window.luprunnerNotify) {
             window.luprunnerNotify(`Eigenschaften für '${opts.display_name}' gespeichert`, 'success', 3000);
@@ -605,7 +727,9 @@ export const explorerEventsMixin = {
           this.render();
         } catch (e) {
           console.error('Fehler beim Speichern der Eigenschaften:', e);
-          alert('Verbindungsfehler beim Speichern der Eigenschaften.');
+          if (window.luprunnerNotify) {
+            window.luprunnerNotify('Verbindungsfehler beim Speichern der Eigenschaften.', 'error', 4000);
+          }
           if (btnSave) btnSave.disabled = false;
         }
       };
@@ -613,15 +737,15 @@ export const explorerEventsMixin = {
 
     // 3. Enter-Taste in einzeiligen Eingabefeldern löst Speichern aus
     [
-      this.container.querySelector('#prop-display-name'),
-      this.container.querySelector('#prop-tags'),
-      this.container.querySelector('#prop-ticket-url')
+      root.querySelector('#prop-display-name'),
+      root.querySelector('#prop-tags'),
+      root.querySelector('#prop-ticket-url')
     ].forEach(input => {
       if (input) {
         input.addEventListener('keydown', (e) => {
           if (e.key === 'Enter') {
             e.preventDefault();
-            this.container.querySelector('#btn-save-properties')?.click();
+            root.querySelector('#btn-save-properties')?.click();
           }
         });
       }

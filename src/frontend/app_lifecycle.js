@@ -1,5 +1,9 @@
 /** Lifecycle-Mixin der App-Klasse (Auth, Projekte, Tabs, Speichern). */
 import { navigationHistoryService } from './services/navigation_history_service.js';
+import { logService } from './services/log_service.js';
+
+// Tab-Typen mit eigenem Vollflächen-Layout; beim Öffnen wird das untere Panel eingeklappt.
+const FULL_HEIGHT_TAB_TYPES = new Set(['har_studio', 'recorder', 'recording_wizard', 'flow_studio', 'request_workbench', 'settings']);
 
 export const appLifecycleMixin = {
   handleOpenAgentsView() {
@@ -23,13 +27,13 @@ export const appLifecycleMixin = {
     this.explorer.setCurrentUser(user);
     if (this.settingsView) this.settingsView.setCurrentUser(user);
     if (user) {
-      console.log(`👤 Angemeldet als ${user.name} (${user.email})`);
+      logService.info(`Angemeldet als ${user.name} (${user.email}).`, 'Session', null, false);
       await this.explorer.loadProjects();
       if (this.harStudioView?.script && (!this.harStudioView?.analysis || this.harStudioView?.sessionExpired) && this.activeProject) {
         this.harStudioView.open(this.activeProject, this.harStudioView.script, this.harStudioContainer, this.harStudioView.existingRecipe, this.harStudioView.activeEditingTargetScript);
       }
     } else {
-      console.log('👤 Benutzer abgemeldet.');
+      logService.info('Benutzer abgemeldet.', 'Session', null, false);
       this.explorer.projects = [];
       this.explorer.activeProject = null;
       this.explorer.render();
@@ -50,15 +54,13 @@ export const appLifecycleMixin = {
     if (this.statusBar) this.statusBar.setProject(project);
     if (this.outputPanel) this.outputPanel.setActiveProject(project);
     if (this.gitSidebar) this.gitSidebar.setProject(project);
+    if (this.standSidebar) this.standSidebar.setProject(project);
     if (this.searchView) this.searchView.setProject(project);
     if (this.backlogView) this.backlogView.setProject(project);
     if (this.backlogSidebar) this.backlogSidebar.setProject(project);
     if (this.loadtestControllerView) this.loadtestControllerView.setProject(project);
     if (this.editor) {
       this.editor.loadProjectSlas(project);
-      if (project?.config_json?.test_criteria) {
-        this.editor.setProjectCriteria(project.config_json.test_criteria);
-      }
       if (this.backlogView?.tasks) {
         this.editor.setProjectTasks(this.backlogView.tasks);
       }
@@ -79,6 +81,12 @@ export const appLifecycleMixin = {
     const isFlow = (script?.name || '').toLowerCase().endsWith('.flow.json') || (script?.name || '').toLowerCase().endsWith('.flow');
     if (isFlow) {
       this.openFlowStudioScript(script, project);
+      return;
+    }
+
+    const isRequests = (script?.name || '').toLowerCase().endsWith('.requests.json');
+    if (isRequests) {
+      this.openRequestWorkbenchScript(script, project);
       return;
     }
 
@@ -131,7 +139,36 @@ export const appLifecycleMixin = {
     }
   },
 
+  async openRequestWorkbenchScript(script, project) {
+    const proj = project || this.activeProject;
+    this.activeProject = proj;
+    this.activeScript = script;
+
+    if (script && (!script.content || script.content === '') && script.id && proj) {
+      const token = localStorage.getItem('luprunner_token');
+      try {
+        const res = await fetch(`/api/v1/projects/${proj.id}/scripts/${script.id}`, {
+          headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+        });
+        if (res.ok) {
+          const full = await res.json();
+          script.content = full.content || '';
+        }
+      } catch (e) {
+        console.error('Fehler beim Laden der Request-Sammlung:', e);
+      }
+    }
+
+    if (this.tabBar) {
+      this.tabBar.openRequestWorkbenchTab(script);
+    }
+  },
+
   async handleTabChange(tab, preserveSidebar = false) {
+    if (FULL_HEIGHT_TAB_TYPES.has(tab?.type)) {
+      this.collapseOutputPanel();
+    }
+
     if (this.backlogContainer) this.backlogContainer.classList.add('hidden');
     if (this.clusterMonitorContainer) this.clusterMonitorContainer.classList.add('hidden');
     if (this.datapoolsContainer) this.datapoolsContainer.classList.add('hidden');
@@ -139,6 +176,7 @@ export const appLifecycleMixin = {
     if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
     if (this.settingsContainer) this.settingsContainer.classList.add('hidden');
     if (this.flowStudioContainer) this.flowStudioContainer.classList.add('hidden');
+    if (this.requestWorkbenchContainer) this.requestWorkbenchContainer.classList.add('hidden');
     if (this.recordingWizardContainer) this.recordingWizardContainer.classList.add('hidden');
     if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
     if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
@@ -149,8 +187,14 @@ export const appLifecycleMixin = {
       const currentView = this.activityBar?.activeView;
       if (currentView === 'search' && this.searchSidebarContainer) {
         this.searchSidebarContainer.classList.remove('hidden');
-      } else if (currentView === 'git' && this.gitSidebarContainer) {
-        this.gitSidebarContainer.classList.remove('hidden');
+      } else if (currentView === 'stands' && this.standSidebarContainer) {
+        if (this.standsExpertMode && this.gitSidebarContainer) {
+          this.gitSidebarContainer.classList.remove('hidden');
+        } else {
+          this.standSidebarContainer.classList.remove('hidden');
+        }
+      } else if ((currentView === 'backlog' || currentView === 'goals') && this.backlogSidebarContainer) {
+        this.backlogSidebarContainer.classList.remove('hidden');
       } else {
         if (this.explorerSidebarContainer) this.explorerSidebarContainer.classList.remove('hidden');
         if (this.activityBar) this.activityBar.setActive('explorer');
@@ -188,6 +232,7 @@ export const appLifecycleMixin = {
       if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
       if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
       if (this.gitSidebarContainer) this.gitSidebarContainer.classList.add('hidden');
+      if (this.standSidebarContainer) this.standSidebarContainer.classList.add('hidden');
       if (this.calendarSidebarContainer) this.calendarSidebarContainer.classList.add('hidden');
       if (this.settingsSidebarContainer) this.settingsSidebarContainer.classList.remove('hidden');
       if (this.activityBar) this.activityBar.setActive('settings');
@@ -225,6 +270,7 @@ export const appLifecycleMixin = {
       if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
       if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
       if (this.flowStudioContainer) this.flowStudioContainer.classList.add('hidden');
+    if (this.requestWorkbenchContainer) this.requestWorkbenchContainer.classList.add('hidden');
       if (this.recordingWizardContainer) {
         this.recordingWizardContainer.classList.remove('hidden');
         if (this.recordingWizard) {
@@ -249,6 +295,26 @@ export const appLifecycleMixin = {
         this.flowStudioContainer.classList.remove('hidden');
         if (this.flowStudioView) {
           this.flowStudioView.open(this.activeProject, tab.script, this.flowStudioContainer, tab.flowData);
+        }
+      }
+      return;
+    }
+
+    if (tab.type === 'request_workbench') {
+      this.activeScript = tab.script;
+      if (this.statusBar) this.statusBar.setActiveFile(`Requests: ${tab.name}`);
+      if (this.outputPanel) this.outputPanel.setActiveScript(tab.script);
+      if (this.explorer && typeof this.explorer.revealScriptInTree === 'function') {
+        this.explorer.revealScriptInTree(tab.script);
+      }
+
+      if (this.editorContainer) this.editorContainer.classList.add('hidden');
+      if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
+      if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
+      if (this.requestWorkbenchContainer) {
+        this.requestWorkbenchContainer.classList.remove('hidden');
+        if (this.requestWorkbench) {
+          this.requestWorkbench.open(this.activeProject, tab.script, this.requestWorkbenchContainer);
         }
       }
       return;
@@ -339,6 +405,20 @@ export const appLifecycleMixin = {
       return;
     }
 
+    // Falls Request-Werkbank aktiv ist, Sammlung speichern
+    if (tab.type === 'request_workbench') {
+      if (this.requestWorkbench) {
+        await this.requestWorkbench.save();
+      }
+      return;
+    }
+
+    // Zentrales Workspace-Manifest (bearbeitbar, eigener Endpunkt)
+    if (tab.type === 'manifest') {
+      await this.saveWorkspaceManifest(tab);
+      return;
+    }
+
     if (tab.type === 'file' || tab.isReadOnly) {
       if (this.notifications) {
         this.notifications.show(`'${tab.name}' ist eine schreibgeschützte Testrun-Datei.`, 'info');
@@ -371,15 +451,57 @@ export const appLifecycleMixin = {
         }
         console.log(`💾 Skript ${tab.name} erfolgreich gespeichert.`);
 
-        // Sofort Git Quellkontrolle & Activity Bar Badge synchronisieren
+        // Sofort Stände-Übersicht & Expertenansicht synchronisieren
         if (this.gitSidebar) {
           this.gitSidebar.refreshStatus();
+        }
+        if (this.standSidebar) {
+          this.standSidebar.refreshOverview();
         }
       }
     } catch (e) {
       console.error('Fehler beim Speichern:', e);
       if (this.appHeader) {
         this.appHeader.showMessage('Fehler beim Speichern des Skripts', 'error');
+      }
+    }
+  },
+
+  async saveWorkspaceManifest(tab) {
+    const token = localStorage.getItem('luprunner_token');
+    if (!token || !this.activeProject) return;
+
+    const content = this.editor.getValue();
+    try {
+      const res = await fetch(`/api/v1/projects/${this.activeProject.id}/workspace/manifest`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ content })
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        tab.content = data.content;
+        this.tabBar.markDirty(tab.id, false);
+        if (this.appHeader) {
+          this.appHeader.showMessage('workspace.json gespeichert', 'success');
+        }
+        if (this.standSidebar) {
+          this.standSidebar.refreshOverview();
+        }
+      } else {
+        const err = await res.json().catch(() => ({}));
+        if (this.appHeader) {
+          this.appHeader.showMessage(err.detail || 'Fehler beim Speichern von workspace.json', 'error');
+        }
+      }
+    } catch (e) {
+      console.error('Fehler beim Speichern von workspace.json:', e);
+      if (this.appHeader) {
+        this.appHeader.showMessage('Fehler beim Speichern von workspace.json', 'error');
       }
     }
   },

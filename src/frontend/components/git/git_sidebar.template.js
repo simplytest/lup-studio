@@ -29,7 +29,8 @@ export function renderGitSidebarTemplate({
   showNewStashInput = false,
   showMoreMenu = false,
   selectedStashDetails = null,
-  sidebarWidth = 320
+  sidebarWidth = 320,
+  showBackToStands = false
 }) {
   const stagedCount = staged.length;
   const unstagedCount = unstaged.length;
@@ -45,6 +46,11 @@ export function renderGitSidebarTemplate({
         <!-- 1. HEADER (Neutral dunkler gehalten, Styleguide-konform) -->
         <div class="h-9 px-3 border-b border-[var(--border-color)] flex items-center justify-between shrink-0 bg-[var(--panel-header-bg)] relative">
           <div class="flex items-center space-x-2 overflow-hidden">
+            ${showBackToStands ? `
+              <button id="btn-git-back-to-stands" class="btn btn-icon p-1 hover-tone-primary-fg shrink-0" title="Zurück zur Stände-Übersicht">
+                <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+              </button>
+            ` : ''}
             <span class="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)] truncate">QUELLENKONTROLLE</span>
             <span class="text-[10px] text-[var(--text-subtle)] font-mono">GIT</span>
           </div>

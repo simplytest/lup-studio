@@ -4,8 +4,8 @@
  * Strikte Clean-Code-Trennung: Reiner Controller ohne Inline-HTML.
  */
 
-import { renderRecordingInspectorTemplate } from './har_recording_inspector.template.js';
-import { MetadataModal } from '../explorer/metadata_modal.js';
+import { renderRecordingInspectorTemplate } from './har_recording_inspector.template.js?v=20261110a';
+import { getHarDisplayName } from '../wizard/recording_flow_wizard.template.js?v=20261110a';
 
 export class HarRecordingInspector {
   constructor(studioView) {
@@ -15,9 +15,8 @@ export class HarRecordingInspector {
     this.searchQuery = '';
     this.selectedEntryId = null;
     this.reqTab = 'headers';
-    this.resTab = 'headers';
+    this.resTab = 'preview';
     this.resContentMode = 'content';
-    this.isCreateDropdownOpen = false;
   }
 
   render(container) {
@@ -25,19 +24,15 @@ export class HarRecordingInspector {
 
     const allEntries = this.studioView.analysis?.entries || [];
     const events = this.studioView.analysis?.browser_events || this.studioView.events || [];
-    const groups = this.studioView.analysis?.groups || [];
 
     // Filter berechnen
     const staticCategories = new Set(['images', 'fonts', 'styles', 'scripts', 'media']);
     let staticCount = 0;
-    let mainCount = 0;
 
     allEntries.forEach(e => {
       const cat = (e.category || '').toLowerCase();
       if (staticCategories.has(cat)) {
         staticCount++;
-      } else {
-        mainCount++;
       }
     });
 
@@ -75,52 +70,49 @@ export class HarRecordingInspector {
       this.selectedEntryId = selectedEntry.id;
     }
 
-    const recordingName = this.studioView.script?.name || 'recording.har';
-    const scriptOpts = this.studioView.script?.script_options_json || {};
-    const displayName = scriptOpts.display_name || '';
-    const tags = Array.isArray(scriptOpts.tags) ? scriptOpts.tags : [];
-    const notes = scriptOpts.description || '';
+    const recordingName = getHarDisplayName(this.studioView.script) || 'Recording';
 
     container.innerHTML = renderRecordingInspectorTemplate({
       recordingName,
-      displayName,
-      tags,
-      notes,
       entries: filteredEntries,
       allEntries,
       events,
-      groups,
       selectedEntry,
       activeSubTab: this.activeSubTab,
       showStaticAssets: this.showStaticAssets,
       staticAssetsCount: staticCount,
-      mainRequestsCount: mainCount,
       searchQuery: this.searchQuery,
       reqTab: this.reqTab,
       resTab: this.resTab,
       resContentMode: this.resContentMode,
-      isCreateDropdownOpen: this.isCreateDropdownOpen,
-      hasManualEdits: !!this.studioView.hasManualEdits,
-      targetScriptName: this.studioView.activeEditingTargetScript?.name || this.studioView.targetScriptName || ''
+      hasManualEdits: !!this.studioView.hasManualEdits
     });
 
     if (window.lucide) window.lucide.createIcons();
     this.bindEvents(container);
+    this.bindSplitters(container);
   }
 
   bindEvents(container) {
     if (!container) return;
 
-    // Metadaten & Notizen bearbeiten
-    const openMetadata = () => {
-      if (this.studioView.project && this.studioView.script) {
-        const modal = new MetadataModal(this.studioView.project, this.studioView.script, () => {
-          this.render(container);
-        });
-        modal.open();
+    container.querySelector('#btn-inspector-edit-recording')?.addEventListener('click', () => {
+      if (this.studioView.script?.id && window.openRecordingWizard) {
+        window.openRecordingWizard(this.studioView.project, this.studioView.script);
       }
-    };
-    container.querySelector('#btn-inspector-edit-metadata')?.addEventListener('click', openMetadata);
+    });
+
+    // Nach dem Speichern im Dock die HAR-Ansicht aktualisieren
+    this._inspectorContainer = container;
+    if (!this._propsSavedListenerBound) {
+      window.addEventListener('luprunner:script-properties-saved', (e) => {
+        const ownId = String(this.studioView.script?.id || '');
+        if (!ownId || String(e.detail?.scriptId) !== ownId) return;
+        this.studioView.script.script_options_json = e.detail?.scriptOptions || this.studioView.script.script_options_json;
+        if (this._inspectorContainer) this.render(this._inspectorContainer);
+      });
+      this._propsSavedListenerBound = true;
+    }
 
     // 0. Manual Edits Warning Banner Buttons
     const btnViewScript = container.querySelector('#btn-inspector-view-script');
@@ -143,32 +135,6 @@ export class HarRecordingInspector {
         }
       };
     }
-
-    // 1. Skript erstellen Button & 6-Stufen Flow-Wizard Button
-    const btnOpenWizard = container.querySelector('#btn-inspector-open-wizard');
-    if (btnOpenWizard) {
-      btnOpenWizard.onclick = () => {
-        if (window.openRecordingWizard && this.studioView.project) {
-          window.openRecordingWizard(this.studioView.project, this.studioView.script);
-        }
-      };
-    }
-
-    const btnCreateScript = container.querySelector('#btn-create-script');
-    if (btnCreateScript) {
-      btnCreateScript.onclick = () => {
-        this.studioView.targetEngine = 'k6_http';
-        const defaultName = this.studioView.getDefaultTargetName ? this.studioView.getDefaultTargetName('k6_http') : 'test.js';
-        this.studioView.targetScriptName = defaultName;
-        if (this.studioView.httpGenerator) {
-          this.studioView.httpGenerator.scriptPreviewEngine = 'k6_http';
-        }
-        if (this.studioView.setStudioMode) {
-          this.studioView.setStudioMode('http_generator');
-        }
-      };
-    }
-
 
     // 2. Sub-Tab Umschaltung (Requests vs. Browser events)
     container.querySelectorAll('[data-inspector-subtab]').forEach(btn => {
@@ -257,5 +223,52 @@ export class HarRecordingInspector {
         }
       };
     }
+  }
+
+  bindSplitters(container) {
+    const layout = container.querySelector('.har-recording-layout');
+    if (!layout) return;
+
+    const listWidth = Number(localStorage.getItem('luprunner_har_recording_list_width'));
+    const requestHeight = Number(localStorage.getItem('luprunner_har_recording_request_height'));
+    layout.style.setProperty('--har-recording-list-width', `${Number.isFinite(listWidth) && listWidth >= 20 && listWidth <= 80 ? listWidth : 50}%`);
+    layout.style.setProperty('--har-recording-request-height', `${Number.isFinite(requestHeight) && requestHeight >= 20 && requestHeight <= 80 ? requestHeight : 50}%`);
+
+    this.bindSplitter(container, layout, '#har-recording-requests-splitter', 'x', '--har-recording-list-width', 'luprunner_har_recording_list_width');
+    this.bindSplitter(container, layout, '#har-recording-detail-splitter', 'y', '--har-recording-request-height', 'luprunner_har_recording_request_height');
+  }
+
+  bindSplitter(container, layout, selector, axis, cssVariable, storageKey) {
+    const splitter = container.querySelector(selector);
+    const pane = axis === 'y' ? container.querySelector('.har-recording-details-pane') : layout;
+    if (!splitter || !pane) return;
+
+    splitter.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      const bounds = pane.getBoundingClientRect();
+      splitter.setPointerCapture(event.pointerId);
+      splitter.classList.add('is-dragging');
+
+      const onMove = (moveEvent) => {
+        const position = axis === 'x'
+          ? (moveEvent.clientX - bounds.left) / bounds.width
+          : (moveEvent.clientY - bounds.top) / bounds.height;
+        const percent = Math.max(20, Math.min(80, Math.round(position * 100)));
+        layout.style.setProperty(cssVariable, `${percent}%`);
+      };
+
+      const onEnd = () => {
+        splitter.classList.remove('is-dragging');
+        splitter.removeEventListener('pointermove', onMove);
+        splitter.removeEventListener('pointerup', onEnd);
+        splitter.removeEventListener('pointercancel', onEnd);
+        const value = layout.style.getPropertyValue(cssVariable).replace('%', '');
+        if (value) localStorage.setItem(storageKey, value);
+      };
+
+      splitter.addEventListener('pointermove', onMove);
+      splitter.addEventListener('pointerup', onEnd);
+      splitter.addEventListener('pointercancel', onEnd);
+    });
   }
 }

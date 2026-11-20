@@ -1,7 +1,13 @@
 /**
  * output_panel_runs_mixin.js
- * Mixin für OutputPanel (Testrun-Steuerung & 1-VU Stream-Handling). Reines Code-Refactoring.
+ * Mixin für OutputPanel (Testrun-Steuerung & 1-VU Stream-Handling).
+ *
+ * Lokale 1-VU-Validierungsläufe gehen direkt über den lokalen Agenten
+ * (agent_client.js), nicht über das Backend. Die SSE-Events haben das
+ * gleiche Format wie früher (start, log, call, done, error).
  */
+import { runLocalScript, ensureLocalAgent } from '../../services/agent_client.js';
+import { computeContentHash, updateScriptValidation } from '../../services/script_validation.js';
 
 export const outputPanelRunsMixin = {
   setActiveProject(project) {
@@ -56,28 +62,12 @@ export const outputPanelRunsMixin = {
       return;
     }
 
-    // 1. Browser-Stream via AbortController sofort unterbrechen
-    if (this.abortController) {
+    // Stream abbrechen
+    if (this.localRunHandle) {
       try {
-        this.abortController.abort();
+        await this.localRunHandle.stop();
       } catch (e) {}
-      this.abortController = null;
-    }
-
-    // 2. k6 Prozess im Backend sofort beenden
-    if (this.activeProject && this.activeScript) {
-      const token = localStorage.getItem('luprunner_token');
-      try {
-        await fetch(`/api/v1/execution/stop/${this.activeProject.id}/${this.activeScript.id}`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-          }
-        });
-      } catch (e) {
-        console.warn('Backend Stop Fehler:', e);
-      }
+      this.localRunHandle = null;
     }
 
     this.is1VuRunning = false;
@@ -99,66 +89,49 @@ export const outputPanelRunsMixin = {
     this.lastTestrunDir = '';
     this.render();
 
-    this.abortController = new AbortController();
-    const token = localStorage.getItem('luprunner_token');
-    try {
-      const response = await fetch(`/api/v1/execution/run-stream/${project.id}/${script.id}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({ content: scriptContent }),
-        signal: this.abortController.signal
-      });
-
-      if (!response.ok) {
-        const err = await response.json().catch(() => ({ detail: 'HTTP ' + response.status }));
-        this.vuLogs.push(`[ERROR] Start fehlgeschlagen (${response.status}): ${err.detail || 'Unbekannter Fehler'}\n`);
-        this.is1VuRunning = false;
-        this.vuSubTab = 'console';
-        this.render();
-        return;
+    // Lokalen Agenten sicherstellen (On-Demand-Start in der Desktop-App).
+    const agentReady = await ensureLocalAgent();
+    if (!agentReady.ok) {
+      this.vuLogs.push(`[FEHLER] Lokaler Agent nicht verfügbar (${agentReady.error || 'unbekannt'}).\n`);
+      if (agentReady.needsManualStart) {
+        this.vuLogs.push(`Bitte den lokalen Agenten starten: \`python -m src.agent.main\`\n`);
       }
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const blocks = buffer.split('\n\n');
-        buffer = blocks.pop() || '';
-
-        for (const block of blocks) {
-          const trimmed = block.trim();
-          if (trimmed.startsWith('data: ')) {
-            try {
-              const eventData = JSON.parse(trimmed.substring(6));
-              this.handleStreamEvent(eventData);
-            } catch (e) {
-              console.error('SSE Parse Error:', e);
-            }
-          }
-        }
-      }
-    } catch (err) {
-      if (err.name === 'AbortError') {
-        // Gewollter Abbruch durch Benutzer
-        return;
-      }
-      this.vuLogs.push(`[ERROR] Verbindungsfehler: ${err.message}\n`);
-      this.vuSubTab = 'console';
-    } finally {
-      this.abortController = null;
       this.is1VuRunning = false;
+      this.vuSubTab = 'console';
+      this.render();
+      return;
+    }
+    if (agentReady.started) {
+      this.vuLogs.push(`[AGENT] Lokaler Agent wurde automatisch gestartet.\n`);
       this.render();
     }
+
+    const scriptName = script.name || `script_${Date.now()}`;
+    const isJmx = scriptName.toLowerCase().endsWith('.jmx');
+    const engine = isJmx ? 'jmeter' : 'k6';
+
+    // Skript-Inhalt fuer die spaetere Hash-Berechnung im done-Event speichern
+    this.lastRunScriptContent = scriptContent;
+
+    this.localRunHandle = runLocalScript({
+      scriptName,
+      scriptContent,
+      engine,
+      vus: 1,
+      iterations: 1,
+      onEvent: (event) => this.handleStreamEvent(event),
+      onError: (err) => {
+        this.vuLogs.push(`[FEHLER] ${err.message || err}\n`);
+      },
+      onDone: () => {
+        this.is1VuRunning = false;
+        this.localRunHandle = null;
+        this.render();
+      },
+    });
   },
 
-  handleStreamEvent(event) {
+  async handleStreamEvent(event) {
     const isJmx = (this.activeScript?.name || '').toLowerCase().endsWith('.jmx');
     const engineLabel = isJmx ? 'Apache JMeter' : 'k6';
 
@@ -202,8 +175,23 @@ export const outputPanelRunsMixin = {
     } else if (event.type === 'done') {
       this.vuSummary = event.summary;
       this.lastTestrunDir = event.testrun_dir || this.lastTestrunDir;
+      const exitOk = event.exit_code === 0;
       this.vuLogs.push(`\n[FERTIG] Testlauf abgeschlossen mit Exit-Code ${event.exit_code}.\n`);
       this.vuLogs.push(`[SAVED] Ergebnisse & Protokolldaten lokal gesichert: ${this.lastTestrunDir}\n`);
+
+      // Validierungs-Metadaten im Skript speichern (lokal, kein Report)
+      if (this.activeProject && this.activeScript) {
+        try {
+          const contentHash = await computeContentHash(this.lastRunScriptContent || '');
+          await updateScriptValidation(this.activeProject.id, this.activeScript.id, {
+            status: exitOk ? 'success' : 'failed',
+            contentHash: exitOk ? contentHash : undefined,
+          });
+          this.vuLogs.push(`[VALIDIERUNG] Skript-Metadaten aktualisiert (${exitOk ? 'erfolgreich' : 'fehlgeschlagen'}).\n`);
+        } catch (e) {
+          console.warn('Validierungs-Metadaten konnten nicht gespeichert werden:', e);
+        }
+      }
 
       window.dispatchEvent(new CustomEvent('luprunner:testrun_completed', {
         detail: {

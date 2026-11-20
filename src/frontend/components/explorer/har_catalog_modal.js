@@ -83,7 +83,9 @@ export class HarCatalogModal {
 
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        alert(`Verknüpfen fehlgeschlagen: ${err.detail || 'Serverfehler'}`);
+        if (window.luprunnerNotify) {
+          window.luprunnerNotify(`Verknüpfen fehlgeschlagen: ${err.detail || 'Serverfehler'}`, 'error', 4000);
+        }
         return;
       }
 
@@ -101,7 +103,9 @@ export class HarCatalogModal {
         this.onHarLinked(linkedScript);
       }
     } catch (e) {
-      alert(`Fehler beim Verknüpfen: ${e.message}`);
+      if (window.luprunnerNotify) {
+        window.luprunnerNotify(`Fehler beim Verknüpfen: ${e.message}`, 'error', 4000);
+      }
     }
   }
 

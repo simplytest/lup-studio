@@ -302,7 +302,7 @@ export class CommandPalette {
         { id: 'controller', name: 'Loadtest Controller', subtitle: 'Verteilte Lasttest-Ausführung', icon: 'play-circle' },
         { id: 'calendar', name: 'Kalender & Reservierungen', subtitle: 'Cluster-Buchungen & Zeitplaner', icon: 'calendar' },
         { id: 'search', name: 'Globale Textsuche', subtitle: 'Projektdateien durchsuchen', icon: 'search' },
-        { id: 'git', name: 'Git Versionskontrolle', subtitle: 'Diff, Branches & Commit History', icon: 'git-branch' },
+        { id: 'stands', name: 'Stände & Team-Stand', subtitle: 'Teststände, Referenzstände & Arbeitskopie', icon: 'layers' },
         { id: 'settings', name: 'Einstellungen & Profil', subtitle: 'Benutzerkonto & Konfiguration', icon: 'settings' }
       ];
 
@@ -327,7 +327,17 @@ export class CommandPalette {
     // --- BEFEHLE & AKTIONEN ---
     if (!targetCat || targetCat === 'cmd') {
       const commands = [
+        { id: 'new-workspace', name: 'Neuen Workspace anlegen', subtitle: 'Erstellt ein neues Projekt/Workspace', icon: 'folder-plus' },
         { id: 'new-script', name: 'Neues Skript anlegen', subtitle: 'Erstellt ein neues Lasttest-Skript', icon: 'plus-circle' },
+        { id: 'new-flow', name: 'Neuen Flow anlegen', subtitle: 'Erstellt einen neuen Flow (.flow.json)', icon: 'workflow' },
+        { id: 'new-request-collection', name: 'Neue Request-Sammlung anlegen', subtitle: 'Erstellt einen neuen Stapel (.requests.json)', icon: 'layers' },
+        { id: 'new-folder', name: 'Neuen Ordner anlegen', subtitle: 'Erstellt einen neuen Ordner im Explorer', icon: 'folder-plus' },
+        { id: 'rename-workspace', name: 'Workspace umbenennen', subtitle: 'Aktiven Workspace umbenennen', icon: 'pencil' },
+        { id: 'clone-workspace', name: 'Workspace klonen', subtitle: 'Arbeitskopie des Workspace anlegen', icon: 'copy' },
+        { id: 'sync-workspace', name: 'Workspace synchronisieren', subtitle: 'Workspace mit Git abgleichen', icon: 'refresh-cw' },
+        { id: 'delete-workspace', name: 'Workspace löschen', subtitle: 'Aktiven Workspace unwiderruflich löschen', icon: 'trash-2' },
+        { id: 'import-script', name: 'Skript importieren', subtitle: 'Skript-Datei aus dem Dateisystem importieren', icon: 'file-up' },
+        { id: 'import-har', name: 'HAR importieren', subtitle: 'HAR-Datei aus dem Dateisystem importieren', icon: 'file-up' },
         { id: 'open-recorder', name: 'HAR Traffic aufzeichnen (Recorder)', subtitle: 'Browser-Aktivitäten als HAR mitschneiden', icon: 'circle-dot' },
         { id: 'open-har-studio', name: 'HAR Studio öffnen', subtitle: 'HAR-Aufzeichnungen analysieren & konvertieren', icon: 'activity' },
         { id: 'new-task', name: 'Neuen Backlog-Task anlegen', subtitle: 'Erstellt eine neue Anforderung im Backlog', icon: 'plus-square' },

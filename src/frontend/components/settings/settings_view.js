@@ -11,13 +11,13 @@ import {
   renderSettingsInspectorTemplate,
   renderSettingsLayoutTemplate
 } from './settings_view.template.js';
-import { checkOllamaStatus } from '../../shared/flow/correlate/ollama_client.js';
+import { checkOllamaStatus } from '@shared/flow/correlate/ollama_client.js';
 import {
   getAllCorrelationRules,
   loadCorrelationRulesConfig,
   saveCorrelationRulesConfig,
   testCorrelationRuleOnSample
-} from '../../shared/flow/correlate/correlation_rules_catalog.js';
+} from '@shared/flow/correlate/correlation_rules_catalog.js';
 
 export class SettingsView {
   constructor(options = {}) {

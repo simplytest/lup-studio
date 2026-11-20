@@ -67,27 +67,8 @@ services:
       timeout: 5s
       retries: 5
 
-  luprunner-influxdb:
-    image: influxdb:2.7-alpine
-    container_name: luprunner-influxdb
-    restart: unless-stopped
-    environment:
-      DOCKER_INFLUXDB_INIT_MODE: setup
-      DOCKER_INFLUXDB_INIT_USERNAME: admin
-      DOCKER_INFLUXDB_INIT_PASSWORD: luprunner_admin_password
-      DOCKER_INFLUXDB_INIT_ORG: luprunner
-      DOCKER_INFLUXDB_INIT_BUCKET: k6_metrics
-      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: luprunner_super_secret_influx_token
-    ports:
-      - "8086:8086"
-    volumes:
-      - influxdb_data:/var/lib/influxdb2
-    healthcheck:
-      test: ["CMD", "influx", "ping"]
-      interval: 5s
-      timeout: 5s
-      retries: 5
-
+  # InfluxDB wird geteilt: Es läuft genau EINE InfluxDB (Stack "luprunner", Host-Port 8086).
+  # Erreichbar vom Host unter http://localhost:8086 und aus Containern unter http://host.docker.internal:8086.
   luprunner-grafana:
     image: grafana/grafana:10.4.0
     container_name: luprunner-grafana
@@ -101,14 +82,50 @@ services:
     volumes:
       - grafana_data:/var/lib/grafana
     depends_on:
-      - luprunner-influxdb
       - luprunner-postgres
 
+  # CLI-Tool, kein Dienst: wird von der App on-demand aufgerufen
+  # (docker run --rm -i luprunner-har-to-k6:latest /dev/stdin --stdout).
+  # Daher nicht beim Standard-`up` starten – nur Image bauen (Profil "tooling").
   luprunner-har-to-k6:
     image: luprunner-har-to-k6:latest
     build:
       context: ./docker/har-to-k6
-    container_name: luprunner-har-to-k6
+    profiles: ["tooling"]
+
+  # Backend (FastAPI) – reiner Orchestrator & API-Server, keine Testausführung.
+  # Verbindet sich im Docker-Netz direkt zu postgres/redis über ihre Service-Namen.
+  luprunner-backend:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.backend
+    container_name: luprunner-backend
+    restart: unless-stopped
+    environment:
+      - DATABASE_URL=postgresql+psycopg2://luprunner:luprunner_secret@luprunner-postgres:5432/luprunner
+      - REDIS_URL=redis://luprunner-redis:6379/0
+      - REDIS_MASTER_URL=redis://luprunner-redis-master:6379/0
+      - LUP_ENV=dev
+      - LUP_SERVE_FRONTEND=false
+    ports:
+      - "9100:9100"
+    volumes:
+      # Dev: Host-Workspaces und Repos fuer Workspace-/Git-Operationen einbinden.
+      # (In Produktion entkoppelt: Workspace/Git laeuft lokal im Agenten/Electron.)
+      - /Users/alexeyziganow/luprunner_ws:/Users/alexeyziganow/luprunner_ws
+      - /Users/alexeyziganow/.luprunner:/home/luprunner/.luprunner
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:9100/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    depends_on:
+      luprunner-postgres:
+        condition: service_healthy
+      luprunner-redis:
+        condition: service_healthy
+      luprunner-redis-master:
+        condition: service_healthy
 
   luprunner-agent-1:
     build:
@@ -124,22 +141,23 @@ services:
       - LUP_AGENT_VERSION=1.0.0
       - LUP_CONTROLLER_URL=http://host.docker.internal:9100
       - LUP_CLUSTER_LISTENER_PORT=9110
-      - LUP_LOCAL_INFLUXDB_URL=http://luprunner-influxdb:8086
-      - LUP_CENTRAL_INFLUXDB_URL=http://luprunner-influxdb:8086
+      - LUP_LOCAL_INFLUXDB_URL=http://host.docker.internal:8086
+      - LUP_CENTRAL_INFLUXDB_URL=http://host.docker.internal:8086
       - LUP_MASTER_REDIS_URL=redis://luprunner-redis:6379/0
     ports:
-      - "9115:9115"
+      # Host-Port 9116: Der lokale Validierungs-Agent der Desktop-App belegt 9115.
+      # Der Cluster-Agent wird ohnehin im Docker-Netz unter luprunner-agent-1:9115 erreicht;
+      # das Host-Mapping dient nur dem Debugging.
+      - "9116:9115"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     depends_on:
       - luprunner-redis
       - luprunner-postgres
-      - luprunner-influxdb
 
 volumes:
   postgres_data:
   test_postgres_data:
   redis_data:
   redis_master_data:
-  influxdb_data:
   grafana_data:

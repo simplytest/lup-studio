@@ -98,10 +98,6 @@ export function renderRecorderViewTemplate({
                 <span>Aufnahme beenden & öffnen</span>
               </button>
             ` : `
-              <button id="btn-open-recording-wizard" class="btn btn-secondary btn-xs flex items-center gap-1.5 border tone-accent-bd tone-accent-fg hover-tone-accent-bg font-semibold" title="Geführten 6-Stufen Recording-to-Flow Wizard starten (HAR -> Filter -> Event Replay -> Dual-HAR Korrelation -> Flow -> Skript)">
-                <i data-lucide="wand-2" class="w-3.5 h-3.5"></i>
-                <span>6-Stufen Flow-Wizard</span>
-              </button>
               <span class="text-[11px] text-[var(--text-muted)] flex items-center gap-1.5">
                 <span class="w-1.5 h-1.5 rounded-full tone-success-solid"></span>
                 <span>Bereit für Aufzeichnung</span>
@@ -133,11 +129,7 @@ export function renderRecordingsList(recordings = [], searchQuery = '') {
   let filtered = recordings || [];
   if (searchQuery && searchQuery.trim()) {
     const q = searchQuery.trim().toLowerCase();
-    filtered = filtered.filter(s => {
-      const nameMatch = (s.name || '').toLowerCase().includes(q);
-      const dispMatch = (s.script_options_json?.display_name || '').toLowerCase().includes(q);
-      return nameMatch || dispMatch;
-    });
+    filtered = filtered.filter(s => getRecordingListName(s).toLowerCase().includes(q));
   }
 
   if (filtered.length === 0) {
@@ -149,26 +141,42 @@ export function renderRecordingsList(recordings = [], searchQuery = '') {
   }
 
   return filtered.map(s => {
-    const rawDisp = s.script_options_json?.display_name || s.name || '';
-    const displayName = rawDisp.replace(/\.har$/i, '');
+    const displayName = getRecordingListName(s);
     return `
       <div class="rec-item group flex items-center justify-between px-2.5 py-1.5 rounded hover:bg-[var(--bg-hover)] cursor-pointer text-xs text-[var(--text-main)] transition" 
            data-script-id="${escapeHtml(s.id)}" 
-           data-script-name="${escapeHtml(s.name)}" 
-           title="${escapeHtml(rawDisp)} (Klicken zum Öffnen)">
+           title="${escapeHtml(displayName)} (Klicken zum Öffnen)">
         <div class="flex items-center gap-2 min-w-0 flex-1">
           <i data-lucide="folder" class="w-3.5 h-3.5 tone-warning-fg shrink-0 tone-warning-fill"></i>
           <span class="truncate text-[12px] text-[var(--text-main)] font-mono">${escapeHtml(displayName)}</span>
         </div>
-        <button class="rec-btn-rename opacity-0 group-hover:opacity-100 p-1 hover:text-[var(--text-main)] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] rounded transition ml-1 shrink-0" 
+        <button class="rec-btn-edit opacity-0 group-hover:opacity-100 p-1 hover:text-[var(--text-main)] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] rounded transition ml-1 shrink-0"
                 data-script-id="${escapeHtml(s.id)}" 
-                data-script-name="${escapeHtml(s.name)}" 
-                title="Aufnahme umbenennen">
-          <i data-lucide="edit-2" class="w-3 h-3"></i>
+                aria-label="Recording bearbeiten"
+                title="HAR-Regeln und Filter bearbeiten">
+          <i data-lucide="pencil" class="w-3 h-3"></i>
         </button>
       </div>
     `;
   }).join('');
+}
+
+function getRecordingListName(script) {
+  const options = script?.script_options_json || {};
+  const uuidLike = value => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(\.har)?$/i
+    .test(String(value || '').trim());
+  const display = options.display_name || script?.display_name || '';
+  if (display && !uuidLike(display)) return display.replace(/\.har$/i, '');
+
+  if (options.target_url) {
+    try {
+      const url = new URL(options.target_url);
+      return `${url.hostname}${url.pathname !== '/' ? url.pathname : ''}`;
+    } catch (_) {}
+  }
+
+  const physicalName = String(script?.name || '').replace(/\.har$/i, '');
+  return physicalName && !uuidLike(physicalName) ? physicalName : 'Recording';
 }
 
 /**

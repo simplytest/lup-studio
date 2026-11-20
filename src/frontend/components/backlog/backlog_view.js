@@ -6,7 +6,7 @@
  * inline im zentralen View-Bereich (keine modalen Popups gemäß Style Guide!).
  */
 
-import { renderBacklogViewTemplate } from './backlog_view.template.js';
+import { renderBacklogViewTemplate } from './backlog_view.template.js?v=20261030i';
 
 export class BacklogView {
   constructor(onSlasUpdated = null, onCriteriaUpdated = null, onTasksUpdated = null) {
@@ -16,6 +16,7 @@ export class BacklogView {
 
     this.container = null;
     this.project = null;
+    this.scope = 'backlog'; // 'backlog' = projektbezogen | 'goals' = globale SLAs & Testziele
     this.activeTab = 'sla'; // 'sla' | 'criteria' | 'kanban'
 
     // SLA State
@@ -38,16 +39,46 @@ export class BacklogView {
     this.tasks = [];
     this.selectedTask = null;
     this.isEditingTask = false;
+
+    // Rechter Inspector (Details zur gewählten Entität aus der Seitenleiste)
+    this.inspectorEntity = null;
+    this.inspectorOpen = localStorage.getItem('luprunner_backlog_inspector_open') !== 'false';
+    this.inspectorWidth = parseInt(localStorage.getItem('luprunner_backlog_inspector_width') || '320', 10);
+  }
+
+  setInspectorEntity(entity) {
+    this.inspectorEntity = entity || null;
+    if (this.inspectorEntity) this.inspectorOpen = true;
+    this.render();
+  }
+
+  toggleInspector() {
+    this.inspectorOpen = !this.inspectorOpen;
+    try {
+      localStorage.setItem('luprunner_backlog_inspector_open', String(this.inspectorOpen));
+    } catch (_) {}
+    this.render();
+  }
+
+  setScope(scope) {
+    const next = scope === 'goals' ? 'goals' : 'backlog';
+    if (this.scope === next) return;
+    this.scope = next;
+    this.activeTab = next === 'goals' ? 'sla' : 'kanban';
+    // Inline-Edit-Zustände des anderen Bereichs zurücksetzen
+    this.isEditingSla = false;
+    this.editingSlaId = null;
+    this.isCreatingSla = false;
+    this.isEditingCriteria = false;
+    this.editingCriteriaId = null;
+    this.isCreatingCriteria = false;
+    this.isEditingTask = false;
+    this.selectedTask = null;
+    this.inspectorEntity = null;
   }
 
   setProject(project) {
     this.project = project;
-    if (project?.config_json?.test_criteria) {
-      this.criteriaList = project.config_json.test_criteria;
-    } else if (this.criteriaList.length === 0) {
-      this.criteriaList = this.getDefaultCriteria();
-    }
-
     if (project?.config_json?.tasks) {
       this.tasks = project.config_json.tasks;
     } else if (this.tasks.length === 0) {
@@ -55,16 +86,84 @@ export class BacklogView {
     }
 
     this.loadSlas();
+    this.loadCriteria();
   }
 
-  getDefaultCriteria() {
-    return [
-      { id: 'crit_load', name: 'Standard Lasttest', type: 'load', target_vus: 500, ramp_up: '2m', duration: '15m', target_rps: 1200, max_error_pct: 0.5, p95_limit_ms: 800, description: 'Repräsentative Maximallast unter Normalbetrieb.' },
-      { id: 'crit_stress', name: 'Stresstest (Peak)', type: 'stress', target_vus: 2500, ramp_up: '5m', duration: '30m', target_rps: 3500, max_error_pct: 2.0, p95_limit_ms: null, description: 'Ermittlung des Brechpunkts und Systemverhaltens bei Überlast.' },
-      { id: 'crit_spike', name: 'Spike Test (Burst)', type: 'spike', target_vus: 5000, ramp_up: '15s', duration: '3m', target_rps: 6000, max_error_pct: 5.0, p95_limit_ms: null, description: 'Plötzlicher extremer Lastanstieg (z. B. Push-Notification).' },
-      { id: 'crit_soak', name: 'Dauertest (Soak)', type: 'soak', target_vus: 200, ramp_up: '1m', duration: '4h', target_rps: 400, max_error_pct: 0.1, p95_limit_ms: null, description: 'Langzeit-Stabilität, Memory-Leaks und Connection-Pools.' },
-      { id: 'crit_scalability', name: 'Skalierbarkeit (Step)', type: 'scalability', target_vus: 3000, ramp_up: 'Stufen', duration: '45m', target_rps: 4000, max_error_pct: 1.0, p95_limit_ms: null, description: 'Stufenweiser Lastaufbau zur Validierung von Auto-Scaling.' }
-    ];
+  // --- TESTZIELE & LASTPROFILE (GLOBALE ABLAGE ÜBER API) ---
+  criterionFromApi(c) {
+    return {
+      id: c.id,
+      name: c.name || '',
+      description: c.description || '',
+      is_global: c.is_global !== false,
+      project_id: c.project_id || null,
+      ...(c.payload || {})
+    };
+  }
+
+  criterionToApiPayload(item) {
+    return {
+      name: item.name || '',
+      description: item.description || '',
+      is_global: item.is_global !== false,
+      project_id: this.project?.id || null,
+      payload: {
+        type: item.type || 'load',
+        target_vus: item.target_vus !== undefined ? item.target_vus : 500,
+        ramp_up: item.ramp_up || '2m',
+        duration: item.duration || '15m',
+        target_rps: item.target_rps !== undefined ? item.target_rps : 1000,
+        max_error_pct: item.max_error_pct !== undefined ? item.max_error_pct : 0.5,
+        p95_limit_ms: item.p95_limit_ms !== undefined ? item.p95_limit_ms : null
+      }
+    };
+  }
+
+  async loadCriteria() {
+    const token = localStorage.getItem('luprunner_token');
+    const url = this.project?.id
+      ? `/api/v1/projects/${this.project.id}/test-criteria`
+      : '/api/v1/test-criteria';
+
+    try {
+      const res = await fetch(url, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        this.criteriaList = data.map(c => this.criterionFromApi(c));
+        if (this.onCriteriaUpdated) this.onCriteriaUpdated(this.criteriaList);
+      }
+    } catch (e) {
+      console.warn('Fehler beim Laden der Testziele:', e);
+    }
+    this.render();
+  }
+
+  async saveCriterionToApi(item, existingId = null) {
+    const token = localStorage.getItem('luprunner_token');
+    const isEdit = !!existingId;
+    const url = isEdit ? `/api/v1/test-criteria/${existingId}` : '/api/v1/test-criteria';
+
+    try {
+      const res = await fetch(url, {
+        method: isEdit ? 'PUT' : 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(this.criterionToApiPayload(item))
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(`Speichern fehlgeschlagen: ${err.detail || 'Unbekannter Fehler'}`);
+        return null;
+      }
+      return await res.json();
+    } catch (e) {
+      alert('Verbindungsfehler beim Speichern des Lastprofils.');
+      return null;
+    }
   }
 
   getDefaultTasks() {
@@ -82,6 +181,7 @@ export class BacklogView {
 
     this.container.innerHTML = renderBacklogViewTemplate({
       projectName: this.project?.name || 'Projekt',
+      scope: this.scope,
       activeTab: this.activeTab,
       slaClasses: this.slaClasses,
       selectedSla: this.selectedSla,
@@ -98,7 +198,10 @@ export class BacklogView {
       tasks: this.tasks,
       selectedTask: this.selectedTask,
       isEditingTask: this.isEditingTask,
-      scripts: this.project?.scripts || []
+      scripts: this.project?.scripts || [],
+      inspectorOpen: this.inspectorOpen,
+      inspectorWidth: this.inspectorWidth,
+      inspectorEntity: this.inspectorEntity
     });
 
     if (window.lucide) window.lucide.createIcons();
@@ -396,10 +499,9 @@ export class BacklogView {
       return;
     }
 
-    const id = (critId && critId !== 'new') ? critId : `crit_${Date.now()}`;
+    const isEdit = !!(critId && critId !== 'new');
     const p95Val = p95Inp?.value ? parseInt(p95Inp.value, 10) : null;
     const item = {
-      id,
       name,
       type: typeInp ? typeInp.value : 'load',
       target_vus: vusInp?.value ? parseInt(vusInp.value, 10) : 500,
@@ -411,18 +513,12 @@ export class BacklogView {
       description: descInp ? descInp.value.trim() : ''
     };
 
-    const idx = this.criteriaList.findIndex(c => String(c.id) === String(id));
-    if (idx !== -1) {
-      this.criteriaList[idx] = item;
-    } else {
-      this.criteriaList.unshift(item);
-    }
+    const saved = await this.saveCriterionToApi(item, isEdit ? critId : null);
+    if (!saved) return;
 
-    await this.persistProjectConfig();
     this.editingCriteriaId = null;
     this.isCreatingCriteria = false;
-    this.render();
-    if (this.onCriteriaUpdated) this.onCriteriaUpdated(this.criteriaList);
+    await this.loadCriteria();
     if (window.luprunnerNotify) window.luprunnerNotify(`Lastprofil '${name}' gespeichert`, 'success', 2500);
   }
 
@@ -453,7 +549,6 @@ export class BacklogView {
 
     const p95Val = p95Inp?.value ? parseInt(p95Inp.value, 10) : null;
     const item = {
-      id: this.selectedCriteria?.id || `crit_${Date.now()}`,
       name,
       type: typeInp ? typeInp.value : 'load',
       target_vus: vusInp?.value ? parseInt(vusInp.value, 10) : 500,
@@ -465,33 +560,41 @@ export class BacklogView {
       description: descInp ? descInp.value.trim() : ''
     };
 
-    const idx = this.criteriaList.findIndex(c => String(c.id) === String(item.id));
-    if (idx !== -1) {
-      this.criteriaList[idx] = item;
-    } else {
-      this.criteriaList.push(item);
-    }
+    const saved = await this.saveCriterionToApi(item, this.selectedCriteria?.id || null);
+    if (!saved) return;
 
-    await this.persistProjectConfig();
     this.isEditingCriteria = false;
     this.selectedCriteria = null;
     this.editingCriteriaId = null;
     this.isCreatingCriteria = false;
-    this.render();
-    if (this.onCriteriaUpdated) this.onCriteriaUpdated(this.criteriaList);
+    await this.loadCriteria();
     if (window.luprunnerNotify) window.luprunnerNotify(`Lastprofil '${name}' gespeichert`, 'success', 2500);
   }
 
   async deleteCriteria(criteriaId) {
     if (!confirm('Dieses Lastprofil wirklich entfernen?')) return;
-    this.criteriaList = this.criteriaList.filter(c => String(c.id) !== String(criteriaId));
-    await this.persistProjectConfig();
+    const token = localStorage.getItem('luprunner_token');
+
+    try {
+      const res = await fetch(`/api/v1/test-criteria/${criteriaId}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (!res.ok && res.status !== 204) {
+        const err = await res.json().catch(() => ({}));
+        alert(`Löschen fehlgeschlagen: ${err.detail || 'Unbekannter Fehler'}`);
+        return;
+      }
+    } catch (e) {
+      alert('Verbindungsfehler beim Löschen des Lastprofils.');
+      return;
+    }
+
     this.isEditingCriteria = false;
     this.selectedCriteria = null;
     this.editingCriteriaId = null;
     this.isCreatingCriteria = false;
-    this.render();
-    if (this.onCriteriaUpdated) this.onCriteriaUpdated(this.criteriaList);
+    await this.loadCriteria();
     if (window.luprunnerNotify) window.luprunnerNotify('Lastprofil gelöscht', 'info', 2000);
   }
 
@@ -679,7 +782,6 @@ export class BacklogView {
     if (!this.project?.id) return;
     const token = localStorage.getItem('luprunner_token');
     const cfg = { ...(this.project.config_json || {}) };
-    cfg.test_criteria = this.criteriaList;
     cfg.tasks = this.tasks;
     this.project.config_json = cfg;
 
@@ -701,6 +803,42 @@ export class BacklogView {
 
   bindEvents() {
     if (!this.container) return;
+
+    // 0. Rechter Inspector: Toggle & Breiten-Splitter
+    const btnToggleInspector = this.container.querySelector('#btn-toggle-backlog-inspector');
+    if (btnToggleInspector) btnToggleInspector.onclick = () => this.toggleInspector();
+
+    const inspectorSplitter = this.container.querySelector('#backlog-inspector-splitter');
+    if (inspectorSplitter) {
+      inspectorSplitter.onmousedown = (e) => {
+        e.preventDefault();
+        const startX = e.clientX;
+        const startWidth = this.inspectorWidth;
+        document.body.style.cursor = 'col-resize';
+        document.body.style.userSelect = 'none';
+
+        const onMouseMove = (moveEvt) => {
+          const delta = startX - moveEvt.clientX;
+          const newWidth = Math.max(200, Math.min(600, startWidth + delta));
+          this.inspectorWidth = newWidth;
+          const panel = this.container.querySelector('#backlog-inspector-panel');
+          if (panel) panel.style.width = `${newWidth}px`;
+        };
+
+        const onMouseUp = () => {
+          document.body.style.cursor = '';
+          document.body.style.userSelect = '';
+          try {
+            localStorage.setItem('luprunner_backlog_inspector_width', String(this.inspectorWidth));
+          } catch (_) {}
+          window.removeEventListener('mousemove', onMouseMove);
+          window.removeEventListener('mouseup', onMouseUp);
+        };
+
+        window.addEventListener('mousemove', onMouseMove);
+        window.addEventListener('mouseup', onMouseUp);
+      };
+    }
 
     // 1. Tab Switcher
     this.container.querySelectorAll('[data-backlog-tab]').forEach(btn => {

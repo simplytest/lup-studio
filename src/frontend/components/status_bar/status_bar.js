@@ -1,3 +1,4 @@
+import { APP_CONFIG } from '../../config.js';
 import { themeService } from '../../services/theme_service.js';
 import { renderStatusBarTemplate } from './status_bar.template.js';
 
@@ -6,6 +7,9 @@ export class StatusBar {
     this.onOpenAgentsView = onOpenAgentsView;
     this.branch = 'main';
     this.changesCount = 0;
+    this.version = APP_CONFIG.version || '';
+    this.buildDate = APP_CONFIG.buildDate || '';
+    this.versionRequested = false;
     this.projectName = '';
     this.projectIcon = '';
     this.activeFileName = '';
@@ -35,12 +39,34 @@ export class StatusBar {
       activeFileName: this.activeFileName,
       engineType: this.engineType,
       agents: this.agents,
+      version: this.version,
+      buildDate: this.buildDate,
       theme: themeService.getTheme()
     });
 
     this.startClock();
+    if (!this.version && !this.versionRequested) {
+      this.versionRequested = true;
+      this.loadVersion();
+    }
     if (window.lucide) window.lucide.createIcons();
     this.bindEvents();
+  }
+
+  /** Lädt die laufende Version aus dem Backend nach (Web-Fall ohne Injektion). */
+  async loadVersion() {
+    try {
+      const res = await fetch(`${APP_CONFIG.apiBaseUrl}/api/v1/system/frontend-version`);
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && data.version) {
+        this.version = data.version;
+        this.buildDate = data.buildDate || this.buildDate;
+        this.render();
+      }
+    } catch (_) {
+      /* Version bleibt im Fallback */
+    }
   }
 
   bindEvents() {

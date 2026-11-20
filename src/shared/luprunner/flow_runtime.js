@@ -14,7 +14,7 @@
 import { sleep, group } from 'k6';
 import { Trend } from 'k6/metrics';
 import exec from 'k6/execution';
-import { tdm } from './tdm/tdm.js';
+import { TdmClient } from '../tdm.js';
 
 let txTrend = null;
 try {
@@ -22,6 +22,9 @@ try {
 } catch (e) {
   // Fallback in Testumgebungen ohne k6/metrics
 }
+
+// Testdaten-Zugriff über den TDM-Client (Redis). Verbindung erfolgt lazy beim ersten Zugriff.
+const tdm = new TdmClient();
 
 export class StopIteration extends Error {
   constructor(message = 'Iteration abgebrochen') {
@@ -434,8 +437,8 @@ export const testdata = {
     const def = testdata._defs[poolName];
     if (!def) return;
     if (def.source?.type === 'redis') {
-      const row = tdm.pop(def.source.pool, def.columns, { onEmpty: def.onEmpty });
-      vars[poolName] = row || {};
+      const columns = Array.isArray(def.columns) ? def.columns : [];
+      vars[poolName] = tdm.getRecord(def.source.pool, columns);
     } else {
       // CSV Mock / Fallback
       vars[poolName] = vars[poolName] || {};

@@ -1,16 +1,70 @@
 /** Explorer-Mixin: Skript-Operationen (Verschieben, Auswahl, Save As, HAR Studio). */
 export const explorerScriptOpsMixin = {
+  requestExplorerConfirmation({ title, message, confirmLabel = 'Löschen' }) {
+    if (this.confirmationResolver) this.confirmationResolver(false);
+    return new Promise(resolve => {
+      this.confirmationResolver = resolve;
+      this.pendingConfirmation = { title, message, confirmLabel };
+      this.render();
+    });
+  },
+
+  showExplorerNotice(message, type = 'success') {
+    this.operationNotice = { message, type };
+    this.render();
+  },
+
+  /**
+   * Inline-Eingabe (ersetzt window.prompt). Zeigt ein Eingabefeld direkt in der
+   * Explorer-Seitenleiste und liefert den eingegebenen Wert als Promise zurück.
+   * Bei Abbruch wird null aufgelöst.
+   */
+  requestExplorerInput({ title, hint = '', defaultValue = '', placeholder = '', submitLabel = 'OK' } = {}) {
+    if (this.inputResolver) this.inputResolver(null);
+    return new Promise(resolve => {
+      this.inputResolver = resolve;
+      this.pendingInput = { title, hint, defaultValue, placeholder, submitLabel };
+      this.render();
+      requestAnimationFrame(() => {
+        const inp = this.container?.querySelector('#explorer-prompt-input');
+        if (inp) {
+          inp.focus();
+          inp.select();
+        }
+      });
+    });
+  },
+
+  async getOperationError(response, fallback) {
+    const body = await response.text().catch(() => '');
+    if (body) {
+      try {
+        const payload = JSON.parse(body);
+        const detail = payload.detail || payload.message;
+        if (detail) return typeof detail === 'string' ? detail : JSON.stringify(detail);
+      } catch (_) {
+        const readable = body.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+        if (readable && readable.length < 300) return readable;
+      }
+    }
+    return `${fallback} (HTTP ${response.status}${response.statusText ? ` ${response.statusText}` : ''}).`;
+  },
+
   async promptMoveScript(script) {
     if (!this.activeProject) return;
     const folders = this.activeProject.folders || [];
 
-    let msg = `Skript '${script.name}' verschieben:\n\n0: Skripte (Hauptverzeichnis)\n`;
+    let hint = `0: Skripte (Hauptverzeichnis)`;
     folders.forEach((f, idx) => {
-      msg += `${idx + 1}: ${f.name}\n`;
+      hint += `\n${idx + 1}: ${f.name}`;
     });
-    msg += `\nBitte Nummer eingeben:`;
 
-    const choice = prompt(msg);
+    const choice = await this.requestExplorerInput({
+      title: `'${script.name}' verschieben – Zielordner-Nummer:`,
+      hint,
+      placeholder: 'z. B. 1',
+      submitLabel: 'Verschieben'
+    });
     if (choice === null) return;
     const num = parseInt(choice.trim(), 10);
     if (isNaN(num)) return;
@@ -21,7 +75,7 @@ export const explorerScriptOpsMixin = {
     } else if (num > 0 && num <= folders.length) {
       targetFolderId = folders[num - 1].id;
     } else {
-      alert('Ungültige Auswahl.');
+      this.showExplorerNotice('Ungültige Ordnerauswahl.', 'error');
       return;
     }
 
@@ -32,9 +86,9 @@ export const explorerScriptOpsMixin = {
     await this.moveScriptToFolder(script.id, targetFolderId);
   },
 
-  async moveScriptToFolder(scriptId, targetFolderId) {
+  async moveScriptToFolder(scriptId, targetFolderId, { skipReload = false, silent = false } = {}) {
     const token = localStorage.getItem('luprunner_token');
-    if (!token || !this.activeProject) return;
+    if (!token || !this.activeProject) return false;
 
     try {
       const res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts/${scriptId}`, {
@@ -49,14 +103,44 @@ export const explorerScriptOpsMixin = {
       });
 
       if (res.ok) {
-        await this.loadProjects();
+        if (!skipReload) await this.loadProjects();
+        return true;
       } else {
-        const err = await res.json().catch(() => ({}));
-        alert(`Verschieben fehlgeschlagen: ${err.detail || 'Fehler beim Verschieben'}`);
+        const detail = await this.getOperationError(res, 'Verschieben fehlgeschlagen');
+        this.lastScriptMoveError = detail;
+        if (!silent) this.showExplorerNotice(detail, 'error');
+        return false;
       }
     } catch (e) {
       console.error('Fehler beim Verschieben des Skripts:', e);
-      alert('Verbindungsfehler beim Verschieben.');
+      this.lastScriptMoveError = 'Verbindungsfehler beim Verschieben.';
+      if (!silent) this.showExplorerNotice('Verbindungsfehler beim Verschieben.', 'error');
+      return false;
+    }
+  },
+
+  async moveScriptsToFolder(scriptIds, targetFolderId) {
+    const uniqueIds = [...new Set(scriptIds)];
+    const scripts = (this.activeProject?.scripts || []).filter(script => uniqueIds.includes(script.id));
+    const moving = scripts.filter(script => (script.folder_id || null) !== (targetFolderId || null));
+    if (!moving.length) return;
+
+    this.lastScriptMoveError = null;
+    const movedIds = [];
+    for (const script of moving) {
+      if (await this.moveScriptToFolder(script.id, targetFolderId, { skipReload: true, silent: true })) {
+        movedIds.push(script.id);
+      }
+    }
+
+    await this.loadProjects();
+    if (movedIds.length === moving.length) {
+      this.showExplorerNotice(`${movedIds.length} Datei(en) in den Zielordner verschoben.`);
+    } else {
+      this.showExplorerNotice(
+        `${movedIds.length} von ${moving.length} Datei(en) verschoben. ${this.lastScriptMoveError || 'Ein Teil der Dateien konnte nicht verschoben werden.'}`,
+        'error'
+      );
     }
   },
 
@@ -278,10 +362,17 @@ export const explorerScriptOpsMixin = {
 
       const isHar = (script.name || '').toLowerCase().endsWith('.har');
       const isFlow = (script.name || '').toLowerCase().endsWith('.flow.json') || (script.name || '').toLowerCase().endsWith('.flow');
+      const isRequests = (script.name || '').toLowerCase().endsWith('.requests.json');
 
       if (!forceCodeEditor) {
         if (isFlow && window.openFlowStudio) {
           window.openFlowStudio(this.activeProject, script);
+          this.render();
+          return;
+        }
+
+        if (isRequests && window.openRequestWorkbench) {
+          window.openRequestWorkbench(this.activeProject, script);
           this.render();
           return;
         }

@@ -11,6 +11,7 @@ import { escapeHtml } from '../../utils/html.js';
 export function renderEditorTemplate({
   isHelperCollapsed = false,
   helperWidth = 320,
+  activeRightDockTab = 'snippets',
   searchQuery = '',
   categories = [],
   categorySnippetsMap = new Map(),
@@ -29,6 +30,42 @@ export function renderEditorTemplate({
   const safeSearch = escapeHtml(searchQuery);
   const panelWidth = isHelperCollapsed ? '32px' : `${Math.max(260, Math.min(helperWidth, 700))}px`;
   const isJmxMode = isJmx || (!hasActiveScript && noScriptHelperMode === 'jmeter');
+  const isPropertiesTabActive = activeRightDockTab === 'properties';
+  const collapsedIcon = isPropertiesTabActive ? 'info' : (isJmxMode ? 'layers' : 'code-2');
+  const collapsedLabel = isPropertiesTabActive ? 'Eigenschaften' : (isJmxMode ? 'Komponenten' : 'Hilfe & Snippets');
+  const collapsedTitle = isPropertiesTabActive
+    ? 'Eigenschaften ausklappen'
+    : (isJmxMode ? 'JMeter Komponenten-Palette ausklappen' : 'Hilfe & Snippets ausklappen');
+  const dockTabsHtml = `
+      <div class="h-9 border-b border-[var(--border-color)] flex items-center justify-between shrink-0 bg-[var(--bg-subtle)]">
+        <div class="flex items-stretch min-w-0 overflow-hidden">
+          <button type="button"
+                  data-right-dock-tab="snippets"
+                  class="editor-tab ${!isPropertiesTabActive ? 'active' : ''} !h-9 !px-3 border-r border-[var(--border-color)] flex items-center gap-1.5 shrink-0"
+                  title="${isJmxMode ? 'Hilfe & Komponenten' : 'Hilfe & Snippets'}">
+            <i data-lucide="${isJmxMode ? 'layers' : 'code-2'}" class="w-3.5 h-3.5 ${isJmxMode ? 'tone-warning-fg' : 'tone-primary-fg'}"></i>
+            <span class="text-[11px] font-semibold">${isJmxMode ? 'Komponenten' : 'Snippets'}</span>
+            ${!isJmxMode && totalSnippetsCount > 0 ? `
+              <span class="px-1.5 py-0.2 rounded text-[10px] font-bold tone-primary-bg-strong tone-primary-fg border tone-primary-bd">
+                ${totalSnippetsCount}
+              </span>
+            ` : ''}
+          </button>
+          <button type="button"
+                  data-right-dock-tab="properties"
+                  class="editor-tab ${isPropertiesTabActive ? 'active' : ''} !h-9 !px-3 border-r border-[var(--border-color)] flex items-center gap-1.5 shrink-0"
+                  title="Datei-Eigenschaften">
+            <i data-lucide="info" class="w-3.5 h-3.5 tone-primary-fg"></i>
+            <span class="text-[11px] font-semibold">Eigenschaften</span>
+          </button>
+        </div>
+        <div class="flex items-center pr-1 shrink-0">
+          <button id="btn-collapse-editor-helper" class="btn btn-icon btn-xs text-[var(--text-muted)] hover:text-[var(--text-main)]" title="Rechtes Dock einklappen">
+            <i data-lucide="chevron-right" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+  `;
 
   let panelContent = '';
   if (isHelperCollapsed) {
@@ -37,23 +74,28 @@ export function renderEditorTemplate({
       <button id="btn-expand-editor-helper" 
               type="button" 
               class="w-full h-full flex flex-col items-center py-2.5 px-0 gap-3 bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer transition select-none group focus:outline-none" 
-              title="${isJmxMode ? 'JMeter Komponenten-Palette ausklappen' : 'Hilfe & Snippets ausklappen'}">
+              title="${collapsedTitle}">
         <!-- PFEIL LINKS -->
         <div class="p-1 rounded text-[var(--text-muted)] group-hover:text-[var(--text-main)] group-hover:bg-[var(--bg-surface)] transition">
           <i data-lucide="chevron-left" class="w-4 h-4"></i>
         </div>
         <!-- ICON -->
-        <i data-lucide="${isJmxMode ? 'layers' : 'code-2'}" class="w-4 h-4 ${isJmxMode ? 'tone-warning-fg' : 'tone-primary-fg'} shrink-0"></i>
+        <i data-lucide="${collapsedIcon}" class="w-4 h-4 ${isPropertiesTabActive ? 'tone-primary-fg' : (isJmxMode ? 'tone-warning-fg' : 'tone-primary-fg')} shrink-0"></i>
         <!-- VERTIKALER TEXT -->
         <span class="text-xs font-bold tracking-wide whitespace-nowrap" style="writing-mode: vertical-rl; transform: rotate(180deg);">
-          ${isJmxMode ? 'Komponenten' : 'Hilfe & Snippets'}
+          ${collapsedLabel}
         </span>
-        ${!isJmxMode && totalSnippetsCount > 0 ? `
+        ${!isPropertiesTabActive && !isJmxMode && totalSnippetsCount > 0 ? `
           <span class="mt-1 px-1 py-0.5 rounded text-[9px] font-bold tone-primary-bg-strong tone-primary-fg border tone-primary-bd font-mono">
             ${totalSnippetsCount}
           </span>
         ` : ''}
       </button>
+    `;
+  } else if (isPropertiesTabActive) {
+    panelContent = `
+      ${dockTabsHtml}
+      <div id="inspector-mount" class="flex-1 min-h-0 overflow-hidden"></div>
     `;
   } else if (isJmxMode) {
     panelContent = renderJMeterPaletteTemplate({
@@ -64,8 +106,10 @@ export function renderEditorTemplate({
       hasActiveScript,
       noScriptHelperMode
     });
+    panelContent = `${dockTabsHtml}${panelContent}`;
   } else {
     panelContent = `
+      ${dockTabsHtml}
       <!-- PANEL HEADER -->
       <div class="h-10 px-3 border-b border-[var(--border-color)] flex items-center justify-between shrink-0 bg-[var(--bg-subtle)]">
         <div class="flex items-center space-x-2 min-w-0">
@@ -89,10 +133,6 @@ export function renderEditorTemplate({
           </button>
           <button id="btn-tree-collapse-all" class="btn btn-icon btn-xs text-[var(--text-muted)] hover:text-[var(--text-main)]" title="Alle Kategorien zuklappen">
             <i data-lucide="chevrons-up-down" class="w-3.5 h-3.5"></i>
-          </button>
-          <div class="h-3 w-px bg-[var(--border-color)] mx-0.5"></div>
-          <button id="btn-collapse-editor-helper" class="btn btn-icon btn-xs text-[var(--text-muted)] hover:text-[var(--text-main)]" title="Hilfe-Fenster einklappen">
-            <i data-lucide="chevron-right" class="w-4 h-4"></i>
           </button>
         </div>
       </div>
@@ -480,4 +520,3 @@ export function renderReplaceWithTestdataModalTemplate({ pools = [], selectedTex
     </div>
   `;
 }
-

@@ -1,0 +1,43 @@
+# ==============================================================================
+# luprunner – Backend Dockerfile
+# Reiner Orchestrator & API-Server (keine Testausführung, kein k6/JMeter).
+# ==============================================================================
+FROM python:3.13-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PYTHONPATH=/app \
+    PIP_NO_CACHE_DIR=1
+
+WORKDIR /app
+
+# Systemabhängigkeiten (für psycopg2 und ggf. git)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        gcc \
+        libpq-dev \
+        git \
+        curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Python-Abhängigkeiten
+COPY requirements.txt /app/requirements.txt
+RUN pip install -r /app/requirements.txt
+
+# Anwendungscode
+COPY src /app/src
+COPY config /app/config
+
+# Git-Metadaten für die Versionsermittlung (`frontend_version()` liest
+# `git rev-parse --short HEAD`, `frontend_build_date()` das Commit-Datum).
+# Ohne diese (nur im Dev-Setup gewünschte) Kopie meldet der Endpunkt "dev".
+# In Produktion: stattdessen LUP_FRONTEND_VERSION per Build-Arg/Env setzen.
+COPY .git /app/.git
+
+# Non-root user
+RUN useradd -m -u 1000 luprunner && chown -R luprunner /app
+USER luprunner
+
+EXPOSE 9100
+
+# Backend (FastAPI/uvicorn)
+CMD ["python", "-m", "uvicorn", "src.backend.main:app", "--host", "0.0.0.0", "--port", "9100"]

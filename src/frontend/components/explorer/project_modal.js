@@ -43,7 +43,7 @@ export class ProjectModal {
 
     const modal = document.createElement('div');
     modal.id = 'modal-project-create';
-    modal.className = 'fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4';
+    modal.className = 'modal-overlay';
     modal.innerHTML = renderProjectModalTemplate({
       isEdit,
       selectedIcon: this.selectedIcon,

@@ -14,6 +14,8 @@ export function renderStatusBarTemplate({
   activeFileName = '',
   engineType = 'k6',
   agents = { ready: 0, busy: 0, offline: 0, standby: 0 },
+  version = '',
+  buildDate = '',
   theme = 'dark'
 }) {
   const safeBranch = escapeHtml(branch);
@@ -21,27 +23,38 @@ export function renderStatusBarTemplate({
   const safeActiveFileName = escapeHtml(activeFileName);
   const safeEngineType = escapeHtml(engineType);
 
+  const rawVersion = String(version || '').trim();
+  const versionLabel = rawVersion
+    ? (rawVersion.startsWith('v') ? rawVersion : `v${rawVersion}`)
+    : 'dev';
+  const safeVersionLabel = escapeHtml(versionLabel);
+  const safeBuildDate = escapeHtml(String(buildDate || '').trim());
+  const versionTitle = escapeHtml(
+    `Laufende Version ${rawVersion || 'dev'}${safeBuildDate ? ` · Build ${buildDate}` : ''}`
+  );
+
   return `
     <footer class="h-6 bg-[#101014] border-t border-[#27272a] px-2.5 flex items-center justify-between text-[11px] tone-neutral-fg select-none shrink-0 font-mono z-30">
       <!-- LINKE SEITE: LUPRUNNER VERSION, GIT, PROJEKT & DATEI -->
       <div class="flex items-center space-x-2.5 overflow-hidden">
         <!-- 1. Luprunner Logo & Version -->
-        <div class="flex items-center space-x-1.5 tone-neutral-fg-strong font-sans cursor-default shrink-0" title="luprunner Studio v2.0 Clean Architecture">
+        <div class="flex items-center space-x-1.5 tone-neutral-fg-strong font-sans cursor-default shrink-0" title="${versionTitle}">
           <div class="w-3.5 h-3.5 rounded-full tone-primary-solid flex items-center justify-center text-[9px] font-bold text-white shadow-sm">L</div>
           <span class="font-bold tracking-wider tone-neutral-fg-strong">luprunner</span>
-          <span class="text-[10px] tone-neutral-fg font-mono">v2.0</span>
+          <span class="text-[10px] tone-neutral-fg font-mono" id="status-version">${safeVersionLabel}</span>
+          ${safeBuildDate ? `<span class="text-[10px] tone-neutral-fg-subtle font-mono" id="status-build-date">· ${safeBuildDate}</span>` : ''}
         </div>
 
         <span class="tone-neutral-fg-subtle shrink-0">|</span>
 
-        <!-- 2. Git Branch & Changes -->
-        <button class="btn btn-ghost btn-sm shrink-0" title="Aktiver Git Branch">
-          <i data-lucide="git-branch" class="w-3 h-3 tone-primary-fg"></i>
+        <!-- 2. Aktiver Teststand & unveröffentlichte Änderungen -->
+        <button class="btn btn-ghost btn-sm shrink-0" title="Aktiver Teststand">
+          <i data-lucide="layers" class="w-3 h-3 tone-primary-fg"></i>
           <span class="font-semibold tone-neutral-fg-strong" id="status-git-branch">${safeBranch}</span>
         </button>
 
-        <button class="btn btn-ghost btn-sm shrink-0" title="Ungespeicherte / geänderte Dateien">
-          <i data-lucide="git-commit" class="w-3 h-3 tone-warning-fg"></i>
+        <button class="btn btn-ghost btn-sm shrink-0" title="Nicht veröffentlichte Änderungen">
+          <i data-lucide="circle-dot" class="w-3 h-3 tone-warning-fg"></i>
           <span class="tone-warning-fg font-semibold" id="status-git-changes">${changesCount}</span>
         </button>
 

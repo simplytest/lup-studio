@@ -187,6 +187,59 @@ export class TabBar {
     if (this.onTabChange) this.onTabChange(tab);
   }
 
+  openRequestWorkbenchTab(script) {
+    const tabId = `request_workbench_${script?.id || 'new'}`;
+    const displayName = script?.script_options_json?.display_name || script?.name;
+    const tabName = displayName || 'Neue Request-Sammlung.requests.json';
+
+    let tab = this.tabs.find(t => String(t.id) === String(tabId));
+    if (!tab) {
+      tab = {
+        id: tabId,
+        name: tabName,
+        script: script,
+        type: 'request_workbench',
+        isDirty: false,
+        active: true
+      };
+      this.tabs.forEach(t => t.active = false);
+      this.tabs.push(tab);
+    } else {
+      this.tabs.forEach(t => t.active = false);
+      tab.active = true;
+      tab.name = tabName;
+      tab.script = script;
+    }
+
+    this.render();
+    if (this.onTabChange) this.onTabChange(tab);
+  }
+
+  openManifestTab(content) {
+    const tabId = 'workspace_manifest';
+    let tab = this.tabs.find(t => String(t.id) === tabId);
+    if (!tab) {
+      tab = {
+        id: tabId,
+        name: 'workspace.json',
+        script: { id: tabId, name: 'workspace.json' },
+        content: content,
+        type: 'manifest',
+        isDirty: false,
+        active: true
+      };
+      this.tabs.forEach(t => t.active = false);
+      this.tabs.push(tab);
+    } else {
+      this.tabs.forEach(t => t.active = false);
+      tab.active = true;
+      tab.content = content;
+    }
+
+    this.render();
+    if (this.onTabChange) this.onTabChange(tab);
+  }
+
   openReadOnlyFileTab(filename, content) {
     const tabId = `file_${filename}`;
     let tab = this.tabs.find(t => String(t.id) === String(tabId));

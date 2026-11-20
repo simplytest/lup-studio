@@ -10,7 +10,7 @@
  */
 
 import { escapeHtml } from '../../utils/html.js';
-import { pluginRegistry } from '../../../shared/flow/plugins/plugin_registry.js';
+import { pluginRegistry } from '@shared/flow/plugins/plugin_registry.js';
 import { renderNodeInspectorForm } from './inspectors/flow_inspectors.template.js';
 
 export function renderFlowCanvasLanesTemplate({ 

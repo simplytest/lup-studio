@@ -18,7 +18,7 @@ export class ContextMenu {
 
     const menu = document.createElement('div');
     menu.id = 'explorer-context-menu';
-    menu.className = 'panel fixed py-1.5 z-50 min-w-[190px] text-xs select-none shadow-2xl animate-in fade-in duration-100';
+    menu.className = 'context-menu panel';
 
     // Position anpassen, damit Menü nicht aus dem Viewport ragt
     const maxX = window.innerWidth - 210;

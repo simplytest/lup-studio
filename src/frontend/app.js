@@ -1,35 +1,39 @@
-import { ActivityBar } from './components/activity_bar/activity_bar.js';
-import { Explorer } from './components/explorer/explorer.js';
-import { TabBar } from './components/editor/tab_bar.js';
-import { Editor } from './components/editor/editor.js';
-import { OutputPanel } from './components/output_panel/output_panel.js?v=20261021c';
-import { StatusBar } from './components/status_bar/status_bar.js?v=20261019d';
-import { AuthModal } from './components/auth/auth_modal.js';
-import { HarStudioView } from './components/har_studio/har_studio_view.js';
-import { RecorderView } from './components/recorder/recorder_view.js';
+import { ActivityBar } from './components/activity_bar/activity_bar.js?v=20261030i';
+import { Explorer } from './components/explorer/explorer.js?v=20261118a';
+import { TabBar } from './components/editor/tab_bar.js?v=20261030i';
+import { Editor } from './components/editor/editor.js?v=20261030r';
+import { OutputPanel } from './components/output_panel/output_panel.js?v=20261109c';
+import { StatusBar } from './components/status_bar/status_bar.js?v=20261030i';
+import { AuthModal } from './components/auth/auth_modal.js?v=20261118b';
+import { HarStudioView } from './components/har_studio/har_studio_view.js?v=20261110a';
+import { RecorderView } from './components/recorder/recorder_view.js?v=20261109c';
 import { AppHeader } from './components/header/app_header.js';
-import { BacklogView } from './components/backlog/backlog_view.js';
-import { BacklogSidebar } from './components/backlog/backlog_sidebar.js';
+import { BacklogView } from './components/backlog/backlog_view.js?v=20261030i';
+import { BacklogSidebar } from './components/backlog/backlog_sidebar.js?v=20261030i';
 import { ClusterMonitor } from './components/cluster_monitor/cluster_monitor.js?v=20261021c';
 import { DatapoolsView } from './components/datapools/datapools_view.js';
 import { LoadtestControllerView } from './components/controller/loadtest_controller_view.js?v=20261022f';
 import { SearchView } from './components/search/search_view.js';
-import { GitSidebar } from './components/git/git_sidebar.js';
+import { GitSidebar } from './components/git/git_sidebar.js?v=20261030i';
+import { StandSidebar } from './components/stand/stand_sidebar.js?v=20261118b';
 import { SettingsView } from './components/settings/settings_view.js';
 import { CalendarView } from './components/calendar/calendar_view.js?v=20261021b';
 import { FlowStudioView } from './components/flow_studio/flow_studio_view.js';
-import { RecordingFlowWizard } from './components/wizard/recording_flow_wizard.js';
+import { RequestWorkbench } from './components/request_workbench/request_workbench.js';
+import { RecordingFlowWizard } from './components/wizard/recording_flow_wizard.js?v=20261110a';
 import { themeService } from './services/theme_service.js';
+import { logService } from './services/log_service.js';
 import { navigationHistoryService } from './services/navigation_history_service.js';
-import { CommandPalette } from './components/header/command_palette.js';
-import { renderAppSidebarTemplate } from './app_shell.template.js';
-import { appLifecycleMixin } from './app_lifecycle.js';
+import { CommandPalette } from './components/header/command_palette.js?v=20261030i';
+import { renderAppSidebarTemplate } from './app_shell.template.js?v=20261030i';
+import { appLifecycleMixin } from './app_lifecycle.js?v=20261109c';
 import { appHarMixin } from './app_har.js';
-import { appViewRoutingMixin } from './app_view_routing.js';
+import { appViewRoutingMixin } from './app_view_routing.js?v=20261109c';
 import { appGitSearchMixin } from './app_git_search.js';
 
 class App {
   constructor() {
+    window.app = this;
     this.appHeaderContainer = document.getElementById('app-header-mount');
     this.activityBarContainer = document.getElementById('activity-bar-mount');
     this.sidebarContainer = document.getElementById('sidebar-mount');
@@ -44,12 +48,14 @@ class App {
     this.settingsContainer = document.getElementById('settings-mount');
     this.calendarContainer = document.getElementById('calendar-mount');
     this.flowStudioContainer = document.getElementById('flow-studio-mount');
+    this.requestWorkbenchContainer = document.getElementById('request-workbench-mount');
     this.recordingWizardContainer = document.getElementById('recording-wizard-mount');
     this.outputPanelContainer = document.getElementById('output-panel-mount');
     this.statusBarContainer = document.getElementById('status-bar-mount');
 
     this.activeScript = null;
     this.activeProject = null;
+    this.standsExpertMode = false;
 
     this.init();
   }
@@ -171,6 +177,7 @@ class App {
     this.sidebarContainer.innerHTML = renderAppSidebarTemplate();
     this.explorerSidebarContainer = document.getElementById('explorer-sidebar-view');
     this.searchSidebarContainer = document.getElementById('search-sidebar-view');
+    this.standSidebarContainer = document.getElementById('stand-sidebar-view');
     this.gitSidebarContainer = document.getElementById('git-sidebar-view');
     this.backlogSidebarContainer = document.getElementById('backlog-sidebar-view');
     this.clusterSidebarContainer = document.getElementById('cluster-sidebar-view');
@@ -202,6 +209,7 @@ class App {
       currentUser: this.authModal?.currentUser
     });
     this.flowStudioView = new FlowStudioView();
+    this.requestWorkbench = new RequestWorkbench();
     this.recordingWizard = new RecordingFlowWizard({
       onOpenFlowStudio: (flow, scriptObj) => {
         if (this.tabBar) {
@@ -240,14 +248,32 @@ class App {
           this.outputPanel.setGitCurrentBranch(branch);
         }
       },
-      onStatusChanged: (status) => {
-        if (this.activityBar) {
-          this.activityBar.setBadge('git', status.totalCount);
-        }
+      onBackToStands: () => {
+        this.standsExpertMode = false;
+        this.openStandsView();
       }
     });
     if (this.gitSidebarContainer) {
       this.gitSidebar.mount(this.gitSidebarContainer);
+    }
+
+    // 4a0. Fachliche Stände- & Team-Übersicht (Teststände, Team-Stand, Arbeitskopie)
+    this.standSidebar = new StandSidebar({
+      onToggleExpert: (isExpert) => {
+        this.standsExpertMode = Boolean(isExpert);
+        this.openStandsView();
+      },
+      onNotify: (message, type) => {
+        if (this.appHeader) this.appHeader.showMessage(message, type);
+      },
+      onOverviewChanged: (overview) => {
+        if (this.activityBar) {
+          this.activityBar.setBadge('stands', (overview?.test_stands || []).length);
+        }
+      }
+    });
+    if (this.standSidebarContainer) {
+      this.standSidebar.mount(this.standSidebarContainer);
     }
 
     // 4a. Projekt-Explorer initialisieren
@@ -263,19 +289,19 @@ class App {
     this.backlogSidebar = new BacklogSidebar({
       project: this.activeProject,
       onSelectSla: (sla) => {
-        if (this.backlogView) {
-          this.backlogView.openSlaEditor(sla);
-        }
+        if (!this.backlogView) return;
+        this.backlogView.setInspectorEntity({ ...sla, type: 'sla' });
+        this.backlogView.openSlaEditor(sla);
       },
       onSelectCriteria: (crit) => {
-        if (this.backlogView) {
-          this.backlogView.openCriteriaEditor(crit);
-        }
+        if (!this.backlogView) return;
+        this.backlogView.setInspectorEntity({ ...crit, type: 'criteria' });
+        this.backlogView.openCriteriaEditor(crit);
       },
       onSelectTask: (task) => {
-        if (this.backlogView) {
-          this.backlogView.openTaskEditor(task);
-        }
+        if (!this.backlogView) return;
+        this.backlogView.setInspectorEntity({ ...task, type: 'task' });
+        this.backlogView.openTaskEditor(task);
       },
       onOpenKanban: () => {
         if (this.backlogView) {
@@ -430,6 +456,9 @@ class App {
         this.openFlowStudioView(flowData, script, project);
       }
     };
+    window.openRequestWorkbench = (project, script) => {
+      this.openRequestWorkbenchScript(script, project);
+    };
     window.openFlowFromHar = (project, script) => {
       this.openFlowFromHar(project, script);
     };
@@ -505,6 +534,35 @@ class App {
       }
     };
 
+    window.openWorkspaceManifestInEditor = async (project) => {
+      const proj = project || this.activeProject;
+      if (!proj) return;
+      const token = localStorage.getItem('luprunner_token');
+      try {
+        const res = await fetch(`/api/v1/projects/${proj.id}/workspace/manifest`, {
+          headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+        });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.detail || 'workspace.json konnte nicht geladen werden.');
+        }
+        const data = await res.json();
+        let formatted = data.content || '';
+        try {
+          formatted = JSON.stringify(JSON.parse(formatted), null, 2);
+        } catch (_) {}
+        this.openExplorerView();
+        if (this.tabBar) {
+          this.tabBar.openManifestTab(formatted);
+        }
+      } catch (err) {
+        console.error('Fehler beim Öffnen von workspace.json:', err);
+        if (window.luprunnerNotify) {
+          window.luprunnerNotify(err.message, 'error', 4000);
+        }
+      }
+    };
+
     window.promptSaveAsScript = (project, script, content = null, initialEngine = null) => {
       this.handleSaveAs(null, script, content, initialEngine);
     };
@@ -552,7 +610,13 @@ class App {
     // 11. Hintergrund-Polling für Cluster-Agenten Status in der Statusleiste
     this.startClusterPolling();
 
-    console.log('🚀 luprunner VS-Code Frontend erfolgreich initialisiert.');
+    // 11a. Native Menübar (nur Desktop-App): Befehls-IDs auf bestehende Handler routen.
+    if (window.luprunnerMenu?.onAction) {
+      window.luprunnerMenu.onAction((actionId) => this.handleMenuAction(actionId));
+    }
+
+    // Startzeile persistieren (-> <log_root>/frontend/ui.log), ohne Header-Toast.
+    logService.info('Frontend initialisiert.', 'Desktop', null, false);
 
     // 8. Session prüfen
     await this.authModal.checkSession();

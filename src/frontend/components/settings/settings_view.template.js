@@ -5,7 +5,7 @@
  */
 
 import { escapeHtml } from '../../utils/html.js';
-import { CORRELATION_VENDORS } from '../../shared/flow/correlate/correlation_rules_catalog.js';
+import { CORRELATION_VENDORS } from '@shared/flow/correlate/correlation_rules_catalog.js';
 
 /**
  * Linker Sidebar Tree View für Kategorien

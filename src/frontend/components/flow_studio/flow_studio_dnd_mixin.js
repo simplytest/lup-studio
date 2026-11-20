@@ -5,8 +5,8 @@
  */
 
 import { createBezierWirePath, createVerticalAttachmentPath } from './flow_canvas.template.js';
-import { pluginRegistry } from '../../../shared/flow/plugins/plugin_registry.js';
-import { insertNode } from '../../../shared/flow/ir/ir_model.js';
+import { pluginRegistry } from '@shared/flow/plugins/plugin_registry.js';
+import { insertNode } from '@shared/flow/ir/ir_model.js';
 
 export const flowStudioDndMixin = {
   /**

@@ -1,9 +1,18 @@
 import os
 import shutil
 import json
+import hashlib
 import subprocess
+import tempfile
+import uuid
 from pathlib import Path
 from typing import Tuple, Dict, Any, Optional, List
+
+from src.backend.services.workspace_manifest_service import normalize_manifest, update_git_state
+from src.backend.services.har_service import ENTRIES_DIR_SUFFIX, split_har_entries
+
+TRASH_DIR_NAME = ".trash"
+TRASH_ENTRIES_DIR_NAME = ".entries"
 
 K6_STARTER_TEMPLATE = """import http from 'k6/http';
 import { check, group, sleep } from 'k6';
@@ -65,6 +74,20 @@ node_modules/
 *.log
 tmp/
 .env
+.trash/
+"""
+
+README_TEMPLATE = """# {project_name}
+
+luprunner Lasttest-Workspace.
+
+- Engine: {engine_type}
+- Struktur: `recordings/`, `recipes/`, `flows/`, `scripts/`, `requests/`, `testdata_local/`, `runs_local/`, `runs/`
+- Zentraler Index: `workspace.json` (Schema 4.0) – technische Felder + Anzeigename, keine Rohdaten.
+- Git ist die Quelle der Wahrheit fuer alle Workspace-Dateien.
+- Geloeschte Artefakte liegen reversibel unter `.trash/` (nicht versioniert).
+
+{description}
 """
 
 STANDARD_WORKSPACE_FOLDERS = (
@@ -72,6 +95,7 @@ STANDARD_WORKSPACE_FOLDERS = (
     "recipes",
     "flows",
     "scripts",
+    "requests",
     "testdata_local",
     "runs_local",
     "runs",
@@ -82,6 +106,7 @@ PRIMARY_STANDARD_FOLDERS = {
     "recipes",
     "flows",
     "scripts",
+    "requests",
 }
 
 class GitWorkspaceService:
@@ -90,9 +115,380 @@ class GitWorkspaceService:
         clean = "".join(c if c.isalnum() or c in ("-", "_") else "_" for c in name.strip())
         return clean or "project"
 
+    @staticmethod
+    def run_git(
+        repo_path: str,
+        args: List[str],
+        check: bool = True,
+        timeout: Optional[float] = None,
+    ) -> subprocess.CompletedProcess:
+        """
+        Fuehrt einen Git-Befehl im Repository aus. Zentraler Helfer aller Services.
+
+        `timeout` (Sekunden) begrenzt netznahe Aufrufe (z. B. `ls-remote`), damit
+        der Offline-Fall schnell und ohne Blockieren erkannt wird.
+        """
+        cmd = ["git", "-C", str(repo_path)] + list(args)
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=timeout)
+        except subprocess.TimeoutExpired:
+            if check:
+                raise RuntimeError(f"Git Timeout nach {timeout}s: {' '.join(args)}")
+            return subprocess.CompletedProcess(cmd, 124, "", "timeout")
+        if check and result.returncode != 0:
+            err = result.stderr.strip() or result.stdout.strip() or f"Exit Code {result.returncode}"
+            raise RuntimeError(f"Git Fehler: {err}")
+        return result
+
     @classmethod
     def get_standard_workspace_folders(cls) -> Tuple[str, ...]:
         return STANDARD_WORKSPACE_FOLDERS
+
+    @staticmethod
+    def sha256_of_bytes(data: bytes) -> str:
+        """Liefert den SHA-256-Inhalts-Hash als Hex-String."""
+        return hashlib.sha256(data).hexdigest()
+
+    @classmethod
+    def sha256_of_file(cls, file_path: Path) -> Optional[str]:
+        """SHA-256 einer physischen Datei; None, wenn nicht lesbar."""
+        try:
+            return cls.sha256_of_bytes(file_path.read_bytes())
+        except Exception:
+            return None
+
+    @classmethod
+    def find_artifact_path(cls, workspace_path: Path, file_name: str) -> Optional[Path]:
+        """Findet eine physische Artefakt-Datei im Workspace (ohne `.git`/`.trash`)."""
+        if not file_name:
+            return None
+        for candidate in workspace_path.rglob(file_name):
+            parts = candidate.parts
+            if any(part in (".git", TRASH_DIR_NAME) for part in parts):
+                continue
+            if candidate.is_file():
+                return candidate
+        return None
+
+    @classmethod
+    def trash_dir(cls, workspace_path: Path) -> Path:
+        """Liefert das (noch nicht notwendigerweise existierende) `.trash/`-Verzeichnis."""
+        return workspace_path / TRASH_DIR_NAME
+
+    @classmethod
+    def move_to_trash(
+        cls,
+        workspace_path: Path,
+        target: Path,
+        entry_kind: Optional[str] = None,
+    ) -> Optional[Path]:
+        """
+        Verschiebt eine Datei oder einen Ordner reversibel nach `.trash/`.
+        Der relative Pfad bleibt im Trash als Unterstruktur erhalten; bei
+        Namenskollision wird ein Zeitstempel-Suffix ergaenzt.
+        """
+        if not target.exists():
+            return None
+        trash_root = cls.trash_dir(workspace_path)
+        trash_root.mkdir(parents=True, exist_ok=True)
+        try:
+            rel = target.resolve().relative_to(workspace_path.resolve())
+        except ValueError:
+            rel = Path(target.name)
+        destination = trash_root / rel
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        if destination.exists():
+            stamp = subprocess.run(
+                ["date", "+%Y%m%d-%H%M%S"], capture_output=True, text=True
+            ).stdout.strip() or "dup"
+            destination = destination.with_name(f"{destination.name}.{stamp}")
+
+        metadata_path = None
+        if entry_kind == "directory" and target.is_dir():
+            metadata_root = trash_root / TRASH_ENTRIES_DIR_NAME
+            metadata_root.mkdir(parents=True, exist_ok=True)
+            metadata_path = metadata_root / f"{uuid.uuid4()}.json"
+            metadata = {
+                "kind": "directory",
+                "trash_path": destination.relative_to(trash_root).as_posix(),
+                "original_path": rel.as_posix(),
+            }
+            metadata_path.write_text(
+                json.dumps(metadata, ensure_ascii=True),
+                encoding="utf-8",
+            )
+
+        try:
+            shutil.move(str(target), str(destination))
+        except OSError:
+            if metadata_path:
+                metadata_path.unlink(missing_ok=True)
+            raise
+        return destination
+
+    @classmethod
+    def list_trash_entries(cls, workspace_path: Path) -> List[Dict[str, Any]]:
+        """Listet gelöschte Artefakte gruppiert mit ihren bekannten Sidecars."""
+        workspace = Path(workspace_path).expanduser().resolve()
+        trash_root = cls.trash_dir(workspace)
+        if not trash_root.is_dir():
+            return []
+
+        metadata_root = trash_root / TRASH_ENTRIES_DIR_NAME
+        registered_directories = []
+        entries: List[Dict[str, Any]] = []
+        if metadata_root.is_dir():
+            for metadata_path in sorted(metadata_root.glob("*.json")):
+                try:
+                    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+                    trash_relative = Path(metadata["trash_path"])
+                    original_relative = Path(metadata["original_path"])
+                    source = (trash_root / trash_relative).resolve()
+                    destination = (workspace / original_relative).resolve()
+                    source.relative_to(trash_root)
+                    destination.relative_to(workspace)
+                    if metadata.get("kind") != "directory" or not source.is_dir():
+                        continue
+                except (KeyError, OSError, TypeError, ValueError, json.JSONDecodeError):
+                    continue
+
+                registered_directories.append(source)
+                entries.append({
+                    "id": f"directory:{metadata_path.stem}",
+                    "name": original_relative.name or str(original_relative),
+                    "original_path": original_relative.as_posix(),
+                    "kind": "directory",
+                    "related_paths": [trash_relative.as_posix()],
+                    "restore_paths": [original_relative.as_posix()],
+                    "metadata_path": metadata_path,
+                    "modified_at": source.stat().st_mtime,
+                })
+
+        def belongs_to_registered_directory(path: Path) -> bool:
+            return any(path == directory or directory in path.parents for directory in registered_directories)
+
+        files = sorted(
+            path for path in trash_root.rglob("*")
+            if path.is_file()
+            and metadata_root not in path.parents
+            and not belongs_to_registered_directory(path)
+        )
+        file_set = set(files)
+        paired_har = {
+            path for path in files
+            if path.suffix.lower() == ".har"
+            and any((path.with_suffix(ext)) in file_set for ext in (".js", ".jmx", ".py", ".ts"))
+        }
+        companion_suffixes = (
+            ".meta.json",
+            ".original.har",
+            ".events.json",
+            ".har.manifest.json",
+            ".har.recipe.json",
+        )
+        companions = {
+            path for path in files
+            if path.name.endswith(companion_suffixes) or path in paired_har
+        }
+
+        consumed = set()
+        for path in files:
+            if path in companions or path in consumed:
+                continue
+
+            stem = path.stem
+            related = [path]
+            for suffix in (*companion_suffixes, ".har"):
+                candidate = path.parent / f"{stem}{suffix}"
+                if candidate in file_set and candidate not in consumed and candidate not in related:
+                    related.append(candidate)
+            entries_dir = path.parent / f"{stem}{ENTRIES_DIR_SUFFIX}"
+            if entries_dir.is_dir():
+                related.append(entries_dir)
+
+            consumed.update(item for item in related if item.is_file())
+            consumed.update(item for item in related if item.is_dir())
+            meta_file = path.parent / f"{stem}.meta.json"
+            display_name = path.name
+            if meta_file.is_file():
+                try:
+                    metadata = json.loads(meta_file.read_text(encoding="utf-8"))
+                    if isinstance(metadata, dict):
+                        display_name = metadata.get("display_name") or display_name
+                except (OSError, json.JSONDecodeError):
+                    pass
+
+            entries.append({
+                "id": path.relative_to(trash_root).as_posix(),
+                "name": display_name,
+                "original_path": path.relative_to(trash_root).as_posix(),
+                "kind": "file",
+                "related_paths": [
+                    item.relative_to(trash_root).as_posix() for item in related
+                ],
+                "restore_paths": [
+                    item.relative_to(trash_root).as_posix() for item in related
+                ],
+                "modified_at": path.stat().st_mtime,
+            })
+
+        # Orphaned sidecars are still recoverable, even if their primary file
+        # was removed before this trash implementation existed.
+        for path in files:
+            if path in consumed:
+                continue
+            entries.append({
+                "id": path.relative_to(trash_root).as_posix(),
+                "name": path.name,
+                "original_path": path.relative_to(trash_root).as_posix(),
+                "kind": "file",
+                "related_paths": [path.relative_to(trash_root).as_posix()],
+                "restore_paths": [path.relative_to(trash_root).as_posix()],
+                "modified_at": path.stat().st_mtime,
+            })
+
+        return sorted(entries, key=lambda item: item["modified_at"], reverse=True)
+
+    @classmethod
+    def restore_trash_entry(cls, workspace_path: Path, entry_id: str) -> Dict[str, Any]:
+        """Stellt einen Eintrag samt Sidecars konfliktfrei an seinem Originalpfad wieder her."""
+        workspace = Path(workspace_path).expanduser().resolve()
+        trash_root = cls.trash_dir(workspace).resolve()
+        entry = next(
+            (item for item in cls.list_trash_entries(workspace) if item["id"] == entry_id),
+            None,
+        )
+        if not entry:
+            raise FileNotFoundError("Papierkorb-Eintrag wurde nicht gefunden.")
+
+        sources = []
+        destinations = []
+        restore_paths = entry.get("restore_paths", entry["related_paths"])
+        for relative, restore_relative in zip(entry["related_paths"], restore_paths):
+            source = (trash_root / relative).resolve()
+            destination = (workspace / restore_relative).resolve()
+            try:
+                source.relative_to(trash_root)
+                destination.relative_to(workspace)
+            except ValueError as exc:
+                raise ValueError("Ungültiger Papierkorb-Pfad.") from exc
+            if not source.exists():
+                continue
+            if destination.exists():
+                raise FileExistsError(
+                    f"Am ursprünglichen Ort existiert bereits '{restore_relative}'."
+                )
+            sources.append(source)
+            destinations.append(destination)
+
+        if not sources:
+            raise FileNotFoundError("Papierkorb-Eintrag ist nicht mehr vorhanden.")
+
+        moved = []
+        try:
+            for source, destination in zip(sources, destinations):
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(source), str(destination))
+                moved.append((source, destination))
+        except OSError:
+            for source, destination in reversed(moved):
+                source.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(destination), str(source))
+            raise
+
+        metadata_path = entry.get("metadata_path")
+        if metadata_path:
+            try:
+                metadata_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+        for directory in sorted(trash_root.rglob("*"), key=lambda item: len(item.parts), reverse=True):
+            if directory.is_dir():
+                try:
+                    directory.rmdir()
+                except OSError:
+                    pass
+
+        if (workspace / ".git").exists():
+            try:
+                cls.run_git(str(workspace), ["add", "-A"], check=False)
+                cls.run_git(str(workspace), ["commit", "-m", f"Restore workspace artifact {entry['name']}"], check=False)
+            except Exception:
+                pass
+
+        return {
+            "name": entry["name"],
+            "original_path": entry["original_path"],
+            "restored_count": len(moved),
+        }
+
+    @classmethod
+    def purge_trash_entry(cls, workspace_path: Path, entry_id: str) -> Dict[str, Any]:
+        """Loescht einen Papierkorb-Eintrag samt Sidecars endgueltig und unwiderruflich."""
+        workspace = Path(workspace_path).expanduser().resolve()
+        trash_root = cls.trash_dir(workspace).resolve()
+        entry = next(
+            (item for item in cls.list_trash_entries(workspace) if item["id"] == entry_id),
+            None,
+        )
+        if not entry:
+            raise FileNotFoundError("Papierkorb-Eintrag wurde nicht gefunden.")
+
+        removed = 0
+        for relative in entry.get("related_paths", []):
+            target = (trash_root / relative).resolve()
+            try:
+                target.relative_to(trash_root)
+            except ValueError as exc:
+                raise ValueError("Ungültiger Papierkorb-Pfad.") from exc
+            if not target.exists():
+                continue
+            if target.is_dir():
+                shutil.rmtree(target, ignore_errors=True)
+            else:
+                target.unlink(missing_ok=True)
+            removed += 1
+
+        metadata_path = entry.get("metadata_path")
+        if metadata_path:
+            try:
+                Path(metadata_path).unlink(missing_ok=True)
+            except OSError:
+                pass
+
+        # Leere .trash-Unterordner entfernen (Wurzel bleibt bestehen).
+        for directory in sorted(trash_root.rglob("*"), key=lambda item: len(item.parts), reverse=True):
+            if directory.is_dir():
+                try:
+                    directory.rmdir()
+                except OSError:
+                    pass
+
+        if (workspace / ".git").exists():
+            try:
+                cls.run_git(str(workspace), ["add", "-A"], check=False)
+                cls.run_git(str(workspace), ["commit", "-m", f"Purge workspace artifact {entry['name']}"], check=False)
+            except Exception:
+                pass
+
+        return {
+            "name": entry["name"],
+            "original_path": entry["original_path"],
+            "removed_count": removed,
+        }
+
+    @classmethod
+    def current_git_state(cls, workspace_path: Path) -> Tuple[Optional[str], Optional[str]]:
+        """Liest (branch, commit_sha) des Workspace-Repos; (None, None) ohne Git."""
+        if not (workspace_path / ".git").exists():
+            return None, None
+        try:
+            branch = cls.run_git(str(workspace_path), ["rev-parse", "--abbrev-ref", "HEAD"], check=False).stdout.strip() or None
+            head = cls.run_git(str(workspace_path), ["rev-parse", "HEAD"], check=False).stdout.strip() or None
+            return branch, head
+        except Exception:
+            return None, None
 
     @classmethod
     def classify_storage_bucket(
@@ -106,10 +502,10 @@ class GitWorkspaceService:
 
         if lower_name.endswith(".har") or has_raw_har:
             return "recordings"
-        if lower_name.endswith(".recipe.json"):
-            return "recipes"
         if opts.get("file_type") == "flow" or opts.get("entity_type") == "flow":
             return "flows"
+        if lower_name.endswith(".requests.json") or opts.get("file_type") == "request_collection":
+            return "requests"
         if lower_name.endswith((".js", ".ts", ".jmx", ".py")):
             return "scripts"
         return "scripts"
@@ -138,46 +534,15 @@ class GitWorkspaceService:
         files: Optional[List[Dict[str, Any]]] = None,
         existing_manifest: Optional[Dict[str, Any]] = None
     ) -> Dict[str, Any]:
-        existing_manifest = existing_manifest or {}
-        existing_workspace = existing_manifest.get("workspace") or {}
-        existing_team_stand = existing_manifest.get("team_stand") or {}
-        existing_test_stands = existing_manifest.get("test_stands") or []
-
-        default_test_stand = {
-            "id": "local_main",
-            "display_name": "Lokaler Stand",
-            "sut_version": None,
-            "kind": "working",
-            "branch_ref": existing_workspace.get("default_branch") or "main",
-            "baseline_ref": None,
-            "derived_from": None,
-        }
-        test_stands = existing_test_stands or [default_test_stand]
-        active_test_stand_id = (
-            existing_workspace.get("active_test_stand_id")
-            or (test_stands[0].get("id") if test_stands else default_test_stand["id"])
+        manifest = normalize_manifest(
+            existing_manifest or {},
+            workspace_id=workspace_id,
+            workspace_name=project_name,
+            default_engine=default_engine,
         )
-
-        return {
-            "$schema_version": "3.0",
-            "workspace": {
-                "id": workspace_id or existing_workspace.get("id"),
-                "name": project_name,
-                "type": existing_workspace.get("type") or "multiprotocol",
-                "default_engine": default_engine,
-                "active_test_stand_id": active_test_stand_id,
-                "default_branch": existing_workspace.get("default_branch") or "main",
-            },
-            "team_stand": {
-                "mode": existing_team_stand.get("mode") or "local",
-                "source_label": existing_team_stand.get("source_label") or "Lokaler Team-Stand",
-                "source_location": existing_team_stand.get("source_location"),
-            },
-            "test_stands": test_stands,
-            "sla_classes": existing_manifest.get("sla_classes") or [],
-            "folders": folders or [],
-            "files": files or [],
-        }
+        manifest["folders"] = folders if folders is not None else manifest.get("folders") or []
+        manifest["files"] = files if files is not None else manifest.get("files") or []
+        return manifest
 
     @classmethod
     def ensure_standard_folders_in_db(cls, db: Any, project_id: Any) -> Dict[str, Any]:
@@ -248,6 +613,16 @@ class GitWorkspaceService:
         # 2. .gitignore
         (project_dir / ".gitignore").write_text(GITIGNORE_TEMPLATE, encoding="utf-8")
 
+        # 2b. README (Standard-Einstiegspunkt)
+        (project_dir / "README.md").write_text(
+            README_TEMPLATE.format(
+                project_name=project_name,
+                engine_type=engine_type,
+                description=description or "",
+            ),
+            encoding="utf-8",
+        )
+
         # 3. Standardstruktur anlegen
         cls.ensure_workspace_structure(str(project_dir))
 
@@ -261,7 +636,7 @@ class GitWorkspaceService:
 
         (project_dir / "scripts" / script_name).write_text(script_content, encoding="utf-8")
 
-        # Initiales Workspace-Manifest schreiben
+        # Initiales Workspace-Manifest schreiben (Schema 4.0: technischer Index, keine Properties inline)
         initial_folders = [
             {"id": None, "name": folder_name, "parent_id": None}
             for folder_name in cls.get_standard_workspace_folders()
@@ -274,12 +649,7 @@ class GitWorkspaceService:
                 "display_name": script_name,
                 "type": "script",
                 "script_type": engine_type,
-                "properties": {
-                    "description": description or "",
-                    "tags": [],
-                    "references": {},
-                    "har_recipe": None
-                }
+                "content_hash": cls.sha256_of_bytes(script_content.encode("utf-8")),
             }
         ]
         initial_manifest = cls.build_workspace_manifest(
@@ -296,6 +666,11 @@ class GitWorkspaceService:
             subprocess.run(["git", "commit", "-m", f"Initial commit: luprunner Project '{project_name}'"], cwd=str(project_dir), check=True, capture_output=True)
         except Exception as e:
             print(f"[GitWorkspaceService] Warnung: Initialer Git Commit fehlgeschlagen: {e}")
+
+        # Git-Stand in den Index schreiben
+        branch, head = cls.current_git_state(project_dir)
+        update_git_state(initial_manifest, branch=branch, commit_sha=head)
+        (project_dir / "workspace.json").write_text(json.dumps(initial_manifest, indent=2, ensure_ascii=False), encoding="utf-8")
 
         return project_dir, script_name, script_content
 
@@ -333,6 +708,37 @@ class GitWorkspaceService:
             except Exception as e:
                 print(f"[GitWorkspaceService] Git commit notice: {e}")
         return True
+
+    @classmethod
+    def save_har_entry_files(
+        cls,
+        local_disk_path: str,
+        har_content: str,
+        stem: str,
+        subfolder: str = None,
+        commit_msg: str = None,
+        auto_commit: bool = False
+    ) -> int:
+        """
+        Zerlegt ein HAR in je Request eine eigene JSON unter `<stem>.entries/`.
+        Dadurch muss im HAR Studio nicht das komplette HAR-JSON geladen werden,
+        sondern nur der jeweils benötigte Aufruf.
+        Gibt die Anzahl geschriebener Einträge zurück.
+        """
+        if not local_disk_path or not har_content:
+            return 0
+        p = Path(os.path.expanduser(local_disk_path)).resolve()
+        target_dir = (p / subfolder) if subfolder else p
+        target_dir.mkdir(parents=True, exist_ok=True)
+        written = split_har_entries(har_content, target_dir, stem)
+        if written and auto_commit:
+            try:
+                subprocess.run(["git", "add", "-A"], cwd=str(p), check=True, capture_output=True)
+                msg = commit_msg or f"Extract HAR entries: {stem}{ENTRIES_DIR_SUFFIX}"
+                subprocess.run(["git", "commit", "-m", msg], cwd=str(p), check=True, capture_output=True)
+            except Exception as e:
+                print(f"[GitWorkspaceService] Git commit notice: {e}")
+        return written
 
     @classmethod
     def save_workspace_manifest(
@@ -381,19 +787,6 @@ class GitWorkspaceService:
             opts = dict(s_opts or {})
 
             display_name = opts.get("display_name") or s_name
-            properties = {
-                "description": opts.get("description") or "",
-                "tags": opts.get("tags") or [],
-                "references": opts.get("references") or {},
-                "har_recipe": opts.get("har_recipe"),
-            }
-            # Alle weiteren benutzerdefinierten Eigenschaften übernehmen (Große Payloads wie raw_events_json ausschließen!)
-            for k, v in opts.items():
-                if k not in properties and k not in (
-                    "display_name", "id", "$schema_version", "target_engine",
-                    "script_type", "raw_events_json", "raw_har_content", "content"
-                ):
-                    properties[k] = v
 
             # Dateityp (type) und Skripttyp (script_type) bestimmen
             is_har = s_name.lower().endswith(".har")
@@ -405,6 +798,9 @@ class GitWorkspaceService:
                 script_type = None
             elif s_name.lower().endswith(".recipe.json"):
                 file_type = "recipe"
+                script_type = None
+            elif s_name.lower().endswith(".requests.json") or opts.get("file_type") == "request_collection":
+                file_type = "request_collection"
                 script_type = None
             else:
                 file_type = "script"
@@ -452,7 +848,18 @@ class GitWorkspaceService:
                 if companions:
                     file_entry["companions"] = companions
 
-            file_entry["properties"] = properties
+            # Technischer Inhalts-Hash (SHA-256) je Artefakt – keine fachlichen Properties inline.
+            content_hash = None
+            disk_candidate = cls.find_artifact_path(p, s_name)
+            if disk_candidate:
+                content_hash = cls.sha256_of_file(disk_candidate)
+            if not content_hash:
+                raw_content = getattr(s, "content", None) if not isinstance(s, dict) else s.get("content")
+                if raw_content:
+                    content_hash = cls.sha256_of_bytes(str(raw_content).encode("utf-8"))
+            if content_hash:
+                file_entry["content_hash"] = content_hash
+
             file_list.append(file_entry)
 
             # Falls es eine HAR-Aufnahme ist und ein separates events.json auf Disk existiert:
@@ -468,7 +875,6 @@ class GitWorkspaceService:
                         "display_name": f"{display_name} (Events)",
                         "type": "recording-event",
                         "source_recording_id": str(s_id) if s_id else None,
-                        "properties": {}
                     })
 
         proj_id = str(project.id) if hasattr(project, "id") else str(project.get("id") if isinstance(project, dict) else "")
@@ -484,30 +890,47 @@ class GitWorkspaceService:
             existing_manifest=existing_manifest,
         )
 
+        # Git-Stand (branch, commit_sha) in den Index schreiben
+        branch, head = cls.current_git_state(p)
+        update_git_state(manifest, branch=branch, commit_sha=head)
+
         manifest_file = p / "workspace.json"
         manifest_file.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
-
-        # Säubern von veralteten .meta.json und .har.recipe.json Dateien
-        for old_meta in p.rglob("*.meta.json"):
-            try:
-                old_meta.unlink()
-            except Exception:
-                pass
-        for old_recipe in p.rglob("*.har.recipe.json"):
-            try:
-                old_recipe.unlink()
-            except Exception:
-                pass
 
         if auto_commit:
             try:
                 subprocess.run(["git", "add", "-A"], cwd=str(p), check=True, capture_output=True)
                 msg = commit_msg or f"Update workspace manifest: {proj_name}"
                 subprocess.run(["git", "commit", "-m", msg], cwd=str(p), check=True, capture_output=True)
-                return True
             except Exception as e:
-                return True
+                print(f"[GitWorkspaceService] Git commit notice: {e}")
+            # Nach dem Commit den frischen Stand nachtragen
+            branch, head = cls.current_git_state(p)
+            update_git_state(manifest, branch=branch, commit_sha=head)
+            manifest_file.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
         return True
+
+    @classmethod
+    def ensure_workspace_manifest_writable(cls, local_disk_path: str) -> None:
+        """Prüft Manifest- bzw. Verzeichniszugriff, bevor eine Operation Dateien löscht."""
+        workspace_path = Path(os.path.expanduser(local_disk_path)).resolve()
+        manifest_path = workspace_path / "workspace.json"
+        try:
+            if manifest_path.exists():
+                with manifest_path.open("r+", encoding="utf-8"):
+                    pass
+            else:
+                with tempfile.NamedTemporaryFile(
+                    dir=workspace_path,
+                    prefix=".workspace-write-check-",
+                    delete=True,
+                ):
+                    pass
+        except OSError as exc:
+            raise PermissionError(
+                f"Workspace-Manifest ist nicht beschreibbar: {manifest_path}. "
+                "Prüfe den Zugriff des luprunner-Prozesses auf den Workspace."
+            ) from exc
 
     @classmethod
     def extract_manifest_entities(cls, manifest: Optional[Dict[str, Any]]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
@@ -626,6 +1049,18 @@ class GitWorkspaceService:
                 except Exception as e:
                     print(f"[GitWorkspaceService] Fehler beim Umbenennen der Begleitdatei {old_comp.name}: {e}")
 
+        # 2b. Ordner der extrahierten Requests/Responses (<stem>.entries/) mitziehen
+        old_entries = (target_dir / f"{old_stem}{ENTRIES_DIR_SUFFIX}") if (target_dir / f"{old_stem}{ENTRIES_DIR_SUFFIX}").exists() else (p / f"{old_stem}{ENTRIES_DIR_SUFFIX}")
+        new_entries = target_dir / f"{new_stem}{ENTRIES_DIR_SUFFIX}"
+        if old_entries.exists() and old_entries != new_entries:
+            try:
+                if new_entries.exists():
+                    shutil.rmtree(new_entries)
+                old_entries.rename(new_entries)
+                renamed_any = True
+            except Exception as e:
+                print(f"[GitWorkspaceService] Fehler beim Umbenennen der Eintrags-Extraktion {old_entries.name}: {e}")
+
         # 3. Falls .meta.json existiert: Referenzen im Deskriptor aktualisieren
         meta_file = target_dir / f"{new_stem}.meta.json"
         if not meta_file.exists():
@@ -732,6 +1167,18 @@ class GitWorkspaceService:
                 except Exception as e:
                     print(f"[GitWorkspaceService] Fehler beim Verschieben der Begleitdatei {old_companion.name}: {e}")
 
+        # Ordner der extrahierten Requests/Responses mitverschieben
+        old_entries_dir = (old_dir / f"{stem}{ENTRIES_DIR_SUFFIX}") if (old_dir / f"{stem}{ENTRIES_DIR_SUFFIX}").exists() else (p / f"{stem}{ENTRIES_DIR_SUFFIX}")
+        if old_entries_dir.exists():
+            try:
+                new_entries_dir = new_dir / f"{stem}{ENTRIES_DIR_SUFFIX}"
+                if new_entries_dir.exists():
+                    shutil.rmtree(new_entries_dir)
+                old_entries_dir.rename(new_entries_dir)
+                moved_any = True
+            except Exception as e:
+                print(f"[GitWorkspaceService] Fehler beim Verschieben der Eintrags-Extraktion {old_entries_dir.name}: {e}")
+
         if moved_any:
             try:
                 subprocess.run(["git", "add", "-A"], cwd=str(p), check=True, capture_output=True)
@@ -750,8 +1197,8 @@ class GitWorkspaceService:
         subfolder: str = None
     ) -> bool:
         """
-        Löscht ein Skript und alle Begleitdateien (.har, .original.har, .events.json, .har.manifest.json)
-        von der Festplatte und committet in Git.
+        Verschiebt ein Skript und alle Begleitdateien (.har, .original.har, .events.json,
+        .har.manifest.json) reversibel nach `.trash/` und committet in Git.
         """
         if not local_disk_path or not script_name:
             return False
@@ -765,10 +1212,10 @@ class GitWorkspaceService:
         script_path = (target_dir / script_name) if (target_dir / script_name).exists() else (p / script_name)
         if script_path.exists():
             try:
-                script_path.unlink()
+                cls.move_to_trash(p, script_path)
                 deleted_any = True
             except Exception as e:
-                print(f"[GitWorkspaceService] Fehler beim Löschen von {script_name}: {e}")
+                print(f"[GitWorkspaceService] Fehler beim Verschieben von {script_name} nach .trash: {e}")
 
         stem = Path(script_name).stem
         for comp_name in [
@@ -777,15 +1224,16 @@ class GitWorkspaceService:
             f"{stem}.original.har",
             f"{stem}.events.json",
             f"{stem}.har.manifest.json",
-            f"{stem}.har.recipe.json"
+            f"{stem}.har.recipe.json",
+            f"{stem}{ENTRIES_DIR_SUFFIX}"
         ]:
             comp_path = (target_dir / comp_name) if (target_dir / comp_name).exists() else (p / comp_name)
             if comp_path.exists():
                 try:
-                    comp_path.unlink()
+                    cls.move_to_trash(p, comp_path)
                     deleted_any = True
                 except Exception as e:
-                    print(f"[GitWorkspaceService] Fehler beim Löschen von {comp_path.name}: {e}")
+                    print(f"[GitWorkspaceService] Fehler beim Verschieben von {comp_path.name} nach .trash: {e}")
 
         if deleted_any:
             try:
@@ -803,7 +1251,8 @@ class GitWorkspaceService:
         scripts_info: list
     ) -> bool:
         """
-        Löscht mehrere Skripte und all ihre Begleitdateien in einem Durchlauf mit einem einzigen Git-Commit.
+        Verschiebt mehrere Skripte und all ihre Begleitdateien reversibel nach `.trash/`
+        in einem Durchlauf mit einem einzigen Git-Commit.
         scripts_info = [{"name": "script1.js", "subfolder": None}, ...]
         """
         if not local_disk_path or not scripts_info:
@@ -825,11 +1274,11 @@ class GitWorkspaceService:
             script_path = (target_dir / script_name) if (target_dir / script_name).exists() else (p / script_name)
             if script_path.exists():
                 try:
-                    script_path.unlink()
+                    cls.move_to_trash(p, script_path)
                     deleted_any = True
                     names_deleted.append(script_name)
                 except Exception as e:
-                    print(f"[GitWorkspaceService] Fehler beim Löschen von {script_name}: {e}")
+                    print(f"[GitWorkspaceService] Fehler beim Verschieben von {script_name} nach .trash: {e}")
 
             stem = Path(script_name).stem
             for comp_name in [
@@ -838,15 +1287,16 @@ class GitWorkspaceService:
                 f"{stem}.original.har",
                 f"{stem}.events.json",
                 f"{stem}.har.manifest.json",
-                f"{stem}.har.recipe.json"
+                f"{stem}.har.recipe.json",
+                f"{stem}{ENTRIES_DIR_SUFFIX}"
             ]:
                 comp_path = (target_dir / comp_name) if (target_dir / comp_name).exists() else (p / comp_name)
                 if comp_path.exists():
                     try:
-                        comp_path.unlink()
+                        cls.move_to_trash(p, comp_path)
                         deleted_any = True
                     except Exception as e:
-                        print(f"[GitWorkspaceService] Fehler beim Löschen von {comp_path.name}: {e}")
+                        print(f"[GitWorkspaceService] Fehler beim Verschieben von {comp_path.name} nach .trash: {e}")
 
         if deleted_any:
             try:
@@ -927,13 +1377,13 @@ class GitWorkspaceService:
             folder_path_to_db[path_str] = f
 
         # 2. Physische Ordner auf Festplatte scannen & in DB anlegen falls neu
-        ignored_dir_names = {".git", "node_modules", "testruns", "tmp", ".venv", "__pycache__"}
+        ignored_dir_names = {".git", "node_modules", "testruns", "tmp", ".venv", "__pycache__", TRASH_DIR_NAME}
 
         for folder_name, folder_obj in standard_folder_map.items():
             folder_path_to_db.setdefault(folder_name, folder_obj)
 
         for root, dirs, files in os.walk(str(p)):
-            dirs[:] = [d for d in dirs if d not in ignored_dir_names and not d.startswith(".")]
+            dirs[:] = [d for d in dirs if d not in ignored_dir_names and not d.startswith(".") and not d.endswith(ENTRIES_DIR_SUFFIX)]
             rel_dir = os.path.relpath(root, str(p))
             if rel_dir != ".":
                 parts = rel_dir.replace("\\", "/").split("/")
@@ -958,6 +1408,10 @@ class GitWorkspaceService:
 
         # 4. Physische Dateien auf Festplatte scannen
         script_extensions = {".js", ".jmx", ".ts", ".py", ".har"}
+        # Strukturelle Projektdateien (Flows/Requests) werden vom Explorer rein
+        # über den Dateinamen erkannt, müssen aber genauso in der DB registriert
+        # werden – z. B. nach einer Papierkorb-Wiederherstellung.
+        structural_script_suffixes = (".flow.json", ".requests.json", ".flow")
         companion_suffixes = {".meta.json", ".original.har", ".events.json", ".har.manifest.json", ".har.recipe.json"}
 
         # Zentrales workspace.json einlesen (falls bereits vorhanden)
@@ -975,7 +1429,7 @@ class GitWorkspaceService:
         active_stems = set()
 
         for root, dirs, files in os.walk(str(p)):
-            dirs[:] = [d for d in dirs if d not in ignored_dir_names and not d.startswith(".")]
+            dirs[:] = [d for d in dirs if d not in ignored_dir_names and not d.startswith(".") and not d.endswith(ENTRIES_DIR_SUFFIX)]
             rel_dir = os.path.relpath(root, str(p))
             rel_dir_clean = "" if rel_dir == "." else rel_dir.replace("\\", "/")
             current_folder = folder_path_to_db.get(rel_dir_clean) if rel_dir_clean else None
@@ -995,8 +1449,24 @@ class GitWorkspaceService:
                     is_standalone_har = (rel_dir_clean == "recordings") or not any((Path(root) / f"{stem}{ext}").exists() for ext in [".js", ".jmx"])
                     is_companion = not is_standalone_har
 
-                # Hauptskript-Datei (.js, .jmx, .har, etc.)
-                if any(file_name.endswith(ext) for ext in script_extensions) and not is_companion:
+                # Bestandsaufnahme: fehlende Request/Response-Extraktion aus vorhandenem HAR nachziehen
+                entries_dir = Path(root) / f"{stem}{ENTRIES_DIR_SUFFIX}"
+                if (
+                    file_name.endswith(".har")
+                    and not file_name.endswith(".original.har")
+                    and not entries_dir.exists()
+                ):
+                    try:
+                        split_har_entries(file_path.read_text(encoding="utf-8", errors="replace"), Path(root), stem)
+                    except Exception:
+                        pass
+
+                # Hauptskript-Datei (.js, .jmx, .har, .flow.json, .requests.json, etc.)
+                is_script_file = (
+                    any(file_name.endswith(ext) for ext in script_extensions)
+                    or file_name.lower().endswith(structural_script_suffixes)
+                )
+                if is_script_file and not is_companion:
                     key = (curr_folder_id, file_name.lower())
                     disk_scripts_found.add(key)
                     active_stems.add(stem.lower())
@@ -1133,11 +1603,24 @@ class GitWorkspaceService:
                             orig_file.write_text(s_obj.raw_har_content, encoding="utf-8")
                         except Exception:
                             pass
+                    if not (target_d / f"{s_stem}{ENTRIES_DIR_SUFFIX}").exists():
+                        try:
+                            split_har_entries(s_obj.raw_har_content, target_d, s_stem)
+                        except Exception:
+                            pass
                 active_stems.add(Path(s_obj.name).stem.lower())
 
         # 6. Verwaiste Companion-Dateien (.original.har, .events.json, .meta.json, etc.) löschen wenn Hauptskript nicht existiert
         for root, dirs, files in os.walk(str(p)):
-            dirs[:] = [d for d in dirs if d not in ignored_dir_names and not d.startswith(".")]
+            # Ordner mit extrahierten Requests/Responses gelten als Companion des Hauptskripts
+            entries_dirs = [d for d in dirs if d.endswith(ENTRIES_DIR_SUFFIX)]
+            dirs[:] = [d for d in dirs if d not in ignored_dir_names and not d.startswith(".") and not d.endswith(ENTRIES_DIR_SUFFIX)]
+            for dir_name in entries_dirs:
+                if dir_name[:-len(ENTRIES_DIR_SUFFIX)].lower() not in active_stems:
+                    try:
+                        shutil.rmtree(Path(root) / dir_name)
+                    except Exception:
+                        pass
             for file_name in files:
                 if any(file_name.endswith(suff) for suff in companion_suffixes) or file_name.endswith(".har"):
                     f_stem = file_name
@@ -1294,7 +1777,7 @@ class GitWorkspaceService:
     @classmethod
     def delete_folder(cls, local_disk_path: str, folder_name: str) -> bool:
         """
-        Löscht einen physischen Unterordner im Workspace und committet in Git.
+        Verschiebt einen physischen Unterordner reversibel nach `.trash/` und committet in Git.
         """
         if not local_disk_path or not folder_name:
             return False
@@ -1307,10 +1790,10 @@ class GitWorkspaceService:
             return False
 
         try:
-            shutil.rmtree(folder_dir)
+            cls.move_to_trash(p, folder_dir, entry_kind="directory")
             subprocess.run(["git", "add", "-A"], cwd=str(p), check=True, capture_output=True)
             subprocess.run(["git", "commit", "-m", f"Delete folder {folder_name}"], cwd=str(p), check=True, capture_output=True)
             return True
         except Exception as e:
-            print(f"[GitWorkspaceService] Fehler beim Löschen von Ordner {folder_name}: {e}")
+            print(f"[GitWorkspaceService] Fehler beim Verschieben von Ordner {folder_name} nach .trash: {e}")
             return False

@@ -36,7 +36,7 @@ from pathlib import Path
 from sqlalchemy import func
 from src.backend.db.models import ProjectScript
 from src.backend.services.git_workspace_service import GitWorkspaceService
-from src.backend.services.har_service import HarConverterService
+from src.backend.services.har_service import HarConverterService, ENTRIES_DIR_SUFFIX, compact_recipe_entry_map
 from src.backend.services.recorder_service import RecorderService
 from src.backend.services.jmeter_service import JMeterService
 from src.backend.api.har_router import _find_har_text_for_script
@@ -60,6 +60,15 @@ def _resolve_target_folder_id(
         script_options=script_options,
         has_raw_har=has_raw_har,
     )
+
+
+def _require_workspace_manifest_writable(local_disk_path: Optional[str]) -> None:
+    if not local_disk_path:
+        return
+    try:
+        GitWorkspaceService.ensure_workspace_manifest_writable(local_disk_path)
+    except PermissionError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
 
 def enrich_script_companions(p, s: ScriptResponse, all_scripts: List[ScriptResponse] = None) -> ScriptResponse:
@@ -192,12 +201,19 @@ def create_project(
 
     # 1. Physisches Git-Workspace auf Festplatte erzeugen
     workspace_path = (req.workspace_path.strip() if req.workspace_path else None) or current_user.local_workspace_path or "~/.luprunner/workspaces"
-    project_dir, script_name, script_content = GitWorkspaceService.initialize_project_workspace(
-        base_workspace_path=workspace_path,
-        project_name=req.name,
-        engine_type=req.engine_type,
-        description=req.description or ""
-    )
+    try:
+        project_dir, script_name, script_content = GitWorkspaceService.initialize_project_workspace(
+            base_workspace_path=workspace_path,
+            project_name=req.name,
+            engine_type=req.engine_type,
+            description=req.description or ""
+        )
+    except PermissionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=f"Workspace-Verzeichnis ist nicht beschreibbar: {workspace_path}. "
+                   f"Prüfe den Zugriff des luprunner-Prozesses oder wähle einen anderen Pfad."
+        ) from exc
 
     # 2. In PostgreSQL persistieren
     cfg = req.config_json or {}
@@ -405,6 +421,7 @@ def delete_folder(
 
     old_disk_path = s_repo.get_folder_disk_path(folder_id, project_id)
     local_path = project.config_json.get("local_disk_path") if project.config_json else None
+    _require_workspace_manifest_writable(local_path)
     if local_path and old_disk_path:
         GitWorkspaceService.delete_folder(local_path, old_disk_path)
 
@@ -516,7 +533,7 @@ def create_script(
         else:
             recipe["target_script_name"] = clean_name
             recipe["generated_content_hash"] = hashlib.sha256(target_content.encode("utf-8")).hexdigest()
-        opts["har_recipe"] = recipe
+        opts["har_recipe"] = compact_recipe_entry_map(recipe)
 
     db_content = target_content
     db_raw_har = req.raw_har_content
@@ -569,6 +586,14 @@ def create_script(
                 content=req.raw_har_content,
                 subfolder=subfolder,
                 commit_msg=f"Create companion working HAR: {stem}.har"
+            )
+            # c) Requests/Responses je Aufruf als eigene JSONs sichern
+            GitWorkspaceService.save_har_entry_files(
+                local_disk_path=local_path,
+                har_content=req.raw_har_content,
+                stem=stem,
+                subfolder=subfolder,
+                commit_msg=f"Extract HAR entries: {stem}.entries"
             )
 
         # 3. Wenn DOM-Events vorhanden: events.json sichern
@@ -762,7 +787,7 @@ def save_script_as(
         recipe = dict(opts["har_recipe"])
         recipe["target_script_name"] = clean_name
         recipe["generated_content_hash"] = hashlib.sha256(target_content.encode("utf-8")).hexdigest()
-        opts["har_recipe"] = recipe
+        opts["har_recipe"] = compact_recipe_entry_map(recipe)
 
     new_script = s_repo.create_script(
         project_id=project_id,
@@ -801,6 +826,14 @@ def save_script_as(
                 content=raw_har,
                 subfolder=subfolder,
                 commit_msg=f"Create working HAR: {stem}.har"
+            )
+            # Requests/Responses je Aufruf für den neuen Dateinamen mitsichern
+            GitWorkspaceService.save_har_entry_files(
+                local_disk_path=local_path,
+                har_content=raw_har,
+                stem=stem,
+                subfolder=subfolder,
+                commit_msg=f"Extract HAR entries: {stem}.entries"
             )
 
         # 3. Falls Events vorhanden: Events sichern
@@ -918,6 +951,11 @@ def update_script(
     old_folder_id = existing.folder_id
     target_folder_id = req.folder_id if "folder_id" in req.model_fields_set else old_folder_id
 
+    # Kochrezept entschlacken: implizite Standard-Transaktions-Zuordnungen werden
+    # nicht persistiert (wirkt auf DB und die Rezept-Datei auf der Festplatte).
+    if isinstance(req.script_options_json, dict) and isinstance(req.script_options_json.get("har_recipe"), dict):
+        req.script_options_json["har_recipe"] = compact_recipe_entry_map(req.script_options_json["har_recipe"])
+
     # Duplikat-Check bei Umbenennung oder Ordnerwechsel
     if (new_name.lower() != old_name.lower() or target_folder_id != old_folder_id):
         dup = s_repo.db.query(ProjectScript).filter(
@@ -935,6 +973,8 @@ def update_script(
     local_path = project.config_json.get("local_disk_path") if project.config_json else None
     old_subfolder = s_repo.get_folder_disk_path(old_folder_id, project_id) if old_folder_id else None
     new_subfolder = s_repo.get_folder_disk_path(target_folder_id, project_id) if target_folder_id else None
+    if local_path and (target_folder_id != old_folder_id or new_name != old_name):
+        _require_workspace_manifest_writable(local_path)
 
     # 1. Wenn Skript verschoben wurde: Skript und Begleit-HAR im Dateisystem verschieben
     if target_folder_id != old_folder_id and local_path:
@@ -999,6 +1039,9 @@ def update_script(
     current_opts = dict(existing.script_options_json or {})
     if req.script_options_json is not None:
         current_opts.update(req.script_options_json)
+    # Wenn der Inhalt geaendert wurde: Skript als "dirty" markieren (erneute Validierung noetig)
+    if req.content is not None:
+        current_opts["content_dirty"] = True
     current_opts.setdefault("$schema_version", "1.0")
     current_opts.setdefault("id", str(script_id))
     current_opts.setdefault("display_name", current_opts.get("display_name") or new_stem)
@@ -1050,6 +1093,7 @@ def delete_script(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skript nicht gefunden.")
 
     local_path = project.config_json.get("local_disk_path") if project.config_json else None
+    _require_workspace_manifest_writable(local_path)
     
     # Referenzprüfung für HAR-Dateien: Falls noch andere Skripte/Projekte darauf verweisen, Datei auf Server behalten!
     is_har = script.name.lower().endswith(".har")
@@ -1121,6 +1165,9 @@ def bulk_delete_scripts(
         if s:
             sub = s_repo.get_folder_disk_path(s.folder_id, project_id) if s.folder_id else None
             scripts_to_delete.append({"id": s.id, "name": s.name, "subfolder": sub})
+
+    if scripts_to_delete:
+        _require_workspace_manifest_writable(local_path)
 
     # Physisch von Festplatte löschen
     if local_path and scripts_to_delete:
@@ -1688,7 +1735,7 @@ def search_project(
     import fnmatch
     import re
     import time
-    from src.backend.db.models import Project, DataPool, DatabaseConnection, LoadtestScenario, SlaClass
+    from src.backend.db.models import Project, DataPool, DatabaseConnection, LoadtestScenario, SlaClass, TestCriterion
 
     start_t = time.perf_counter()
     q = (req.query or "").strip()
@@ -1835,7 +1882,7 @@ def search_project(
             if disk_path.exists() and disk_path.is_dir():
                 try:
                     for root, dirs, files in os.walk(disk_path):
-                        dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ("node_modules", ".git", "__pycache__", ".venv")]
+                        dirs[:] = [d for d in dirs if not d.startswith(".") and d not in ("node_modules", ".git", "__pycache__", ".venv") and not d.endswith(ENTRIES_DIR_SUFFIX)]
                         for fname in files:
                             if total_matches_count >= req.max_results:
                                 break
@@ -2093,15 +2140,20 @@ def search_project(
                     matches=sla_matches
                 ))
 
-        # Backlog Testkriterien & Tasks aus project.config_json
-        if project and project.config_json:
-            for crit in (project.config_json.get("test_criteria") or []):
-                c_title = crit.get("title") or crit.get("name") or "Kriterium"
+        # Backlog Testziele aus der globalen Ablage (Tabelle test_criteria)
+        if total_matches_count < req.max_results:
+            test_criteria = db.query(TestCriterion).filter(
+                (TestCriterion.project_id == project_id) | (TestCriterion.is_global == True)
+            ).all()
+            for crit in test_criteria:
+                c_title = crit.name or "Kriterium"
+                c_payload = crit.payload_json or {}
                 c_matches: List[SearchMatchItem] = []
+                c_zielwert = f"{c_payload.get('target_vus', '')} VUs / {c_payload.get('target_rps', '')} RPS, {c_payload.get('duration', '')}"
                 texts = [
                     ("Testziel", c_title),
-                    ("Beschreibung", crit.get("description") or ""),
-                    ("Zielwert", str(crit.get("target_value") or ""))
+                    ("Beschreibung", crit.description or ""),
+                    ("Zielwert", c_zielwert)
                 ]
                 for field_title, val_str in texts:
                     if not val_str:
@@ -2125,7 +2177,7 @@ def search_project(
                 if c_matches:
                     results.append(SearchFileResult(
                         script_id=None,
-                        entity_id=str(crit.get("id") or ""),
+                        entity_id=str(crit.id),
                         entity_type="backlog",
                         file_name=f"Ziel: {c_title}",
                         folder_path="/Backlog (Testziele)",
@@ -2134,6 +2186,8 @@ def search_project(
                         matches=c_matches
                     ))
 
+        # Backlog Tasks aus project.config_json
+        if project and project.config_json:
             for task in (project.config_json.get("tasks") or []):
                 t_title = task.get("title") or "Aufgabe"
                 t_matches: List[SearchMatchItem] = []
@@ -2181,4 +2235,3 @@ def search_project(
         duration_ms=elapsed_ms,
         results=results
     )
-

@@ -15,10 +15,11 @@ from src.backend.models.run_config_dto import LuprunConfig, CiTriggerRequest, Ci
 from src.backend.services.ci_service import CiService
 from src.backend.services.auth_service import AuthService
 from src.backend.db.repositories.session_repo import SessionRepository
+from src.backend.config import config
 
 router = APIRouter(prefix="/api/v1/ci", tags=["CI/CD & Jenkins"])
 
-DEFAULT_CI_KEY = os.getenv("LUPRUNNER_CI_API_KEY", "luprunner-ci-secret-token")
+DEFAULT_CI_KEY = config.ci_api_key
 
 
 def verify_ci_auth(

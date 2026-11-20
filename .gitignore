@@ -10,6 +10,15 @@ __pycache__/
 *.so
 .pytest_cache/
 
+# Allure Reports
+allure-results/
+allure-report/
+
+# Node / Electron
+node_modules/
+dist/
+out/
+
 # OS Specific
 .DS_Store
 .DS_Store?
@@ -22,15 +31,19 @@ Thumbs.db
 # Environment variables & local secrets
 .env
 *.local
+config/luprunner.local.json
 
 # Logs & temp
 *.log
+logs/**
+!logs/.gitkeep
 tmp/
-prototype/projects_workspace/
+workspaces/
 # Binaries & external runtimes
 bin/*
 !bin/jmeter
 !bin/luprun-ci
+!bin/luprun-logs
 !bin/.gitkeep
 testruns/
 

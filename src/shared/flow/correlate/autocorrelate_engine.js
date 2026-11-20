@@ -11,6 +11,7 @@
 
 import { queryOllamaForExtractor } from './ollama_client.js';
 import { getActiveCorrelationRules, extractValueWithCatalogRule } from './correlation_rules_catalog.js';
+import { pushReplacement } from '../ir/ir_model.js';
 
 const KNOWN_TOKEN_NAMES = /(token|auth|session|csrf|nonce|guid|uuid|bearer|jwt|ticket|access_token|refresh_token|id_token|xsrf|state)/i;
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -332,7 +333,8 @@ export async function detectFlowCorrelations(flow, options = {}) {
 }
 
 /**
- * Wendet genehmigte Korrelationen auf den Flow an (aktualisiert Extractors und Template-Expressions)
+ * Wendet genehmigte Korrelationen auf den Flow an (aktualisiert Extractors und Template-Expressions).
+ * Jede Fundstelle wird als einzelne reversible Ersetzung gespeichert.
  * @param {object} flow Flow IR Objekt
  * @param {Array<object>} correlations Liste von Korrelationsregeln
  * @returns {object} Neuer, korrelierter Flow
@@ -342,6 +344,20 @@ export function applyCorrelationsToFlow(flow, correlations = []) {
   const activeCorrs = correlations.filter(c => c.autoApply !== false);
   const nodes = updatedFlow.sections?.action || [];
   const nodeMap = new Map(nodes.map(n => [n.id, n]));
+
+  /**
+   * Ersetzt alle Vorkommen von val durch replacementExpr im Wert und sichert
+   * jede Fundstelle als reversible Ersetzung auf dem Stack.
+   */
+  function replaceWithTracking(node, fieldKey, value, val, replacementExpr, varName) {
+    if (typeof value !== 'string' || !value.includes(val)) return value;
+    const occurrences = (value.match(new RegExp(val.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')) || []).length;
+    const newValue = value.split(val).join(replacementExpr);
+    for (let i = 0; i < occurrences; i++) {
+      pushReplacement(node, fieldKey, varName, val);
+    }
+    return newValue;
+  }
 
   for (const corr of activeCorrs) {
     const val = corr.value;
@@ -384,14 +400,14 @@ export function applyCorrelationsToFlow(flow, correlations = []) {
 
       // URL
       if (c.url && typeof c.url === 'string' && c.url.includes(val)) {
-        c.url = c.url.split(val).join(replacementExpr);
+        c.url = replaceWithTracking(tgtNode, 'url', c.url, val, replacementExpr, corr.varName);
       }
 
       // Query
       if (c.query && typeof c.query === 'object') {
         for (const [qk, qv] of Object.entries(c.query)) {
           if (typeof qv === 'string' && qv.includes(val)) {
-            c.query[qk] = qv.split(val).join(replacementExpr);
+            c.query[qk] = replaceWithTracking(tgtNode, `query.${qk}`, qv, val, replacementExpr, corr.varName);
           }
         }
       }
@@ -400,7 +416,7 @@ export function applyCorrelationsToFlow(flow, correlations = []) {
       if (c.headers && typeof c.headers === 'object') {
         for (const [hk, hv] of Object.entries(c.headers)) {
           if (typeof hv === 'string' && hv.includes(val)) {
-            c.headers[hk] = hv.split(val).join(replacementExpr);
+            c.headers[hk] = replaceWithTracking(tgtNode, `header.${hk}`, hv, val, replacementExpr, corr.varName);
           }
         }
       }
@@ -409,14 +425,14 @@ export function applyCorrelationsToFlow(flow, correlations = []) {
       if (c.cookies && typeof c.cookies === 'object') {
         for (const [ck, cv] of Object.entries(c.cookies)) {
           if (typeof cv === 'string' && cv.includes(val)) {
-            c.cookies[ck] = cv.split(val).join(replacementExpr);
+            c.cookies[ck] = replaceWithTracking(tgtNode, `cookie.${ck}`, cv, val, replacementExpr, corr.varName);
           }
         }
       }
 
       // POST Body
       if (c.body?.content && typeof c.body.content === 'string' && c.body.content.includes(val)) {
-        c.body.content = c.body.content.split(val).join(replacementExpr);
+        c.body.content = replaceWithTracking(tgtNode, 'body', c.body.content, val, replacementExpr, corr.varName);
       }
     }
   }

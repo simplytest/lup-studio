@@ -1,0 +1,836 @@
+Benutzeranleitung
+=================
+
+Diese Anleitung führt dich ausführlich durch alle Arbeitsbereiche und
+Arbeitsabläufe in luprunner Studio. Sie ist sowohl für Einsteiger als auch
+für erfahrene Nutzer gedacht.
+
+Überblick über die Oberfläche
+-----------------------------
+
+luprunner Studio folgt einer 4-Bereiche-Architektur im VS-Code-Stil. Jeder
+Bereich hat eine klar definierte Aufgabe:
+
+::
+
+   +-------------------------------------------------------------------+
+   |  APP HEADER  (Navigation, Command Center, Theme, Hilfe)          |
+   +----+--------------------------------------------------------------+
+   | A  |  SIDEBAR (links)   |  EDITOR (mitte)  | INSPECTOR (rechts) |
+   | K  |  Baum-/Listenansicht |  Arbeitsbereich |  Details (optional)|
+   | T  |                                                              |
+   | I  +--------------------------------------------------------------+
+   | V  |  OUTPUT PANEL (unten) – Logs, Runs, Traffic, Agenten        |
+   | I  +--------------------------------------------------------------+
+   | T  |  STATUS BAR (unten) – Verbindungen, Version                 |
+   +----+--------------------------------------------------------------+
+
+**Aktivitätsleiste (ganz links):** Die Schnelltasten wechseln zwischen den
+Arbeitsbereichen. Ein zweiter Klick auf die aktive Taste blendet die linke
+Sidebar ein oder aus. Badges auf den Icons zeigen z. B. die Anzahl laufender
+Agenten oder offener Tasks an.
+
+**App-Header (ganz oben):** Enthält das App-Logo, die zentrale
+Command-Center-Leiste (Suche & Befehlspalette), Navigationspfeile (Zurück /
+Vorwärts), den Theme-Umschalter und die Hilfe.
+
+**Sidebar (links):** Zeigt je nach Arbeitsbereich einen Baum oder eine
+Liste an (z. B. Projekt-Explorer, Szenarien, Datenpools). Die Breite ist
+per Drag am rechten Rand anpassbar.
+
+**Arbeitsbereich (Mitte):** Der Haupt-Editor – je nach Bereich Code-Editor,
+Flow-Canvas, HAR-Übersicht oder Szenario-Konfiguration.
+
+**Inspector (rechts, optional):** Zeigt Detail-Eigenschaften der aktuell
+ausgewählten Datei, des Nodes oder der Ressource. Standardmäßig
+eingeklappt, um Platz zu sparen.
+
+**Output-Panel (unten):** Tabs für Logs, Run-Historie, Traffic und
+Agenten-Status. Ein- und ausklappbar.
+
+**Statusleiste (ganz unten):** Zeigt Verbindungsstatus zum Backend,
+Engine-Typ und Version.
+
+Die Aktivitätsleiste und ihre Arbeitsbereiche
+---------------------------------------------
+
+Die Aktivitätsleiste ist in vier Gruppen unterteilt:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 8 12 20 60
+
+   * - Icon
+     - Bereich
+     - Gruppe
+     - Zweck
+   * - 📁
+     - Projekt-Explorer
+     - Arbeiten
+     - Projekte, Skripte, Flows, Recordings, HARs verwalten
+   * - 🔍
+     - Suche
+     - Arbeiten
+     - Projektweite Volltextsuche in Skripten und Flows
+   * - 🔀
+     - Flow Studio
+     - Arbeiten
+     - Visueller Editor für Lasttest-Flows (k6/JMeter)
+   * - 🗂️
+     - Stände
+     - Arbeiten
+     - Teststände, Referenzstände & Team-Arbeitskopien
+   * - ✅
+     - Backlog
+     - Arbeiten
+     - Anforderungen, Tasks & SLA-Kriterien (pro Projekt)
+   * - 📅
+     - Kalender
+     - Test-Betrieb
+     - Ressourcen- & SUT-Reservierungen
+   * - 🎯
+     - Controller
+     - Test-Betrieb
+     - Lasttest-Szenarien konfigurieren & ausführen
+   * - 🛡️
+     - SLAs
+     - Verwaltung
+     - Globale SLA-Klassen & Testziele
+   * - 🗄️
+     - Testdaten
+     - Verwaltung
+     - Datenpools (Redis), CSV, SQL, Lua
+   * - 🖥️
+     - Agenten
+     - Verwaltung
+     - Cluster & Remote-Agenten verwalten
+   * - ⚙️
+     - Einstellungen
+     - System
+     - Globale Einstellungen & Profil
+
+**Tipp:** Zweiter Klick auf die aktive Schnelltaste blendet die linke
+Sidebar ein/aus. So gewinnst du bei Bedarf mehr Breite für den Editor.
+
+Der App-Header
+--------------
+
+Der Header oben enthält folgende Elemente (von links nach rechts):
+
+1. **App-Logo & Name** – "LuP Studio" mit DEV-Badge.
+2. **Navigationspfeile** – Zurück (Alt+Links / ⌘[) und Vorwärts
+   (Alt+Rechts / ⌘]) durch die Ansichtshistorie.
+3. **Command Center** – Die zentrale Leiste in der Mitte. Ein Klick (oder
+   ``⌘P`` / ``Strg+P``) öffnet die Befehlspalette. Dort kannst du nach
+   Ansichten, Befehlen und Dateien suchen. Gib ``:`` ein, um nach
+   Kategorien zu filtern.
+4. **Theme-Umschalter** – Wechselt zwischen Dunkel und Hell.
+5. **Hilfe** – Öffnet die Übersicht der Tastenkürzel.
+
+Der Header übernimmt die Hintergrundfarbe des aktiven Arbeitsbereichs.
+Toast-Meldungen (z. B. "Skript gespeichert") erscheinen mittig im Header
+und verschwinden automatisch; ein Klick darauf öffnet das Log-Panel.
+
+Projekt-Explorer
+----------------
+
+Der Projekt-Explorer ist der zentrale Einstiegspunkt. Hier verwaltest du
+Projekte, Skripte, Ordner und Aufzeichnungen.
+
+Projekte anlegen und wechseln
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+1. Klicke oben in der Explorer-Toolbar auf das **+ Ordner-Icon**, um ein
+   neues Projekt anzulegen.
+2. Vergib einen Namen und wähle die Engine (k6 oder JMeter).
+3. Zum Wechseln zwischen Projekten nutze den Projekt-Selektor oben in der
+   Sidebar.
+
+Die Toolbar des Explorers
+~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+
+   * - Icon
+     - Aktion
+     - Beschreibung
+   * - ➕
+     - Neues Projekt
+     - Projekt anlegen (k6 oder JMeter)
+   * - 📄
+     - Objekt hinzufügen
+     - Skript, HAR-Import, Aufzeichnung, Ordner, Recording→Flow-Wizard
+   * - 💾
+     - Speichern
+     - Aktives Skript speichern (``⌘S``)
+   * - 🔄
+     - Synchronisieren
+     - Dateibaum mit der Festplatte abgleichen
+   * - 🎯
+     - Follow in Tree
+     - Aktive Datei automatisch im Baum markieren
+   * - ◧
+     - Eigenschaften
+     - Datei-Eigenschaften im rechten Inspector anzeigen
+   * - ⋮
+     - Mehr
+     - Weitere Projekt-Aktionen
+
+Objekte hinzufügen
+~~~~~~~~~~~~~~~~~~
+
+Über das **+ Objekt hinzufügen**-Menü kannst du folgende Elemente anlegen:
+
+- **Neues Skript** – Leeres k6- oder JMeter-Grundgerüst.
+- **Skript importieren** – Bestehende ``.js``/``.ts`` (k6) oder ``.jmx``
+  (JMeter) Datei importieren.
+- **Aus HAR-Datei importieren** – Eine ``.har``-Datei laden und direkt in
+  ein Skript umwandeln.
+- **Browser-Aufzeichnung** – Startet den integrierten Recorder.
+- **Recording → Flow Wizard** – 6-stufiger Assistent, der eine Aufzeichnung
+  in einen visuellen Flow umwandelt.
+- **Neuer Ordner** – Strukturiert Skripte in Ordnern.
+
+Datei-Aktionen (Kontextmenü)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Rechtsklick auf eine Datei oder einen Ordner öffnet ein Kontextmenü mit:
+
+- **Öffnen** – Im Editor öffnen.
+- **Umbenennen** – Datei umbenennen.
+- **Duplizieren / Speichern unter** – Kopie anlegen. Bei HAR-generierten
+  Skripten wird das Kochrezept (``har_recipe``) vollständig mitkopiert,
+  sodass du es im HAR Studio weiter bearbeiten kannst.
+- **Löschen** – Datei entfernen (öffnet einen Bestätigungsdialog).
+- **Im Flow Studio öffnen** – Skript als Flow laden (sofern kompatibel).
+- **Im HAR Studio öffnen** – Zugehörige HAR bearbeiten.
+
+Der Editor
+----------
+
+Der Editor unterstützt k6 (JavaScript/TypeScript) und JMeter (JMX).
+
+Features:
+
+- **Syntax-Highlighting** – Für k6- und JMeter-Dateien.
+- **Snippets** – Vordefinierte Code-Bausteine (HTTP-Request, Check,
+  Gruppe, etc.) über das Snippets-Panel rechts.
+- **TDM-Integration** – Direkter Zugriff auf Testdaten-Pools aus dem Editor
+  (Code-Snippets für den Pool-Zugriff einfügen).
+- **JMeter-Baumansicht** – Für ``.jmx``-Dateien gibt es eine visuelle
+  Baumansicht neben dem XML-Editor.
+
+Flow Studio
+-----------
+
+Das Flow Studio erlaubt es, Lasttests visuell als Flussdiagramm zu
+modellieren und anschließend nach k6 oder JMeter zu kompilieren.
+
+Aufbau
+~~~~~~
+
+::
+
+   +-------------+--------------------------+-------------+
+   |  Palette    |   Canvas (Arbeitsfläche)  |  Inspector  |
+   |  (links)    |   mit Nodes & Verbindungen|  (rechts)   |
+   +-------------+--------------------------+-------------+
+
+- **Palette (links):** Alle verfügbaren Node-Typen, gruppiert nach
+  Kategorien (HTTP & Protokolle, Prüfungen, Testdaten, Timing, etc.).
+  Oben ein Suchfeld zum Filtern.
+- **Canvas (Mitte):** Hier baust du deinen Flow. Nodes werden per
+  Drag-and-Drop aus der Palette gezogen und über ihre Ports verbunden.
+- **Inspector (rechts):** Konfiguriert den ausgewählten Node (URL,
+  Methode, Header, etc.).
+
+Die drei Phasen eines Flows
+~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Jeder Flow hat drei Phasen, die als Tabs oben im Canvas dargestellt werden:
+
+1. **Init** – Wird einmal pro VU vor dem Test vorbereitet (Setup).
+2. **Run** – Der Hauptablauf, der iterativ ausgeführt wird.
+3. **Teardown** – Aufräumarbeiten nach dem Test.
+
+Arbeitsablauf im Flow Studio
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+1. **Node aus der Palette ziehen** – Ziehe z. B. einen "HTTP Request" auf
+   das Canvas.
+2. **Node konfigurieren** – Klicke den Node an und bearbeite seine
+   Eigenschaften im Inspector (URL, Methode, Header, Body).
+3. **Nodes verbinden** – Ziehe von einem Ausgangs-Port (rechts) zum
+   Eingangs-Port (links) des nächsten Nodes.
+4. **SLA-Klasse zuweisen** – Im Inspector kannst du einem HTTP-Request
+   oder einer Transaktion eine SLA-Klasse zuweisen (siehe SLAs).
+5. **Validierung** – Das Studio prüft den Flow kontinuierlich auf Fehler
+   (z. B. nicht verbundene Nodes, fehlende Pflichtfelder). Fehler und
+   Warnungen werden als Badge in der Toolbar angezeigt.
+6. **Kompilieren** – Wechsle auf den Tab **k6 Code** oder **JMeter (JMX)**,
+   um den generierten Code zu sehen. Mit **Speichern** wird der Flow als
+   Skript im Workspace abgelegt.
+
+Wichtige Node-Typen
+~~~~~~~~~~~~~~~~~~~
+
+.. list-table::
+   :header-rows: 1
+
+   * - Kategorie
+     - Node-Typ
+     - Beschreibung
+   * - HTTP & Protokolle
+     - HTTP Request
+     - Eine HTTP-Anfrage (GET, POST, PUT, DELETE, ...)
+   * - HTTP & Protokolle
+     - Custom Header
+     - Setzt einen Header für nachfolgende Requests
+   * - Ablauf
+     - Transaktion
+     - Gruppiert Requests für gemessene Blöcke
+   * - Ablauf
+     - If / Else
+     - Bedingte Verzweigung
+   * - Ablauf
+     - For / While
+     - Schleifen
+   * - Ablauf
+     - Retry
+     - Wiederholt Schritte bei Fehlern
+   * - Timing
+     - Denkzeit
+     - Menschliche Pause (fixed oder random)
+   * - Timing
+     - Pacing
+     - Mindestabstand zwischen Iterationen
+   * - Prüfungen
+     - Status Check
+     - Validiert den HTTP-Statuscode
+   * - Prüfungen
+     - Response Check
+     - Prüft Inhalt der Antwort
+   * - Testdaten
+     - Testdaten abrufen
+     - Lädt Daten aus einem Pool (CSV/Redis)
+   * - Testdaten
+     - Variable setzen
+     - Speichert einen Wert in einer Variable
+   * - Werkzeuge
+     - Extraktor
+     - Extrahiert Werte aus Antworten (Regex/JSONPath)
+   * - Code
+     - JavaScript
+     - Eigenen k6-Code einfügen
+   * - Allgemein
+     - Notiz
+     - Dokumentations-Node ohne Code-Ausgabe
+
+Autokorrelation
+~~~~~~~~~~~~~~~
+
+Über die Schaltfläche **Autokorrelation** in der Toolbar kannst du
+dynamische Tokens (z. B. Session-IDs, CSRF-Tokens) automatisch erkennen
+und korrelieren. Es stehen mehrere Strategien zur Verfügung:
+
+- **Dual-Run** – Vergleicht zwei Aufzeichnungen und findet Unterschiede.
+- **LLM** – Nutzt KI, um dynamische Werte zu erkennen.
+- **Heuristik** – Regelbasierte Erkennung (z. B. ``token``, ``session``).
+
+HAR-Import
+~~~~~~~~~~
+
+Mit **HAR importieren** kannst du eine aufgezeichnete HAR-Datei direkt in
+einen Flow umwandeln. Jeder Request wird zu einem HTTP-Request-Node,
+Gruppen werden zu Transaktionen.
+
+HAR Studio & Aufzeichnung
+-------------------------
+
+Das HAR Studio dient dazu, aufgezeichnete Browser-Sitzungen zu analysieren,
+zu filtern und in k6- oder JMeter-Skripte umzuwandeln.
+
+Aufnahme starten
+~~~~~~~~~~~~~~~~~
+
+1. Im Projekt-Explorer auf **+ Objekt hinzufügen** → **Browser-Aufzeichnung**.
+2. Ein Browser öffnet sich. Alles, was du tust, wird als HAR aufgezeichnet.
+3. Beende die Aufnahme durch Schließen des Browsers oder **Stopp**.
+4. Die Aufnahme wird im Projekt gespeichert und kann im HAR Studio geöffnet
+   werden.
+
+Das HAR Studio öffnen
+~~~~~~~~~~~~~~~~~~~~~~
+
+- Rechtsklick auf eine ``.har``-Datei → **Im HAR Studio öffnen**, oder
+- In der Befehlspalette **"HAR Studio öffnen"** auswählen.
+
+Die vier Tabs des HAR Studios
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+1. **Domains & Filter** – Zeigt alle Domains der Aufzeichnung. Aktiviere /
+   deaktiviere Domains, um Requests ein- oder auszuschließen. Filter nach
+   Dateityp, Statuscode oder MIME-Typ.
+2. **Korrelation & Tokens** – Verwalte Korrelationsregeln. Füge Regeln
+   hinzu, um dynamische Werte (Tokens, IDs) automatisch zwischen Requests
+   zu verknüpfen.
+3. **Schritte & Gruppen** – Gruppiere Requests zu Transaktionen
+   (k6-Gruppen). Die Reihenfolge entspricht der Aufzeichnung.
+4. **Alle Aufrufe** – Vollständige Liste aller Requests mit Statuscode,
+   Dauer und Größe.
+
+Ein Skript generieren
+~~~~~~~~~~~~~~~~~~~~~
+
+1. Filtere die gewünschten Requests (Domains aktivieren, Gruppen bilden).
+2. Konfiguriere Korrelationsregeln für dynamische Werte.
+3. Klicke auf **Skript generieren**.
+4. Wähle die Ziel-Engine (k6 oder JMeter) und einen Dateinamen.
+5. Das generierte Skript wird im Projekt gespeichert. Das **Kochrezept**
+   (Filter, Gruppen, Korrelationen) wird als ``<name>.har.recipe.json``
+   mitgespeichert, sodass du jederzeit im HAR Studio nachjustieren und neu
+   generieren kannst.
+
+**Tipp:** Über **In Flow Studio öffnen** kannst du die gefilterten
+Requests direkt als visuellen Flow im Flow Studio weiterbearbeiten.
+
+Skript im HAR Studio aktualisieren (Re-Generierung)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Wenn du ein bereits generiertes Skript neu erzeugen möchtest (z. B. nach
+geänderten Filtern), öffne die zugehörige HAR im HAR Studio. Das Studio
+erkennt den Zielskript-Namen und zeigt ein **"Skript aktualisieren"**-Badge
+an. Der Inhalts-Hash wird automatisch neu berechnet.
+
+Lasttest-Controller
+-------------------
+
+Im Controller erstellst und verwaltest du Lasttest-Szenarien und führst
+sie lokal oder auf einem Cluster aus.
+
+Aufbau
+~~~~~~
+
+::
+
+   +-------------+--------------------------+-------------+
+   | Szenarien   |   Szenario-Editor         |  Inspector  |
+   |  (links)    |   (Mitte)                 |  (rechts)   |
+   +-------------+--------------------------+-------------+
+
+- **Sidebar (links):** Liste aller Szenarien des Projekts. Neue Szenarien
+  anlegen, duplizieren, löschen.
+- **Editor (Mitte):** Konfiguration des ausgewählten Szenarios.
+- **Inspector (rechts):** Detail-Einstellungen (Circuit Breaker,
+  erweiterte Optionen).
+
+Ein Szenario erstellen
+~~~~~~~~~~~~~~~~~~~~~~
+
+1. Klicke auf **Neues Szenario** oder wähle ein Preset.
+2. Vergib einen Namen.
+3. Wähle den Testtyp (z. B. Load, Stress, Spike, Soak).
+4. Konfiguriere die Lastkurve (siehe unten).
+5. Weise Skripte und SLA-Klassen zu.
+6. Speichere das Szenario.
+
+Lastkurven (Stages)
+~~~~~~~~~~~~~~~~~~~
+
+Die Last wird über **Stages** definiert. Jede Stage hat:
+
+- **Dauer** – Wie lange die Stage dauert.
+- **Ziel-VUs** – Wie viele VUs in dieser Stage aktiv sind.
+
+Beispiel für einen Ramp-Up-Load-Test:
+
+.. list-table::
+   :header-rows: 1
+
+   * - Stage
+     - Dauer
+     - Ziel-VUs
+     - Beschreibung
+   * - 1
+     - 2 min
+     - 10
+     - Sanfter Ramp-Up
+   * - 2
+     - 5 min
+     - 100
+     - Plateau mit 100 VUs
+   * - 3
+     - 2 min
+     - 0
+     - Ramp-Down
+
+Du kannst Stages im Editor grafisch bearbeiten. Die Kurve wird live als
+SVG-Diagramm angezeigt.
+
+Skript-Verteilung
+~~~~~~~~~~~~~~~~~
+
+Ein Szenario kann mehrere Skripte enthalten. Die VUs werden auf die
+Skripte verteilt:
+
+- **Prozentual** – Jedes Skript bekommt einen Prozentanteil der VUs.
+  Die Summe muss 100 % ergeben.
+- **Absolut** – Jedes Skript bekommt eine feste VU-Anzahl.
+- **Gemischt** – Kombination aus prozentual und absolut.
+
+**Tipp:** Jede Skript-Verteilung kann eine **eigene Lastkurve** haben.
+So kannst du z. B. ein Login-Skript mit 10 % der VUs und ein
+Checkout-Skript mit 90 % fahren.
+
+Presets
+~~~~~~~
+
+Es gibt vordefinierte Presets für gängige Testarten:
+
+- **Smoke** – Kurzer Test mit wenigen VUs (Funktionsprüfung).
+- **Load** – Normaler Lasttest mit Ramp-Up und Plateau.
+- **Stress** – Steigende Last bis an die Grenze.
+- **Spike** – Plötzlicher Lastanstieg.
+- **Soak** – Lange Laufdauer mit konstanter Last (Stabilität).
+
+Circuit Breaker
+~~~~~~~~~~~~~~~
+
+Der Circuit Breaker bricht den Test automatisch ab, wenn Schwellenwerte
+überschritten werden:
+
+- **Max. Fehlerrate (%)** – Ab dieser Fehlerrate wird abgebrochen.
+- **Max. p95-Latenz (ms)** – Ab dieser Latenz wird abgebrochen.
+- **Zeitfenster (s)** – Wie lange die Schwellenwerte überschritten sein
+  müssen, bevor abgebrochen wird.
+- **Bei Agenten-Ausfall abbrechen** – Bricht ab, wenn ein Agent ausfällt.
+
+Releases
+~~~~~~~~
+
+Ein **Release** ist eine versionierte Momentaufnahme eines Skripts.
+Releases werden für Cluster-Läufe verwendet, um reproduzierbare
+Testergebnisse zu gewährleisten.
+
+1. Wähle ein Skript im Explorer.
+2. Rechtsklick → **Als Release markieren** (oder im Controller).
+3. Gib eine Versionsnummer ein.
+4. Das Release wird im Backend gespeichert und kann im Szenario
+   ausgewählt werden.
+
+Einen Test ausführen
+~~~~~~~~~~~~~~~~~~~~
+
+1. Wähle ein Szenario.
+2. Klicke auf **Ausführen**.
+3. Für einen lokalen 1-VU-Validierungslauf wird der lokale Agent gestartet.
+4. Für einen Cluster-Lauf werden Remote-Agenten vom Backend gebucht und das
+   Skript deployed.
+5. Die Logs erscheinen live im Output-Panel. Die Metriken werden direkt
+   nach InfluxDB geschrieben.
+
+SLAs & Testziele
+----------------
+
+SLA-Klassen definieren Leistungsziele, die automatisch als k6-Thresholds
+umgesetzt werden.
+
+Eine SLA-Klasse anlegen
+~~~~~~~~~~~~~~~~~~~~~~~~
+
+1. Wechsle zum Bereich **SLAs**.
+2. Klicke auf **Neue SLA-Klasse**.
+3. Definiere Schwellenwerte, z. B.:
+   - **p(95) < 1500 ms** – 95 % der Requests sollen schneller als 1,5 s sein.
+   - **Fehlerrate < 1 %** – Maximal 1 % Fehler.
+   - **Requests/s > 50** – Mindestdurchsatz.
+4. Speichere die Klasse.
+
+SLA-Klasse zuweisen
+~~~~~~~~~~~~~~~~~~~~
+
+- Im Flow Studio: Weise einem HTTP-Request oder einer Transaktion im
+  Inspector die SLA-Klasse zu.
+- Im Controller: Weise dem Szenario globale SLA-Klassen zu.
+
+Bei der Kompilierung werden die Thresholds automatisch in das k6-Skript
+übernommen. Bei einem Verstoß wird der Test als fehlgeschlagen markiert.
+
+Testdaten-Management (TDM)
+--------------------------
+
+Das TDM verwaltet Testdaten in Redis-Pools. Daten können als CSV, SQL oder
+manuell eingebracht und mit Lua-Logik verarbeitet werden.
+
+Einen Pool anlegen
+~~~~~~~~~~~~~~~~~~~~
+
+1. Wechsle zum Bereich **Testdaten**.
+2. Klicke auf **Neue Tabelle**.
+3. Vergib einen Namen und wähle den Scope:
+   - **shared** – Für alle Nutzer sichtbar.
+   - **project** – Nur im aktuellen Projekt.
+4. Lege Spalten mit Typen an:
+   - **unique** – Jeder Wert wird nur einmal vergeben (Zähler in Redis).
+   - **sequential** – Werte werden nacheinander vergeben.
+   - **random** – Zufällige Werte aus dem Pool.
+
+Daten importieren
+~~~~~~~~~~~~~~~~~
+
+- **CSV importieren** – Lade eine CSV-Datei hoch. Die erste Zeile wird als
+  Spaltennamen interpretiert.
+- **SQL-Import** – Verbinde dich mit einer externen Datenbank und lade
+  Daten per SQL-Abfrage.
+- **Manuell** – Füge Zeilen direkt im Grid ein.
+
+Lua-Skripte
+~~~~~~~~~~~~
+
+Für komplexe Datenlogik kannst du **Lua-Skripte** schreiben, die direkt in
+Redis ausgeführt werden. Es gibt Boilerplate-Vorlagen für häufige
+Muster (z. B. Fortschrittszähler, Set-Operationen).
+
+Pool im Skript nutzen
+~~~~~~~~~~~~~~~~~~~~~
+
+Generiere über den **Code-Snippet**-Button einen k6-Code-Ausschnitt, der
+den Pool aufruft:
+
+.. code-block:: javascript
+
+   import { getTestData } from './tdm_client.js';
+
+   export default function () {
+     const data = getTestData('users', ['email', 'password']);
+     // data.rows enthält die abgerufenen Datensätze
+   }
+
+Master vs. Prod
+~~~~~~~~~~~~~~~
+
+Jeder Pool hat zwei Zählstände:
+
+- **Master** – Gesamtzahl der vorhandenen Datensätze.
+- **Prod-Laufzeit** – Anzahl der aktuell im Test verbrauchten Datensätze.
+
+So behältst du den Überblick, ob genügend Testdaten für den nächsten
+Lasttest vorhanden sind.
+
+Backlog & Anforderungen
+-----------------------
+
+Das Backlog verwaltet Anforderungen und Testkriterien pro Projekt in einem
+Kanban-Board.
+
+Die vier Spalten
+~~~~~~~~~~~~~~~~~
+
+- **Backlog** – Noch nicht bearbeitete Anforderungen.
+- **To Do** – Geplante Aufgaben.
+- **In Progress** – Aufgaben in Bearbeitung.
+- **Done / Freigegeben** – Abgeschlossene Aufgaben.
+
+Eine Aufgabe anlegen
+~~~~~~~~~~~~~~~~~~~~~
+
+1. Wechsle zum Backlog.
+2. Klicke auf **Neue Aufgabe**.
+3. Vergib Titel, Beschreibung und weise ggf. eine SLA-Klasse als
+   Akzeptanzkriterium zu.
+4. Verschiebe die Aufgabe per Drag-and-Drop zwischen den Spalten.
+
+SLA-Kriterien
+~~~~~~~~~~~~~
+
+Jede Backlog-Aufgabe kann mit SLA-Kriterien verknüpft werden. So stellst
+du sicher, dass eine Anforderung nur dann als "Done" gilt, wenn die
+zugehörigen Leistungsziele erreicht werden.
+
+Kalender & Reservierungen
+-------------------------
+
+Der Kalender dient der Planung von Lasttests und der Reservierung von
+Ressourcen (SUT, Agenten, Tester).
+
+- **Reservierung anlegen** – Klicke auf einen Zeitraum und trage
+  Ressourcen und Zweck ein.
+- **Konflikt-Erkennung** – Doppelte Reservierungen werden markiert.
+- **Cluster-Buchung** – Bei der Ausführung eines Szenarios prüft das
+  Backend, ob die benötigten Agenten im gewählten Zeitraum verfügbar sind.
+
+Stände
+------
+
+Unter **Stände** verwaltest du Testumgebungen:
+
+- **Teststand** – Eine Konfiguration (URL, Zertifikate, Credentials) für
+  ein zu testendes System.
+- **Referenzstand** – Ein als stabil markierter Stand, der als Vergleich
+  dient.
+- **Team-Arbeitskopie** – Eine Kopie eines Stands für die individuelle
+  Arbeit eines Teammitglieds.
+
+Cluster & Agenten
+-----------------
+
+Hier verwaltest du Remote-Agenten für Cluster-Lasttests.
+
+- **Agent registrieren** – Gib IP und Port des Remote-Agenten ein. Das
+  Backend prüft die Erreichbarkeit.
+- **Agenten-Gruppen** – Fasse Agenten zu Gruppen zusammen, um sie als
+  Einheit zu buchen.
+- **Status-Übersicht** – Zeigt für jeden Agenten Status (online/offline),
+  Auslastung und laufende Runs.
+- **Logs** – Direkter Zugriff auf die Logs eines Agenten.
+
+Ein Agent läuft auf einer separaten Maschine und stellt folgende
+Fähigkeiten bereit: Engine-Erkennung (k6, JMeter), Deploy/Start/Stop,
+SSE-Log-Stream und Heartbeat an das Backend.
+
+Output-Panel
+------------
+
+Das Output-Panel unten zeigt alle Laufzeit-Informationen.
+
+Tabs
+~~~~
+
+- **Protokoll** – Live-Logs des aktuell laufenden Tests.
+- **Performance** – Live-Metriken (Requests/s, Latenz, Fehlerrate, VUs).
+- **Konsole** – Browser-Konsole und Debug-Ausgaben.
+- **Runs / Reports** – Historie aller vergangenen Läufe mit Metriken.
+- **Traffic** – HTTP-Traffic-Aufzeichnung während der Ausführung.
+- **Agenten** – Status aller verbundenen Agenten.
+
+**Tipp:** Das Panel kann mit ``⌘J`` / ``Strg+J`` ein- und ausgeblendet
+werden. Die Höhe ist per Drag am oberen Rand anpassbar.
+
+Run-Details ansehen
+~~~~~~~~~~~~~~~~~~~~
+
+Im Tab **Runs / Reports** findest du alle vergangenen Läufe. Ein Klick auf
+einen Run öffnet die Detailansicht mit:
+
+- Metriken-Summary (Anzahl Requests, p95-Latenz, Fehlerrate)
+- Verlauf der Latenz über die Zeit
+- Zugehöriges Szenario, Skript und Release
+- Status (passed / failed / aborted)
+
+Suche
+-----
+
+Die projektweite Suche durchsucht alle Skripte und Flows nach einem
+Suchbegriff. Die Ergebnisse werden mit Kontext (Datei, Zeile, Fundstelle)
+angezeigt. Ein Klick öffnet die Datei an der entsprechenden Stelle.
+
+Einstellungen
+-------------
+
+- **Profil** – Name, E-Mail, Passwort ändern.
+- **Backend-URL** – Adresse des Team-Servers.
+- **Theme** – Dunkel / Hell (auch über den Header umschaltbar).
+- **Editor** – Schriftgröße, Tab-Weite, Auto-Save.
+- **Agent** – Basis-Verzeichnis für den lokalen Agenten.
+
+Command Palette (Befehlspalette)
+--------------------------------
+
+Öffne die Befehlspalette mit ``⌘P`` / ``Strg+P`` (oder Klick auf die
+zentrale Leiste im Header).
+
+Du kannst nach drei Dingen suchen:
+
+1. **Ansichten** – Direkt zu einem Arbeitsbereich springen (z. B.
+   "Flow Studio", "Controller").
+2. **Befehle** – Aktionen ausführen (z. B. "Neues Skript anlegen",
+   "HAR Studio öffnen", "Theme umschalten").
+3. **Dateien** – Eine Projektdatei öffnen.
+
+Gib ``:`` am Anfang ein, um nur nach Befehlen zu filtern.
+
+Tastenkürzel
+------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Kürzel
+     - Aktion
+   * - ``⌘/Strg + S``
+     - Aktives Skript / Flow speichern
+   * - ``⌘/Strg + Shift + S``
+     - Speichern unter
+   * - ``⌘/Strg + P``
+     - Befehlspalette öffnen
+   * - ``⌘/Strg + B``
+     - Linke Sidebar ein/ausblenden
+   * - ``⌘/Strg + J``
+     - Output-Panel ein/ausblenden
+   * - ``⌘/Strg + R``
+     - Flow kompilieren
+   * - ``Alt + Links`` / ``⌘[``
+     - Zurück (in der Ansichtshistorie)
+   * - ``Alt + Rechts`` / ``⌘]``
+     - Vorwärts
+   * - ``?``
+     - Hilfe & Tastenkürzel
+   * - ``Esc``
+     - Dialog schließen / Auswahl aufheben
+
+Arbeitsabläufe im Überblick
+---------------------------
+
+Ein erster lokaler Lasttest (Schnellstart)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+1. **Projekt anlegen** – Im Projekt-Explorer auf **+ Projekt**, Name
+   vergeben, Engine = k6.
+2. **Skript erstellen** – Rechtsklick auf das Projekt → **Neues Skript**.
+   Es öffnet sich der Editor mit einem k6-Grundgerüst.
+3. **Skript ausführen (lokal)** – Im Editor auf **▶ Ausführen** klicken.
+   Der lokale Agent startet einen 1-VU-Validierungslauf. Die Logs erscheinen
+   im Output-Panel.
+4. **Ergebnisse prüfen** – Im Output-Panel Tab **Runs/Reports** findest du
+   alle vergangenen Läufe mit Metriken.
+
+Von der Aufzeichnung zum Lasttest (HAR → Skript)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+1. **Aufnahme starten** – Im Explorer **+ Objekt** → **Browser-Aufzeichnung**.
+2. **Aufzeichnung beenden** – Browser schließen oder Stopp.
+3. **Im HAR Studio bearbeiten** – Domains filtern, Gruppen bilden,
+   Korrelationen konfigurieren.
+4. **Skript generieren** – Auf **Skript generieren** klicken. Das Skript
+   landet im Projekt.
+5. **Lokal validieren** – Im Editor **▶ Ausführen** für einen 1-VU-Test.
+6. **Im Flow Studio nachbearbeiten** (optional) – Das Skript als Flow öffnen
+   und visuell anpassen.
+
+Von der Aufzeichnung zum Flow (HAR → Flow)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+1. **Aufnahme starten** und beenden.
+2. **Recording → Flow Wizard** – Im Explorer **+ Objekt** → **Recording →
+   Flow Wizard**. Der 6-stufige Assistent führt dich durch die Konvertierung.
+3. **Im Flow Studio bearbeiten** – Nodes anpassen, SLA-Klassen zuweisen.
+4. **Kompilieren & speichern** – Als k6-Skript im Workspace ablegen.
+
+Ein Cluster-Lasttest durchführen
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+1. **Agenten registrieren** – Im Bereich **Agenten** Remote-Agenten
+   anlegen und prüfen.
+2. **Release erstellen** – Das Skript als Release versionieren.
+3. **Szenario konfigurieren** – Im Controller VUs, Dauer, Ramping und
+   Skript-Verteilung festlegen.
+4. **Reservierung prüfen** – Im Kalender sicherstellen, dass Ressourcen
+   frei sind.
+5. **Ausführen** – Auf **Start** klicken. Das Backend bucht Agenten,
+   deployed das Skript und startet den Test.
+6. **Live-Metriken** – Im Output-Panel Tab **Performance** siehst du
+   Live-Statistiken.
+7. **Abschluss & Report** – Nach dem Ende erscheint der Run in der
+   Historie mit allen Metriken.

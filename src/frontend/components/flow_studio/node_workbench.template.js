@@ -9,9 +9,10 @@
  */
 
 import { escapeHtml } from '../../utils/html.js';
-import { pluginRegistry } from '../../../shared/flow/plugins/plugin_registry.js';
+import { pluginRegistry } from '@shared/flow/plugins/plugin_registry.js';
 import { renderNodeInspectorForm } from './inspectors/flow_inspectors.template.js';
-import { getAvailableVariablesForNode } from '../../../shared/flow/ir/ir_model.js';
+import { getAvailableVariablesForNode, getFlowVariables, getFlowBaseUrl, getFlowTestdataColumns, getFlowVariableMappings } from '@shared/flow/ir/ir_model.js';
+import { renderRequestEditorColumn, renderRequestEditorHeader, draftFromNodeConfig } from '../request_editor/request_editor.template.js';
 
 /**
  * Rendert die ganzheitliche Node-Workbench als Full-Height Overlay über dem Canvas
@@ -38,9 +39,16 @@ export function renderNodeWorkbenchTemplate({
   const mainTitle = node.name || (node.type.startsWith('http.') ? `${method} ${c.url || 'Request'}` : node.type);
   const extractList = c.extract || [];
   const checkList = c.checks || [];
+  const requestDraft = draftFromNodeConfig(c);
 
   // Verfügbare Variablen aus dem Flow für diesen Schritt sammeln (Input Scope)
   const availableVars = getAvailableVariablesForNode(flow, node.id, activePhaseTab);
+
+  // Flow-Level Daten für die Variablen-Verwaltung (Spalte 1)
+  const flowGlobalVars = getFlowVariables(flow).filter(v => v.name && v.name !== 'base_url');
+  const flowBaseUrl = getFlowBaseUrl(flow);
+  const flowTestdataCols = getFlowTestdataColumns(flow);
+  const flowVarMappings = getFlowVariableMappings(flow);
 
   // Response-Daten (Aufzeichnung Run 1 vs. Replay Run 2 vs. Live 1-VU)
   const recorded = node.recordedResponse || node._baseExecution;
@@ -212,27 +220,82 @@ export function renderNodeWorkbenchTemplate({
                 </div>
               </div>
 
-              <!-- C: Global & Settings (z. B. base_url) -->
+              <!-- C: Global & Settings (z. B. base_url) – EDITIERBAR -->
               <div class="space-y-1.5 pt-2 border-t border-[var(--border-color)]">
-                <span class="text-[10px] font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1">
-                  <i data-lucide="settings" class="w-3 h-3"></i>
-                  <span>Global & Settings</span>
-                </span>
+                <div class="flex items-center justify-between">
+                  <span class="text-[10px] font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1">
+                    <i data-lucide="settings" class="w-3 h-3"></i>
+                    <span>Global &amp; Settings</span>
+                  </span>
+                  <button type="button" class="text-[10px] text-amber-400 hover:text-amber-300 font-mono cursor-pointer" data-action="wb-add-global-var" title="Neue globale Variable anlegen">+ Variable</button>
+                </div>
                 <div class="space-y-1">
-                  ${availableVars.filter(v => v.category === 'global').map(v => `
-                    <div class="p-1.5 rounded bg-[var(--vscode-sidebar)] border border-[var(--border-color)] hover:border-amber-500/50 flex items-center justify-between cursor-pointer group transition"
-                         data-action="wb-insert-variable" 
-                         data-var-name="${escapeHtml(v.name)}" 
-                         title="Klicken zum Einfügen von {{ ${escapeHtml(v.name)} }}">
-                      <div class="min-w-0 pr-2">
-                        <span class="font-mono text-xs font-bold text-amber-300">{{ ${escapeHtml(v.name)} }}</span>
-                        <div class="text-[9px] text-[var(--text-muted)] truncate">${escapeHtml(v.value || v.source)}</div>
+                  <!-- Base URL (hervorgehoben) -->
+                  <div class="p-1.5 rounded bg-[var(--vscode-sidebar)] border border-amber-500/30">
+                    <div class="flex items-center justify-between mb-0.5">
+                      <span class="font-mono text-[10px] font-bold text-amber-300">{{ base_url }}</span>
+                      <span class="text-[9px] text-[var(--text-muted)]">Flow-weit</span>
+                    </div>
+                    <input type="text" class="flow-workbench-input w-full font-mono text-[11px]" data-action="wb-set-base-url"
+                           value="${escapeHtml(flowBaseUrl)}" placeholder="https://api.example.com"
+                           title="Basis-URL für alle Requests (kann mit {{ base_url }} referenziert werden)" />
+                  </div>
+
+                  <!-- Manuelle globale Variablen -->
+                  ${flowGlobalVars.map((v, idx) => `
+                    <div class="p-1.5 rounded bg-[var(--vscode-sidebar)] border border-[var(--border-color)] space-y-1" data-var-idx="${idx}">
+                      <div class="flex items-center gap-1">
+                        <input type="text" class="flow-workbench-input flex-1 font-mono text-[11px] wb-var-name" data-action="wb-set-global-var"
+                               value="${escapeHtml(v.name)}" data-original-name="${escapeHtml(v.name)}" placeholder="Variablenname" />
+                        <button type="button" class="text-red-400 hover:text-red-300 text-xs px-1 cursor-pointer" data-action="wb-remove-global-var" data-var-name="${escapeHtml(v.name)}" title="Variable entfernen">×</button>
                       </div>
-                      <span class="text-[10px] text-amber-400 opacity-0 group-hover:opacity-100 font-mono shrink-0">+ Einfügen</span>
+                      <input type="text" class="flow-workbench-input w-full font-mono text-[11px] wb-var-value" data-action="wb-set-global-var"
+                             value="${escapeHtml(v.value || '')}" placeholder="Wert" />
                     </div>
                   `).join('')}
+                  ${flowGlobalVars.length === 0 ? `
+                    <div class="text-[10px] text-[var(--text-muted)] italic p-2 rounded bg-[var(--vscode-sidebar)]/50 border border-[var(--border-color)]/50">
+                      Keine globalen Variablen.
+                    </div>
+                  ` : ''}
                 </div>
               </div>
+
+              <!-- D: Testdaten-Mappings (tabelle.spalte → Variable) -->
+              ${flowTestdataCols.length > 0 ? `
+                <div class="space-y-1.5 pt-2 border-t border-[var(--border-color)]">
+                  <div class="flex items-center justify-between">
+                    <span class="text-[10px] font-bold uppercase tracking-wider text-sky-400 flex items-center gap-1">
+                      <i data-lucide="link-2" class="w-3 h-3"></i>
+                      <span>Testdaten-Mappings</span>
+                    </span>
+                    <button type="button" class="text-[10px] text-sky-400 hover:text-sky-300 font-mono cursor-pointer" data-action="wb-add-var-mapping" title="Neues Mapping anlegen">+ Mapping</button>
+                  </div>
+                  <div class="text-[10px] text-[var(--text-muted)] leading-relaxed">
+                    Ordne Testdaten-Spalten einem Variablennamen zu.
+                  </div>
+                  <div class="space-y-1">
+                    ${flowVarMappings.map((m, idx) => `
+                      <div class="p-1.5 rounded bg-[var(--vscode-sidebar)] border border-[var(--border-color)] flex items-center gap-1" data-map-idx="${idx}">
+                        <input type="text" class="flow-workbench-input flex-1 font-mono text-[11px] wb-map-var" data-action="wb-set-var-mapping"
+                               value="${escapeHtml(m.variable)}" placeholder="Variablenname" />
+                        <select class="flow-workbench-select w-auto text-[10px] wb-map-source" data-action="wb-set-var-mapping">
+                          <option value="">– Spalte wählen –</option>
+                          ${flowTestdataCols.map(col => `
+                            <option value="${escapeHtml(col.qualified)}" ${m.source === col.qualified ? 'selected' : ''}>${escapeHtml(col.qualified)}</option>
+                          `).join('')}
+                        </select>
+                        <button type="button" class="text-red-400 hover:text-red-300 text-xs px-1 cursor-pointer" data-action="wb-remove-var-mapping" data-map-var="${escapeHtml(m.variable)}" title="Mapping entfernen">×</button>
+                      </div>
+                    `).join('')}
+                    ${flowVarMappings.length === 0 ? `
+                      <div class="text-[10px] text-[var(--text-muted)] italic p-2 rounded bg-[var(--vscode-sidebar)]/50 border border-[var(--border-color)]/50">
+                        Noch keine Mappings angelegt.
+                      </div>
+                    ` : ''}
+                  </div>
+                </div>
+              ` : ''}
             </div>
 
             <!-- Notiz & Dokumentation für diesen Schritt -->
@@ -258,165 +321,8 @@ export function renderNodeWorkbenchTemplate({
 
         <!-- ================= SPALTE 2: 2. REQUEST (PROPERTIES) ================= -->
         <section class="flow-workbench-col flow-workbench-col--request">
-          <div class="flow-workbench-col-header">
-            <div class="flex items-center space-x-1.5">
-              <span class="w-2 h-2 rounded-full bg-sky-400"></span>
-              <span class="font-bold text-xs uppercase tracking-wider text-[var(--text-main)]">2. Request (Properties)</span>
-            </div>
-            <span class="text-[10px] text-[var(--text-muted)] font-mono">Was wird gesendet?</span>
-          </div>
-
-          <div class="flow-workbench-col-content space-y-3">
-            <!-- Methode & URL Zeile -->
-            <div class="space-y-1">
-              <label class="block text-[10px] font-semibold text-[var(--text-muted)] uppercase">Methode & URL</label>
-              <div class="flex space-x-1.5">
-                <select class="flow-workbench-select w-28 shrink-0 font-mono font-bold" id="wb-req-method">
-                  ${['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'].map(m => `
-                    <option value="${m}" ${method === m ? 'selected' : ''}>${m}</option>
-                  `).join('')}
-                </select>
-                <input type="text" 
-                       id="wb-req-url" 
-                       class="flow-workbench-input flex-1 font-mono text-xs selection:bg-teal-900" 
-                       value="${escapeHtml(c.url || '')}" 
-                       placeholder="{{ base_url }}/api/v1/resource" 
-                       title="Ziel-URL (unterstützt {{ variablen }})" />
-              </div>
-            </div>
-
-            <!-- Payload / Body -->
-            <div class="space-y-1">
-              <div class="flex items-center justify-between">
-                <label class="block text-[10px] font-semibold text-[var(--text-muted)] uppercase">Payload / Body</label>
-                <select class="flow-workbench-select text-[11px] py-0.5 px-1.5" id="wb-req-body-type">
-                  <option value="none" ${!c.body || c.body.type === 'none' ? 'selected' : ''}>Kein Body</option>
-                  <option value="json" ${c.body?.type === 'json' ? 'selected' : ''}>JSON (application/json)</option>
-                  <option value="form" ${c.body?.type === 'form' ? 'selected' : ''}>Form-Data (URL-encoded)</option>
-                  <option value="raw" ${c.body?.type === 'raw' ? 'selected' : ''}>Raw Text</option>
-                </select>
-              </div>
-              <div class="relative ${(!c.body || c.body.type === 'none') ? 'hidden' : ''}" id="wb-body-editor-wrap">
-                <textarea id="wb-req-body-content" 
-                          class="flow-workbench-textarea font-mono text-xs leading-relaxed" 
-                          rows="7" 
-                          placeholder="{\n  \"key\": \"value\"\n}">${escapeHtml(c.body?.content || c.body?.json || c.body?.raw || '')}</textarea>
-              </div>
-            </div>
-
-            <!-- Akkordeons für Headers & Query-Parameter -->
-            <div class="space-y-2 pt-1">
-              <details class="flow-workbench-details" open>
-                <summary class="flow-workbench-summary">
-                  <span>Request Headers (${Object.keys(c.headers || {}).length})</span>
-                  <span class="text-[10px] text-teal-400 font-mono">+ Header</span>
-                </summary>
-                <div class="p-2 space-y-1.5" id="wb-headers-list">
-                  ${Object.entries(c.headers || {}).map(([k, v], idx) => `
-                    <div class="flex items-center space-x-1.5 text-xs header-row" data-idx="${idx}">
-                      <input type="text" class="flow-workbench-input flex-1 font-mono text-[11px] hdr-key" value="${escapeHtml(k)}" placeholder="Header Name" list="flow-common-headers" />
-                      <input type="text" class="flow-workbench-input flex-1 font-mono text-[11px] hdr-val" value="${escapeHtml(String(v))}" placeholder="Wert" />
-                      <button class="p-1 text-red-400 hover:bg-[var(--bg-hover)] rounded btn-del-hdr" title="Löschen">×</button>
-                    </div>
-                  `).join('')}
-                  ${Object.keys(c.headers || {}).length === 0 ? `
-                    <div class="text-[11px] text-[var(--text-muted)] italic py-1">Keine benutzerdefinierten Header.</div>
-                  ` : ''}
-                  <button type="button" class="text-[11px] text-teal-400 hover:underline pt-1 block cursor-pointer" id="wb-btn-add-header">+ Headerzeile hinzufügen</button>
-                </div>
-              </details>
-
-              <details class="flow-workbench-details">
-                <summary class="flow-workbench-summary">
-                  <span>Query Parameter (${Object.keys(c.query || {}).length})</span>
-                  <span class="text-[10px] text-teal-400 font-mono">+ Param</span>
-                </summary>
-                <div class="p-2 space-y-1.5" id="wb-query-list">
-                  ${Object.entries(c.query || {}).map(([k, v], idx) => `
-                    <div class="flex items-center space-x-1.5 text-xs query-row" data-idx="${idx}">
-                      <input type="text" class="flow-workbench-input flex-1 font-mono text-[11px] qry-key" value="${escapeHtml(k)}" placeholder="Parameter Name" />
-                      <input type="text" class="flow-workbench-input flex-1 font-mono text-[11px] qry-val" value="${escapeHtml(String(v))}" placeholder="Wert" />
-                      <button class="p-1 text-red-400 hover:bg-[var(--bg-hover)] rounded btn-del-qry" title="Löschen">×</button>
-                    </div>
-                  `).join('')}
-                  ${Object.keys(c.query || {}).length === 0 ? `
-                    <div class="text-[11px] text-[var(--text-muted)] italic py-1">Keine Query-Parameter vorhanden.</div>
-                  ` : ''}
-                  <button type="button" class="text-[11px] text-teal-400 hover:underline pt-1 block cursor-pointer" id="wb-btn-add-query">+ Parameter hinzufügen</button>
-                </div>
-              </details>
-            </div>
-
-            <!-- SLA & Performance-Ziele (Goals) -->
-            <div class="p-2.5 rounded-lg border border-purple-500/30 bg-purple-950/10 space-y-2">
-              <div class="flex items-center justify-between">
-                <span class="text-[10px] font-bold uppercase tracking-wider text-purple-300 flex items-center space-x-1.5">
-                  <i data-lucide="shield" class="w-3.5 h-3.5 text-purple-400"></i>
-                  <span>SLA &amp; Performance-Ziele (Goals)</span>
-                </span>
-                <button type="button" 
-                        class="text-[10px] text-purple-300 hover:text-purple-200 hover:underline flex items-center space-x-1 cursor-pointer"
-                        data-action="wb-open-backlog-slas"
-                        title="Öffnet die globale SLA- und Testziele-Verwaltung im Backlog">
-                  <span>Backlog öffnen</span>
-                  <i data-lucide="external-link" class="w-3 h-3"></i>
-                </button>
-              </div>
-
-              <!-- SLA-Klasse Dropdown -->
-              <div class="space-y-1">
-                <div class="flex items-center justify-between">
-                  <label class="text-[10px] font-semibold text-[var(--text-muted)] uppercase">SLA-Klasse (Projekt)</label>
-                  <span class="text-[9px] text-purple-300/80 font-mono">${(availableSlas || []).length} verfügbar</span>
-                </div>
-                <select id="wb-node-sla-class" class="flow-workbench-select w-full text-xs font-semibold">
-                  <option value="">– Keine SLA-Klasse zugewiesen –</option>
-                  ${(availableSlas || []).map(s => `
-                    <option value="${escapeHtml(s.name)}" ${(c.sla_class === s.name) ? 'selected' : ''}>
-                      ${escapeHtml(s.name)} (P95: &lt; ${s.max_response_time_ms || 1500}ms)
-                    </option>
-                  `).join('')}
-                </select>
-              </div>
-
-              <!-- SLA Schwellenwert (ms) & Quick Presets -->
-              <div class="space-y-1">
-                <div class="flex items-center justify-between">
-                  <label class="text-[10px] font-semibold text-[var(--text-muted)] uppercase">Max. Reaktionszeit (ms)</label>
-                  <span class="text-[9px] text-[var(--text-muted)]">SLA-Ziel Schwellenwert</span>
-                </div>
-                <div class="flex items-center space-x-1.5">
-                  <div class="relative flex-1">
-                    <input type="number" 
-                           id="wb-node-sla-ms" 
-                           class="flow-workbench-input w-full font-mono text-xs pr-8 text-purple-200" 
-                           value="${c.sla_ms != null ? escapeHtml(c.sla_ms) : ''}" 
-                           placeholder="z. B. 1500" />
-                    <span class="absolute right-2 top-1.5 text-[10px] text-[var(--text-muted)] font-mono">ms</span>
-                  </div>
-                  <div class="flex items-center space-x-1 shrink-0">
-                    <button type="button" class="px-1.5 py-1 rounded bg-[var(--vscode-sidebar)] border border-[var(--border-color)] hover:border-purple-500/50 text-[10px] font-mono text-purple-300 cursor-pointer wb-sla-preset" data-ms="500">500ms</button>
-                    <button type="button" class="px-1.5 py-1 rounded bg-[var(--vscode-sidebar)] border border-[var(--border-color)] hover:border-purple-500/50 text-[10px] font-mono text-purple-300 cursor-pointer wb-sla-preset" data-ms="1000">1.0s</button>
-                    <button type="button" class="px-1.5 py-1 rounded bg-[var(--vscode-sidebar)] border border-[var(--border-color)] hover:border-purple-500/50 text-[10px] font-mono text-purple-300 cursor-pointer wb-sla-preset" data-ms="1500">1.5s</button>
-                    <button type="button" class="px-1.5 py-1 rounded bg-[var(--vscode-sidebar)] border border-[var(--border-color)] hover:border-purple-500/50 text-[10px] font-mono text-purple-300 cursor-pointer wb-sla-preset" data-ms="2500">2.5s</button>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Ziel-Auswirkung / k6 Threshold -->
-              <div class="pt-1 text-[10px] text-[var(--text-muted)] flex items-center justify-between border-t border-purple-500/20">
-                <span class="font-mono text-purple-300/90 truncate">
-                  ${c.sla_class ? `k6 Tag: { sla_class: '${escapeHtml(c.sla_class)}' }` : (c.sla_ms ? `Ziel: max. ${c.sla_ms}ms` : 'Kein Schwellenwert')}
-                </span>
-                <button type="button" 
-                        id="wb-btn-sync-sla-check" 
-                        class="text-teal-400 hover:text-teal-300 hover:underline font-semibold cursor-pointer shrink-0" 
-                        title="Überträgt diesen Schwellenwert als Latenz-Check in Spalte 3">
-                  + Als Check übernehmen
-                </button>
-              </div>
-            </div>
-          </div>
+          ${renderRequestEditorHeader({ mode: 'flow' })}
+          ${renderRequestEditorColumn({ draft: requestDraft, mode: 'flow', availableSlas, replacements: c._replacements || [] })}
         </section>
 
 

@@ -9,27 +9,27 @@ export function renderHarCatalogModalTemplate({
   const safeQuery = escapeHtml(searchQuery);
 
   return `
-    <div id="har-catalog-modal-overlay" class="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-fadeIn">
-      <div class="relative w-full max-w-4xl max-h-[85vh] flex flex-col rounded-2xl bg-[#1e222b] border tone-neutral-bd shadow-2xl overflow-hidden">
+    <div id="har-catalog-modal-overlay" class="modal-overlay">
+      <div class="panel relative w-full max-w-4xl max-h-[85vh] flex flex-col shadow-2xl">
         
         <!-- HEADER -->
-        <div class="flex items-center justify-between px-6 py-4 border-b tone-neutral-bd bg-[#181b22]">
+        <div class="flex items-center justify-between px-6 py-4 border-b border-[var(--panel-border)] bg-[var(--panel-header-bg)]">
           <div class="flex items-center gap-3">
             <div class="w-9 h-9 rounded-xl tone-primary-bg-strong border tone-primary-bd flex items-center justify-center tone-primary-fg font-bold text-base shadow-inner">
               📋
             </div>
             <div>
-              <h2 class="text-base font-semibold text-white tracking-wide">Server-Bibliothek (HAR-Aufnahmen)</h2>
+              <h2 class="text-base font-semibold tone-neutral-fg-strong tracking-wide">Server-Bibliothek (HAR-Aufnahmen)</h2>
               <p class="text-xs tone-neutral-fg">Zentrale Aufnahmen auf diesem Server – sekundenschnell per Referenz in deinen Workspace verknüpfen.</p>
             </div>
           </div>
-          <button id="btn-close-har-catalog" class="w-8 h-8 flex items-center justify-center rounded-lg tone-neutral-fg hover:text-white hover-tone-neutral-bg-strong transition-colors">
+          <button id="btn-close-har-catalog" class="w-8 h-8 flex items-center justify-center rounded-lg tone-neutral-fg hover-tone-neutral-fg-strong transition-colors">
             ✕
           </button>
         </div>
 
         <!-- SEARCH BAR & STATS -->
-        <div class="px-6 py-3 bg-[#16181f] border-b tone-neutral-bd flex items-center justify-between gap-4">
+        <div class="px-6 py-3 bg-[var(--panel-header-bg)] border-b border-[var(--panel-border)] flex items-center justify-between gap-4">
           <div class="relative flex-1 max-w-md">
             <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none tone-neutral-fg text-xs">
               🔍
@@ -39,7 +39,7 @@ export function renderHarCatalogModalTemplate({
               id="har-catalog-search-input" 
               value="${safeQuery}"
               placeholder="Aufnahmen nach Name oder Domain filtern..."
-              class="w-full pl-8 pr-4 py-1.5 bg-[#12141a] border tone-neutral-bd rounded-lg text-xs tone-neutral-fg-strong tone-neutral-placeholder focus:outline-none focus-tone-primary-bd transition-colors"
+              class="field w-full pl-8 pr-4"
             />
           </div>
           <div class="text-xs tone-neutral-fg">
@@ -48,7 +48,7 @@ export function renderHarCatalogModalTemplate({
         </div>
 
         <!-- CONTENT LIST -->
-        <div class="flex-1 overflow-y-auto p-6 space-y-3 bg-[#1a1d24]">
+        <div class="flex-1 overflow-y-auto p-6 space-y-3 bg-[var(--bg-app)]">
           ${loading ? `
             <div class="flex flex-col items-center justify-center py-16 tone-neutral-fg">
               <div class="w-8 h-8 border-2 tone-primary-bd border-t-transparent rounded-full animate-spin mb-3"></div>
@@ -72,12 +72,12 @@ export function renderHarCatalogModalTemplate({
         </div>
 
         <!-- FOOTER -->
-        <div class="px-6 py-3 border-t tone-neutral-bd bg-[#181b22] flex items-center justify-between text-xs tone-neutral-fg">
+        <div class="px-6 py-3 border-t border-[var(--panel-border)] bg-[var(--panel-header-bg)] flex items-center justify-between text-xs tone-neutral-fg">
           <div class="flex items-center gap-2">
             <span class="inline-block w-2 h-2 rounded-full tone-success-bg-strong"></span>
             <span>Single Source of Truth: Dateiinhalte verbleiben auf dem Server und werden nicht redundant in DB-Blobs dupliziert.</span>
           </div>
-          <button id="btn-close-har-catalog-footer" class="px-4 py-1.5 rounded-lg tone-neutral-solid hover-tone-neutral-solid tone-neutral-fg-strong font-medium transition-colors">
+          <button id="btn-close-har-catalog-footer" class="btn btn-secondary">
             Schließen
           </button>
         </div>
@@ -97,7 +97,7 @@ function renderCatalogItem(item) {
   const isLinked = !!item.is_linked_in_current_project;
 
   return `
-    <div class="flex items-center justify-between p-3.5 rounded-xl bg-[#212530] border tone-neutral-bd hover-tone-neutral-bd transition-all">
+    <div class="flex items-center justify-between p-3.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-color)] hover-tone-neutral-bd transition-all">
       <div class="flex items-center gap-3.5 min-w-0 flex-1">
         <div class="w-10 h-10 rounded-xl tone-primary-bg border tone-primary-bd flex items-center justify-center tone-primary-fg text-lg flex-shrink-0">
           📦
@@ -138,7 +138,7 @@ function renderCatalogItem(item) {
             data-link-har="${safeName}"
             data-disk-path="${escapeHtml(item.source_disk_path || '')}"
             data-hash="${escapeHtml(item.sha256_hash || '')}"
-            class="btn-link-catalog-har px-3.5 py-1.5 rounded-lg tone-primary-solid hover-tone-primary-solid text-white text-xs font-medium shadow-sm transition-all flex items-center gap-1.5 active:scale-95"
+            class="btn-link-catalog-har px-3.5 py-1.5 rounded-lg tone-primary-solid hover-tone-primary-solid text-xs font-medium shadow-sm transition-all flex items-center gap-1.5 active:scale-95"
           >
             <span>＋</span>
             <span>Zu Workspace hinzufügen</span>

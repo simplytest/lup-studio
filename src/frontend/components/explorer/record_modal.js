@@ -38,7 +38,7 @@ export class RecordModal {
 
     const modal = document.createElement('div');
     modal.id = 'modal-record-url';
-    modal.className = 'fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4';
+    modal.className = 'modal-overlay';
     modal.innerHTML = renderRecordModalTemplate({
       browsers: this.browsers,
       defaultBrowserId,
@@ -62,6 +62,10 @@ export class RecordModal {
     const guideHint = modal.querySelector('#guide-collapsed-hint');
     const btnShowGuide = modal.querySelector('#btn-show-guide-temp');
     const chkHideFuture = modal.querySelector('#chk-hide-guide-future');
+    const fallbackBox = modal.querySelector('#record-paste-fallback');
+    const fallbackText = modal.querySelector('#record-paste-fallback-text');
+    const btnCancelFallback = modal.querySelector('#btn-cancel-paste-fallback');
+    const btnSubmitFallback = modal.querySelector('#btn-submit-paste-fallback');
 
     const handleClose = async () => {
       if (chkHideFuture && chkHideFuture.checked) {
@@ -184,16 +188,31 @@ export class RecordModal {
         }
         await processHarContent(clipboardText);
       } catch (e) {
-        // Fallback: Aufforderung zur Texteingabe
-        const pasted = prompt('HAR-JSON aus der Zwischenablage hier einfügen:');
-        if (pasted && (pasted.includes('"log"') || pasted.includes('"entries"'))) {
-          await processHarContent(pasted);
-        } else if (pasted) {
-          errBox.textContent = 'Eingefügter Text ist kein gültiges HAR-Format.';
-          errBox.classList.remove('hidden');
+        // Fallback: Inline-Eingabe im Modal statt Browser-Popup
+        if (fallbackBox && fallbackText) {
+          fallbackBox.classList.remove('hidden');
+          fallbackText.focus();
         }
       }
     };
+
+    // Inline-Fallback: HAR-JSON manuell übernehmen / abbrechen
+    if (btnCancelFallback) {
+      btnCancelFallback.onclick = () => fallbackBox.classList.add('hidden');
+    }
+    if (btnSubmitFallback) {
+      btnSubmitFallback.onclick = async () => {
+        const pasted = fallbackText.value;
+        if (pasted && (pasted.includes('"log"') || pasted.includes('"entries"'))) {
+          fallbackBox.classList.add('hidden');
+          errBox.classList.add('hidden');
+          await processHarContent(pasted);
+        } else {
+          errBox.textContent = 'Eingefügter Text ist kein gültiges HAR-Format.';
+          errBox.classList.remove('hidden');
+        }
+      };
+    }
 
     // Globaler Paste Event Handler im Modal (Cmd+V / Ctrl+V)
     modal.addEventListener('paste', async (e) => {

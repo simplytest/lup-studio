@@ -74,15 +74,26 @@ export const editorSnippetsMixin = {
     if (!project) return;
     this.project = project;
     this.projectTasks = project.config_json?.tasks || [];
-    this.projectCriteria = project.config_json?.test_criteria || [];
+    this.projectCriteria = [];
     try {
       const token = localStorage.getItem('luprunner_token');
-      const res = await fetch(`/api/v1/projects/${project.id}/slas`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      if (res.ok) {
-        this.projectSlas = await res.json();
+      const headers = { 'Authorization': `Bearer ${token}` };
+      const [slaRes, critRes] = await Promise.all([
+        fetch(`/api/v1/projects/${project.id}/slas`, { headers }),
+        fetch(`/api/v1/projects/${project.id}/test-criteria`, { headers })
+      ]);
+      if (slaRes.ok) {
+        this.projectSlas = await slaRes.json();
         this.updateHelperPanel();
+      }
+      if (critRes.ok) {
+        const critData = await critRes.json();
+        this.projectCriteria = critData.map(c => ({
+          id: c.id,
+          name: c.name,
+          description: c.description,
+          ...(c.payload || {})
+        }));
       }
     } catch (_) {}
   },

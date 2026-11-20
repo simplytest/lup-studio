@@ -42,10 +42,16 @@ export function renderOutputPanelTemplate({
             ${systemErrorCount > 0 ? `<span class="badge badge-rose text-[9px] py-0 px-1 font-mono">${systemErrorCount}</span>` : (allSystemLogs.length > 0 ? `<span class="badge badge-slate text-[9px] py-0 px-1 font-mono">${allSystemLogs.length}</span>` : '')}
           </button>
 
-          <!-- Git Tab -->
-          <button class="tab ${activeTab === 'git' ? 'is-active' : ''}" data-tab="git">
-            <i data-lucide="git-commit" class="w-3.5 h-3.5"></i>
-            <span>Git</span>
+          <!-- Verlauf (Versionshistorie) Tab -->
+          <button class="tab ${activeTab === 'git' ? 'is-active' : ''}" data-tab="git" title="Versionshistorie der Stände">
+            <i data-lucide="history" class="w-3.5 h-3.5"></i>
+            <span>Verlauf</span>
+          </button>
+
+          <!-- Läufe & Reports Tab -->
+          <button class="tab ${activeTab === 'runs' ? 'is-active' : ''}" data-tab="runs" title="Testläufe und Reports mit Filterung">
+            <i data-lucide="list-checks" class="w-3.5 h-3.5"></i>
+            <span>Läufe</span>
           </button>
 
           <!-- Cluster Telemetry Tab -->

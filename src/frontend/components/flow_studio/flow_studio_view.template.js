@@ -61,7 +61,7 @@ export function renderFlowStudioViewTemplate({
           <div class="h-4 w-[1px] bg-[var(--border-color)] shrink-0"></div>
 
           <!-- View Mode Tabs (Canvas, Flow IR Code, k6, JMeter) -->
-          <div class="flex items-center space-x-1 bg-[var(--vscode-editor-background)] p-0.5 rounded border border-[var(--border-color)]">
+          <div class="flow-tabs flex items-center space-x-1 bg-[var(--vscode-editor-background)] p-0.5 rounded border border-[var(--border-color)]">
             <button class="flow-tab-btn px-2.5 py-1 text-xs rounded font-medium ${activeTab === 'flow' ? 'is-active' : ''}" id="btn-tab-flow" title="Visuelle Canvas-Ansicht">
               Canvas Flow
             </button>

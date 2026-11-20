@@ -3,7 +3,7 @@ import {
   renderRecordingsList,
   renderRecentUrlsList,
   renderRecentChips
-} from './recorder_view.template.js';
+} from './recorder_view.template.js?v=20261109c';
 import { logService } from '../../services/log_service.js';
 
 /**
@@ -284,14 +284,9 @@ export class RecorderView {
       });
     }
 
-    // 4. Start & Stop Buttons & Recording-to-Flow Wizard
+    // 4. Start & Stop Buttons
     this.container.querySelector('#btn-recorder-start-main')?.addEventListener('click', () => this.startRecording());
     this.container.querySelector('#btn-recorder-stop-view')?.addEventListener('click', () => this.stopRecording());
-    this.container.querySelector('#btn-open-recording-wizard')?.addEventListener('click', () => {
-      if (window.openRecordingWizard) {
-        window.openRecordingWizard(this.activeProject, null);
-      }
-    });
 
     // 5. Neuer Aufnahme-Button (Reset)
     this.container.querySelector('#btn-rec-new-recording')?.addEventListener('click', () => {
@@ -342,20 +337,21 @@ export class RecorderView {
     // Klick auf eine Aufnahme in der Liste -> Öffnen in HAR Studio
     this.container.querySelectorAll('.rec-item').forEach(item => {
       item.onclick = (e) => {
-        // Falls Rename-Button geklickt wurde, nicht öffnen
-        if (e.target.closest('.rec-btn-rename')) return;
+        if (e.target.closest('.rec-btn-edit')) return;
         const scriptId = item.getAttribute('data-script-id');
         this.openRecordingById(scriptId);
       };
     });
 
-    // Klick auf Umbenennen-Icon
-    this.container.querySelectorAll('.rec-btn-rename').forEach(btn => {
+    // Pencil öffnet die verarbeitbare HAR im überspringbaren Wizard.
+    this.container.querySelectorAll('.rec-btn-edit').forEach(btn => {
       btn.onclick = (e) => {
         e.stopPropagation();
         const scriptId = btn.getAttribute('data-script-id');
-        const scriptName = btn.getAttribute('data-script-name');
-        this.renameRecording(scriptId, scriptName);
+        const script = this.activeProject?.scripts?.find(s => String(s.id) === String(scriptId));
+        if (script && window.openRecordingWizard) {
+          window.openRecordingWizard(this.activeProject, script);
+        }
       };
     });
   }
@@ -404,50 +400,6 @@ export class RecorderView {
     const script = this.activeProject.scripts.find(s => String(s.id) === String(scriptId));
     if (script && window.openHarStudio) {
       window.openHarStudio(this.activeProject, script);
-    }
-  }
-
-  async renameRecording(scriptId, currentName) {
-    if (!this.activeProject) return;
-    const newName = prompt('Neuer Name für die Aufnahme (.har):', currentName);
-    if (!newName || newName.trim() === '' || newName === currentName) return;
-
-    let cleanName = newName.trim();
-    if (!cleanName.endsWith('.har')) {
-      cleanName += '.har';
-    }
-
-    const token = localStorage.getItem('luprunner_token');
-    try {
-      const res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts/${scriptId}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({ name: cleanName })
-      });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        alert(`Umbenennen fehlgeschlagen: ${err.detail || 'Fehler'}`);
-        return;
-      }
-
-      const updated = await res.json();
-      // Lokales Skript aktualisieren
-      const existing = (this.activeProject.scripts || []).find(s => String(s.id) === String(scriptId));
-      if (existing) {
-        existing.name = updated.name;
-      }
-
-      this.renderRecordingsOnly();
-
-      if (window.luprunnerNotify) {
-        window.luprunnerNotify(`Aufnahme umbenannt in '${updated.name}'`, 'success', 3000);
-      }
-    } catch (e) {
-      console.error('Fehler beim Umbenennen der Aufnahme:', e);
     }
   }
 

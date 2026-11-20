@@ -3,6 +3,8 @@
  * Mixin für OutputPanel (Terminal-Ausführung & Agent-Logs/CLI). Reines Code-Refactoring.
  */
 
+import { executeLocalCommand } from '../../services/terminal_client.js';
+
 export const outputPanelAgentsMixin = {
   async executeCommand(cmd, term) {
     this.isTermExecuting = true;
@@ -42,28 +44,16 @@ export const outputPanelAgentsMixin = {
           term.logs.push({ type: 'err', text: `Fehler [${res.status}]: ${err.detail || res.statusText}` });
         }
       } else {
-        // Lokale Workspace-Ausführung
-        const res = await fetch('/api/v1/terminal/execute', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${token}`
-          },
-          body: JSON.stringify({
-            command: cmd,
-            project_id: this.activeProject?.id || null,
-            cwd: term.cwd || null
-          })
-        });
+        // Lokale Workspace-Ausführung über die Desktop-App (Electron-IPC).
+        const targetCwd = term.cwd || this.activeProject?.config_json?.local_disk_path || null;
+        const result = await executeLocalCommand({ command: cmd, cwd: targetCwd });
 
-        if (res.ok) {
-          const data = await res.json();
-          if (data.cwd) term.cwd = data.cwd;
-          if (data.stdout) term.logs.push({ type: 'out', text: data.stdout });
-          if (data.stderr) term.logs.push({ type: 'err', text: data.stderr });
+        if (result.ok) {
+          if (result.cwd) term.cwd = result.cwd;
+          if (result.stdout) term.logs.push({ type: 'out', text: result.stdout });
+          if (result.stderr) term.logs.push({ type: 'err', text: result.stderr });
         } else {
-          const err = await res.json().catch(() => ({ detail: 'HTTP Fehler' }));
-          term.logs.push({ type: 'err', text: `Fehler [${res.status}]: ${err.detail || res.statusText}` });
+          term.logs.push({ type: 'err', text: result.error || 'Ausführungsfehler' });
         }
       }
     } catch (e) {

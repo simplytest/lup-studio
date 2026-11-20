@@ -29,6 +29,7 @@ export class AuthModal {
         this.currentUser = await res.json();
         await themeService.loadFromBackend();
         if (this.onAuthSuccess) this.onAuthSuccess(this.currentUser);
+        this.triggerPortableSync();
       } else if (res.status === 401) {
         localStorage.removeItem('luprunner_token');
       }
@@ -196,12 +197,42 @@ export class AuthModal {
       if (this.onAuthSuccess) {
         this.onAuthSuccess(this.currentUser);
       }
+      this.triggerPortableSync();
     } catch (err) {
       errorBox.textContent = err.message;
       errorBox.classList.remove('hidden');
     } finally {
       submitBtn.disabled = false;
       submitBtn.textContent = this.mode === 'login' ? 'Anmelden' : 'Konto erstellen';
+    }
+  }
+
+  /**
+   * Stößt nach dem Login den Mehrrechner-Abgleich aller portable-Workspaces an.
+   * Best-Effort und offline-tolerant: Fehler blockieren den Login nie.
+   */
+  async triggerPortableSync() {
+    const token = localStorage.getItem('luprunner_token');
+    if (!token) return;
+    try {
+      const res = await fetch('/api/v1/portable/sync-all', {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (!res.ok) return;
+      const data = await res.json().catch(() => null);
+      if (!data || !data.count) return;
+      if (data.offline > 0) {
+        window.luprunnerNotify?.(
+          `${data.offline} portable Workspace(s) offline – Abgleich folgt nach Wiederverbindung.`,
+          'warning',
+          4000
+        );
+      } else {
+        window.luprunnerNotify?.(`${data.count} portable Workspace(s) abgeglichen.`, 'success', 3000);
+      }
+    } catch (e) {
+      console.warn('Portable sync failed', e);
     }
   }
 }

@@ -1,17 +1,44 @@
 /**
  * properties_panel.template.js
- * Pure HTML Template für das ausklappbare Eigenschaften- (Properties-) Panel im Explorer.
+ * Pure HTML Template für den rechten Eigenschaften- (Properties-) Inspector
+ * einer ausgewählten Datei. Wird neben dem Editor im zentralen Arbeitsbereich angezeigt.
  * Strikte Clean-Code-Trennung: Reines HTML ohne Event-Listener oder Business-Logik.
  * Verwendet strikt Design-System-Variablen für Light & Dark Mode.
  */
 
 import { escapeHtml } from '../../utils/html.js';
 
+/**
+ * Rendert den eingeklappten Eigenschaften-Tab (schmaler, vertikaler Streifen
+ * am rechten Rand). Ein Klick auf den Streifen klappt das Panel wieder aus.
+ * @param {object} options
+ * @param {string} options.label Vertikale Beschriftung des Tabs
+ * @returns {string} HTML-String
+ */
+export function renderPropertiesTabTemplate({ label = 'Eigenschaften' } = {}) {
+  return `
+    <div id="inspector-properties-tab" class="h-full w-8 shrink-0">
+      <button id="btn-expand-explorer-properties"
+              type="button"
+              class="w-full h-full flex flex-col items-center py-2.5 px-0 gap-3 bg-[var(--vscode-sidebar)] hover:bg-[var(--bg-hover)] text-[var(--text-muted)] hover:text-[var(--text-main)] border-l border-[var(--border-color)] cursor-pointer transition select-none group focus:outline-none"
+              title="${escapeHtml(label)} einblenden" aria-label="${escapeHtml(label)} einblenden">
+        <div class="p-1 rounded text-[var(--text-muted)] group-hover:text-[var(--text-main)] group-hover:bg-[var(--bg-surface)] transition">
+          <i data-lucide="chevron-left" class="w-4 h-4"></i>
+        </div>
+        <i data-lucide="info" class="w-4 h-4 tone-primary-fg shrink-0"></i>
+        <span class="dock-vertical-label text-xs font-bold tracking-wide whitespace-nowrap">
+          ${escapeHtml(label)}
+        </span>
+      </button>
+    </div>
+  `;
+}
+
 export function renderPropertiesPanelTemplate({
-  isCollapsed = false,
   script = null,
   project = null,
-  propertiesHeight = 220
+  width = 300,
+  embedded = false
 }) {
   const isHar = (script?.name || '').toLowerCase().endsWith('.har');
   const opts = script?.script_options_json || {};
@@ -42,65 +69,64 @@ export function renderPropertiesPanelTemplate({
   const safeDescription = escapeHtml(description);
   const safeTags = escapeHtml(tags);
   const safeTicket = escapeHtml(ticketUrl);
+  const typeLabel = isHar ? 'HAR' : (script?.name?.endsWith('.jmx') ? 'JMeter' : 'k6');
+  const typeTone = isHar ? 'badge-amber' : 'badge-slate';
 
   return `
-    <div id="explorer-properties-section" class="border-t border-[var(--border-color)] bg-[var(--bg-subtle)]/60 flex flex-col shrink-0 select-none relative transition-all">
-      <!-- VERTICAL RESIZE SPLITTER (ZUM VERGRÖSSERN / VERKLEINERN) -->
-      <div id="properties-panel-splitter" class="absolute -top-1 left-0 w-full h-2 cursor-ns-resize z-20 hover-tone-primary-bg-strong transition-colors" title="Klicken und ziehen, um die Eigenschaften-Höhe anzupassen"></div>
+    <div class="flex h-full select-none ${embedded ? 'w-full' : 'shrink-0'}">
+      ${embedded ? '' : `
+        <!-- HORIZONTALER RESIZE-SPLITTER (INSPECTOR-BREITE ANPASSEN) -->
+        <div id="explorer-properties-splitter" class="w-1.5 h-full cursor-col-resize bg-[var(--border-color)] shrink-0 z-20" title="Klicken und ziehen, um die Breite der Eigenschaften anzupassen"></div>
+      `}
 
-      <!-- HEADER / ACCORDION TRIGGER -->
-      <button id="btn-toggle-properties" 
-              class="w-full px-2.5 py-1.5 flex items-center justify-between text-left hover:bg-[var(--bg-hover)] transition cursor-pointer group"
-              title="${isCollapsed ? 'Eigenschaften aufklappen' : 'Eigenschaften einklappen'}">
-        <div class="flex items-center space-x-1.5 min-w-0">
-          <i data-lucide="${isCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-3.5 h-3.5 text-[var(--text-muted)] group-hover:text-[var(--text-main)] shrink-0 transition-transform"></i>
-          <span class="text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] group-hover:text-[var(--text-main)] shrink-0">Eigenschaften</span>
-          ${script ? `
-            <span class="text-[11px] font-medium text-[var(--text-main)] truncate ml-1 font-sans">
-              ${safeDisplayName}
-            </span>
-          ` : ''}
-        </div>
-        <div class="flex items-center space-x-1 shrink-0">
-          ${script ? `
-            <span class="badge ${isHar ? 'badge-amber' : 'badge-slate'} text-[9px] px-1 py-0 font-mono">
-              ${isHar ? 'HAR' : (script.name.endsWith('.jmx') ? 'JMeter' : 'k6')}
-            </span>
-          ` : ''}
-        </div>
-      </button>
+      <div id="explorer-properties-section" class="bg-[var(--vscode-sidebar)] ${embedded ? 'flex-1 min-w-0' : 'border-l'} border-[var(--border-color)] flex flex-col h-full overflow-hidden text-xs" ${embedded ? '' : `style="width: ${width}px;"`}>
 
-      <!-- COLLAPSIBLE CONTENT -->
-      ${!isCollapsed ? `
-        <div id="explorer-properties-body" class="p-2.5 space-y-2 border-t border-[var(--border-color)]/60 overflow-y-auto text-xs" style="height: ${propertiesHeight}px; min-height: 80px; max-height: 550px;">
+        <!-- HEADER (nur im eigenständigen Modus; im Dock liefert der Tab-Kopf die Überschrift) -->
+        ${embedded ? '' : `
+          <div class="h-9 px-3 border-b border-[var(--border-color)] bg-[var(--explorer-header-bg)] flex items-center justify-between shrink-0">
+            <div class="flex items-center space-x-1.5 min-w-0">
+              <i data-lucide="info" class="w-3.5 h-3.5 tone-primary-fg shrink-0"></i>
+              <span class="text-[10px] font-bold uppercase tracking-wider text-[var(--text-main)] shrink-0">Eigenschaften</span>
+              ${script ? `<span class="badge ${typeTone} text-[9px] font-mono shrink-0">${typeLabel}</span>` : ''}
+            </div>
+            <button id="btn-close-explorer-properties"
+                    class="btn btn-icon btn-xs tone-neutral-fg hover-tone-neutral-fg-strong"
+                    title="Eigenschaften ausblenden" aria-label="Eigenschaften ausblenden">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        `}
+
+        <!-- BODY -->
+        <div id="explorer-properties-body" class="flex-1 overflow-y-auto p-2.5 space-y-2 min-h-0">
           ${script ? `
             <!-- 1. ANZEIGENAME -->
             <div class="space-y-0.5">
               <label class="block text-[10px] font-semibold text-[var(--text-muted)] uppercase tracking-wide">Anzeigename</label>
-              <input type="text" 
-                     id="prop-display-name" 
-                     value="${safeDisplayName}" 
-                     placeholder="Formatierter Name..." 
-                     class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] placeholder:text-[var(--field-placeholder)] rounded px-2 py-1 text-xs focus:outline-none focus-tone-primary-bd font-sans transition">
+              <input type="text"
+                     id="prop-display-name"
+                     value="${safeDisplayName}"
+                     placeholder="Formatierter Name..."
+                     class="field">
             </div>
 
             <!-- 2. NOTIZEN / BESCHREIBUNG -->
             <div class="space-y-0.5">
               <label class="block text-[10px] font-semibold text-[var(--text-muted)] uppercase tracking-wide">Notizen</label>
-              <textarea id="prop-description" 
-                        rows="2" 
-                        placeholder="Hinweise zu Parametern, Testdaten..." 
-                        class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] placeholder:text-[var(--field-placeholder)] rounded px-2 py-1 text-xs focus:outline-none focus-tone-primary-bd font-sans resize-y transition">${safeDescription}</textarea>
+              <textarea id="prop-description"
+                        rows="3"
+                        placeholder="Hinweise zu Parametern, Testdaten..."
+                        class="field resize-y">${safeDescription}</textarea>
             </div>
 
             <!-- 3. TAGS -->
             <div class="space-y-0.5">
               <label class="block text-[10px] font-semibold text-[var(--text-muted)] uppercase tracking-wide">Tags</label>
-              <input type="text" 
-                     id="prop-tags" 
-                     value="${safeTags}" 
-                     placeholder="z. B. smoke, checkout, api" 
-                     class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] placeholder:text-[var(--field-placeholder)] rounded px-2 py-1 text-xs focus:outline-none focus-tone-primary-bd font-sans transition">
+              <input type="text"
+                     id="prop-tags"
+                     value="${safeTags}"
+                     placeholder="z. B. smoke, checkout, api"
+                     class="field">
             </div>
 
             <!-- 4. REFERENZ-LINK / TICKET -->
@@ -108,11 +134,11 @@ export function renderPropertiesPanelTemplate({
               <label class="block text-[10px] font-semibold text-[var(--text-muted)] uppercase tracking-wide">Referenz-Link</label>
               <div class="flex items-center space-x-1">
                 <i data-lucide="link" class="w-3 h-3 text-[var(--text-muted)] shrink-0"></i>
-                <input type="url" 
-                       id="prop-ticket-url" 
-                       value="${safeTicket}" 
-                       placeholder="https://jira.company.com/..." 
-                       class="flex-1 bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] placeholder:text-[var(--field-placeholder)] rounded px-2 py-1 text-xs focus:outline-none focus-tone-primary-bd font-mono transition">
+                <input type="url"
+                       id="prop-ticket-url"
+                       value="${safeTicket}"
+                       placeholder="https://jira.company.com/..."
+                       class="field flex-1 font-mono">
               </div>
             </div>
 
@@ -120,7 +146,7 @@ export function renderPropertiesPanelTemplate({
             ${!isHar ? `
               <div class="space-y-0.5">
                 <label class="block text-[10px] font-semibold text-[var(--text-muted)] uppercase tracking-wide">Verknüpfte Basis-HAR</label>
-                <select id="prop-source-har-id" class="w-full bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] rounded px-2 py-1 text-xs focus:outline-none focus-tone-primary-bd font-sans cursor-pointer transition">
+                <select id="prop-source-har-id" class="field cursor-pointer">
                   <option value="">– Keine HAR-Verknüpfung –</option>
                   ${harScripts.map(h => {
                     const hDisp = h.script_options_json?.display_name || h.name;
@@ -143,23 +169,23 @@ export function renderPropertiesPanelTemplate({
               </div>
             </div>
 
-            <!-- 6. ACTIONS -->
+            <!-- 7. ACTIONS -->
             <div class="pt-1 flex items-center justify-end space-x-1.5">
-              <button id="btn-save-properties" 
+              <button id="btn-save-properties"
                       class="btn btn-primary btn-xs flex items-center space-x-1 px-3 py-1 font-medium text-xs shadow-sm">
                 <i data-lucide="check" class="w-3 h-3"></i>
                 <span>Speichern</span>
               </button>
             </div>
           ` : `
-            <div class="py-4 px-2 text-center tone-neutral-fg text-[11px] space-y-1">
+            <div class="py-6 px-2 text-center tone-neutral-fg text-[11px] space-y-1">
               <i data-lucide="info" class="w-4 h-4 mx-auto tone-neutral-fg mb-1"></i>
               <p>Keine Datei ausgewählt.</p>
               <p class="text-[10px] tone-neutral-fg-subtle">Klicken Sie auf ein Skript oder eine HAR-Aufnahme, um Eigenschaften anzuzeigen.</p>
             </div>
           `}
         </div>
-      ` : ''}
+      </div>
     </div>
   `;
 }

@@ -24,6 +24,7 @@ class User(Base):
     sessions = relationship("UserSession", back_populates="user", cascade="all, delete-orphan")
     settings = relationship("UserSettings", back_populates="user", uselist=False, cascade="all, delete-orphan")
     sla_classes = relationship("SlaClass", back_populates="owner", cascade="all, delete-orphan")
+    test_criteria = relationship("TestCriterion", back_populates="owner", cascade="all, delete-orphan")
 
 
 class Project(Base):
@@ -45,6 +46,7 @@ class Project(Base):
     test_runs = relationship("TestRun", back_populates="project", cascade="all, delete-orphan")
     data_pools = relationship("DataPool", back_populates="project", cascade="all, delete-orphan")
     sla_classes = relationship("SlaClass", back_populates="project", cascade="all, delete-orphan")
+    test_criteria = relationship("TestCriterion", back_populates="project", cascade="all, delete-orphan")
 
 
 class ProjectFolder(Base):
@@ -113,18 +115,22 @@ class TestRun(Base):
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    script_id = Column(UUID(as_uuid=True), ForeignKey("project_scripts.id", ondelete="SET NULL"), nullable=True, index=True)
     release_id = Column(UUID(as_uuid=True), ForeignKey("project_releases.id", ondelete="SET NULL"), nullable=True, index=True)
+    created_by = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True, index=True)
     scenario_name = Column(String(255), nullable=False)
     engine_type = Column(String(32), default="k6", nullable=False)
     target_vus = Column(Integer, default=1, nullable=False)
     duration_seconds = Column(Integer, default=60, nullable=False)
-    status = Column(String(32), default="pending", nullable=False) # pending, running, completed, aborted, failed
+    status = Column(String(32), default="pending", nullable=False, index=True) # pending, running, completed, aborted, failed
     metrics_summary_json = Column(JSONB, default=dict, nullable=False)
-    created_at = Column(DateTime(timezone=True), default=utc_now)
+    created_at = Column(DateTime(timezone=True), default=utc_now, index=True)
     finished_at = Column(DateTime(timezone=True), nullable=True)
 
     project = relationship("Project", back_populates="test_runs")
+    script = relationship("ProjectScript")
     release = relationship("ProjectRelease", back_populates="test_runs")
+    creator = relationship("User")
 
 
 class RedisInstance(Base):
@@ -250,6 +256,38 @@ class SlaClass(Base):
     __table_args__ = (
         Index("idx_sla_owner_global", "owner_id", "is_global"),
         Index("idx_sla_project", "project_id"),
+    )
+
+
+class TestCriterion(Base):
+    """Testziel / Lastprofil (Backlog-Kriterium).
+
+    Wird global je Eigentümer abgelegt. `project_id IS NULL` bzw. `is_global=True`
+    kennzeichnet projektübergreifende Vorgaben; andernfalls gilt das Profil nur
+    für das zugewiesene Projekt.
+    """
+    __tablename__ = "test_criteria"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    owner_id = Column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=True, index=True)
+
+    name = Column(String(255), nullable=False)
+    description = Column(Text, nullable=True)
+    is_global = Column(Boolean, default=True, nullable=False)
+
+    # Lastprofil-Felder: type, target_vus, ramp_up, duration, target_rps, max_error_pct, p95_limit_ms
+    payload_json = Column(JSONB, default=dict, nullable=False)
+
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+
+    owner = relationship("User", back_populates="test_criteria")
+    project = relationship("Project", back_populates="test_criteria")
+
+    __table_args__ = (
+        Index("idx_testcrit_owner_global", "owner_id", "is_global"),
+        Index("idx_testcrit_project", "project_id"),
     )
 
 

@@ -2,9 +2,23 @@
   "name": "luprunner",
   "version": "2.0.0",
   "description": "luprunner Studio & Load Testing Platform",
+  "main": "electron/main.js",
   "scripts": {
     "dev": "PYTHONPATH=. .venv/bin/python3 -m uvicorn src.backend.main:app --host 0.0.0.0 --port 9100 --reload",
+    "dev:web": "PYTHONPATH=. .venv/bin/python3 -m uvicorn src.backend.main:app --host 0.0.0.0 --port 9100 --reload",
+    "dev:desktop": "electron .",
     "start": "PYTHONPATH=. .venv/bin/python3 -m uvicorn src.backend.main:app --host 0.0.0.0 --port 9100",
-    "init-db": "PYTHONPATH=. .venv/bin/python3 src/backend/db/init_db.py"
+    "start:web": "PYTHONPATH=. .venv/bin/python3 -m uvicorn src.backend.main:app --host 0.0.0.0 --port 9100",
+    "start:desktop": "electron .",
+    "init-db": "PYTHONPATH=. .venv/bin/python3 src/backend/db/init_db.py",
+    "test": ".venv/bin/python3 -m pytest tests/",
+    "test:allure": "bash scripts/run_tests_with_allure.sh",
+    "allure:serve": "npx allure serve allure-results",
+    "allure:open": "open allure-report/index.html",
+    "allure:history": "open allure-report/index.html"
+  },
+  "devDependencies": {
+    "allure-commandline": "^2.46.1",
+    "electron": "^33.2.0"
   }
 }

@@ -3,15 +3,27 @@
  * Zentraler, persistenter Logging- und Event-Service für LuP Studio.
  * Speichert Systemmeldungen (Info, Warning, Error, Success) persistent im LocalStorage.
  * Unterstützt Echtzeit-Listener und Benachrichtigung im AppHeader.
+ *
+ * Zusätzlich werden alle Einträge in die persistente Datei <log_root>/frontend/ui.log
+ * geschrieben – in der Desktop-App über den Electron-IPC-Kanal (window.luprunnerLog),
+ * im Web-Fallback über den Backend-Endpunkt /api/v1/system/ui-log. Dort greift die
+ * tägliche Rotation mit 10 Tagen Aufbewahrung (siehe src/logging_setup.py).
  */
 
 const STORAGE_KEY = 'luprunner_system_logs';
 const MAX_LOGS = 500;
 
+// Ziel-Datei für persistierte UI-Logs (Teil des einheitlichen Log-Baums).
+const PERSIST_COMPONENT = 'frontend';
+const PERSIST_FILENAME = 'ui.log';
+
 export class LogService {
   constructor() {
     this.logs = this.loadLogs();
     this.listeners = new Set();
+    // Puffer für die gebündelte Datei-Persistenz (verhindert IPC-/HTTP-Flut).
+    this._persistQueue = [];
+    this._flushTimer = null;
   }
 
   loadLogs() {
@@ -64,6 +76,7 @@ export class LogService {
 
     this.logs.push(entry);
     this.saveLogs();
+    this._enqueuePersist(entry);
 
     // Listener benachrichtigen (z. B. UI Aktualisierung)
     this.notifyListeners(entry);
@@ -118,6 +131,112 @@ export class LogService {
       localStorage.removeItem(STORAGE_KEY);
     } catch (e) {}
     this.notifyListeners(null);
+  }
+
+  /**
+   * Reiht einen Log-Eintrag für die gebündelte Datei-Persistenz ein.
+   * Der eigentliche Schreibvorgang erfolgt gesammelt (siehe _flushPersist).
+   */
+  _enqueuePersist(entry) {
+    this._persistQueue.push({
+      level: entry.level,
+      message: entry.message,
+      source: entry.source,
+      timestamp: entry.timestamp,
+      details: entry.details || undefined
+    });
+    if (this._persistQueue.length >= 20) {
+      this._flushPersist();
+      return;
+    }
+    if (!this._flushTimer) {
+      this._flushTimer = setTimeout(() => this._flushPersist(), 300);
+    }
+  }
+
+  /** Schreibt die gepufferten Einträge in die persistente Log-Datei. */
+  async _flushPersist() {
+    if (this._flushTimer) {
+      clearTimeout(this._flushTimer);
+      this._flushTimer = null;
+    }
+    if (this._persistQueue.length === 0) return;
+
+    const entries = this._persistQueue;
+    this._persistQueue = [];
+    try {
+      if (window.luprunnerLog?.append) {
+        await window.luprunnerLog.append({ component: PERSIST_COMPONENT, filename: PERSIST_FILENAME, entries });
+        return;
+      }
+      const token = localStorage.getItem('luprunner_token');
+      await fetch('/api/v1/system/ui-log', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({ entries })
+      });
+    } catch (e) {
+      console.warn('Persistieren der UI-Logs fehlgeschlagen:', e);
+    }
+  }
+
+  /** Liest die persistierte UI-Log-Datei (Desktop-IPC oder Backend-Fallback). */
+  async readUiLogFile({ lines = 200 } = {}) {
+    try {
+      if (window.luprunnerLog?.read) {
+        const res = await window.luprunnerLog.read({ component: PERSIST_COMPONENT, filename: PERSIST_FILENAME, lines });
+        return res?.ok ? (res.content || '') : '';
+      }
+      const token = localStorage.getItem('luprunner_token');
+      const res = await fetch(`/api/v1/system/ui-log?tail=${lines}`, {
+        headers: token ? { 'Authorization': `Bearer ${token}` } : {}
+      });
+      if (!res.ok) return '';
+      const data = await res.json();
+      return data.content || '';
+    } catch (e) {
+      console.warn('Lesen der persistierten UI-Logs fehlgeschlagen:', e);
+      return '';
+    }
+  }
+
+  /** Liest eine beliebige persistierte Datei-Log-Quelle (nur Desktop-App). */
+  async readLogFile(component, lines = 200) {
+    if (!window.luprunnerLog?.read) return '';
+    try {
+      const res = await window.luprunnerLog.read({ component, filename: 'app.log', lines });
+      return res?.ok ? (res.content || '') : '';
+    } catch (e) {
+      console.warn(`Lesen der Log-Datei '${component}' fehlgeschlagen:`, e);
+      return '';
+    }
+  }
+
+  /** Listet die verfügbaren Executor-Runs des lokalen Agenten (nur Desktop-App). */
+  async listExecutorRuns() {
+    if (!window.luprunnerLog?.listRuns) return [];
+    try {
+      const res = await window.luprunnerLog.listRuns();
+      return res?.ok ? (res.runs || []) : [];
+    } catch (e) {
+      console.warn('Auflisten der Executor-Runs fehlgeschlagen:', e);
+      return [];
+    }
+  }
+
+  /** Liest die Logs eines Executor-Runs (nur Desktop-App). */
+  async readExecutorRun(runId, lines = 200) {
+    if (!window.luprunnerLog?.readRun) return '';
+    try {
+      const res = await window.luprunnerLog.readRun({ runId, lines });
+      return res?.ok ? (res.content || '') : '';
+    } catch (e) {
+      console.warn(`Lesen des Executor-Runs '${runId}' fehlgeschlagen:`, e);
+      return '';
+    }
   }
 
   addListener(fn) {

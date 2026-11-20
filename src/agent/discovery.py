@@ -4,6 +4,8 @@ import subprocess
 import socket
 from typing import Dict, Any, List
 
+from src.agent.engine_locator import find_jmeter_binary, find_k6_binary
+
 
 class AgentDiscovery:
     @staticmethod
@@ -46,7 +48,7 @@ class AgentDiscovery:
         versions = {}
 
         # 1. k6
-        k6_bin = shutil.which("k6")
+        k6_bin = find_k6_binary()
         if k6_bin:
             engines.append("k6")
             try:
@@ -56,7 +58,7 @@ class AgentDiscovery:
                 versions["k6"] = "installed"
 
         # 2. Apache JMeter
-        jmeter_bin = shutil.which("jmeter")
+        jmeter_bin = find_jmeter_binary()
         if jmeter_bin:
             engines.append("jmeter")
             try:

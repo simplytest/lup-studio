@@ -86,7 +86,7 @@ export function renderRecordModalTemplate({ browsers = [], defaultBrowserId = 'c
             <ol class="space-y-2 text-[11px] list-decimal list-inside tone-neutral-fg-strong">
               <li>
                 <strong>Browser & DevTools öffnen:</strong>
-                Klicke auf <em>"1. Browser öffnen"</em> und drücke <kbd class="px-1 py-0.5 rounded bg-black/20 font-mono text-[10px]">Cmd+Option+I</kbd> (bzw. <kbd class="px-1 py-0.5 rounded bg-black/20 font-mono text-[10px]">F12</kbd>).
+                Klicke auf <em>"1. Browser öffnen"</em> und drücke <kbd class="kbd">Cmd+Option+I</kbd> (bzw. <kbd class="kbd">F12</kbd>).
               </li>
               <li>
                 <strong>Interagieren:</strong>
@@ -97,7 +97,7 @@ export function renderRecordModalTemplate({ browsers = [], defaultBrowserId = 'c
                 <div class="pl-4 mt-1 space-y-1">
                   <div class="flex items-start space-x-1.5">
                     <span class="tone-success-fg font-bold shrink-0">👉 Methode A (Am schnellsten):</span>
-                    <span>Rechtsklick auf einen Aufruf &rarr; <strong>Copy &rarr; Copy all as HAR</strong>. Danach hier einfach auf <em>"Aus Zwischenablage einfügen"</em> klicken oder <kbd class="px-1 py-0.5 rounded bg-black/20 font-mono text-[10px]">Cmd+V</kbd> drücken.</span>
+                    <span>Rechtsklick auf einen Aufruf &rarr; <strong>Copy &rarr; Copy all as HAR</strong>. Danach hier einfach auf <em>"Aus Zwischenablage einfügen"</em> klicken oder <kbd class="kbd">Cmd+V</kbd> drücken.</span>
                   </div>
                   <div class="flex items-start space-x-1.5">
                     <span class="tone-primary-fg font-bold shrink-0">📁 Methode B (Datei):</span>
@@ -107,7 +107,7 @@ export function renderRecordModalTemplate({ browsers = [], defaultBrowserId = 'c
               </li>
             </ol>
 
-            <div class="pt-2 border-t border-[#27272a] flex items-center justify-between">
+            <div class="pt-2 border-t border-[var(--border-color)] flex items-center justify-between">
               <label class="flex items-center space-x-2 text-[10px] opacity-80 cursor-pointer">
                 <input type="checkbox" id="chk-hide-guide-future" class="rounded tone-neutral-bd tone-primary-fg focus:ring-0">
                 <span>Diesen Leitfaden beim nächsten Mal nicht mehr anzeigen</span>
@@ -119,6 +119,16 @@ export function renderRecordModalTemplate({ browsers = [], defaultBrowserId = 'c
           <div id="guide-collapsed-hint" class="${showGuide ? 'hidden' : ''} flex items-center justify-between rounded px-3 py-2 text-[11px] panel">
             <span>💡 Leitfaden ausgeblendet (im Benutzerprofil unten links jederzeit wieder aktivierbar).</span>
             <button id="btn-show-guide-temp" class="tone-primary-fg hover-tone-primary-fg underline font-semibold">Anleitung einblenden</button>
+          </div>
+
+          <!-- INLINE-FALLBACK FÜR HAR-JSON (ersetzt window.prompt) -->
+          <div id="record-paste-fallback" class="hidden panel p-2.5 space-y-2">
+            <label class="tone-neutral-fg-strong block font-semibold">HAR-JSON manuell einfügen:</label>
+            <textarea id="record-paste-fallback-text" rows="6" class="field font-mono text-[11px] resize-y" placeholder='{"log":{"entries":[...]}}'></textarea>
+            <div class="flex items-center justify-end space-x-2">
+              <button id="btn-cancel-paste-fallback" class="btn btn-secondary btn-sm">Abbrechen</button>
+              <button id="btn-submit-paste-fallback" class="btn btn-primary btn-sm">Übernehmen</button>
+            </div>
           </div>
 
           <!-- HIDDEN FILE INPUT FÜR HAR IMPORT -->

@@ -19,7 +19,7 @@ from src.backend.api.auth_router import get_current_user
 from src.backend.models.auth_dto import UserResponse
 from src.backend.models.project_dto import ScriptResponse
 from src.backend.services.har_analyzer_service import HarAnalyzerService
-from src.backend.services.har_service import HarConverterService
+from src.backend.services.har_service import HarConverterService, ENTRIES_DIR_SUFFIX, split_har_entries
 from src.backend.services.git_workspace_service import GitWorkspaceService
 
 
@@ -186,6 +186,57 @@ def get_script_har_analysis(
         current_user=current_user,
         db=db
     )
+
+
+@router.get("/scripts/{script_id}/entries/{entry_index}")
+def get_script_har_entry(
+    project_id: uuid.UUID,
+    script_id: uuid.UUID,
+    entry_index: int,
+    current_user: UserResponse = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """
+    Liefert genau einen Aufruf (Request + Response) aus der Extraktion
+    `<stem>.entries/<index>.json`. Fehlt die Extraktion, wird sie aus dem HAR
+    nachgezogen. Dadurch muss nie das komplette HAR-JSON geladen werden.
+    """
+    p_repo = ProjectRepository(db)
+    project = p_repo.get_by_id(project_id, current_user.id)
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Projekt nicht gefunden.")
+
+    s_repo = ScriptRepository(db)
+    script = s_repo.get_script(script_id, project_id)
+    if not script:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Skript nicht gefunden.")
+
+    local_path = (project.config_json or {}).get("local_disk_path") if project.config_json else None
+    stem = Path(script.name).stem
+    entry_file = None
+    if local_path:
+        base = Path(os.path.expanduser(local_path)).resolve()
+        sub = s_repo.get_folder_disk_path(script.folder_id, project_id) if script.folder_id else None
+        target_dir = (base / sub) if sub else base
+        entry_file = target_dir / f"{stem}{ENTRIES_DIR_SUFFIX}" / f"{entry_index}.json"
+        if not entry_file.exists():
+            found = next(base.rglob(f"{stem}{ENTRIES_DIR_SUFFIX}/{entry_index}.json"), None)
+            entry_file = found or None
+        if not entry_file:
+            # Bestand ohne Extraktion: aus dem HAR nachziehen (lazy)
+            har_text = _find_har_text_for_script(script, project, s_repo)
+            if har_text:
+                split_har_entries(har_text, target_dir, stem)
+                cand = target_dir / f"{stem}{ENTRIES_DIR_SUFFIX}" / f"{entry_index}.json"
+                entry_file = cand if cand.exists() else None
+
+    if not entry_file:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Aufruf nicht gefunden.")
+
+    try:
+        return json.loads(entry_file.read_text(encoding="utf-8"))
+    except Exception as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Eintrag konnte nicht gelesen werden: {e}")
 
 
 @router.get("/scripts/{script_id}/recipe-info")

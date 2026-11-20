@@ -1,6 +1,6 @@
-import { MetadataModal } from './metadata_modal.js';
-
 /** Explorer-Mixin: Projekt- und Ordner-Operationen (CRUD, Upload, Datei-Import). */
+import { apiFetch } from '../../services/api_client.js';
+
 export const explorerProjectOpsMixin = {
   handleProjectCreated(newProject) {
     this.projects.unshift(newProject);
@@ -14,6 +14,100 @@ export const explorerProjectOpsMixin = {
 
   async reloadProjects() {
     await this.loadProjects();
+  },
+
+  async openTrash() {
+    if (!this.activeProject) {
+      this.showExplorerNotice('Bitte zuerst einen Workspace auswählen.', 'error');
+      return;
+    }
+    this.showingTrash = true;
+    this.trashLoading = true;
+    this.trashError = '';
+    this.render();
+    await this.loadTrash();
+  },
+
+  closeTrash() {
+    this.showingTrash = false;
+    this.trashLoading = false;
+    this.trashError = '';
+    this.render();
+  },
+
+  async loadTrash() {
+    if (!this.activeProject) return;
+    const projectId = this.activeProject.id;
+    this.trashLoading = true;
+    this.trashError = '';
+    this.render();
+    try {
+      const res = await apiFetch(`/api/v1/projects/${projectId}/workspace/trash`);
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.detail || 'Papierkorb konnte nicht geladen werden.');
+      }
+      const data = await res.json();
+      if (this.activeProject?.id === projectId) {
+        this.trashEntries = data.entries || [];
+      }
+    } catch (error) {
+      this.trashEntries = [];
+      this.trashError = error.message || 'Papierkorb konnte nicht geladen werden.';
+    } finally {
+      this.trashLoading = false;
+      this.render();
+    }
+  },
+
+  async restoreTrashEntry(entryId) {
+    if (!this.activeProject || !entryId) return;
+    const projectId = this.activeProject.id;
+    try {
+      const res = await apiFetch(`/api/v1/projects/${projectId}/workspace/trash/restore`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ entry_id: entryId })
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(result.detail || 'Wiederherstellen fehlgeschlagen.');
+
+      this.showingTrash = true;
+      await this.loadProjects();
+      await this.loadTrash();
+      this.showExplorerNotice(result.message || 'Datei wurde wiederhergestellt.');
+    } catch (error) {
+      this.showExplorerNotice(error.message || 'Wiederherstellen fehlgeschlagen.', 'error');
+    }
+  },
+
+  async purgeTrashEntry(entryId) {
+    if (!this.activeProject || !entryId) return;
+    const entry = (this.trashEntries || []).find(item => item.id === entryId);
+    const displayName = entry ? entry.name : 'Element';
+    const confirmed = await this.requestExplorerConfirmation({
+      title: 'Endgültig löschen?',
+      message: `"${displayName}" wird unwiderruflich gelöscht. Dies kann nicht rückgängig gemacht werden.`,
+      confirmLabel: 'Endgültig löschen'
+    });
+    if (!confirmed) return;
+
+    const projectId = this.activeProject.id;
+    try {
+      const res = await apiFetch(`/api/v1/projects/${projectId}/workspace/trash/purge`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ entry_id: entryId })
+      });
+      const result = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(result.detail || 'Endgültiges Löschen fehlgeschlagen.');
+
+      this.showingTrash = true;
+      await this.loadTrash();
+      this.showExplorerNotice(result.message || 'Element wurde endgültig gelöscht.');
+    } catch (error) {
+      this.showExplorerNotice(error.message || 'Endgültiges Löschen fehlgeschlagen.', 'error');
+    }
   },
 
   async handleScriptCreated(createdScript) {
@@ -48,7 +142,11 @@ export const explorerProjectOpsMixin = {
     const promptTitle = type === 'har' 
       ? `Name für die importierte HAR-Datei (.har) eingeben:` 
       : `Name für das importierte Skript eingeben:`;
-    const chosenName = prompt(promptTitle, defaultName);
+    const chosenName = await this.requestExplorerInput({
+      title: promptTitle,
+      defaultValue: defaultName,
+      submitLabel: 'Importieren'
+    });
     if (!chosenName || chosenName.trim() === '') {
       return;
     }
@@ -64,7 +162,12 @@ export const explorerProjectOpsMixin = {
       const targetDesc = targetFolderId 
         ? `im Ordner '${(this.activeProject.folders || []).find(f => f.id === targetFolderId)?.name || 'Ordner'}'` 
         : "in 'Skripte'";
-      if (!confirm(`Achtung: Eine Datei mit dem Namen "${finalScriptName}" existiert bereits ${targetDesc}.\n\nMöchtest du trotzdem fortfahren?`)) {
+      const proceed = await this.requestExplorerConfirmation({
+        title: 'Datei existiert bereits',
+        message: `Eine Datei mit dem Namen "${finalScriptName}" existiert bereits ${targetDesc}. Möchtest du trotzdem fortfahren?`,
+        confirmLabel: 'Trotzdem importieren'
+      });
+      if (!proceed) {
         return;
       }
     }
@@ -98,11 +201,11 @@ export const explorerProjectOpsMixin = {
             }
           } else {
             const err = await res.json().catch(() => ({}));
-            alert(`HAR-Import fehlgeschlagen: ${err.detail || 'Ungültige Datei'}`);
+            this.showExplorerNotice(`HAR-Import fehlgeschlagen: ${err.detail || 'Ungültige Datei'}`, 'error');
           }
         } catch (err) {
           console.error('HAR Import Fehler:', err);
-          alert('Verbindungsfehler beim HAR-Import.');
+          this.showExplorerNotice('Verbindungsfehler beim HAR-Import.', 'error');
         }
       } else {
         try {
@@ -123,11 +226,11 @@ export const explorerProjectOpsMixin = {
             await this.handleScriptCreated(created);
           } else {
             const err = await res.json().catch(() => ({}));
-            alert(`Import fehlgeschlagen: ${err.detail || 'Fehler beim Speichern'}`);
+            this.showExplorerNotice(`Import fehlgeschlagen: ${err.detail || 'Fehler beim Speichern'}`, 'error');
           }
         } catch (err) {
           console.error('Import Fehler:', err);
-          alert('Verbindungsfehler beim Skript-Import.');
+          this.showExplorerNotice('Verbindungsfehler beim Skript-Import.', 'error');
         }
       }
     };
@@ -136,7 +239,7 @@ export const explorerProjectOpsMixin = {
 
   startBrowserRecording(folderId = null) {
     if (!this.activeProject) {
-      alert('Bitte zuerst ein Projekt auswählen.');
+      this.showExplorerNotice('Bitte zuerst ein Projekt auswählen.', 'error');
       return;
     }
     let targetFolder = folderId !== null ? folderId : this.activeFolderId;
@@ -160,9 +263,17 @@ export const explorerProjectOpsMixin = {
 
   async releaseActiveProject() {
     if (!this.activeProject) return;
-    const version = prompt(`Release-Version für '${this.activeProject.name}' eingeben (z. B. v1.0.0):`, 'v1.0.0');
+    const version = await this.requestExplorerInput({
+      title: `Release-Version für '${this.activeProject.name}' eingeben (z. B. v1.0.0):`,
+      defaultValue: 'v1.0.0',
+      submitLabel: 'Weiter'
+    });
     if (!version || version.trim() === '') return;
-    const notes = prompt(`Optional: Release-Notizen für ${version.trim()}:`, 'Produktionsfreigabe Lasttest');
+    const notes = await this.requestExplorerInput({
+      title: `Optional: Release-Notizen für ${version.trim()}:`,
+      defaultValue: 'Produktionsfreigabe Lasttest',
+      submitLabel: 'Freigeben'
+    });
 
     const token = localStorage.getItem('luprunner_token');
     try {
@@ -187,10 +298,11 @@ export const explorerProjectOpsMixin = {
       window.dispatchEvent(new CustomEvent('luprunner:release_created', {
         detail: { release, projectId: this.activeProject.id }
       }));
-      alert(`✅ Release '${release.version}' erfolgreich in PostgreSQL freigegeben!\nCommit: ${release.git_commit_hash ? release.git_commit_hash.substring(0, 7) : 'n/a'}\nEnthaltene fertige Skripte: ${release.scripts_count}`);
+      const commit = release.git_commit_hash ? release.git_commit_hash.substring(0, 7) : 'n/a';
+      this.showExplorerNotice(`Release '${release.version}' in PostgreSQL freigegeben (Commit ${commit}, ${release.scripts_count} Skripte).`);
     } catch (err) {
       console.error('Fehler beim Erstellen des Releases:', err);
-      alert(`❌ Fehler bei der Freigabe: ${err.message}`);
+      this.showExplorerNotice(`Fehler bei der Freigabe: ${err.message}`, 'error');
     }
   },
 
@@ -204,7 +316,11 @@ export const explorerProjectOpsMixin = {
   },
 
   async renameFolder(folder) {
-    const newName = prompt('Neuer Ordnername:', folder.name);
+    const newName = await this.requestExplorerInput({
+      title: 'Neuer Ordnername:',
+      defaultValue: folder.name,
+      submitLabel: 'Umbenennen'
+    });
     if (!newName || newName.trim() === '' || newName === folder.name) return;
 
     const token = localStorage.getItem('luprunner_token');
@@ -221,15 +337,22 @@ export const explorerProjectOpsMixin = {
         await this.loadProjects();
       } else {
         const err = await res.json().catch(() => ({}));
-        alert(`Ordner umbenennen fehlgeschlagen: ${err.detail || 'Fehler'}`);
+        this.showExplorerNotice(`Ordner umbenennen fehlgeschlagen: ${err.detail || 'Fehler'}`, 'error');
       }
     } catch (e) {
       console.error('Fehler beim Umbenennen des Ordners:', e);
+      this.showExplorerNotice('Verbindungsfehler beim Umbenennen des Ordners.', 'error');
     }
   },
 
   async deleteFolder(folder) {
-    if (!confirm(`Ordner '${folder.name}' und alle enthaltenen Skripte/Dateien wirklich löschen?`)) return;
+    const confirmed = await this.requestExplorerConfirmation({
+      title: 'Ordner löschen?',
+      message: `Ordner "${folder.name}" und alle enthaltenen Skripte/Dateien wirklich löschen?`,
+      confirmLabel: 'Ordner löschen'
+    });
+    if (!confirmed) return;
+
     const token = localStorage.getItem('luprunner_token');
     try {
       const res = await fetch(`/api/v1/projects/${this.activeProject.id}/folders/${folder.id}`, {
@@ -237,23 +360,44 @@ export const explorerProjectOpsMixin = {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (res.ok) {
+        const folderIds = new Set([folder.id]);
+        let addedFolder = true;
+        while (addedFolder) {
+          addedFolder = false;
+          (this.activeProject.folders || []).forEach(item => {
+            if (item.parent_id && folderIds.has(item.parent_id) && !folderIds.has(item.id)) {
+              folderIds.add(item.id);
+              addedFolder = true;
+            }
+          });
+        }
+        (this.activeProject.scripts || [])
+          .filter(script => folderIds.has(script.folder_id))
+          .forEach(script => window.dispatchEvent(new CustomEvent('luprunner:script_deleted', {
+            detail: { scriptId: script.id }
+          })));
         if (this.activeFolderId === folder.id) {
           this.activeFolderId = null;
         }
         await this.loadProjects();
+        this.showExplorerNotice(`Ordner "${folder.name}" wurde gelöscht.`);
       } else {
-        const err = await res.json().catch(() => ({}));
-        alert(`Ordner löschen fehlgeschlagen: ${err.detail || 'Fehler'}`);
+        this.showExplorerNotice(await this.getOperationError(res, 'Ordner löschen fehlgeschlagen'), 'error');
       }
     } catch (e) {
       console.error('Fehler beim Löschen des Ordners:', e);
+      this.showExplorerNotice('Verbindungsfehler beim Löschen des Ordners.', 'error');
     }
   },
 
   async renameScript(script) {
     const isHar = (script.name || '').toLowerCase().endsWith('.har');
     const currentDisplay = script.script_options_json?.display_name || script.name;
-    const newName = prompt('Neuer Name:', currentDisplay);
+    const newName = await this.requestExplorerInput({
+      title: 'Neuer Name:',
+      defaultValue: currentDisplay,
+      submitLabel: 'Umbenennen'
+    });
     if (!newName || newName.trim() === '' || newName === currentDisplay) return;
 
     const token = localStorage.getItem('luprunner_token');
@@ -268,7 +412,7 @@ export const explorerProjectOpsMixin = {
         const cleanName = newName.trim();
         const existingInFolder = (this.activeProject.scripts || []).filter(s => (s.folder_id || null) === (script.folder_id || null) && s.id !== script.id);
         if (existingInFolder.some(s => s.name.toLowerCase() === cleanName.toLowerCase())) {
-          alert(`Ein Skript mit dem Namen "${cleanName}" existiert bereits in diesem Ordner.`);
+          this.showExplorerNotice(`Ein Skript mit dem Namen "${cleanName}" existiert bereits in diesem Ordner.`, 'error');
           return;
         }
         bodyData = { name: cleanName };
@@ -286,19 +430,12 @@ export const explorerProjectOpsMixin = {
         await this.loadProjects();
       } else {
         const err = await res.json().catch(() => ({}));
-        alert(`Umbenennen fehlgeschlagen: ${err.detail || 'Fehler'}`);
+        this.showExplorerNotice(`Umbenennen fehlgeschlagen: ${err.detail || 'Fehler'}`, 'error');
       }
     } catch (e) {
       console.error('Fehler beim Umbenennen des Skripts:', e);
+      this.showExplorerNotice('Verbindungsfehler beim Umbenennen des Skripts.', 'error');
     }
-  },
-
-  openMetadataModal(script) {
-    if (!this.activeProject || !script) return;
-    const modal = new MetadataModal(this.activeProject, script, async () => {
-      await this.loadProjects();
-    });
-    modal.open();
   },
 
   async duplicateScript(script) {
@@ -324,15 +461,22 @@ export const explorerProjectOpsMixin = {
         await this.loadProjects();
       } else {
         const err = await res.json().catch(() => ({}));
-        alert(`Duplizieren fehlgeschlagen: ${err.detail || 'Fehler'}`);
+        this.showExplorerNotice(`Duplizieren fehlgeschlagen: ${err.detail || 'Fehler'}`, 'error');
       }
     } catch (e) {
       console.error('Fehler beim Duplizieren des Skripts:', e);
+      this.showExplorerNotice('Verbindungsfehler beim Duplizieren des Skripts.', 'error');
     }
   },
 
   async deleteScript(script) {
-    if (!confirm(`Skript '${script.name}' wirklich löschen?`)) return;
+    const confirmed = await this.requestExplorerConfirmation({
+      title: 'Datei löschen?',
+      message: `Skript "${script.name}" und alle zugehörigen Begleitdateien wirklich löschen?`,
+      confirmLabel: 'Datei löschen'
+    });
+    if (!confirmed) return;
+
     const token = localStorage.getItem('luprunner_token');
     try {
       const res = await fetch(`/api/v1/projects/${this.activeProject.id}/scripts/${script.id}`, {
@@ -343,9 +487,13 @@ export const explorerProjectOpsMixin = {
         this.selectedScriptIds.delete(script.id);
         window.dispatchEvent(new CustomEvent('luprunner:script_deleted', { detail: { scriptId: script.id } }));
         await this.loadProjects();
+        this.showExplorerNotice(`"${script.name}" wurde gelöscht.`);
+      } else {
+        this.showExplorerNotice(await this.getOperationError(res, 'Datei löschen fehlgeschlagen'), 'error');
       }
     } catch (e) {
       console.error('Fehler beim Löschen des Skripts:', e);
+      this.showExplorerNotice('Verbindungsfehler beim Löschen der Datei.', 'error');
     }
   },
 
@@ -359,19 +507,26 @@ export const explorerProjectOpsMixin = {
       });
       if (res.ok) {
         await this.loadProjects();
+        this.showExplorerNotice('Projekt mit der Festplatte synchronisiert.');
       } else {
         const err = await res.json().catch(() => ({}));
-        alert(`Synchronisation fehlgeschlagen: ${err.detail || 'Fehler'}`);
+        this.showExplorerNotice(`Synchronisation fehlgeschlagen: ${err.detail || 'Fehler'}`, 'error');
       }
     } catch (e) {
       console.error('Fehler bei Synchronisation:', e);
+      this.showExplorerNotice('Verbindungsfehler bei der Synchronisation.', 'error');
     }
   },
 
   async bulkDeleteSelected() {
     if (!this.activeProject || this.selectedScriptIds.size === 0) return;
     const count = this.selectedScriptIds.size;
-    if (!confirm(`${count} ausgewählte Skripte und alle zugehörigen Begleitdateien (.har etc.) wirklich löschen?`)) return;
+    const confirmed = await this.requestExplorerConfirmation({
+      title: 'Ausgewählte Dateien löschen?',
+      message: `${count} ausgewählte Datei(en) und alle zugehörigen Begleitdateien (.har usw.) wirklich löschen?`,
+      confirmLabel: `${count} Datei(en) löschen`
+    });
+    if (!confirmed) return;
 
     const token = localStorage.getItem('luprunner_token');
     const toDeleteIds = Array.from(this.selectedScriptIds);
@@ -387,23 +542,31 @@ export const explorerProjectOpsMixin = {
         })
       });
       if (res.ok) {
+        const result = await res.json().catch(() => ({}));
         this.selectedScriptIds.clear();
         toDeleteIds.forEach(id => {
           window.dispatchEvent(new CustomEvent('luprunner:script_deleted', { detail: { scriptId: id } }));
         });
         await this.loadProjects();
+        this.showExplorerNotice(`${result.deleted_count ?? count} Datei(en) wurden gelöscht.`);
       } else {
-        const err = await res.json().catch(() => ({}));
-        alert(`Löschen fehlgeschlagen: ${err.detail || 'Fehler'}`);
+        this.showExplorerNotice(await this.getOperationError(res, 'Dateien löschen fehlgeschlagen'), 'error');
       }
     } catch (e) {
       console.error('Fehler beim Löschen mehrerer Skripte:', e);
+      this.showExplorerNotice('Verbindungsfehler beim Löschen der Dateien.', 'error');
     }
   },
 
   async deleteActiveProject() {
     if (!this.activeProject) return;
-    if (!confirm(`Projekt "${this.activeProject.name}" wirklich unwiderruflich löschen?`)) return;
+    const projectName = this.activeProject.name;
+    const confirmed = await this.requestExplorerConfirmation({
+      title: 'Projekt löschen?',
+      message: `Projekt "${projectName}" wirklich unwiderruflich löschen?`,
+      confirmLabel: 'Projekt löschen'
+    });
+    if (!confirmed) return;
 
     const token = localStorage.getItem('luprunner_token');
     try {
@@ -415,9 +578,13 @@ export const explorerProjectOpsMixin = {
         this.activeProject = null;
         this.activeFolderId = null;
         await this.loadProjects();
+        this.showExplorerNotice(`Projekt "${projectName}" wurde gelöscht.`);
+      } else {
+        this.showExplorerNotice(await this.getOperationError(res, 'Projekt löschen fehlgeschlagen'), 'error');
       }
     } catch (e) {
       console.error('Fehler beim Löschen des Projekts:', e);
+      this.showExplorerNotice('Verbindungsfehler beim Löschen des Projekts.', 'error');
     }
   },
 

@@ -10,14 +10,18 @@ import { escapeHtml } from '../../utils/html.js';
  * Rendert das "Neues Element"-Modal.
  * @param {object} options
  * @param {boolean} options.isScript
+ * @param {boolean} options.isFlow
+ * @param {boolean} options.isRequests
  * @param {string} options.title
  * @param {string} options.defaultPlaceholder
  * @returns {string} HTML-String
  */
-export function renderNewItemModalTemplate({ isScript = true, isFlow = false, title = '', defaultPlaceholder = '' }) {
-  const icon = isFlow ? 'workflow' : (isScript ? 'file-plus' : 'folder-plus');
-  const iconClass = isFlow ? 'text-teal-400' : 'tone-primary-fg';
-  const label = isFlow ? 'Flow-Dateiname (.flow.json):' : (isScript ? 'Skriptname:' : 'Ordnername:');
+export function renderNewItemModalTemplate({ isScript = true, isFlow = false, isRequests = false, title = '', defaultPlaceholder = '' }) {
+  const icon = isRequests ? 'send' : (isFlow ? 'workflow' : (isScript ? 'file-plus' : 'folder-plus'));
+  const iconClass = isRequests ? 'tone-teal-fg' : (isFlow ? 'tone-teal-fg' : 'tone-primary-fg');
+  const label = isRequests
+    ? 'Sammlungsname (.requests.json):'
+    : (isFlow ? 'Flow-Dateiname (.flow.json):' : (isScript ? 'Skriptname:' : 'Ordnername:'));
   return `
       <div class="panel max-w-xs w-full shadow-2xl overflow-hidden text-xs select-none">
         <div class="panel-header">

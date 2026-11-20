@@ -21,6 +21,7 @@ export function renderTabBarTemplate({
     const isWizard = tab.type === 'recording_wizard';
     const isFile = tab.type === 'file';
     const isDiff = tab.type === 'diff';
+    const isManifest = tab.type === 'manifest';
     const safeName = escapeHtml(tab.name || '');
     const safeTitle = isSettings
       ? 'Globale Einstellungen & Benutzerverwaltung'
@@ -30,9 +31,11 @@ export function renderTabBarTemplate({
           ? 'User Flow Recorder (Browser-Aufzeichnung)' 
           : isDiff 
             ? `${safeName} (Git Versionsvergleich)`
-            : isFile 
-              ? `${safeName} (Testrun-Datei, schreibgeschützt)` 
-              : safeName;
+            : isManifest
+              ? `${safeName} (Workspace-Manifest, zentraler Index)`
+              : isFile 
+                ? `${safeName} (Testrun-Datei, schreibgeschützt)` 
+                : safeName;
     const isFlow = tab.type === 'flow_studio' || (tab.name || '').endsWith('.flow.json') || (tab.name || '').endsWith('.flow');
     const isJmx = (tab.name || '').endsWith('.jmx');
     const isEventDriven = (tab.name || '').includes('.events.') || (tab.name || '').endsWith('.events.js');
@@ -46,7 +49,7 @@ export function renderTabBarTemplate({
           ? 'workflow'
           : (tab.type === 'har_studio'
             ? 'sliders'
-            : (isRecorder ? 'video' : isDiff ? 'git-compare' : isFile ? 'file-text' : (isJmx ? 'feather' : isEventDriven ? 'activity' : isBrowser ? 'globe' : 'zap'))));
+            : (isRecorder ? 'video' : isDiff ? 'git-compare' : isManifest ? 'file-json' : isFile ? 'file-text' : (isJmx ? 'feather' : isEventDriven ? 'activity' : isBrowser ? 'globe' : 'zap'))));
     const iconClass = isSettings
       ? (tab.active ? 'tone-info-fg font-bold' : 'tone-info-fg')
       : isWizard
@@ -57,6 +60,8 @@ export function renderTabBarTemplate({
           ? 'tone-danger-fg'
           : isDiff
             ? 'tone-warning-fg'
+            : isManifest
+              ? (tab.active ? 'tone-info-fg font-bold' : 'tone-info-fg')
             : isFile
               ? (tab.active ? 'tone-success-fg' : 'tone-neutral-fg')
               : isJmx

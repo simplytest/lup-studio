@@ -57,6 +57,387 @@ export function createEmptyFlow(name = 'New_Flow') {
   };
 }
 
+/* --------------------------------------------------------------------------
+ * Globale Variablen & Base-URL (normalisierter Zugriff)
+ * flow.variables wird intern immer als Array [{ name, value }] geführt,
+ * kann aber beim Laden auch als Objekt vorliegen (Rückwärtskompatibilität).
+ * ------------------------------------------------------------------------ */
+
+/** Liefert die globalen Variablen als Array [{ name, value }]. */
+export function getFlowVariables(flow) {
+  const raw = flow?.variables;
+  if (Array.isArray(raw)) {
+    return raw.map((v) => ({ name: v.name || v.key || '', value: v.value ?? v.default ?? '' }));
+  }
+  if (raw && typeof raw === 'object') {
+    return Object.entries(raw).map(([name, value]) => ({ name, value: typeof value === 'string' ? value : JSON.stringify(value) }));
+  }
+  return [];
+}
+
+/** Setzt/überschreibt eine globale Variable. Schreibt immer Array-Form. */
+export function setFlowVariable(flow, name, value) {
+  if (!flow) return;
+  if (!Array.isArray(flow.variables)) {
+    flow.variables = getFlowVariables(flow);
+  }
+  const existing = flow.variables.find((v) => (v.name || v.key || '') === name);
+  if (existing) {
+    existing.value = value;
+  } else {
+    flow.variables.push({ name, value });
+  }
+}
+
+/** Entfernt eine globale Variable. */
+export function removeFlowVariable(flow, name) {
+  if (!flow) return;
+  if (!Array.isArray(flow.variables)) {
+    flow.variables = getFlowVariables(flow);
+  }
+  flow.variables = flow.variables.filter((v) => (v.name || v.key || '') !== name);
+}
+
+/** Setzt die Base-URL (flow.settings.base_url). */
+export function setFlowBaseUrl(flow, url) {
+  if (!flow) return;
+  if (!flow.settings) flow.settings = {};
+  flow.settings.base_url = url;
+}
+
+/** Liefert die Base-URL. */
+export function getFlowBaseUrl(flow) {
+  return flow?.settings?.base_url || flow?.config?.baseUrl || flow?.variables?.base_url || '';
+}
+
+/* --------------------------------------------------------------------------
+ * Testdaten-Spalten & Variable-Mapping
+ * flow.testdata = [{ name, file, columns: [], preview: {} }]
+ * flow.variable_mappings = [{ variable, source: 'tabelle.spalte' }]
+ * ------------------------------------------------------------------------ */
+
+/** Liefert alle verfügbaren Testdaten-Spalten als 'tabelle.spalte'-Strings. */
+export function getFlowTestdataColumns(flow) {
+  const cols = [];
+  if (!Array.isArray(flow?.testdata)) return cols;
+  for (const td of flow.testdata) {
+    const tableName = (td.name || td.file || 'testdaten').replace(/[^a-zA-Z0-9_]/g, '_');
+    const columns = td.columns || td.vars || [];
+    for (const col of columns) {
+      cols.push({
+        qualified: `${tableName}.${col}`,
+        table: tableName,
+        column: col,
+        preview: td.preview?.[col] ?? ''
+      });
+    }
+  }
+  return cols;
+}
+
+/** Liefert die Variable-Mappings als Array [{ variable, source }]. */
+export function getFlowVariableMappings(flow) {
+  const raw = flow?.variable_mappings;
+  if (Array.isArray(raw)) return raw;
+  if (raw && typeof raw === 'object') {
+    return Object.entries(raw).map(([variable, source]) => ({ variable, source }));
+  }
+  return [];
+}
+
+/** Setzt/überschreibt ein Variable-Mapping. */
+export function setFlowVariableMapping(flow, variable, source) {
+  if (!flow) return;
+  if (!Array.isArray(flow.variable_mappings)) {
+    flow.variable_mappings = getFlowVariableMappings(flow);
+  }
+  const existing = flow.variable_mappings.find((m) => m.variable === variable);
+  if (existing) {
+    existing.source = source;
+  } else {
+    flow.variable_mappings.push({ variable, source });
+  }
+}
+
+/** Entfernt ein Variable-Mapping. */
+export function removeFlowVariableMapping(flow, variable) {
+  if (!flow) return;
+  if (!Array.isArray(flow.variable_mappings)) {
+    flow.variable_mappings = getFlowVariableMappings(flow);
+  }
+  flow.variable_mappings = flow.variable_mappings.filter((m) => m.variable !== variable);
+}
+
+/** Löst die Mappings in einen Kontext { variable: wert } auf (für Preview/Runtime). */
+export function resolveFlowVariableMappings(flow) {
+  const ctx = {};
+  const cols = getFlowTestdataColumns(flow);
+  const colMap = new Map(cols.map((c) => [c.qualified, c]));
+  for (const m of getFlowVariableMappings(flow)) {
+    const col = colMap.get(m.source);
+    ctx[m.variable] = col ? col.preview : '';
+  }
+  return ctx;
+}
+
+/* --------------------------------------------------------------------------
+ * Reversible Ersetzung: Jede Fundstelle wird einzeln gespeichert (Stack/FIFO).
+ * Wenn ein statischer Wert durch {{ var }} ersetzt wird, wird eine Ersetzung
+ * in node.config._replacements gepusht: { fieldKey, varName, originalValue }.
+ * fieldKey-Schema: 'url', 'query.<key>', 'header.<key>', 'cookie.<key>', 'body'.
+ * Beim Rückgängigmachen wird {{ varName }} durch originalValue ersetzt (replaceFirst),
+ * sodass jede Fundstelle einzeln reversibel ist.
+ * ------------------------------------------------------------------------ */
+
+/** Pusht eine Ersetzung auf den Stack (FIFO). */
+export function pushReplacement(node, fieldKey, varName, originalValue) {
+  if (!node || !node.config) return;
+  if (!Array.isArray(node.config._replacements)) node.config._replacements = [];
+  node.config._replacements.push({ fieldKey, varName, originalValue });
+}
+
+/**
+ * Ersetzt einen statischen Wert in allen Requests nach sourceNode.
+ * Jede Fundstelle wird für ein späteres Undo einzeln protokolliert.
+ */
+export function replaceValueInSubsequentNodes(flow, sourceNode, value, varName) {
+  if (!sourceNode || !value || !varName || !flow?.sections) return 0;
+  const replacementExpr = `{{ vars.${varName} }}`;
+  const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const valueRegex = new RegExp(escaped, 'g');
+  let totalCount = 0;
+  let foundSource = false;
+
+  for (const phaseName of ['setup', 'init', 'action', 'finish', 'teardown']) {
+    const nodes = flow.sections[phaseName] || [];
+    for (const node of nodes) {
+      if (node.id === sourceNode.id) {
+        foundSource = true;
+        continue;
+      }
+      if (!foundSource || !node.config || !node.type?.startsWith('http.')) continue;
+
+      const config = node.config;
+      const fields = [
+        { key: 'url', value: config.url, set: (next) => { config.url = next; } },
+        ...Object.entries(config.query || {}).map(([key, value]) => ({
+          key: `query.${key}`,
+          value,
+          set: (next) => { config.query[key] = next; }
+        })),
+        ...Object.entries(config.headers || {}).map(([key, value]) => ({
+          key: `header.${key}`,
+          value,
+          set: (next) => { config.headers[key] = next; }
+        })),
+        ...Object.entries(config.cookies || {}).map(([key, value]) => ({
+          key: `cookie.${key}`,
+          value,
+          set: (next) => { config.cookies[key] = next; }
+        })),
+        { key: 'body', value: config.body?.content, set: (next) => { config.body.content = next; } }
+      ];
+
+      for (const { key, value: fieldValue, set } of fields) {
+        if (typeof fieldValue !== 'string' || !fieldValue.includes(value)) continue;
+        const count = (fieldValue.match(valueRegex) || []).length;
+        const replacement = fieldValue.split(value).join(replacementExpr);
+        set(replacement);
+        for (let i = 0; i < count; i++) pushReplacement(node, key, varName, value);
+        totalCount += count;
+      }
+    }
+  }
+
+  return totalCount;
+}
+
+/** Liefert alle Ersetzungen für ein Feld (in FIFO-Reihenfolge). */
+export function getReplacementsForField(node, fieldKey) {
+  if (!node?.config?._replacements) return [];
+  return node.config._replacements.filter((r) => r.fieldKey === fieldKey);
+}
+
+/** Liefert alle Ersetzungen (für die UI-Anzeige). */
+export function getAllReplacements(node) {
+  return node?.config?._replacements || [];
+}
+
+/** Holt den aktuellen Wert eines Felds anhand des fieldKey. */
+function getFieldValue(node, fieldKey) {
+  const [prefix, ...rest] = fieldKey.split('.');
+  const subKey = rest.join('.');
+  const c = node?.config;
+  if (!c) return undefined;
+  if (prefix === 'url') return c.url;
+  if (prefix === 'body') return c.body?.content;
+  if (prefix === 'query') return c.query?.[subKey];
+  if (prefix === 'header') return c.headers?.[subKey];
+  if (prefix === 'cookie') return c.cookies?.[subKey];
+  return undefined;
+}
+
+/** Schreibt einen Wert zurück in das Feld anhand des fieldKey. */
+function setFieldValue(node, fieldKey, value) {
+  const [prefix, ...rest] = fieldKey.split('.');
+  const subKey = rest.join('.');
+  const c = node?.config;
+  if (!c) return;
+  if (prefix === 'url') c.url = value;
+  else if (prefix === 'body') { if (c.body) c.body.content = value; }
+  else if (prefix === 'query') { if (c.query) c.query[subKey] = value; }
+  else if (prefix === 'header') { if (c.headers) c.headers[subKey] = value; }
+  else if (prefix === 'cookie') { if (c.cookies) c.cookies[subKey] = value; }
+}
+
+/**
+ * Macht die n-te Ersetzung einer Variablen in einem Feld rückgängig.
+ * nthIndex ist 0-basiert und bezieht sich auf die Reihenfolge im Stack
+ * (die der Reihenfolge im Text entspricht, da Ersetzungen von links nach rechts
+ * gepusht werden).
+ *
+ * Beispiel: 3 Vorkommen von {{ vars.name }} im Text mit Originalwerten
+ * [Alice, Bob, Charlie]. undoNthReplacement(node, 'url', 'vars.name', 1)
+ * dreht nur die 2. Stelle (Bob) zurück, ohne Alice und Charlie anzufassen.
+ *
+ * @returns {boolean} true bei Erfolg.
+ */
+export function undoNthReplacement(node, fieldKey, varName, nthIndex) {
+  if (!node?.config?._replacements) return false;
+
+  // Finde die nthIndex-te Ersetzung mit passendem fieldKey + varName im Stack
+  let matchIdx = -1;
+  let counter = 0;
+  for (let i = 0; i < node.config._replacements.length; i++) {
+    const r = node.config._replacements[i];
+    if (r.fieldKey === fieldKey && r.varName === varName) {
+      if (counter === nthIndex) { matchIdx = i; break; }
+      counter++;
+    }
+  }
+  if (matchIdx === -1) return false;
+
+  const targetRepl = node.config._replacements[matchIdx];
+  const currentValue = getFieldValue(node, fieldKey);
+  if (currentValue === undefined) return false;
+
+  const tag = `{{ ${varName} }}`;
+  const str = String(currentValue);
+  // Finde das (nthIndex+1)-te Vorkommen des Tags im Text
+  let pos = -1;
+  for (let i = 0; i <= nthIndex; i++) {
+    pos = str.indexOf(tag, pos + 1);
+    if (pos === -1) return false;
+  }
+
+  // Ersetze genau dieses eine Vorkommen
+  const restored = str.slice(0, pos) + targetRepl.originalValue + str.slice(pos + tag.length);
+  setFieldValue(node, fieldKey, restored);
+
+  node.config._replacements.splice(matchIdx, 1);
+  if (node.config._replacements.length === 0) {
+    delete node.config._replacements;
+  }
+  return true;
+}
+
+/**
+ * Macht eine einzelne Ersetzung rückgängig. Für die Einfachheit: nimmt die
+ * erste Ersetzung der Variablen im Feld (entspricht dem ersten Vorkommen im Text).
+ * Nutze undoNthReplacement für eine bestimmte Stelle bei Mehrfachvorkommen.
+ */
+export function undoReplacement(node, fieldKey, varName) {
+  return undoNthReplacement(node, fieldKey, varName, 0);
+}
+
+/**
+ * Macht alle Ersetzungen eines Felds rückgängig (LIFO vom Stack).
+ * Liefert die Anzahl der rückgängig gemachten Ersetzungen.
+ */
+export function undoAllReplacementsForField(node, fieldKey) {
+  let count = 0;
+  while (true) {
+    const repls = getReplacementsForField(node, fieldKey);
+    if (repls.length === 0) break;
+    // Letzte Ersetzung zuerst rückgängig machen (LIFO)
+    const last = repls[repls.length - 1];
+    if (undoReplacement(node, fieldKey, last.varName)) {
+      count++;
+    } else {
+      break;
+    }
+  }
+  return count;
+}
+
+/**
+ * Macht alle Ersetzungen einer bestimmten Variable in einem Node rückgängig.
+ * Nützlich wenn ein Extraktor angepasst wurde und neu angewendet werden soll.
+ * Liefert die Anzahl der rückgängig gemachten Ersetzungen.
+ */
+export function undoReplacementsByVarName(node, varName) {
+  if (!node?.config?._replacements) return 0;
+  let count = 0;
+  while (true) {
+    const repl = node.config._replacements.find((r) => r.varName === varName);
+    if (!repl) break;
+    if (undoReplacement(node, repl.fieldKey, varName)) {
+      count++;
+    } else {
+      // Tag nicht mehr im Text (manuell geändert) → aus Stack entfernen
+      const idx = node.config._replacements.indexOf(repl);
+      node.config._replacements.splice(idx, 1);
+    }
+  }
+  if (node.config._replacements?.length === 0) {
+    delete node.config._replacements;
+  }
+  return count;
+}
+
+/**
+ * Macht alle Ersetzungen einer Variable im gesamten Flow rückgängig.
+ * @returns {number} Gesamtanzahl der rückgängig gemachten Ersetzungen.
+ */
+export function undoReplacementsByVarNameAcrossFlow(flow, varName) {
+  if (!flow?.sections) return 0;
+  let total = 0;
+  for (const phase of Object.values(flow.sections)) {
+    if (!Array.isArray(phase)) continue;
+    for (const node of phase) {
+      total += undoReplacementsByVarName(node, varName);
+    }
+  }
+  return total;
+}
+
+/**
+ * Liefert alle Nodes im Flow, die eine Ersetzung der gegebenen Variable haben.
+ * @returns {Array<{nodeId, fieldKey, originalValue}>}
+ */
+export function findReplacementsByVarName(flow, varName) {
+  const result = [];
+  if (!flow?.sections) return result;
+  for (const phase of Object.values(flow.sections)) {
+    if (!Array.isArray(phase)) continue;
+    for (const node of phase) {
+      if (!node?.config?._replacements) continue;
+      for (const r of node.config._replacements) {
+        if (r.varName === varName) {
+          result.push({ nodeId: node.id, fieldKey: r.fieldKey, originalValue: r.originalValue });
+        }
+      }
+    }
+  }
+  return result;
+}
+
+/** Prüft, ob ein Feld einen ersetzt Wert enthält ({{ ... }}). */
+export function hasReplacement(value) {
+  return typeof value === 'string' && /\{\{\s*[^}]+\s*\}\}/.test(value);
+}
+
+
 /**
  * Durchsucht den Flow nach einer Node anhand ihrer ID
  * @returns {{ node: object, parentList: array, index: number, section: string, parentNode: object|null }|null}
@@ -253,7 +634,7 @@ export function getAvailableVariablesForNode(flow, targetNodeId = null, activePh
   if (!flow) return vars;
 
   // 1. Globale Variablen & Settings
-  const baseUrl = flow.settings?.base_url || flow.config?.baseUrl || flow.variables?.base_url;
+  const baseUrl = getFlowBaseUrl(flow);
   if (baseUrl) {
     vars.push({
       name: 'base_url',
@@ -263,31 +644,29 @@ export function getAvailableVariablesForNode(flow, targetNodeId = null, activePh
     });
   }
 
-  if (Array.isArray(flow.variables)) {
-    flow.variables.forEach(v => {
-      if (v.name && v.name !== 'base_url') {
-        vars.push({
-          name: v.name,
-          source: 'Global',
-          category: 'global',
-          value: v.default || v.value || ''
-        });
-      }
-    });
-  } else if (flow.variables && typeof flow.variables === 'object') {
-    Object.entries(flow.variables).forEach(([k, v]) => {
-      if (k !== 'base_url') {
-        vars.push({
-          name: k,
-          source: 'Global',
-          category: 'global',
-          value: typeof v === 'string' ? v : JSON.stringify(v)
-        });
-      }
+  getFlowVariables(flow).forEach(v => {
+    if (v.name && v.name !== 'base_url') {
+      vars.push({
+        name: v.name,
+        source: 'Global',
+        category: 'global',
+        value: v.value || ''
+      });
+    }
+  });
+
+  // 1b. Gemappte Testdaten-Variablen (flow.variable_mappings)
+  const mappedCtx = resolveFlowVariableMappings(flow);
+  for (const [variable, value] of Object.entries(mappedCtx)) {
+    vars.push({
+      name: variable,
+      source: `Testdaten-Mapping`,
+      category: 'global',
+      value: value || ''
     });
   }
 
-  // 2. Testdaten (Datapools / CSV)
+  // 2. Testdaten (Datapools / CSV) – als tabelle.spalte referenzierbar
   if (Array.isArray(flow.testdata)) {
     flow.testdata.forEach(td => {
       const srcName = td.name || td.file || 'Testdaten';

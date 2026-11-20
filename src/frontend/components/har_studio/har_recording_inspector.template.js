@@ -11,25 +11,18 @@ import { escapeHtml } from '../../utils/html.js';
 
 export function renderRecordingInspectorTemplate({
   recordingName = 'recording',
-  displayName = '',
-  tags = [],
-  notes = '',
   entries = [],
   allEntries = [],
   events = [],
-  groups = [],
   selectedEntry = null,
   activeSubTab = 'requests', // 'requests' | 'browser_events'
   showStaticAssets = false,
   staticAssetsCount = 0,
-  mainRequestsCount = 0,
   searchQuery = '',
   reqTab = 'headers', // 'headers' | 'payload' | 'cookies' | 'params'
-  resTab = 'headers', // 'headers' | 'content' | 'cookies'
+  resTab = 'preview', // 'headers' | 'content' | 'preview' | 'cookies'
   resContentMode = 'content', // 'content' | 'preview'
-  isCreateDropdownOpen = false,
-  hasManualEdits = false,
-  targetScriptName = ''
+  hasManualEdits = false
 }) {
   const safeName = escapeHtml(recordingName);
   const safeSearch = escapeHtml(searchQuery);
@@ -43,22 +36,11 @@ export function renderRecordingInspectorTemplate({
           <span class="text-xs font-semibold text-[var(--text-muted)]">Recording</span>
           <div class="h-3.5 w-px bg-[var(--border-color)]"></div>
           <div class="flex items-center space-x-2 min-w-0">
-            <span class="text-sm font-bold text-[var(--text-main)] truncate" title="${displayName ? escapeHtml(displayName) : safeName}">${displayName ? escapeHtml(displayName) : safeName}</span>
-            <button id="btn-inspector-edit-metadata" class="btn btn-icon btn-sm text-[var(--text-muted)] hover:text-[var(--text-main)]" title="Metadaten & Notizen bearbeiten">
+            <span class="text-sm font-bold text-[var(--text-main)] truncate" title="${safeName}">${safeName}</span>
+            <button id="btn-inspector-edit-recording" class="btn btn-icon btn-sm text-[var(--text-muted)] hover:text-[var(--text-main)]" aria-label="HAR bearbeiten" title="Regeln und Filter im Wizard bearbeiten">
               <i data-lucide="edit-2" class="w-3.5 h-3.5"></i>
             </button>
           </div>
-        </div>
-
-        <div class="flex items-center space-x-2 shrink-0">
-          <button id="btn-inspector-open-wizard" class="btn btn-secondary btn-sm flex items-center gap-1.5 border tone-accent-bd tone-accent-fg hover-tone-accent-bg font-semibold" title="Im 6-Stufen Recording-to-Flow Wizard öffnen (Bereinigung, Event-Replay, Dual-HAR Korrelation, Flow & Skript-Export)">
-            <i data-lucide="wand-2" class="w-3.5 h-3.5"></i>
-            <span>6-Stufen Flow-Wizard</span>
-          </button>
-          <button id="btn-create-script" class="btn btn-primary btn-sm flex items-center gap-1.5 shadow font-semibold" title="Lasttest-Skript aus HAR erstellen">
-            <i data-lucide="file-code" class="w-4 h-4"></i>
-            <span>Skript erstellen</span>
-          </button>
         </div>
       </div>
       ${hasManualEdits ? `
@@ -67,7 +49,7 @@ export function renderRecordingInspectorTemplate({
         <div class="flex items-center gap-2.5 min-w-0 mr-4">
           <i data-lucide="alert-triangle" class="w-4 h-4 tone-warning-fg shrink-0"></i>
           <span class="truncate">
-            <strong>Manuelle Code-Änderungen erkannt:</strong> Das Zielskript <code class="px-1.5 py-0.5 rounded tone-warning-bg-strong tone-warning-fg font-mono text-[11px]">${escapeHtml(targetScriptName)}</code> wurde manuell im Editor angepasst.
+            <strong>Manuelle Code-Änderungen erkannt:</strong> Das Zielskript wurde manuell im Editor angepasst.
           </span>
         </div>
         <div class="flex items-center gap-2 shrink-0">
@@ -102,12 +84,9 @@ export function renderRecordingInspectorTemplate({
       <div class="flex-1 overflow-hidden flex flex-col">
         ${activeSubTab === 'requests' ? renderRequestsView({
           entries,
-          allEntries,
-          groups,
           selectedEntry,
           showStaticAssets,
           staticAssetsCount,
-          mainRequestsCount,
           searchQuery: safeSearch,
           reqTab,
           resTab,
@@ -121,12 +100,9 @@ export function renderRecordingInspectorTemplate({
 
 function renderRequestsView({
   entries,
-  allEntries,
-  groups,
   selectedEntry,
   showStaticAssets,
   staticAssetsCount,
-  mainRequestsCount,
   searchQuery,
   reqTab,
   resTab,
@@ -161,10 +137,10 @@ function renderRequestsView({
       </div>
 
       <!-- SPLIT VIEW: LINKS REQUESTS TABELLE (50%), RECHTS DETAIL INSPEKTOR (50%) -->
-      <div class="flex-1 flex w-full overflow-hidden" style="min-height: 0;">
+      <div class="flex-1 flex w-full overflow-hidden har-recording-layout">
         
         <!-- LINKS: REQUESTS TABELLE (50% BREITE, MIN-W-0) -->
-        <div class="w-1/2 min-w-0 border-r border-[var(--border-color)] flex flex-col overflow-hidden bg-[var(--bg-app)]">
+        <div class="har-recording-requests-pane min-w-0 border-r border-[var(--border-color)] flex flex-col overflow-hidden bg-[var(--bg-app)]">
           <!-- TABELLEN HEADER -->
           <div class="h-8 px-4 border-b border-[var(--border-color)] bg-[var(--bg-subtle)] flex items-center gap-2 text-[10px] font-bold tracking-wider text-[var(--text-muted)] uppercase select-none shrink-0">
             <div class="w-14 shrink-0">METHOD</div>
@@ -180,8 +156,10 @@ function renderRequestsView({
           </div>
         </div>
 
+        <div id="har-recording-requests-splitter" class="har-recording-splitter har-recording-splitter-horizontal" role="separator" aria-label="Requests und Details skalieren" title="Ziehen, um Requests und Details zu skalieren"></div>
+
         <!-- RECHTS: MASTER-DETAIL INSPEKTOR (50% BREITE, MIN-W-0) -->
-        <div class="w-1/2 min-w-0 flex flex-col overflow-hidden bg-[var(--bg-surface)] text-[var(--text-main)]">
+        <div class="har-recording-details-pane min-w-0 flex flex-col overflow-hidden bg-[var(--bg-surface)] text-[var(--text-main)]">
           ${selectedEntry ? renderSplitInspectorDetail({
             entry: selectedEntry,
             reqTab,
@@ -286,7 +264,7 @@ function renderSplitInspectorDetail({
         </div>
       ` : ''}
       <!-- OBERER TEIL: REQUEST INSPEKTOR -->
-      <div class="flex-1 flex flex-col border-b border-[var(--border-color)] overflow-hidden">
+      <div class="har-recording-request-detail flex flex-col border-b border-[var(--border-color)] overflow-hidden">
         <!-- HEADER REQUEST -->
         <div class="px-4 py-2 border-b border-[var(--border-color)] bg-[var(--bg-subtle)] flex items-center justify-between shrink-0">
           <div class="flex items-center space-x-3">
@@ -309,8 +287,10 @@ function renderSplitInspectorDetail({
         </div>
       </div>
 
+      <div id="har-recording-detail-splitter" class="har-recording-splitter har-recording-splitter-vertical" role="separator" aria-label="Request und Response skalieren" title="Ziehen, um Request und Response zu skalieren"></div>
+
       <!-- UNTERER TEIL: RESPONSE INSPEKTOR -->
-      <div class="flex-1 flex flex-col overflow-hidden">
+      <div class="har-recording-response-detail flex flex-col overflow-hidden">
         <!-- HEADER RESPONSE -->
         <div class="px-4 py-2 border-b border-[var(--border-color)] bg-[var(--bg-subtle)] flex items-center justify-between shrink-0">
           <div class="flex items-center space-x-3">
@@ -318,6 +298,7 @@ function renderSplitInspectorDetail({
             <div class="flex items-center space-x-1">
               <button class="tab ${resTab === 'headers' ? 'is-active' : ''}" data-inspector-tab="res-headers">Headers</button>
               <button class="tab ${resTab === 'content' ? 'is-active' : ''}" data-inspector-tab="res-content">Content</button>
+              <button class="tab ${resTab === 'preview' ? 'is-active' : ''}" data-inspector-tab="res-preview">Preview</button>
               <button class="tab ${resTab === 'cookies' ? 'is-active' : ''}" data-inspector-tab="res-cookies">Cookies</button>
             </div>
           </div>
@@ -410,11 +391,11 @@ function renderReqTabContent(entry, tab) {
 }
 
 function renderResTabContent(entry, tab, mode) {
-  if (tab === 'content') {
+  if (tab === 'content' || tab === 'preview') {
     const resText = entry.response_body || entry.response_body_preview || entry.res_preview || '';
     if (!resText) return `<div class="text-[var(--text-muted)] italic">Kein Response Body verfügbar.</div>`;
 
-    if (mode === 'preview') {
+    if (tab === 'preview' || mode === 'preview') {
       const mime = (entry.mime_type || '').toLowerCase();
       if (mime.includes('html')) {
         let previewHtml = resText;

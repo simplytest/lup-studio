@@ -9,6 +9,15 @@ export const editorEventsMixin = {
   bindEvents() {
     if (!this.container) return;
 
+    if (!this._dockEventListenerBound) {
+      window.addEventListener('luprunner:right-dock-tab-request', (e) => {
+        const tab = e.detail?.tab === 'properties' ? 'properties' : 'snippets';
+        const expand = Boolean(e.detail?.expand);
+        this.setActiveRightDockTab(tab, { expand });
+      });
+      this._dockEventListenerBound = true;
+    }
+
     // 0. Smart Threshold Generator Button
     const btnGenerateThresholds = this.container.querySelector('#btn-generate-thresholds');
     if (btnGenerateThresholds) {
@@ -54,6 +63,13 @@ export const editorEventsMixin = {
     // 2. Collapse Button (im Panel Header - für k6 & JMeter Palette)
     this.container.querySelectorAll('#btn-collapse-editor-helper').forEach(btn => {
       btn.onclick = () => this.setHelperCollapsed(true);
+    });
+
+    this.container.querySelectorAll('[data-right-dock-tab]').forEach(btn => {
+      btn.onclick = () => {
+        const tab = btn.getAttribute('data-right-dock-tab') === 'properties' ? 'properties' : 'snippets';
+        this.setActiveRightDockTab(tab);
+      };
     });
 
     // 2b. Expand All / Collapse All Tree Buttons

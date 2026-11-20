@@ -1,11 +1,11 @@
-import os
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
 from contextlib import contextmanager
 
-# Standard-Verbindung zum PostgreSQL Docker-Container (Port 5434)
-DEFAULT_DB_URL = "postgresql+psycopg2://luprunner:luprunner_secret@localhost:5434/luprunner"
-DATABASE_URL = os.getenv("DATABASE_URL", DEFAULT_DB_URL)
+from src.backend.config import config
+
+# Verbindung wird zentral aus config/luprunner.json (Profil dev/prod) bzw. ENV bezogen.
+DATABASE_URL = config.database_url
 
 engine = create_engine(
     DATABASE_URL,

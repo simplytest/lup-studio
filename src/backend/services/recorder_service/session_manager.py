@@ -144,7 +144,7 @@ class RecordingSessionManager:
 
             cdp_port = get_free_port(9222)
 
-            chrome_args = [
+            browser_args = [
                 chrome_bin,
                 f"--remote-debugging-port={cdp_port}",
                 f"--user-data-dir={profile_dir}",
@@ -158,15 +158,13 @@ class RecordingSessionManager:
                 "--disable-features=PrivateNetworkAccessPermissionPrompt,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessRespectPreflightResults",
                 "about:blank"
             ]
-            if platform.system().lower() == "darwin":
-                chrome_args = ["arch", "-arm64"] + chrome_args
 
             try:
-                chrome_proc = subprocess.Popen(chrome_args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                chrome_proc = subprocess.Popen(browser_args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             except Exception as e:
                 return {
                     "success": False,
-                    "error": f"Fehler beim Starten von Chrome (CDP): {str(e)}"
+                    "error": f"Fehler beim Starten des ausgewählten Chromium-Browsers (CDP): {str(e)}"
                 }
 
             # Warten bis Chrome auf dem CDP-Port bereit ist
@@ -177,7 +175,7 @@ class RecordingSessionManager:
                     pass
                 return {
                     "success": False,
-                    "error": f"Chrome konnte auf CDP-Port {cdp_port} nicht gestartet werden."
+                    "error": f"Der ausgewählte Chromium-Browser ({browser_id}) konnte auf CDP-Port {cdp_port} nicht gestartet werden."
                 }
 
             cdp_recorder = CDPRecorder(
@@ -303,10 +301,6 @@ class RecordingSessionManager:
             "--disable-popup-blocking",
             url
         ]
-        # Auf macOS zwingend nativ arm64 starten, um Rosetta-Lags zu vermeiden
-        if platform.system().lower() == "darwin":
-            chrome_args = ["arch", "-arm64"] + chrome_args
-
         try:
             chrome_proc = subprocess.Popen(chrome_args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         except Exception as e:
@@ -317,7 +311,7 @@ class RecordingSessionManager:
             mitm_log_file.close()
             return {
                 "success": False,
-                "error": f"Fehler beim Starten von Chrome: {str(e)}"
+                "error": f"Fehler beim Starten des ausgewählten Chromium-Browsers: {str(e)}"
             }
 
         cls._active_session = {

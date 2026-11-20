@@ -78,13 +78,25 @@ class BrowserService:
             ]
 
             for d in definitions:
-                installed = Path(d["app_path"]).exists()
+                configured_app_path = Path(d["app_path"])
+                app_path = next(
+                    (
+                        candidate for candidate in (
+                            configured_app_path,
+                            Path.home() / "Applications" / configured_app_path.name,
+                        )
+                        if candidate.exists()
+                    ),
+                    None,
+                )
+                installed = app_path is not None
+                relative_binary_path = Path(d["bin_path"]).relative_to(configured_app_path)
                 is_chromium = d["id"] in {"chrome", "vivaldi", "brave", "edge", "chromium"}
                 browsers.append({
                     "id": d["id"],
                     "name": d["name"],
                     "installed": installed,
-                    "path": d["bin_path"] if installed else None,
+                    "path": str(app_path / relative_binary_path) if installed else None,
                     "icon": d["icon"],
                     "supports_devtools_auto_open": d["supports_devtools_auto_open"],
                     "is_chromium": is_chromium

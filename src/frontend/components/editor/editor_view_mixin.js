@@ -2,7 +2,7 @@
  * editor_view_mixin.js
  * Mixin für Editor (Monaco/View/Helper-Panel). Reines Code-Refactoring.
  */
-import { renderEditorTemplate, renderSnippetTooltipHtml } from './editor.template.js';
+import { renderEditorTemplate, renderSnippetTooltipHtml } from './editor.template.js?v=20261030l';
 import { SNIPPET_CATEGORIES } from './editor_snippets.js';
 import { renderJMeterToolbarTemplate } from './jmeter_tree_view.template.js';
 
@@ -63,6 +63,7 @@ export const editorViewMixin = {
     return {
       isHelperCollapsed: this.isHelperCollapsed,
       helperWidth: this.helperWidth,
+      activeRightDockTab: this.activeRightDockTab,
       searchQuery: this.helperSearchQuery,
       categories,
       categorySnippetsMap,
@@ -108,6 +109,9 @@ export const editorViewMixin = {
     }
 
     this.updateViewModes();
+
+    // Andere Komponenten (z. B. Explorer) über den initialen Dock-Tab informieren
+    this.emitRightDockTabChanged();
   },
 
   saveCollapsedCategories() {
@@ -179,6 +183,46 @@ export const editorViewMixin = {
     this.layout();
   },
 
+  /**
+   * Wechselt den aktiven Tab des rechten Docks (Snippets | Eigenschaften).
+   * Der Editor ist die einzige Quelle für diesen Zustand und meldet Änderungen
+   * über 'luprunner:right-dock-tab-changed' an den Explorer zurück.
+   */
+  setActiveRightDockTab(tab, { expand = false } = {}) {
+    const nextTab = tab === 'properties' ? 'properties' : 'snippets';
+    this.activeRightDockTab = nextTab;
+    localStorage.setItem('luprunner_right_dock_tab', nextTab);
+
+    if (expand) {
+      this.isHelperCollapsed = false;
+      localStorage.setItem('luprunner_editor_helper_collapsed', 'false');
+      if (this.jmeterTreeView) {
+        this.jmeterTreeView.setHelperCollapsed(false);
+      }
+    }
+
+    if (!this.container) return;
+
+    const helperSplitter = this.container.querySelector('#editor-helper-splitter');
+    if (helperSplitter) {
+      helperSplitter.classList.toggle('hidden', this.isHelperCollapsed);
+    }
+
+    this.updateHelperPanel();
+    this.layout();
+    this.emitRightDockTabChanged();
+  },
+
+  /** Meldet den aktuellen Dock-Tab an andere Komponenten (z. B. Explorer). */
+  emitRightDockTabChanged() {
+    window.dispatchEvent(new CustomEvent('luprunner:right-dock-tab-changed', {
+      detail: {
+        tab: this.activeRightDockTab,
+        collapsed: this.isHelperCollapsed
+      }
+    }));
+  },
+
   updateHelperPanel() {
     if (!this.container) return;
     const panel = this.container.querySelector('#editor-helper-panel');
@@ -202,6 +246,10 @@ export const editorViewMixin = {
       panel.innerHTML = newPanel.innerHTML;
       if (window.lucide) window.lucide.createIcons();
       this.bindEvents();
+
+      if (window.app?.explorer?.renderInspector) {
+        window.app.explorer.renderInspector();
+      }
 
       if (!this.isHelperCollapsed) {
         const newScrollEl = panel.querySelector('[data-scroll-key="editor-snippets-scroll"]');

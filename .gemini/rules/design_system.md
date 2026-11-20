@@ -47,3 +47,21 @@ Verwendung der globalen VS-Code Theme-Variablen:
 * `--vscode-sidebar` – Seitenleiste / Explorer.
 * `--vscode-panel-bg` – Konsolen-/Output-Bereich.
 * `--vscode-border` – Einheitliche Rahmentrennlinien.
+
+## 3. Layout & Interaktion (Soll/Zielbild – noch nicht vollständig umgesetzt)
+* **Icons & Labels:** Header-/Aktions-Buttons nur als Icon (kein Text). Jeder Icon-Button hat `aria-label` + `title`. Hilfe `(?)` sitzt direkt am Label/Titel, **nicht** in der Aktions-Button-Reihe.
+* **Grundlayout:** Feste Zonen, jede ein-/ausklappbar und per Splitter größenveränderbar – Activity Bar (links, nur Icons) · Explorer (links, **volle Höhe**) · Arbeitsfläche (Mitte) · unteres Panel (unten: Logs/Runs/Konsolen) · Inspector (rechts).
+* **Inspector-Tabs:** Zusatzbereiche rechts werden über **Tabs** organisiert (z. B. „Snippets | Eigenschaften") – keine überlagerten/mehrspaltigen Bereiche.
+* **Automatisches Einklappen:** Bei komplexen Ansichten (HAR Studio, Testdaten, Wizards, Flow Studio) klappt das untere Panel automatisch ein (maximaler vertikaler Arbeitsplatz).
+* **Namen & Anzeige:** Keine technischen IDs (GUIDs) in der Anzeige. Physischer Dateiname (stabile ID) und logischer Anzeigename strikt trennen; geerbte Werte als **„geerbt"** kennzeichnen.
+* **Interaktion:** Inline-Feedback statt Browser-Popups; Multi-Selektion (Shift/Ctrl) + Drag-and-Drop im Explorer.
+* **Wizards:** Jeder Schritt überspringbar; Regeln gruppiert wählen/anwenden; Autokorrelation direkt im Schritt „Regeln & Filter anwenden".
+
+## 4. Workspace-Overlay: Anzeige (gesetzt)
+Verbindlich für die Darstellung des Workspace als Overlay aus lokalen Dateien und Remote-DB-Entitäten (Detail → `architecture/RULES_AND_SPECIFICATIONS.md` §11).
+* **Ein Baum:** Lokale Dateien (Git) und Remote-DB-Entitäten erscheinen in **einem** Explorer-Baum – keine getrennten Zonen.
+* **Remote-Knoten read-only:** Remote-Entitäten sind **nicht editierbar** (keine Save-/Rename-/Delete-Aktionen) und tragen ein Badge **„remote"** bzw. **„geerbt"** (`.badge.badge-slate`).
+* **Admin-Schutz:** Zentrale Entitäten (z. B. SLA) werden nur dem berechtigten **Admin** mit Aktionen angeboten; für andere nur Anzeige/Referenz.
+* **Sync-Zustand:** Offline/ungesynct wird als Zustand (`is-warning`/`is-error`) an Knoten und im Header gezeigt – mit Inline-Hinweis, **kein** Browser-Popup.
+* **Namen & Anzeige:** Keine technischen IDs (GUIDs) in der Anzeige; physischer Dateiname (stabile ID) ≠ logischer Anzeigename.
+* **Styling:** Ausschließlich zentrale Klassen aus `main.css` – keine Inline-Styles, keine Ad-hoc-Tailwind-Utilities in Templates.

@@ -602,7 +602,7 @@ Der laufende Umbau richtet das Projekt auf:
 
 Die laufende Architekturvorbereitung ist in folgenden Dateien dokumentiert:
 
-- [`WORKSPACE_TESTSTAND_REFACTOR_PLAN.md`](file:///Users/alexeyziganow/lup-runner_trae/WORKSPACE_TESTSTAND_REFACTOR_PLAN.md)
+- [`architecture/WORKSPACE_TESTSTAND_REFACTOR_PLAN.md`](file:///Users/alexeyziganow/lup-runner_trae/architecture/WORKSPACE_TESTSTAND_REFACTOR_PLAN.md)
 - [`.agents/PROJECT_STATE.md`](file:///Users/alexeyziganow/lup-runner_trae/.agents/PROJECT_STATE.md)
 
 ## Hinweise fuer das zentrale Repo

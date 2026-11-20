@@ -7,6 +7,10 @@
 
 import { queryOllama } from '../correlate/ollama_client.js';
 
+// Lokaler Agent (Standard-Port 9115) – führt Einzelschritte direkt auf dem
+// Rechner aus, ohne Umweg über das Backend. Muster wie ollama_client.js.
+const DEFAULT_AGENT_URL = 'http://localhost:9115';
+
 /**
  * Ersetzt {{ vars.<name> }} oder {{ <name> }} in einem String anhand des aktuellen Variablenkontexts.
  */
@@ -43,7 +47,6 @@ export async function executeFlowUpToNode(flow, targetNodeId = null, phase = 'ac
 
   const nodesToRun = nodes.slice(0, targetIndex + 1);
   const vars = { ...initialVars, ...(flow.variables || {}) };
-  const token = localStorage.getItem('luprunner_token') || localStorage.getItem('token') || '';
   const baseUrl = flow.settings?.base_url || flow.config?.baseUrl || flow.variables?.base_url || '';
   if (!vars.base_url && baseUrl) {
     vars.base_url = baseUrl;
@@ -89,14 +92,30 @@ export async function executeFlowUpToNode(flow, targetNodeId = null, phase = 'ac
         }
       }
 
-      // Body interpolieren
+      // Body interpolieren.
+      // Kanonisches Feld ist c.body.content (siehe Flow-Editor, Plugin-Defaults & k6-/JMeter-Compiler).
+      // Legacy-Felder (json/raw) werden weiterhin als Fallback unterstützt.
+      const isBodyMethod = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
+      const hasBodyType = isBodyMethod && c.body && c.body.type && c.body.type !== 'none';
       let bodyText = null;
-      if (['POST', 'PUT', 'PATCH'].includes(method) && c.body) {
-        if (c.body.type === 'raw' && c.body.raw) {
-          bodyText = interpolateVariables(c.body.raw, vars);
-        } else if (c.body.type === 'json' && c.body.json) {
-          bodyText = interpolateVariables(typeof c.body.json === 'string' ? c.body.json : JSON.stringify(c.body.json), vars);
+      if (hasBodyType) {
+        const rawBody = c.body.content != null && c.body.content !== ''
+          ? c.body.content
+          : (c.body.type === 'json' ? c.body.json : c.body.raw);
+        if (rawBody != null && rawBody !== '') {
+          bodyText = interpolateVariables(
+            typeof rawBody === 'string' ? rawBody : JSON.stringify(rawBody),
+            vars
+          );
         }
+      }
+
+      // Content-Type automatisch aus dem Body-Typ ableiten (Postman-Verhalten),
+      // sofern der Nutzer keinen eigenen Content-Type-Header gesetzt hat.
+      if (hasBodyType && !Object.keys(headers).some(hk => hk.toLowerCase() === 'content-type')) {
+        if (c.body.type === 'json') headers['Content-Type'] = 'application/json';
+        else if (c.body.type === 'form') headers['Content-Type'] = 'application/x-www-form-urlencoded';
+        else headers['Content-Type'] = 'text/plain';
       }
 
       const requestPayload = {
@@ -106,16 +125,13 @@ export async function executeFlowUpToNode(flow, targetNodeId = null, phase = 'ac
         body: bodyText
       };
 
-      // Ausführung über den Backend-Proxy-Endpoint
+      // Ausführung über den lokalen Agenten (kein Backend-Umweg)
       let responseData = null;
       try {
-        const res = await fetch('/api/v1/execution/execute-step', {
+        const res = await fetch(`${DEFAULT_AGENT_URL}/api/v1/agent/http-request`, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-          },
-          body: JSON.stringify(requestPayload)
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...requestPayload, timeout_ms: 15000 })
         });
 
         if (res.ok) {

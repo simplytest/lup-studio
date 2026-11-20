@@ -55,6 +55,9 @@ export const outputPanelEventsMixin = {
         this.activeTab = tab;
         if (tab === 'git') {
           this.loadGitLog();
+        } else if (tab === 'runs') {
+          this.loadRunsFilterOptions();
+          this.loadRuns();
         }
         this.render();
       });
@@ -490,6 +493,19 @@ export const outputPanelEventsMixin = {
         }
       });
 
+      // Persistierte Datei-Log-Quelle (Frontend/Agent/Backend/Executor)
+      this.container.querySelector('#log-source-select')?.addEventListener('change', (e) => {
+        this.setLogFileSource(e.target.value);
+      });
+
+      this.container.querySelector('#btn-refresh-file-logs')?.addEventListener('click', () => {
+        this.loadLogFileContent();
+      });
+
+      this.container.querySelector('#executor-run-select')?.addEventListener('change', (e) => {
+        this.setSelectedExecutorRun(e.target.value);
+      });
+
       this.container.querySelectorAll('.btn-log-filter').forEach(btn => {
         btn.addEventListener('click', () => {
           this.logsFilterLevel = btn.getAttribute('data-level') || 'all';
@@ -599,6 +615,52 @@ export const outputPanelEventsMixin = {
             if (window.luprunnerNotify) {
               window.luprunnerNotify(`Commit-Hash ${hash.substring(0, 7)} kopiert`, 'info', 1500);
             }
+          }
+        });
+      });
+    }
+
+    // 13. Läufe & Reports Tab Events
+    if (this.activeTab === 'runs') {
+      const projSel = this.container.querySelector('#runs-filter-project');
+      if (projSel) projSel.addEventListener('change', () => this.setRunsFilter('projectId', projSel.value));
+
+      const scriptSel = this.container.querySelector('#runs-filter-script');
+      if (scriptSel) scriptSel.addEventListener('change', () => this.setRunsFilter('scriptId', scriptSel.value));
+
+      const statusSel = this.container.querySelector('#runs-filter-status');
+      if (statusSel) statusSel.addEventListener('change', () => this.setRunsFilter('status', statusSel.value));
+
+      const dateFrom = this.container.querySelector('#runs-filter-date-from');
+      if (dateFrom) dateFrom.addEventListener('change', () => this.setRunsFilter('dateFrom', dateFrom.value));
+
+      const dateTo = this.container.querySelector('#runs-filter-date-to');
+      if (dateTo) dateTo.addEventListener('change', () => this.setRunsFilter('dateTo', dateTo.value));
+
+      const searchInput = this.container.querySelector('#runs-search-input');
+      if (searchInput) {
+        searchInput.addEventListener('input', () => this.setRunsSearch(searchInput.value));
+      }
+
+      this.container.querySelector('#btn-clear-runs-search')?.addEventListener('click', () => {
+        this.setRunsSearch('');
+      });
+
+      this.container.querySelector('#btn-refresh-runs')?.addEventListener('click', () => {
+        this.loadRuns();
+      });
+
+      this.container.querySelector('#btn-reset-runs-filters')?.addEventListener('click', () => {
+        this.resetRunsFilters();
+      });
+
+      // Run-Zeile auswählen
+      this.container.querySelectorAll('[data-run-id]').forEach(row => {
+        row.addEventListener('click', () => {
+          const runId = row.getAttribute('data-run-id');
+          if (this.runsState) {
+            this.runsState.selectedRunId = this.runsState.selectedRunId === runId ? null : runId;
+            this.render();
           }
         });
       });

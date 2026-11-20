@@ -1,14 +1,48 @@
 /** View-Routing- und Navigations-Mixin der App-Klasse. */
 import { themeService } from './services/theme_service.js';
 import { navigationHistoryService } from './services/navigation_history_service.js';
+import { ensureLocalAgent } from './services/agent_client.js';
+
+// Ansichten, die den gesamten Arbeitsbereich beanspruchen und das untere Panel überflüssig machen.
+const FULL_HEIGHT_VIEW_IDS = new Set(['backlog', 'goals', 'agents', 'datapools', 'controller', 'calendar', 'flow', 'settings', 'stands', 'git']);
+
+// Befehls-IDs der nativen Menübar -> Ansichts-IDs.
+const MENU_VIEW_ACTIONS = {
+  'view-explorer': 'explorer',
+  'view-search': 'search',
+  'view-backlog': 'backlog',
+  'view-goals': 'goals',
+  'view-agents': 'agents',
+  'view-datapools': 'datapools',
+  'view-controller': 'controller',
+  'view-calendar': 'calendar',
+  'view-flow': 'flow',
+  'view-stands': 'stands',
+  'view-git': 'git',
+};
 
 export const appViewRoutingMixin = {
+  collapseOutputPanel() {
+    const panel = this.outputPanel;
+    if (!panel || panel.isCollapsed || panel.is1VuRunning) return;
+    panel.collapse();
+  },
+
   handleViewChange(viewId, toggle, skipPush = false) {
     document.body.setAttribute('data-active-view', viewId);
 
     if (toggle) {
       this.sidebarContainer.classList.toggle('hidden');
       return;
+    }
+
+    // Beim Verlassen des Papierkorbs wieder den regulären Dateibaum zeigen
+    if (viewId !== 'trash' && this.explorer?.showingTrash) {
+      this.explorer.closeTrash();
+    }
+
+    if (FULL_HEIGHT_VIEW_IDS.has(viewId)) {
+      this.collapseOutputPanel();
     }
 
     if (!skipPush) {
@@ -31,7 +65,12 @@ export const appViewRoutingMixin = {
     }
 
     if (viewId === 'backlog') {
-      this.openBacklogView();
+      this.openBacklogView('backlog');
+      return;
+    }
+
+    if (viewId === 'goals') {
+      this.openGoalsView();
       return;
     }
 
@@ -55,8 +94,20 @@ export const appViewRoutingMixin = {
       return;
     }
 
+    if (viewId === 'stands') {
+      this.openStandsView();
+      return;
+    }
+
     if (viewId === 'git') {
-      this.openGitView();
+      this.standsExpertMode = true;
+      this.openStandsView();
+      return;
+    }
+
+    if (viewId === 'trash') {
+      this.openExplorerView();
+      this.explorer?.openTrash?.();
       return;
     }
 
@@ -139,6 +190,7 @@ export const appViewRoutingMixin = {
     if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
     if (this.searchSidebarContainer) this.searchSidebarContainer.classList.add('hidden');
     if (this.gitSidebarContainer) this.gitSidebarContainer.classList.add('hidden');
+    if (this.standSidebarContainer) this.standSidebarContainer.classList.add('hidden');
     if (this.settingsSidebarContainer) this.settingsSidebarContainer.classList.add('hidden');
     if (this.calendarSidebarContainer) this.calendarSidebarContainer.classList.add('hidden');
 
@@ -181,7 +233,51 @@ export const appViewRoutingMixin = {
     switch (commandId) {
       case 'new-script':
         this.handleViewChange('explorer');
-        if (this.explorer) this.explorer.openNewScriptModal?.();
+        this._openNewItem('script');
+        break;
+      case 'new-flow':
+        this.handleViewChange('explorer');
+        this._openNewItem('flow');
+        break;
+      case 'new-request-collection':
+        this.handleViewChange('explorer');
+        this._openNewItem('requests');
+        break;
+      case 'new-folder':
+        this.handleViewChange('explorer');
+        this._openNewItem('folder');
+        break;
+      case 'new-workspace':
+        this.handleViewChange('explorer');
+        this._openNewWorkspace();
+        break;
+      case 'rename-workspace':
+        this.handleViewChange('explorer');
+        this.explorer?.renameActiveProject?.();
+        break;
+      case 'clone-workspace':
+        this.handleViewChange('stands');
+        this._openCloneWorkspaceModal();
+        break;
+      case 'sync-workspace':
+        this.handleViewChange('explorer');
+        this.explorer?.syncActiveProject?.();
+        break;
+      case 'release-workspace':
+        this.handleViewChange('explorer');
+        this.explorer?.releaseActiveProject?.();
+        break;
+      case 'delete-workspace':
+        this.handleViewChange('explorer');
+        this.explorer?.deleteActiveProject?.();
+        break;
+      case 'import-script':
+        this.handleViewChange('explorer');
+        this._triggerImport('script');
+        break;
+      case 'import-har':
+        this.handleViewChange('explorer');
+        this._triggerImport('har');
         break;
       case 'open-recorder':
         this.openRecorderTab();
@@ -215,7 +311,163 @@ export const appViewRoutingMixin = {
     }
   },
 
-  openBacklogView() {
+  /** Öffnet den NewItem-Modal für Skripte/Flows/Requests/Ordner. */
+  _openNewItem(type) {
+    if (!this.explorer?.newItemModal || !this.explorer.activeProject) return;
+    const proj = this.explorer.activeProject;
+    const folderId = this.explorer.activeFolderId;
+    if (type === 'script') {
+      this.explorer.newItemModal.open('script', proj.id, folderId, proj.engine_type);
+    } else if (type === 'folder') {
+      this.explorer.newItemModal.open('folder', proj.id, folderId);
+    } else {
+      // flow / requests gehören in den Root (kein Ordner)
+      this.explorer.newItemModal.open(type, proj.id, null);
+    }
+  },
+
+  /** Öffnet den Projekt-Modal zum Anlegen eines neuen Workspace. */
+  _openNewWorkspace() {
+    if (!this.explorer?.projectModal) return;
+    const defaultWs = this.explorer.currentUser?.local_workspace_path || '~/.luprunner/workspaces';
+    this.explorer.projectModal.open(defaultWs);
+  },
+
+  /** Öffnet den Clone-Modal der Stände-Ansicht. */
+  _openCloneWorkspaceModal() {
+    if (!this.standSidebar) return;
+    const stands = this.standSidebar.overview?.test_stands || [];
+    this.standSidebar.openModal('clone', {
+      stands,
+      activeStandId: this.standSidebar.overview?.active_test_stand_id,
+      mode: 'current'
+    });
+  },
+
+  /** Löst den versteckten Datei-Import im Explorer aus. */
+  _triggerImport(type) {
+    if (!this.explorer?.container) return;
+    const id = type === 'har' ? '#input-import-har-file' : '#input-import-script-file';
+    const input = this.explorer.container.querySelector(id);
+    if (input) {
+      input.value = '';
+      input.click();
+    }
+  },
+
+  /**
+   * Dispatcher für die native Menübar (IPC-Event `menu:action`).
+   * Routet die Befehls-IDs auf dieselben Handler wie die Command Palette.
+   */
+  handleMenuAction(actionId) {
+    if (!actionId) return;
+
+    const viewId = MENU_VIEW_ACTIONS[actionId];
+    if (viewId) {
+      this.handleViewChange(viewId);
+      return;
+    }
+
+    switch (actionId) {
+      case 'new-script':
+      case 'new-flow':
+      case 'new-request-collection':
+      case 'new-folder':
+      case 'new-workspace':
+      case 'rename-workspace':
+      case 'clone-workspace':
+      case 'sync-workspace':
+      case 'release-workspace':
+      case 'delete-workspace':
+      case 'import-script':
+      case 'import-har':
+      case 'new-task':
+      case 'open-recorder':
+      case 'open-recording-wizard':
+      case 'open-har-studio':
+      case 'refresh-cluster':
+      case 'toggle-theme':
+      case 'open-output':
+      case 'open-help':
+        this.handlePaletteCommand(actionId);
+        break;
+      case 'settings':
+        this.handleViewChange('settings');
+        break;
+      case 'open-command-palette':
+        if (this.commandPalette?.isOpen) this.commandPalette.close();
+        else this.commandPalette?.open();
+        break;
+      case 'open-commands':
+        this.commandPalette?.open(':c ');
+        break;
+      case 'open-trash':
+        this.activityBar?.setActive?.('trash');
+        this.handleViewChange('trash');
+        break;
+      case 'save':
+        this.handleSave();
+        break;
+      case 'save-as':
+        this.handleSaveAs();
+        break;
+      case 'close':
+        this.closeActiveEditorTab();
+        break;
+      case 'run-active-script':
+        this.handleDebugAction('run', this.tabBar?.getActiveTab?.());
+        break;
+      case 'stop-run':
+        this.handleDebugAction('stop', this.tabBar?.getActiveTab?.());
+        break;
+      case 'agent-start':
+        this.startLocalAgent();
+        break;
+      case 'agent-stop':
+        this.stopLocalAgent();
+        break;
+    }
+  },
+
+  closeActiveEditorTab() {
+    const tab = this.tabBar?.getActiveTab?.();
+    if (tab && this.tabBar?.closeTab) this.tabBar.closeTab(tab.id);
+  },
+
+  async startLocalAgent() {
+    const res = await ensureLocalAgent();
+    if (res.ok) {
+      window.luprunnerNotify?.(
+        res.started ? 'Lokaler Agent gestartet.' : 'Lokaler Agent läuft bereits.',
+        'success', 2000
+      );
+    } else if (res.needsManualStart) {
+      window.luprunnerNotify?.(
+        'Agent im Browser nicht automatisch startbar – bitte `python -m src.agent.main` starten.',
+        'warning', 4000
+      );
+    } else {
+      window.luprunnerNotify?.(res.error || 'Agent konnte nicht gestartet werden.', 'error', 4000);
+    }
+  },
+
+  async stopLocalAgent() {
+    const bridge = typeof window !== 'undefined' ? window.luprunnerAgent : null;
+    if (bridge?.stop) {
+      await bridge.stop();
+      window.luprunnerNotify?.('Lokaler Agent gestoppt.', 'info', 2000);
+    } else {
+      window.luprunnerNotify?.('Agent-Steuerung nur in der Desktop-App verfügbar.', 'warning', 3000);
+    }
+  },
+
+  openGoalsView() {
+    this.openBacklogView('goals');
+  },
+
+  openBacklogView(scope = 'backlog') {
+    const isGoals = scope === 'goals';
+    this.backlogScope = scope;
     this.sidebarContainer.classList.remove('hidden');
     if (this.explorerSidebarContainer) this.explorerSidebarContainer.classList.add('hidden');
     if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.add('hidden');
@@ -223,11 +475,13 @@ export const appViewRoutingMixin = {
     if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
     if (this.searchSidebarContainer) this.searchSidebarContainer.classList.add('hidden');
     if (this.gitSidebarContainer) this.gitSidebarContainer.classList.add('hidden');
+    if (this.standSidebarContainer) this.standSidebarContainer.classList.add('hidden');
     if (this.settingsSidebarContainer) this.settingsSidebarContainer.classList.add('hidden');
     if (this.calendarSidebarContainer) this.calendarSidebarContainer.classList.add('hidden');
     if (this.backlogSidebarContainer) {
       this.backlogSidebarContainer.classList.remove('hidden');
       if (this.backlogSidebar) {
+        this.backlogSidebar.setScope(scope);
         this.backlogSidebar.setProject(this.activeProject);
         this.backlogSidebar.render();
       }
@@ -250,12 +504,13 @@ export const appViewRoutingMixin = {
       this.backlogContainer.classList.remove('hidden');
       if (this.backlogView) {
         this.backlogView.container = this.backlogContainer;
+        this.backlogView.setScope(scope);
         this.backlogView.setProject(this.activeProject);
         this.backlogView.render(this.backlogContainer);
       }
     }
     if (this.statusBar) {
-      this.statusBar.setActiveFile('Backlog & SLA');
+      this.statusBar.setActiveFile(isGoals ? 'SLAs & Testziele' : 'Backlog');
     }
   },
 
@@ -267,6 +522,7 @@ export const appViewRoutingMixin = {
     if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
     if (this.searchSidebarContainer) this.searchSidebarContainer.classList.add('hidden');
     if (this.gitSidebarContainer) this.gitSidebarContainer.classList.add('hidden');
+    if (this.standSidebarContainer) this.standSidebarContainer.classList.add('hidden');
     if (this.settingsSidebarContainer) this.settingsSidebarContainer.classList.add('hidden');
     if (this.calendarSidebarContainer) this.calendarSidebarContainer.classList.add('hidden');
     if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.remove('hidden');
@@ -305,6 +561,7 @@ export const appViewRoutingMixin = {
     if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
     if (this.searchSidebarContainer) this.searchSidebarContainer.classList.add('hidden');
     if (this.gitSidebarContainer) this.gitSidebarContainer.classList.add('hidden');
+    if (this.standSidebarContainer) this.standSidebarContainer.classList.add('hidden');
     if (this.settingsSidebarContainer) this.settingsSidebarContainer.classList.add('hidden');
     if (this.calendarSidebarContainer) this.calendarSidebarContainer.classList.add('hidden');
     if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.remove('hidden');
@@ -341,6 +598,7 @@ export const appViewRoutingMixin = {
     if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
     if (this.searchSidebarContainer) this.searchSidebarContainer.classList.add('hidden');
     if (this.gitSidebarContainer) this.gitSidebarContainer.classList.add('hidden');
+    if (this.standSidebarContainer) this.standSidebarContainer.classList.add('hidden');
     if (this.settingsSidebarContainer) this.settingsSidebarContainer.classList.add('hidden');
     if (this.calendarSidebarContainer) this.calendarSidebarContainer.classList.add('hidden');
     if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.remove('hidden');
@@ -380,6 +638,7 @@ export const appViewRoutingMixin = {
     if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
     if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
     if (this.gitSidebarContainer) this.gitSidebarContainer.classList.add('hidden');
+    if (this.standSidebarContainer) this.standSidebarContainer.classList.add('hidden');
     if (this.settingsSidebarContainer) this.settingsSidebarContainer.classList.add('hidden');
     if (this.calendarSidebarContainer) this.calendarSidebarContainer.classList.add('hidden');
     if (this.searchSidebarContainer) this.searchSidebarContainer.classList.remove('hidden');
@@ -429,7 +688,7 @@ export const appViewRoutingMixin = {
     }
   },
 
-  openGitView() {
+  openStandsView() {
     this.sidebarContainer.classList.remove('hidden');
     if (this.explorerSidebarContainer) this.explorerSidebarContainer.classList.add('hidden');
     if (this.searchSidebarContainer) this.searchSidebarContainer.classList.add('hidden');
@@ -439,7 +698,10 @@ export const appViewRoutingMixin = {
     if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
     if (this.settingsSidebarContainer) this.settingsSidebarContainer.classList.add('hidden');
     if (this.calendarSidebarContainer) this.calendarSidebarContainer.classList.add('hidden');
-    if (this.gitSidebarContainer) this.gitSidebarContainer.classList.remove('hidden');
+
+    const showExpert = Boolean(this.standsExpertMode);
+    if (this.standSidebarContainer) this.standSidebarContainer.classList.toggle('hidden', showExpert);
+    if (this.gitSidebarContainer) this.gitSidebarContainer.classList.toggle('hidden', !showExpert);
 
     if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
     if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
@@ -474,14 +736,25 @@ export const appViewRoutingMixin = {
       }
     }
 
-    if (this.gitSidebar) {
-      const project = this.activeProject || this.explorer?.activeProject || (this.explorer?.projects && this.explorer.projects[0]) || null;
-      this.gitSidebar.setProject(project);
-      this.gitSidebar.mount(this.gitSidebarContainer);
-    }
+    const project = this.activeProject || this.explorer?.activeProject || (this.explorer?.projects && this.explorer.projects[0]) || null;
 
-    if (this.statusBar) {
-      this.statusBar.setActiveFile(`Git Quellkontrolle (${this.gitSidebar?.branch || 'main'})`);
+    if (showExpert) {
+      if (this.gitSidebar) {
+        this.gitSidebar.setProject(project);
+        this.gitSidebar.mount(this.gitSidebarContainer);
+      }
+      if (this.statusBar) {
+        this.statusBar.setActiveFile(`Stände – Expertenansicht (${this.gitSidebar?.branch || 'main'})`);
+      }
+    } else {
+      if (this.standSidebar) {
+        this.standSidebar.expertMode = false;
+        this.standSidebar.mount(this.standSidebarContainer);
+        this.standSidebar.setProject(project);
+      }
+      if (this.statusBar) {
+        this.statusBar.setActiveFile(`Stände & Team-Stand (${this.standSidebar?.overview?.workspace_name || 'Arbeitskopie'})`);
+      }
     }
   },
 
@@ -494,6 +767,7 @@ export const appViewRoutingMixin = {
     if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
     if (this.controllerSidebarContainer) this.controllerSidebarContainer.classList.add('hidden');
     if (this.gitSidebarContainer) this.gitSidebarContainer.classList.add('hidden');
+    if (this.standSidebarContainer) this.standSidebarContainer.classList.add('hidden');
     if (this.calendarSidebarContainer) this.calendarSidebarContainer.classList.add('hidden');
     if (this.settingsSidebarContainer) this.settingsSidebarContainer.classList.remove('hidden');
 
@@ -532,6 +806,7 @@ export const appViewRoutingMixin = {
     if (this.explorerSidebarContainer) this.explorerSidebarContainer.classList.add('hidden');
     if (this.searchSidebarContainer) this.searchSidebarContainer.classList.add('hidden');
     if (this.gitSidebarContainer) this.gitSidebarContainer.classList.add('hidden');
+    if (this.standSidebarContainer) this.standSidebarContainer.classList.add('hidden');
     if (this.backlogSidebarContainer) this.backlogSidebarContainer.classList.add('hidden');
     if (this.clusterSidebarContainer) this.clusterSidebarContainer.classList.add('hidden');
     if (this.datapoolsSidebarContainer) this.datapoolsSidebarContainer.classList.add('hidden');
@@ -624,7 +899,7 @@ export const appViewRoutingMixin = {
     }
 
     if (harData) {
-      const { harToFlowIR } = await import('../shared/flow/transpile/har_to_flow.js');
+      const { harToFlowIR } = await import('@shared/flow/transpile/har_to_flow.js');
       const flow = harToFlowIR(harData, {
         name: (harScript.name || 'Imported_Flow').replace(/\.har$/i, ''),
         baseUrl: ''

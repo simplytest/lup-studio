@@ -11,6 +11,7 @@ import csv
 import xml.etree.ElementTree as ET
 from src.backend.services.k6_service import K6Service
 from src.backend.services.jmeter_service import JMeterService
+from src.backend.config import config
 
 
 class ExecutionService:
@@ -1001,7 +1002,7 @@ export const options = {{
             str(testrun_dir)
         ]
         cp_arg = ":".join(cp_dirs)
-        redis_url = os.environ.get("LUP_REDIS_URL", "redis://localhost:6380")
+        redis_url = os.environ.get("LUP_REDIS_URL", config.redis_url)
         redis_host = os.environ.get("LUP_REDIS_HOST", "localhost")
         redis_port = os.environ.get("LUP_REDIS_PORT", "6380")
 

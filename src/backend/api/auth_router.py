@@ -1,4 +1,3 @@
-import os
 import uuid
 from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, status
@@ -16,12 +15,13 @@ from src.backend.models.auth_dto import (
     UserResponse,
     TokenResponse
 )
+from src.backend.config import config
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Authentication"])
 security = HTTPBearer(auto_error=False)
 
 # Konfigurierbares Inaktivitäts-Timeout (Standard: 10 Stunden)
-SESSION_INACTIVITY_HOURS = float(os.getenv("SESSION_INACTIVITY_HOURS", "10.0"))
+SESSION_INACTIVITY_HOURS = config.session_inactivity_hours
 
 def extract_machine_info(request: Request) -> str:
     client_ip = request.client.host if request.client else "127.0.0.1"

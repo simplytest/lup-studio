@@ -4,12 +4,13 @@
  * Strikte Clean-Code-Trennung: Reiner Controller ohne Inline-HTML.
  */
 
-import { renderBacklogSidebarTemplate } from './backlog_sidebar.template.js';
+import { renderBacklogSidebarTemplate } from './backlog_sidebar.template.js?v=20261030i';
 
 export class BacklogSidebar {
   constructor(options = {}) {
     this.container = null;
     this.project = options.project || null;
+    this.scope = 'backlog'; // 'backlog' = projektbezogen | 'goals' = globale SLAs & Testziele
     this.onSelectSla = options.onSelectSla || null;
     this.onSelectCriteria = options.onSelectCriteria || null;
     this.onSelectTask = options.onSelectTask || null;
@@ -19,41 +20,26 @@ export class BacklogSidebar {
     this.onCreateTask = options.onCreateTask || null;
 
     this.slaClasses = [];
-    this.criteriaList = this.getDefaultCriteria();
+    this.criteriaList = [];
     this.tasks = this.getDefaultTasks();
 
     this.selectedSlaId = null;
     this.selectedCriteriaId = null;
     this.selectedTaskId = null;
-    this.activeEntity = null;
 
     this.collapsedSections = {
       slas: localStorage.getItem('luprunner_sla_sec_slas_collapsed') === 'true',
       criteria: localStorage.getItem('luprunner_sla_sec_criteria_collapsed') === 'true',
-      tasks: localStorage.getItem('luprunner_sla_sec_tasks_collapsed') === 'true',
-      props: localStorage.getItem('luprunner_sla_sec_props_collapsed') === 'true'
+      tasks: localStorage.getItem('luprunner_sla_sec_tasks_collapsed') === 'true'
     };
 
     this.sectionHeights = {
-      slas: parseInt(localStorage.getItem('luprunner_sla_sec_slas_height') || '160', 10),
-      criteria: parseInt(localStorage.getItem('luprunner_sla_sec_criteria_height') || '160', 10),
-      tasks: parseInt(localStorage.getItem('luprunner_sla_sec_tasks_height') || '160', 10),
-      props: parseInt(localStorage.getItem('luprunner_sla_sec_props_height') || '180', 10)
+      slas: parseInt(localStorage.getItem('luprunner_sla_sec_slas_height') || '160', 10)
     };
 
     this.width = parseInt(localStorage.getItem('luprunner_sidebar_width') || '260', 10);
     this.isLoading = false;
     this.error = '';
-  }
-
-  getDefaultCriteria() {
-    return [
-      { id: 'crit_load', name: 'Standard Lasttest', type: 'load', target_vus: 500, ramp_up: '2m', duration: '15m', target_rps: 1200, max_error_pct: 0.5, p95_limit_ms: 800, description: 'Repräsentative Maximallast unter Normalbetrieb.' },
-      { id: 'crit_stress', name: 'Stresstest (Peak)', type: 'stress', target_vus: 2500, ramp_up: '5m', duration: '30m', target_rps: 3500, max_error_pct: 2.0, p95_limit_ms: null, description: 'Ermittlung des Brechpunkts und Systemverhaltens bei Überlast.' },
-      { id: 'crit_spike', name: 'Spike Test (Burst)', type: 'spike', target_vus: 5000, ramp_up: '15s', duration: '3m', target_rps: 6000, max_error_pct: 5.0, p95_limit_ms: null, description: 'Plötzlicher extremer Lastanstieg (z. B. Push-Notification).' },
-      { id: 'crit_soak', name: 'Dauertest (Soak)', type: 'soak', target_vus: 200, ramp_up: '1m', duration: '4h', target_rps: 400, max_error_pct: 0.1, p95_limit_ms: null, description: 'Langzeit-Stabilität, Memory-Leaks und Connection-Pools.' },
-      { id: 'crit_scalability', name: 'Skalierbarkeit (Step)', type: 'scalability', target_vus: 3000, ramp_up: 'Stufen', duration: '45m', target_rps: 4000, max_error_pct: 1.0, p95_limit_ms: null, description: 'Stufenweiser Lastaufbau zur Validierung von Auto-Scaling.' }
-    ];
   }
 
   getDefaultTasks() {
@@ -65,22 +51,61 @@ export class BacklogSidebar {
     ];
   }
 
+  setScope(scope) {
+    const next = scope === 'goals' ? 'goals' : 'backlog';
+    if (this.scope === next) return;
+    this.scope = next;
+    // Auswahl zurücksetzen, damit keine entities aus dem anderen Bereich aktiv bleiben
+    this.selectedSlaId = null;
+    this.selectedCriteriaId = null;
+    this.selectedTaskId = null;
+  }
+
   setProject(project) {
     this.project = project;
-    if (project?.config_json?.test_criteria) {
-      this.criteriaList = project.config_json.test_criteria;
-    }
     if (project?.config_json?.tasks) {
       this.tasks = project.config_json.tasks;
     }
     this.loadSlas();
+    this.loadCriteria();
+  }
+
+  /** Wandelt eine API-Antwort der Tabelle test_criteria in das flache UI-Objekt um. */
+  criterionFromApi(c) {
+    return {
+      id: c.id,
+      name: c.name || '',
+      description: c.description || '',
+      is_global: c.is_global !== false,
+      project_id: c.project_id || null,
+      ...(c.payload || {})
+    };
+  }
+
+  async loadCriteria() {
+    const token = localStorage.getItem('luprunner_token');
+    const url = this.project?.id
+      ? `/api/v1/projects/${this.project.id}/test-criteria`
+      : '/api/v1/test-criteria';
+
+    try {
+      const res = await fetch(url, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (res.ok) {
+        const data = await res.json();
+        this.criteriaList = data.map(c => this.criterionFromApi(c));
+      }
+    } catch (e) {
+      console.warn('Fehler beim Laden der Testziele:', e);
+    }
+    this.render();
   }
 
   setSlas(slaClasses) {
     this.slaClasses = slaClasses || [];
     if (this.slaClasses.length > 0 && !this.selectedSlaId) {
       this.selectedSlaId = this.slaClasses[0].id;
-      this.activeEntity = { ...this.slaClasses[0], type: 'sla' };
     }
     this.render();
   }
@@ -100,7 +125,6 @@ export class BacklogSidebar {
     this.selectedCriteriaId = null;
     this.selectedTaskId = null;
     const sla = this.slaClasses.find(s => String(s.id) === String(slaId));
-    this.activeEntity = sla ? { ...sla, type: 'sla' } : null;
     this.render();
     if (this.onSelectSla && sla) {
       this.onSelectSla(sla);
@@ -112,7 +136,6 @@ export class BacklogSidebar {
     this.selectedSlaId = null;
     this.selectedTaskId = null;
     const crit = this.criteriaList.find(c => String(c.id) === String(criteriaId));
-    this.activeEntity = crit ? { ...crit, type: 'criteria' } : null;
     this.render();
     if (this.onSelectCriteria && crit) {
       this.onSelectCriteria(crit);
@@ -124,7 +147,6 @@ export class BacklogSidebar {
     this.selectedSlaId = null;
     this.selectedCriteriaId = null;
     const task = this.tasks.find(t => String(t.id) === String(taskId));
-    this.activeEntity = task ? { ...task, type: 'task' } : null;
     this.render();
     if (this.onSelectTask && task) {
       this.onSelectTask(task);
@@ -139,13 +161,13 @@ export class BacklogSidebar {
 
     this.container.innerHTML = renderBacklogSidebarTemplate({
       projectName: this.project?.name || 'Projekt',
+      scope: this.scope,
       slaClasses: this.slaClasses,
       selectedSlaId: this.selectedSlaId,
       criteriaList: this.criteriaList,
       selectedCriteriaId: this.selectedCriteriaId,
       tasks: this.tasks,
       selectedTaskId: this.selectedTaskId,
-      activeEntity: this.activeEntity,
       collapsedSections: this.collapsedSections,
       sectionHeights: this.sectionHeights,
       isLoading: this.isLoading,
@@ -175,7 +197,6 @@ export class BacklogSidebar {
         this.slaClasses = await res.json();
         if (this.slaClasses.length > 0 && !this.selectedSlaId) {
           this.selectedSlaId = this.slaClasses[0].id;
-          this.activeEntity = { ...this.slaClasses[0], type: 'sla' };
         }
       } else {
         const err = await res.json().catch(() => ({}));
@@ -276,10 +297,7 @@ export class BacklogSidebar {
         document.body.style.userSelect = 'none';
 
         const onMouseMove = (moveEvt) => {
-          let deltaY = moveEvt.clientY - startY;
-          if (secKey === 'props') {
-            deltaY = startY - moveEvt.clientY; // Props zieht nach oben größer
-          }
+          const deltaY = moveEvt.clientY - startY;
           const newHeight = Math.max(50, Math.min(600, startHeight + deltaY));
           this.sectionHeights[secKey] = newHeight;
           if (contentEl) contentEl.style.height = `${newHeight}px`;

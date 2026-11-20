@@ -7,17 +7,20 @@
 
 import { renderFlowStudioViewTemplate } from './flow_studio_view.template.js';
 import { renderFlowCanvasLanesTemplate, renderNodeContextMenuTemplate, renderQuickAddPickerTemplate, renderFlowIconTemplate } from './flow_canvas.template.js';
-import { pluginRegistry } from '../../../shared/flow/plugins/plugin_registry.js';
-import { registerBuiltinPlugins } from '../../../shared/flow/plugins/index.js';
-import { removeNode, findNodeById, insertNode } from '../../../shared/flow/ir/ir_model.js';
-import { validateFlow } from '../../../shared/flow/ir/ir_validate.js';
-import { compileFlowToK6 } from '../../../shared/flow/compile/k6_compiler.js';
-import { compileFlowToJMeter } from '../../../shared/flow/compile/jmeter_compiler.js';
-import { harToFlowIR } from '../../../shared/flow/transpile/har_to_flow.js';
-import { checkOllamaStatus, queryOllama } from '../../../shared/flow/correlate/ollama_client.js';
-import { detectFlowCorrelations, applyCorrelationsToFlow, diffDualRunHar } from '../../../shared/flow/correlate/autocorrelate_engine.js';
-import { executeFlowUpToNode, compareWithBaseline, analyzeDiffWithLLM } from '../../../shared/flow/runtime/flow_step_runner.js';
+import { pluginRegistry } from '@shared/flow/plugins/plugin_registry.js';
+import { registerBuiltinPlugins } from '@shared/flow/plugins/index.js';
+import { removeNode, findNodeById, insertNode, setFlowVariable, removeFlowVariable, getFlowVariables, setFlowBaseUrl, setFlowVariableMapping, removeFlowVariableMapping, getFlowVariableMappings, replaceValueInSubsequentNodes, undoNthReplacement, undoAllReplacementsForField } from '@shared/flow/ir/ir_model.js';
+import { validateFlow } from '@shared/flow/ir/ir_validate.js';
+import { compileFlowToK6 } from '@shared/flow/compile/k6_compiler.js';
+import { compileFlowToJMeter } from '@shared/flow/compile/jmeter_compiler.js';
+import { harToFlowIR } from '@shared/flow/transpile/har_to_flow.js';
+import { checkOllamaStatus, queryOllama } from '@shared/flow/correlate/ollama_client.js';
+import { detectFlowCorrelations, applyCorrelationsToFlow, diffDualRunHar } from '@shared/flow/correlate/autocorrelate_engine.js';
+import { executeFlowUpToNode, compareWithBaseline, analyzeDiffWithLLM } from '@shared/flow/runtime/flow_step_runner.js';
 
+import { ensureLocalAgent } from '../../services/agent_client.js';
+import { bindRequestEditorColumn } from '../request_editor/request_editor.js';
+import { draftFromNodeConfig, applyDraftToNodeConfig } from '../request_editor/request_editor.template.js';
 import { flowStudioCardsMixin } from './flow_studio_cards_mixin.js';
 import { flowStudioDndMixin } from './flow_studio_dnd_mixin.js';
 import { flowStudioDemoMixin } from './flow_studio_demo_mixin.js';
@@ -1478,7 +1481,7 @@ export class FlowStudioView {
               window.app.appHeader.showMessage(`Aufzeichnung "${file.name}" erfolgreich importiert.`, 'success');
             }
           } catch (err) {
-            alert(`Fehler beim HAR-Import: ${err.message}`);
+            this._showError(`Fehler beim HAR-Import: ${err.message}`);
           }
         };
         reader.readAsText(file);
@@ -1582,7 +1585,7 @@ export class FlowStudioView {
             this.dualRunFileName = file.name;
             this.render(this.container);
           } catch (err) {
-            alert(`Ungültige HAR-Datei: ${err.message}`);
+            this._showError(`Ungültige HAR-Datei: ${err.message}`);
           }
         };
         reader.readAsText(file);
@@ -1615,7 +1618,7 @@ export class FlowStudioView {
 
         this.detectedCorrelations = corrs;
       } catch (err) {
-        alert(`Fehler bei der Autokorrelation: ${err.message}`);
+        this._showError(`Fehler bei der Autokorrelation: ${err.message}`);
       } finally {
         this.isAnalyzingCorrelations = false;
         this.render(this.container);
@@ -1873,6 +1876,12 @@ export class FlowStudioView {
     }
 
     try {
+      const agent = await ensureLocalAgent();
+      if (!agent.ok) {
+        throw new Error(agent.needsManualStart
+          ? 'Lokaler Agent ist nicht erreichbar. Bitte den Agenten starten.'
+          : (agent.error || 'Lokaler Agent ist nicht erreichbar.'));
+      }
       const vars = { ...(this.flow.variables || {}) };
       const res = await executeFlowUpToNode(
         this.flow,
@@ -2049,7 +2058,7 @@ Antworte kurz, präzise und strukturiert in maximal 4 Sätzen auf Deutsch.`;
           this.flow = parsed;
           this.irParseError = null;
         } catch (e) {
-          alert(`Flow IR Code enthält Syntaxfehler: ${e.message}\nBitte korrigiere den JSON-Code vor dem Speichern.`);
+          this._showError(`Flow IR Code enthält Syntaxfehler: ${e.message}. Bitte korrigiere den JSON-Code vor dem Speichern.`);
           return;
         }
       }
@@ -2060,7 +2069,7 @@ Antworte kurz, präzise und strukturiert in maximal 4 Sätzen auf Deutsch.`;
       if (window.app?.appHeader) {
         window.app.appHeader.showMessage('Bitte wähle zuerst ein aktives Projekt im Workspace aus.', 'warning');
       } else {
-        alert('Kein aktives Projekt ausgewählt. Bitte wähle zuerst ein Projekt aus.');
+        this._showError('Kein aktives Projekt ausgewählt. Bitte wähle zuerst ein Projekt aus.');
       }
       return;
     }
@@ -2073,10 +2082,11 @@ Antworte kurz, präzise und strukturiert in maximal 4 Sätzen auf Deutsch.`;
 
     let targetName = this.activeScript?.name;
     if (saveAs || !this.activeScript) {
-      const inputName = window.prompt(
-        'Flow-Dateiname im Workspace speichern unter (.flow.json):',
-        defaultFileName
-      );
+      const inputName = await this._inlinePrompt({
+        message: 'Flow-Dateiname im Workspace speichern unter (.flow.json):',
+        defaultValue: defaultFileName,
+        placeholder: 'z. B. mein_flow.flow.json'
+      });
       if (!inputName || !inputName.trim()) return;
       targetName = inputName.trim();
       if (!targetName.toLowerCase().endsWith('.flow.json') && !targetName.toLowerCase().endsWith('.flow')) {
@@ -2169,7 +2179,7 @@ Antworte kurz, präzise und strukturiert in maximal 4 Sätzen auf Deutsch.`;
       this.render(this.container);
     } catch (e) {
       console.error('saveFlow Fehler:', e);
-      alert(`Fehler beim Speichern des Flows: ${e.message}`);
+      this._showError(`Fehler beim Speichern des Flows: ${e.message}`);
     }
   }
 
@@ -2196,7 +2206,7 @@ Antworte kurz, präzise und strukturiert in maximal 4 Sätzen auf Deutsch.`;
     }
 
     if (!rawHarContent) {
-      alert(`Konnte den Inhalt der HAR-Aufzeichnung "${script.name}" nicht laden.`);
+      this._showError(`Konnte den Inhalt der HAR-Aufzeichnung "${script.name}" nicht laden.`);
       return;
     }
 
@@ -2217,7 +2227,7 @@ Antworte kurz, präzise und strukturiert in maximal 4 Sätzen auf Deutsch.`;
         window.app.appHeader.showMessage(`Aufzeichnung "${effectiveName}" erfolgreich in Flow Studio importiert.`, 'success');
       }
     } catch (err) {
-      alert(`Fehler beim Konvertieren der HAR in Flow: ${err.message}`);
+      this._showError(`Fehler beim Konvertieren der HAR in Flow: ${err.message}`);
     }
   }
 
@@ -2340,6 +2350,62 @@ Antworte kurz, präzise und strukturiert in maximal 4 Sätzen auf Deutsch.`;
   }
 
   /**
+   * Zeigt eine Fehlermeldung als Toast an (Ersatz für window.alert, das in Electron blockiert/nativ ist).
+   */
+  _showError(message) {
+    if (window.app?.appHeader) {
+      window.app.appHeader.showMessage(message, 'error', 5000);
+    } else {
+      console.error('[flow_studio]', message);
+    }
+  }
+
+  /**
+   * Inline-Eingabedialog als Ersatz für window.prompt (in Electron mit contextIsolation blockiert).
+   * Regelkonform: keine Browser-Popups, Inline-Editor (§4.9). Nutzt createElement statt Template-Strings.
+   * @returns {Promise<string|null>} Eingegebener Wert oder null bei Abbruch.
+   */
+  _inlinePrompt({ message, defaultValue = '', placeholder = '' }) {
+    return new Promise((resolve) => {
+      const host = this.container.querySelector('#flow-studio-root') || this.container;
+      if (!host) { resolve(null); return; }
+
+      const root = document.createElement('div');
+      root.className = 'flow-inline-prompt';
+      root.setAttribute('role', 'dialog');
+      root.setAttribute('aria-label', message);
+
+      const label = document.createElement('div');
+      label.className = 'flow-inline-prompt-label';
+      label.textContent = message;
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.className = 'flow-workbench-input flow-inline-prompt-input';
+      input.placeholder = placeholder;
+      input.value = defaultValue;
+
+      root.appendChild(label);
+      root.appendChild(input);
+      host.appendChild(root);
+
+      const finish = (committed) => {
+        const val = input.value;
+        root.remove();
+        resolve(committed ? val : null);
+      };
+
+      input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+        else if (e.key === 'Escape') { e.preventDefault(); finish(false); }
+      });
+      input.addEventListener('blur', () => finish(false));
+
+      setTimeout(() => { input.focus(); input.select(); }, 0);
+    });
+  }
+
+  /**
    * Bindet alle Event-Listener der n8n-inspirierten 3-Spalten Workbench
    */
   _attachWorkbenchEvents() {
@@ -2373,24 +2439,195 @@ Antworte kurz, präzise und strukturiert in maximal 4 Sätzen auf Deutsch.`;
       });
     }
 
-    // Methode
-    const methodSel = wb.querySelector('#wb-req-method');
-    if (methodSel) {
-      methodSel.addEventListener('change', (e) => {
-        node.config.method = e.target.value;
+    // Gemeinsame Request-Editor-Spalte (geteilt mit der Request-Werkbank)
+    this._wbDraft = draftFromNodeConfig(node.config);
+    bindRequestEditorColumn(wb, {
+      mode: 'flow',
+      getDraft: () => this._wbDraft,
+      onCommit: () => {
+        applyDraftToNodeConfig(this._wbDraft, node.config);
+        this._saveLayoutSettings();
+      },
+      onRerender: () => this.render(this.container),
+      onSlaChange: () => {
+        this._saveLayoutSettings();
+        this._renderCanvasLanes();
+      },
+      onSlaSyncCheck: () => {
+        if (!node.config.checks) node.config.checks = [];
+        const targetMs = node.config.sla_ms || 1500;
+        const existing = node.config.checks.find(chk => chk.type === 'duration');
+        if (existing) {
+          existing.value = targetMs;
+        } else {
+          node.config.checks.push({
+            id: `chk_${Date.now()}`,
+            type: 'duration',
+            op: 'lt',
+            value: targetMs,
+            on_fail: 'continue'
+          });
+        }
         this._saveLayoutSettings();
         this.render(this.container);
+      },
+      availableSlas: (this.availableSlas && this.availableSlas.length > 0) ? this.availableSlas : (window.app?.backlogView?.slas || [])
+    });
+
+    // ==================== Variablen-Verwaltung (Spalte 1) ====================
+
+    // Base-URL setzen
+    const baseUrlInput = wb.querySelector('[data-action="wb-set-base-url"]');
+    if (baseUrlInput) {
+      baseUrlInput.addEventListener('change', (e) => {
+        setFlowBaseUrl(this.flow, e.target.value.trim());
+        this._saveLayoutSettings();
+        if (window.app?.appHeader) {
+          window.app.appHeader.showMessage('Base-URL aktualisiert.', 'success', 1500);
+        }
       });
     }
 
-    // URL
-    const urlInput = wb.querySelector('#wb-req-url');
-    if (urlInput) {
-      urlInput.addEventListener('change', (e) => {
-        node.config.url = e.target.value.trim();
+    // Globale Variable hinzufügen (Inline: leere Zeile anlegen + Fokus auf Namensfeld)
+    wb.querySelectorAll('[data-action="wb-add-global-var"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const existingNames = new Set(getFlowVariables(this.flow).map(v => v.name));
+        let name = 'neue_var';
+        let i = 1;
+        while (existingNames.has(name)) name = `neue_var_${i++}`;
+        setFlowVariable(this.flow, name, '');
+        this._saveLayoutSettings();
+        this.render(this.container);
+        setTimeout(() => {
+          const wb2 = this.container.querySelector('#flow-node-workbench');
+          if (wb2) {
+            const inputs = wb2.querySelectorAll('.wb-var-name');
+            const last = inputs[inputs.length - 1];
+            if (last) { last.focus(); last.select(); }
+          }
+        }, 0);
+      });
+    });
+
+    // Globale Variable bearbeiten (Name oder Wert)
+    wb.querySelectorAll('[data-action="wb-set-global-var"]').forEach(inp => {
+      inp.addEventListener('change', (e) => {
+        const row = e.target.closest('[data-var-idx]');
+        if (!row) return;
+        const nameInp = row.querySelector('.wb-var-name');
+        const valueInp = row.querySelector('.wb-var-value');
+        if (!nameInp || !valueInp) return;
+        const oldName = nameInp.getAttribute('data-original-name') || nameInp.value;
+        const newName = nameInp.value.replace(/[^a-zA-Z0-9_]/g, '_');
+        const value = valueInp.value;
+        if (oldName && oldName !== newName) {
+          removeFlowVariable(this.flow, oldName);
+        }
+        if (newName) {
+          setFlowVariable(this.flow, newName, value);
+        }
+        this._saveLayoutSettings();
+        if (e.target === nameInp) {
+          this.render(this.container);
+        }
+      });
+    });
+
+    // Globale Variable entfernen (Inline, kein Browser-Confirm)
+    wb.querySelectorAll('[data-action="wb-remove-global-var"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const name = btn.getAttribute('data-var-name');
+        if (name) {
+          removeFlowVariable(this.flow, name);
+          this._saveLayoutSettings();
+          this.render(this.container);
+          if (window.app?.appHeader) {
+            window.app.appHeader.showMessage(`Globale Variable "${name}" entfernt.`, 'success', 1500);
+          }
+        }
+      });
+    });
+
+    // Variable-Mapping hinzufügen (Inline: leere Zeile anlegen + Fokus)
+    wb.querySelectorAll('[data-action="wb-add-var-mapping"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const existing = new Set(getFlowVariableMappings(this.flow).map(m => m.variable));
+        let name = 'mapping';
+        let i = 1;
+        while (existing.has(name)) name = `mapping_${i++}`;
+        setFlowVariableMapping(this.flow, name, '');
+        this._saveLayoutSettings();
+        this.render(this.container);
+        setTimeout(() => {
+          const wb2 = this.container.querySelector('#flow-node-workbench');
+          if (wb2) {
+            const inputs = wb2.querySelectorAll('.wb-map-var');
+            const last = inputs[inputs.length - 1];
+            if (last) { last.focus(); last.select(); }
+          }
+        }, 0);
+      });
+    });
+
+    // Variable-Mapping bearbeiten
+    wb.querySelectorAll('[data-action="wb-set-var-mapping"]').forEach(el => {
+      el.addEventListener('change', (e) => {
+        const row = e.target.closest('[data-map-idx]');
+        if (!row) return;
+        const varInp = row.querySelector('.wb-map-var');
+        const sourceSel = row.querySelector('.wb-map-source');
+        if (!varInp || !sourceSel) return;
+        const variable = varInp.value.replace(/[^a-zA-Z0-9_]/g, '_');
+        const source = sourceSel.value;
+        if (variable) {
+          setFlowVariableMapping(this.flow, variable, source);
+        }
         this._saveLayoutSettings();
       });
-    }
+    });
+
+    // Variable-Mapping entfernen
+    wb.querySelectorAll('[data-action="wb-remove-var-mapping"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const variable = btn.getAttribute('data-map-var');
+        if (variable) {
+          removeFlowVariableMapping(this.flow, variable);
+          this._saveLayoutSettings();
+          this.render(this.container);
+        }
+      });
+    });
+
+    // ==================== Reversible Ersetzung (Spalte 2) ====================
+
+    // Originalwert wiederherstellen
+    wb.querySelectorAll('[data-role="restore-replacement"]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const fieldKey = btn.getAttribute('data-field-key');
+        const varName = btn.getAttribute('data-var-name');
+        const nthIndex = parseInt(btn.getAttribute('data-nth-index') || '0', 10);
+        if (!fieldKey) return;
+
+        if (nthIndex === 0 && varName) {
+          // Einfacher Fall: erste Ersetzung dieser Variable im Feld
+          undoNthReplacement(node, fieldKey, varName, 0);
+        } else if (nthIndex > 0) {
+          undoNthReplacement(node, fieldKey, varName, nthIndex);
+        } else {
+          // Fallback: alle Ersetzungen im Feld rückgängig
+          undoAllReplacementsForField(node, fieldKey);
+        }
+
+        // Draft synchronisieren
+        this._wbDraft = draftFromNodeConfig(node.config);
+        this._saveLayoutSettings();
+        this.render(this.container);
+
+        if (window.app?.appHeader) {
+          window.app.appHeader.showMessage('Originalwert wiederhergestellt.', 'success', 1500);
+        }
+      });
+    });
 
     // Notiz / Dokumentation
     const noteInput = wb.querySelector('#wb-node-note');
@@ -2405,125 +2642,6 @@ Antworte kurz, präzise und strukturiert in maximal 4 Sätzen auf Deutsch.`;
         this._saveLayoutSettings();
       });
     }
-
-    // Body Type
-    const bodyTypeSel = wb.querySelector('#wb-req-body-type');
-    const bodyEditorWrap = wb.querySelector('#wb-body-editor-wrap');
-    if (bodyTypeSel) {
-      bodyTypeSel.addEventListener('change', (e) => {
-        if (!node.config.body) node.config.body = {};
-        node.config.body.type = e.target.value;
-        if (bodyEditorWrap) bodyEditorWrap.classList.toggle('hidden', e.target.value === 'none');
-        this._saveLayoutSettings();
-      });
-    }
-
-    // Body Content
-    const bodyContentArea = wb.querySelector('#wb-req-body-content');
-    if (bodyContentArea) {
-      bodyContentArea.addEventListener('input', (e) => {
-        if (!node.config.body) node.config.body = {};
-        node.config.body.content = e.target.value;
-        if (node.config.body.type === 'json') {
-          node.config.body.json = e.target.value;
-        } else {
-          node.config.body.raw = e.target.value;
-        }
-        this._saveLayoutSettings();
-      });
-    }
-
-    // Header Zeile hinzufügen
-    const btnAddHeader = wb.querySelector('#wb-btn-add-header');
-    if (btnAddHeader) {
-      btnAddHeader.addEventListener('click', () => {
-        if (!node.config.headers) node.config.headers = {};
-        const key = `Header-${Object.keys(node.config.headers).length + 1}`;
-        node.config.headers[key] = '';
-        this.render(this.container);
-      });
-    }
-
-    // Headers bearbeiten / löschen
-    wb.querySelectorAll('#wb-headers-list .header-row').forEach(row => {
-      const idx = parseInt(row.getAttribute('data-idx'), 10);
-      const keyInp = row.querySelector('.hdr-key');
-      const valInp = row.querySelector('.hdr-val');
-      const delBtn = row.querySelector('.btn-del-hdr');
-
-      const headers = node.config.headers || {};
-      const keys = Object.keys(headers);
-      const oldKey = keys[idx];
-
-      if (keyInp) {
-        keyInp.addEventListener('change', (e) => {
-          const newKey = e.target.value.trim();
-          if (newKey && newKey !== oldKey) {
-            const val = headers[oldKey] || '';
-            delete headers[oldKey];
-            headers[newKey] = val;
-            this.render(this.container);
-          }
-        });
-      }
-      if (valInp) {
-        valInp.addEventListener('change', (e) => {
-          if (oldKey) headers[oldKey] = e.target.value;
-        });
-      }
-      if (delBtn) {
-        delBtn.addEventListener('click', () => {
-          if (oldKey) delete headers[oldKey];
-          this.render(this.container);
-        });
-      }
-    });
-
-    // Query Parameter Zeile hinzufügen
-    const btnAddQuery = wb.querySelector('#wb-btn-add-query');
-    if (btnAddQuery) {
-      btnAddQuery.addEventListener('click', () => {
-        if (!node.config.query) node.config.query = {};
-        const key = `param_${Object.keys(node.config.query).length + 1}`;
-        node.config.query[key] = '';
-        this.render(this.container);
-      });
-    }
-
-    // Query Parameter bearbeiten / löschen
-    wb.querySelectorAll('#wb-query-list .query-row').forEach(row => {
-      const idx = parseInt(row.getAttribute('data-idx'), 10);
-      const keyInp = row.querySelector('.qry-key');
-      const valInp = row.querySelector('.qry-val');
-      const delBtn = row.querySelector('.btn-del-qry');
-
-      const query = node.config.query || {};
-      const keys = Object.keys(query);
-      const oldKey = keys[idx];
-
-      if (keyInp) {
-        keyInp.addEventListener('change', (e) => {
-          const newKey = e.target.value.trim();
-          if (newKey && newKey !== oldKey) {
-            const val = query[oldKey] || '';
-            delete query[oldKey];
-            query[newKey] = val;
-            this.render(this.container);
-          }
-        });
-      }
-      if (valInp) {
-        valInp.addEventListener('change', (e) => {
-          if (oldKey) query[oldKey] = e.target.value;
-        });
-      }
-      if (delBtn) {
-        delBtn.addEventListener('click', () => {
-          if (oldKey) delete query[oldKey];
-          this.render(this.container);
-        });
-      }
-    });
 
     // + Extraktor anheften
     const btnAddExtractor = wb.querySelector('#wb-btn-add-extractor');
@@ -2634,70 +2752,6 @@ Antworte kurz, präzise und strukturiert in maximal 4 Sätzen auf Deutsch.`;
         });
       }
     });
-
-    // SLA & Performance-Ziele (Goals)
-    const slaClassSel = wb.querySelector('#wb-node-sla-class');
-    if (slaClassSel) {
-      slaClassSel.addEventListener('change', (e) => {
-        const val = e.target.value.trim();
-        node.config.sla_class = val || null;
-        if (val) {
-          const slas = (this.availableSlas && this.availableSlas.length > 0) ? this.availableSlas : (window.app?.backlogView?.slas || []);
-          const match = slas.find(s => s.name === val);
-          if (match && match.max_response_time_ms && !node.config.sla_ms) {
-            node.config.sla_ms = match.max_response_time_ms;
-            const msInp = wb.querySelector('#wb-node-sla-ms');
-            if (msInp) msInp.value = match.max_response_time_ms;
-          }
-        }
-        this._saveLayoutSettings();
-        this._renderCanvasLanes();
-      });
-    }
-
-    const slaMsInp = wb.querySelector('#wb-node-sla-ms');
-    if (slaMsInp) {
-      slaMsInp.addEventListener('change', (e) => {
-        const num = e.target.value ? parseInt(e.target.value, 10) : null;
-        node.config.sla_ms = num;
-        this._saveLayoutSettings();
-        this._renderCanvasLanes();
-      });
-    }
-
-    wb.querySelectorAll('.wb-sla-preset').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        e.preventDefault();
-        const ms = parseInt(btn.getAttribute('data-ms'), 10);
-        node.config.sla_ms = ms;
-        const msInp = wb.querySelector('#wb-node-sla-ms');
-        if (msInp) msInp.value = ms;
-        this._saveLayoutSettings();
-        this._renderCanvasLanes();
-      });
-    });
-
-    const btnSyncSlaCheck = wb.querySelector('#wb-btn-sync-sla-check');
-    if (btnSyncSlaCheck) {
-      btnSyncSlaCheck.addEventListener('click', () => {
-        if (!node.config.checks) node.config.checks = [];
-        const targetMs = node.config.sla_ms || 1500;
-        const existing = node.config.checks.find(c => c.type === 'duration');
-        if (existing) {
-          existing.value = targetMs;
-        } else {
-          node.config.checks.push({
-            id: `chk_${Date.now()}`,
-            type: 'duration',
-            op: 'lt',
-            value: targetMs,
-            on_fail: 'continue'
-          });
-        }
-        this._saveLayoutSettings();
-        this.render(this.container);
-      });
-    }
 
     wb.querySelectorAll('[data-action="wb-open-backlog-slas"]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -2833,9 +2887,7 @@ Antworte kurz, präzise und strukturiert in maximal 4 Sätzen auf Deutsch.`;
           selPopover.classList.add('hidden');
           if (!lastSelectedText) return;
 
-          const defaultVarName = 'var_' + ((node.config.extract?.length || 0) + 1);
-          const varName = prompt(`Variablenname für "${lastSelectedText.substring(0, 30)}...":`, defaultVarName);
-          if (!varName) return;
+          const varName = 'var_' + ((node.config.extract?.length || 0) + 1);
 
           if (!node.config.extract) node.config.extract = [];
           
@@ -2862,12 +2914,28 @@ Antworte kurz, präzise und strukturiert in maximal 4 Sätzen auf Deutsch.`;
             });
           }
 
+          // Werte in nachfolgenden Requests ersetzen (mit reversibler Tracking)
+          const replaceCount = this._replaceValueInSubsequentNodes(node, lastSelectedText, varName.trim());
+
           node._showSatellites = true;
           this._saveLayoutSettings();
           this.render(this.container);
 
+          // Fokus auf das neue Extraktor-Namensfeld setzen (Inline-Edit statt prompt)
+          setTimeout(() => {
+            const wbAfter = this.container.querySelector('#flow-node-workbench');
+            if (wbAfter) {
+              const extNames = wbAfter.querySelectorAll('.ext-name');
+              const lastExt = extNames[extNames.length - 1];
+              if (lastExt) { lastExt.focus(); lastExt.select(); }
+            }
+          }, 0);
+
           if (window.app?.appHeader) {
-            window.app.appHeader.showMessage(`Extraktor {{ ${varName.trim()} }} angelegt!`, 'success', 2500);
+            const msg = replaceCount > 0
+              ? `Extraktor {{ ${varName.trim()} }} angelegt! ${replaceCount} Ersetzung(en) in Folge-Schritten.`
+              : `Extraktor {{ ${varName.trim()} }} angelegt! (keine Ersetzungen in Folge-Schritten)`;
+            window.app.appHeader.showMessage(msg, 'success', 3000);
           }
         });
       }
@@ -2896,6 +2964,15 @@ Antworte kurz, präzise und strukturiert in maximal 4 Sätzen auf Deutsch.`;
         });
       }
     }
+  }
+
+  /**
+   * Ersetzt einen statischen Wert in allen NACHFOLGENDEN Requests durch
+   * {{ vars.<varName> }}. Jede Fundstelle wird reversibel getrackt.
+   * @returns {number} Anzahl der vorgenommenen Ersetzungen.
+   */
+  _replaceValueInSubsequentNodes(sourceNode, value, varName) {
+    return replaceValueInSubsequentNodes(this.flow, sourceNode, value, varName);
   }
 
   /**
@@ -3062,12 +3139,17 @@ Antworte kurz, präzise und strukturiert in maximal 4 Sätzen auf Deutsch.`;
     }
   }
 
-  _renameNode(nodeId) {
+  async _renameNode(nodeId) {
     const node = this._findNodeInCurrentPhase(nodeId);
     if (!node) return;
-    const newName = prompt('Knoten umbenennen:', node.name || '');
+    const newName = await this._inlinePrompt({
+      message: 'Knoten umbenennen:',
+      defaultValue: node.name || '',
+      placeholder: 'Neuer Name'
+    });
     if (newName !== null && newName.trim()) {
       node.name = newName.trim();
+      this._saveLayoutSettings();
       this.render(this.container);
     }
   }

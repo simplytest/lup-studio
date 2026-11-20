@@ -9,6 +9,7 @@ export function renderAppSidebarTemplate() {
   return `
       <div id="explorer-sidebar-view" class="h-full"></div>
       <div id="search-sidebar-view" class="h-full hidden"></div>
+      <div id="stand-sidebar-view" class="h-full hidden"></div>
       <div id="git-sidebar-view" class="h-full hidden"></div>
       <div id="backlog-sidebar-view" class="h-full hidden"></div>
       <div id="cluster-sidebar-view" class="h-full hidden"></div>

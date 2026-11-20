@@ -3,6 +3,10 @@
  */
 
 import { renderNewItemModalTemplate } from './new_item_modal.template.js';
+import {
+  createEmptyRequestCollection,
+  serializeRequestCollection
+} from '../../../shared/requests/request_collection_model.js';
 
 export class NewItemModal {
   constructor(onCreated) {
@@ -11,25 +15,30 @@ export class NewItemModal {
 
   open(type = 'script', projectId, folderId = null, engineType = 'k6') {
     this.close();
-    this.type = type; // 'script', 'folder' oder 'flow'
+    this.type = type; // 'script', 'folder', 'flow' oder 'requests'
     this.projectId = projectId;
     this.folderId = folderId;
 
     const isFlow = type === 'flow';
-    const isScript = type === 'script' || isFlow;
-    const title = isFlow
-      ? 'Neuen Luprunner Flow (.flow.json) anlegen'
-      : (isScript ? 'Neues Lasttest-Skript anlegen' : 'Neuen Ordner anlegen');
-    const defaultPlaceholder = isFlow
-      ? 'user_journey.flow.json'
-      : (isScript 
-        ? (engineType === 'jmeter' ? 'user_login.jmx' : 'user_login.js')
-        : 'z. B. api_scenarios');
+    const isRequests = type === 'requests';
+    const isScript = type === 'script' || isFlow || isRequests;
+    const title = isRequests
+      ? 'Neue Request-Sammlung (.requests.json) anlegen'
+      : (isFlow
+        ? 'Neuen Luprunner Flow (.flow.json) anlegen'
+        : (isScript ? 'Neues Lasttest-Skript anlegen' : 'Neuen Ordner anlegen'));
+    const defaultPlaceholder = isRequests
+      ? 'api_smoke.requests.json'
+      : (isFlow
+        ? 'user_journey.flow.json'
+        : (isScript
+          ? (engineType === 'jmeter' ? 'user_login.jmx' : 'user_login.js')
+          : 'z. B. api_scenarios'));
 
     const modal = document.createElement('div');
     modal.id = 'modal-new-item';
-    modal.className = 'fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4';
-    modal.innerHTML = renderNewItemModalTemplate({ isScript, isFlow, title, defaultPlaceholder });
+    modal.className = 'modal-overlay';
+    modal.innerHTML = renderNewItemModalTemplate({ isScript, isFlow, isRequests, title, defaultPlaceholder });
 
     document.body.appendChild(modal);
     if (window.lucide) window.lucide.createIcons();
@@ -93,6 +102,16 @@ export class NewItemModal {
           name: finalName,
           folder_id: this.folderId,
           content: JSON.stringify(defaultFlow, null, 2)
+        };
+      } else if (this.type === 'requests' || finalName.toLowerCase().endsWith('.requests.json')) {
+        if (!finalName.toLowerCase().endsWith('.requests.json')) {
+          finalName = finalName.replace(/\.json$/i, '') + '.requests.json';
+        }
+        payload = {
+          name: finalName,
+          folder_id: this.folderId,
+          content: serializeRequestCollection(createEmptyRequestCollection(finalName)),
+          script_options_json: { file_type: 'request_collection' }
         };
       }
 

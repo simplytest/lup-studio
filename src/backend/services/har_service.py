@@ -1,8 +1,84 @@
 import json
 import shutil
 import subprocess
-from typing import Optional, List, Dict, Any
+from pathlib import Path
+from typing import Optional, List, Dict, Any, Union
 from src.backend.services.har_filter_service import HarFilterService
+
+# Ordner-Suffix der extrahierten Requests/Responses: <stem>.entries/
+ENTRIES_DIR_SUFFIX = ".entries"
+
+
+def split_har_entries(har_content: Union[str, Dict[str, Any]], target_dir: Path, stem: str) -> int:
+    """Zerlegt ein HAR-Archiv in je Request (Entry) eine eigene JSON-Datei.
+
+    Die Dateien landen unter ``<target_dir>/<stem>.entries/<index>.json`` und
+    enthalten den jeweiligen HAR-Eintrag unverändert (also ``request`` und
+    ``response`` inklusive Bodies). So wird nur der gerade benötigte Aufruf
+    geladen, statt das komplette HAR-JSON zu übertragen.
+    Die Funktion ist idempotent, entfernt veraltete Einträge und gibt die Anzahl
+    geschriebener Dateien zurück (0 bei leerem oder ungültigem HAR).
+    """
+    try:
+        data = json.loads(har_content) if isinstance(har_content, str) else har_content
+    except Exception:
+        return 0
+    entries = ((data or {}).get("log") or {}).get("entries") or []
+    if not entries:
+        return 0
+
+    entries_dir = Path(target_dir) / f"{stem}{ENTRIES_DIR_SUFFIX}"
+    entries_dir.mkdir(parents=True, exist_ok=True)
+
+    written = 0
+    for index, entry in enumerate(entries):
+        try:
+            (entries_dir / f"{index}.json").write_text(
+                json.dumps(entry, indent=2, ensure_ascii=False), encoding="utf-8"
+            )
+            written += 1
+        except Exception:
+            continue
+
+    # Reste einer früheren, längeren Aufnahme entfernen
+    for stale in entries_dir.glob("*.json"):
+        if stale.stem.isdigit() and int(stale.stem) >= len(entries):
+            try:
+                stale.unlink()
+            except Exception:
+                pass
+
+    return written
+
+
+def compact_recipe_entry_map(recipe: Dict[str, Any]) -> Dict[str, Any]:
+    """Entfernt implizite Standard-Zuordnungen aus ``entry_transaction_map``.
+
+    Requests, die der ersten Transaktion (Standard-Transaktion) zugeordnet sind,
+    werden nicht einzeln persistiert: Beim Laden fallen sie implizit wieder
+    dorthin zurück. So bleibt das gespeicherte Kochrezept (und der Workspace-
+    Index) schlank. Die Funktion ist idempotent und mutiert die Eingabe nicht.
+    """
+    if not isinstance(recipe, dict):
+        return recipe
+    entry_map = recipe.get("entry_transaction_map")
+    transactions = recipe.get("transactions")
+    if not isinstance(entry_map, dict) or not isinstance(transactions, list) or not transactions:
+        return recipe
+    first_tx = transactions[0]
+    default_tx_id = first_tx.get("id") if isinstance(first_tx, dict) else None
+    if not default_tx_id:
+        return recipe
+    compacted = {
+        str(entry_id): tx_id
+        for entry_id, tx_id in entry_map.items()
+        if tx_id and tx_id != default_tx_id
+    }
+    if len(compacted) == len(entry_map):
+        return recipe
+    result = dict(recipe)
+    result["entry_transaction_map"] = compacted
+    return result
 
 
 class HarConverterService:

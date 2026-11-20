@@ -13,7 +13,7 @@ import { renderCorrelationsTab, bindCorrelationsTabEvents } from './har_correlat
 import { renderGroupsTab, bindGroupsTabEvents } from './har_groups_tab.js';
 import { renderRequestsTab, bindRequestsTabEvents } from './har_requests_tab.js';
 import { renderRuleModal, bindRuleModalEvents } from './har_rule_modal.js';
-import { HarRecordingInspector } from './har_recording_inspector.js';
+import { HarRecordingInspector } from './har_recording_inspector.js?v=20261110a';
 import { HarHttpGenerator } from './har_http_generator.js';
 import { HarBrowserStudio } from './har_browser_studio.js';
 import {
@@ -25,8 +25,8 @@ import {
   renderErrorTemplate
 } from './har_studio_view.template.js';
 import { logService } from '../../services/log_service.js';
-import { harToFlowIR } from '../../../shared/flow/transpile/har_to_flow.js';
-import { scanHarEntriesWithCatalogRules } from '../../../shared/flow/correlate/correlation_rules_catalog.js';
+import { harToFlowIR } from '@shared/flow/transpile/har_to_flow.js';
+import { scanHarEntriesWithCatalogRules } from '@shared/flow/correlate/correlation_rules_catalog.js';
 
 export class HarStudioView {
   constructor(onScriptGenerated, onOpenRecorder = null, onOpenFlowStudio = null) {
@@ -340,7 +340,18 @@ export class HarStudioView {
         this.httpGenerator.transactionsInitialized = true;
       }
       if (recipe.entry_transaction_map && typeof recipe.entry_transaction_map === 'object') {
-        this.httpGenerator.entryTransactionMap = { ...recipe.entry_transaction_map };
+        // Gespeichert sind nur explizite Zuweisungen. Fehlende Requests gehören
+        // implizit zur Standard-Transaktion – hier zur Laufzeit wieder ergänzen.
+        const restoredMap = { ...recipe.entry_transaction_map };
+        const defaultTxId = this.httpGenerator.transactions?.[0]?.id || null;
+        if (defaultTxId) {
+          (this.analysis?.entries || []).forEach(e => {
+            if (!restoredMap[e.id]) {
+              restoredMap[e.id] = defaultTxId;
+            }
+          });
+        }
+        this.httpGenerator.entryTransactionMap = restoredMap;
       }
       if (recipe.header_export_mode) {
         this.httpGenerator.headerExportMode = recipe.header_export_mode;

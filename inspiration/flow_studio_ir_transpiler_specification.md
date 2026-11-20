@@ -2,7 +2,7 @@
 
 **Status:** Entwurf v3 (ersetzt `intermediate_script_engine_transpiler_specification (4).md`)
 **Ziel-Branch:** `version-2`
-**Bezug:** `ARCHITECTURE.md`, `AGENTS.md`, `TESTDATA_SPEC.md`, `autocorrelation_engine_specification.md`, `workload_definition_specification.md`
+**Bezug:** `../architecture/ARCHITECTURE.md`, `AGENTS.md`, `../architecture/TESTDATA_SPEC.md`, `autocorrelation_engine_specification.md`, `workload_definition_specification.md`
 
 **Änderungen v3:**
 - Ziel-Engine ist **ausschließlich k6**. Aus JMeter werden nur die wichtigsten Konzepte übernommen (§5.0). Ein JMeter-Export ist nicht Teil von Version 2; die Plugin-API hält ihn nur optional offen.

@@ -36,7 +36,7 @@ export function renderProjectModalTemplate({
                   `).join('');
 
   const engineSection = isEdit ? `
-              <div class="disabled-engine-box w-full bg-[#1e1e26]/50 border border-[#27272a] rounded px-3 py-1.5 tone-neutral-fg flex items-center justify-between">
+              <div class="disabled-engine-box w-full px-3 py-1.5 flex items-center justify-between">
                 <span>${escapeHtml(engineLabel)}</span>
                 <span class="badge font-mono uppercase">${escapeHtml(project.engine_type || '')}</span>
               </div>
@@ -50,7 +50,7 @@ export function renderProjectModalTemplate({
   const workspaceSection = isEdit ? `
             <div>
               <label class="tone-neutral-fg block mb-1 font-medium">Lokaler Git-Pfad auf Festplatte:</label>
-              <div class="font-mono git-path-display bg-[#141418] px-2 py-1.5 rounded tone-neutral-fg-strong border border-[#27272a] text-[11px] truncate" title="${escapeHtml(project.config_json?.local_disk_path || '')}">
+              <div class="font-mono git-path-display px-2 py-1.5 tone-neutral-fg-strong text-[11px] truncate" title="${escapeHtml(project.config_json?.local_disk_path || '')}">
                 ${escapeHtml(localDiskPath)}
               </div>
             </div>

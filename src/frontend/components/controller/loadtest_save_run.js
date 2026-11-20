@@ -1,4 +1,5 @@
 /** loadtest_save_run.js – Mixin für Speichern, Kapazitätsvorschau und Start des Testlaufs. */
+import { getValidationStatusSync } from '../../services/script_validation.js';
 
 export const loadtestSaveRunMixin = {
   async saveScenario() {
@@ -98,6 +99,27 @@ export const loadtestSaveRunMixin = {
       this.activeTab = 'scripts';
       this.render();
       return;
+    }
+
+    // Validierungs-Check: Unvalidierte Skripte warnen
+    const unvalidated = [];
+    for (const dist of (scen.scripts_distribution || [])) {
+      const script = (this.scripts || []).find(s => s.id === dist.script_id);
+      if (!script) continue;
+      const v = getValidationStatusSync(script);
+      if (!v.validated) {
+        unvalidated.push({ name: script.name, status: v.status });
+      }
+    }
+
+    if (unvalidated.length > 0) {
+      const names = unvalidated.map(u => `• ${u.name} (${u.status === 'failed' ? 'letzter Lauf fehlgeschlagen' : u.status === 'stale' ? 'Inhalt seit dem Lauf geändert' : 'noch nicht lokal validiert'})`).join('\n');
+      const proceed = confirm(
+        `⚠️ Nicht validierte Skripte im Mix:\n\n${names}\n\n` +
+        `Diese Skripte sollten vor einem Cluster-Lauf lokal mit 1 VU validiert werden.\n\n` +
+        `Trotzdem fortfahren?`
+      );
+      if (!proceed) return;
     }
 
     const confirmMsg = `Lasttest-Lauf vorbereiten und ausführen:\n\n` +

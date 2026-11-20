@@ -10,7 +10,7 @@ import { escapeHtml } from '../../utils/html.js';
 import {
   CORRELATION_VENDORS,
   getAllCorrelationRules
-} from '../../../shared/flow/correlate/correlation_rules_catalog.js';
+} from '@shared/flow/correlate/correlation_rules_catalog.js';
 
 export function sortHierarchicalTransactions(transactions = []) {
   const result = [];

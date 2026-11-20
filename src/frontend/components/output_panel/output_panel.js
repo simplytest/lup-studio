@@ -12,6 +12,7 @@ import { outputPanelTabsMixin } from './output_panel_tabs_mixin.js';
 import { outputPanelRunsMixin } from './output_panel_runs_mixin.js';
 import { outputPanelEventsMixin } from './output_panel_events_mixin.js';
 import { outputPanelAgentsMixin } from './output_panel_agents_mixin.js';
+import { outputPanelRunsHistoryMixin } from './output_panel_runs_history_mixin.js';
 
 export class OutputPanel {
   constructor() {
@@ -26,6 +27,13 @@ export class OutputPanel {
     // Logs & Meldungen State
     this.logsFilterLevel = 'all';
     this.logsSearchQuery = '';
+
+    // Persistierte Datei-Logs (Frontend/Agent/Backend/Executor-Run)
+    this.logFileSource = 'none'; // 'none' | 'frontend' | 'agent' | 'backend' | 'executor'
+    this.logFileContent = '';
+    this.isLogFileLoading = false;
+    this.executorRuns = [];
+    this.selectedExecutorRun = '';
 
     // Git Log State
     this.gitCommits = [];
@@ -152,6 +160,14 @@ export class OutputPanel {
     }
   }
 
+  collapse() {
+    if (this.isCollapsed) return;
+    this.isCollapsed = true;
+    this.isMaximized = false;
+    this.render();
+    window.dispatchEvent(new Event('resize'));
+  }
+
   renderBodyContent() {
     if (this.activeTab === '1vu') {
       return this.render1VuTab();
@@ -173,6 +189,10 @@ export class OutputPanel {
 
     if (this.activeTab === 'git') {
       return this.renderGitLogTab();
+    }
+
+    if (this.activeTab === 'runs') {
+      return this.renderRunsTab();
     }
 
     // Telemetry Standard-Fallback
@@ -201,5 +221,6 @@ Object.assign(
   outputPanelTabsMixin,
   outputPanelRunsMixin,
   outputPanelEventsMixin,
-  outputPanelAgentsMixin
+  outputPanelAgentsMixin,
+  outputPanelRunsHistoryMixin
 );

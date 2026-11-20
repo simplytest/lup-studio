@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Dict, Any, Optional
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, status
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import httpx
 import uvicorn
@@ -19,6 +20,8 @@ from src.agent.installer import AgentInstaller
 from src.agent.executors.k6_executor import K6Executor
 from src.agent.executors.jmeter_executor import JMeterExecutor
 from src.agent.executors.base_executor import BaseExecutor
+from src.agent.streaming import stream_run
+from src.logging_setup import configure_file_logging
 
 class InMemoryLogHandler(logging.Handler):
     def __init__(self, max_records=1000):
@@ -37,6 +40,8 @@ agent_log_handler.setFormatter(logging.Formatter("%(asctime)s [%(levelname)s] %(
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logging.getLogger().addHandler(agent_log_handler)
+# Persistente, rotierende Daemon-Logs (10 Tage) unter <log_root>/agent/.
+configure_file_logging("agent", "agent.log")
 logger = logging.getLogger("luprunner.agent")
 
 # Aktiver Ausführungsstatus
@@ -116,6 +121,16 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="luprunner Load Agent Daemon", version="1.0.0", lifespan=lifespan)
 
+# Der lokale Agent wird direkt vom Frontend (Electron-Renderer "app://" bzw. SPA)
+# angesprochen. Ohne CORS-Freigabe blockiert der Browser die Cross-Origin-Aufrufe.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
 
 class DeployRunRequest(BaseModel):
     engine: str = "k6"  # "k6" oder "jmeter"
@@ -131,6 +146,7 @@ class StartRunRequest(BaseModel):
     script_name: str
     vus: int = 1
     duration: str = "30s"
+    iterations: Optional[int] = None
     rampup: int = 5
     project_id: Optional[str] = None
     redis_url: Optional[str] = None
@@ -141,12 +157,24 @@ class StartRunRequest(BaseModel):
 
 @app.get("/health")
 def health():
+    """Schlanker Liveness-Check.
+
+    Muss schnell antworten (On-Demand-Start des Agenten wartet darauf).
+    System-/Engine-Proben laufen bewusst NICHT hier, sondern unter
+    /api/v1/agent/capabilities – sie starten Subprozesse (k6/jmeter/java)
+    und würden den Health-Timeout des Desktop-Prozesses sprengen.
+    """
     return {
         "status": "ok",
         "agent_id": AgentConfig.AGENT_ID,
         "runtime": get_current_agent_status(),
-        "capabilities": AgentDiscovery.detect_engines()
     }
+
+
+@app.get("/api/v1/agent/capabilities")
+def capabilities():
+    """Ermittelt installierte Engines (k6/JMeter/Java/Git) – kann einige Sekunden dauern."""
+    return AgentDiscovery.detect_engines()
 
 
 @app.post("/api/v1/agent/install-executor")
@@ -247,17 +275,88 @@ def stop_run(run_id: str):
     return {"status": "stopped" if stopped else "error", "run_id": run_id}
 
 
+@app.get("/api/v1/agent/runs")
+def list_run_logs() -> Dict[str, Any]:
+    """Listet alle Run-Ordner des Agenten inkl. verfügbarer Executor-Logs.
+
+    Ermöglicht dem Controller und der UI, die Logs aller bisherigen
+    Executor-Läufe zu entdecken (Executoren-Logs über den Agenten beziehen).
+    """
+    runs_dir = AgentConfig.RUNS_DIR
+    entries: list[Dict[str, Any]] = []
+    if runs_dir.exists():
+        for run_dir in sorted(runs_dir.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True):
+            if not run_dir.is_dir():
+                continue
+            log_file = run_dir / "logs" / "executor.log"
+            exists = log_file.exists()
+            stat = log_file.stat() if exists else None
+            entries.append({
+                "run_id": run_dir.name,
+                "has_log": exists,
+                "size_bytes": stat.st_size if stat else 0,
+                "modified_at": stat.st_mtime if stat else None,
+                "is_active": run_dir.name == active_run_id,
+            })
+    return {"status": "ok", "agent_id": AgentConfig.AGENT_ID, "runs": entries, "total": len(entries)}
+
+
 @app.get("/api/v1/agent/runs/{run_id}/logs")
 def get_run_logs(run_id: str, lines: int = 100):
-    """Liefert die neuesten Ausgaben des Testlaufs."""
-    run_dir = AgentConfig.RUNS_DIR / run_id
-    log_file = run_dir / "logs" / "executor.log"
-    if not log_file.exists():
+    """Liefert die neuesten Ausgaben des Testlaufs (inkl. rotierter Dateien)."""
+    log_dir = AgentConfig.RUNS_DIR / run_id / "logs"
+    if not log_dir.exists():
         return {"run_id": run_id, "logs": "Noch keine Logs vorhanden."}
 
-    with open(log_file, "r", encoding="utf-8", errors="replace") as f:
-        all_lines = f.readlines()
-        return {"run_id": run_id, "logs": "".join(all_lines[-lines:])}
+    files = sorted(p for p in log_dir.glob("executor.log.*") if not p.name.endswith(".gz"))
+    active = log_dir / "executor.log"
+    if active.exists():
+        files.append(active)
+    if not files:
+        return {"run_id": run_id, "logs": "Noch keine Logs vorhanden."}
+
+    collected: list[str] = []
+    for path in files:
+        try:
+            collected.extend(path.read_text(encoding="utf-8", errors="replace").splitlines())
+        except OSError:
+            continue
+    if lines > 0:
+        collected = collected[-lines:]
+    return {"run_id": run_id, "logs": "\n".join(collected)}
+
+
+@app.get("/api/v1/agent/runs/{run_id}/stream")
+async def stream_run_endpoint(run_id: str):
+    """
+    SSE-Stream: Tailed die executor.log des Laufs und emitiert strukturierte Events
+    (start, log, call, done, error). Parst k6 --http-debug=full Ausgabe.
+    """
+    from fastapi.responses import StreamingResponse
+
+    run_dir = AgentConfig.RUNS_DIR / run_id
+    if not run_dir.exists():
+        raise HTTPException(status_code=404, detail=f"Run '{run_id}' nicht gefunden.")
+
+    def is_running_cb():
+        """Gibt None zurück, falls der Prozess läuft, sonst den Exit-Code."""
+        global active_executor
+        if active_executor and active_executor.process:
+            code = active_executor.poll()
+            if code is None:
+                return None  # läuft noch
+            return code  # beendet
+        return 0  # kein Prozess (sollte nicht vorkommen)
+
+    return StreamingResponse(
+        stream_run(run_dir, run_id, is_running_cb),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 class ExecCommandRequest(BaseModel):
@@ -320,6 +419,66 @@ async def execute_agent_command(req: ExecCommandRequest):
             "exit_code": -1,
             "cwd": str(cwd_path),
             "duration_ms": int((time.time() - start_time) * 1000)
+        }
+
+
+class HttpRequestPayload(BaseModel):
+    method: str = "GET"
+    url: str
+    headers: Optional[Dict[str, str]] = None
+    body: Optional[str] = None
+    timeout_ms: int = 15000
+
+
+@app.post("/api/v1/agent/http-request")
+async def execute_http_request(req: HttpRequestPayload):
+    """Führt einen einzelnen HTTP-Request auf dem lokalen Agenten aus.
+
+    Wird von der Request-Werkbank (Live-Einzellauf) und der Einzelschritt-/
+    Bis-hierhin-Ausführung im Flow Studio genutzt – ohne Umweg über das Backend.
+    """
+    headers = dict(req.headers or {})
+    for key in ("host", "Host", "content-length", "Content-Length"):
+        headers.pop(key, None)
+
+    data = req.body.encode("utf-8") if req.body is not None else None
+    start_time = time.time()
+    logger.info(f"HTTP-Request outbound {req.method.upper()} {req.url}")
+    try:
+        async with httpx.AsyncClient(
+            timeout=max(1.0, req.timeout_ms / 1000.0),
+            follow_redirects=True,
+            verify=False,
+        ) as client:
+            res = await client.request(
+                method=req.method.upper(),
+                url=req.url,
+                headers=headers,
+                content=data,
+            )
+        duration_ms = int((time.time() - start_time) * 1000)
+        log_response = logger.warning if res.status_code >= 400 else logger.info
+        log_response(f"HTTP-Request response status={res.status_code} duration_ms={duration_ms} url={res.url}")
+        return {
+            "status_code": res.status_code,
+            "status_text": res.reason_phrase,
+            "headers": dict(res.headers),
+            "body": res.text[:50000],
+            "duration_ms": duration_ms,
+            "url": str(res.url),
+            "error": None,
+        }
+    except Exception as e:
+        duration_ms = int((time.time() - start_time) * 1000)
+        logger.error(f"HTTP-Request fehlgeschlagen {req.method.upper()} {req.url}: {e}")
+        return {
+            "status_code": 0,
+            "status_text": "Request Error",
+            "headers": {},
+            "body": str(e),
+            "duration_ms": duration_ms,
+            "url": req.url,
+            "error": str(e),
         }
 
 

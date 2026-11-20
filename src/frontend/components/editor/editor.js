@@ -5,9 +5,9 @@
  */
 
 import { JMeterTreeView } from './jmeter_tree_view.js';
-import { editorSnippetsMixin } from './editor_snippets_mixin.js';
-import { editorViewMixin } from './editor_view_mixin.js';
-import { editorEventsMixin } from './editor_events_mixin.js';
+import { editorSnippetsMixin } from './editor_snippets_mixin.js?v=20261030i';
+import { editorViewMixin } from './editor_view_mixin.js?v=20261030r';
+import { editorEventsMixin } from './editor_events_mixin.js?v=20261030r';
 import { editorTdmMixin } from './editor_tdm_mixin.js';
 
 export class Editor {
@@ -25,6 +25,11 @@ export class Editor {
     this.isHelperCollapsed = localStorage.getItem('luprunner_editor_helper_collapsed') === 'true';
     this.helperWidth = parseInt(localStorage.getItem('luprunner_editor_helper_width') || '300', 10);
     this.helperSearchQuery = '';
+    // Rechtes Dock: aktiver Tab ist hier die einzige Quelle der Wahrheit.
+    this.activeRightDockTab = localStorage.getItem('luprunner_right_dock_tab') === 'properties'
+      ? 'properties'
+      : 'snippets';
+    this._dockEventListenerBound = false;
     
     // Geklappte Kategorien im Tree
     let savedCats = [];

@@ -1,4 +1,3 @@
-import os
 import uuid
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
@@ -9,8 +8,9 @@ import jwt
 from src.backend.db.models import User
 from src.backend.db.repositories.user_repo import UserRepository
 from src.backend.models.auth_dto import UserRegisterRequest, UserLoginRequest
+from src.backend.config import config
 
-JWT_SECRET = os.getenv("JWT_SECRET", "luprunner_super_secret_jwt_key_2026")
+JWT_SECRET = config.jwt_secret
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRATION_HOURS = 72
 

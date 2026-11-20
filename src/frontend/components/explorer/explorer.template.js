@@ -1,7 +1,8 @@
 /**
  * explorer.template.js
  * Reines HTML-Template für die Explorer-Seitenleiste (Projekt-Header, Toolbar,
- * Auswahl-Leiste, Datei- & Ordnerbaum und Eigenschaften-Panel).
+ * Auswahl-Leiste und Datei- & Ordnerbaum). Die Datei-Eigenschaften werden als
+ * rechter Inspector außerhalb der Seitenleiste gerendert (siehe properties_panel.template.js).
  * Strikte Clean-Code-Trennung: Reine Renderfunktion ohne DOM-Zugriffe,
  * Event-Listener oder Business-Logik.
  */
@@ -18,8 +19,8 @@ import { escapeHtml } from '../../utils/html.js';
  * @param {Array} options.projects Liste der Projekte für den Projekt-Selektor
  * @param {string|null} options.activeProjectId ID des aktiven Projekts
  * @param {number} options.selectedCount Anzahl ausgewählter Skripte
+ * @param {boolean} options.inspectorOpen Ob der rechte Eigenschaften-Inspector sichtbar ist
  * @param {string} options.treeHtml Vorgerendertes HTML des Datei- & Ordnerbaums
- * @param {string} options.propertiesPanelHtml Vorgerendertes HTML des Eigenschaften-Panels
  * @returns {string} HTML-String
  */
 export function renderExplorerTemplate({
@@ -28,14 +29,18 @@ export function renderExplorerTemplate({
   isK6 = true,
   hasActiveFolder = false,
   followInTree = true,
+  inspectorOpen = true,
   projects = [],
   activeProjectId = null,
   selectedCount = 0,
-  treeHtml = '',
-  propertiesPanelHtml = ''
+  pendingConfirmation = null,
+  pendingInput = null,
+  operationNotice = null,
+  showingTrash = false,
+  treeHtml = ''
 } = {}) {
   return `
-      <div id="explorer-panel-wrap" class="bg-[#1a1a20] border-r border-[#27272a] flex flex-col h-full select-none shrink-0 text-xs relative" style="width: ${width}px;">
+      <div id="explorer-panel-wrap" data-showing-trash="${showingTrash}" class="bg-[var(--vscode-sidebar)] border-r border-[var(--border-color)] flex flex-col h-full select-none shrink-0 text-xs relative" style="width: ${width}px;">
         <!-- VERTICAL SPLITTER (DRAG HANDLE ZUM VERGRÖSSERN / VERKLEINERN) -->
         <div id="sidebar-splitter" class="absolute top-0 -right-1 w-2 h-full cursor-ew-resize z-30" title="Klicken und ziehen, um die Seitenleiste zu vergrößern / verkleinern"></div>
 
@@ -46,7 +51,7 @@ export function renderExplorerTemplate({
         <!-- PROJEKT HEADER & TOOLBAR -->
         <div id="explorer-header" class="p-2.5 border-b border-[var(--border-color)] space-y-2 bg-[var(--explorer-header-bg)] min-w-0">
           <div class="flex items-center justify-between text-[var(--text-main)] min-w-0">
-            <span class="font-bold uppercase tracking-wider text-[10px] text-[var(--text-muted)] truncate shrink min-w-0">Projekt</span>
+            <span class="font-bold uppercase tracking-wider text-[10px] text-[var(--text-muted)] truncate shrink min-w-0">${showingTrash ? 'Papierkorb' : 'Projekt'}</span>
 
             <!-- TOOLBAR ICONS (Kompakt & Responsiv) -->
             <div class="flex items-center space-x-1 relative shrink-0">
@@ -72,12 +77,17 @@ export function renderExplorerTemplate({
                 </button>
 
                 <!-- 4b. FOLLOW IN TREE SCHNELLSCHALTER -->
-                <button id="btn-toggle-follow-in-tree" class="btn btn-icon ${followInTree ? 'tone-primary-fg tone-primary-bg' : 'tone-neutral-fg hover:text-white'}" title="Follow in Tree (${followInTree ? 'Aktiv – Klick zum Deaktivieren' : 'Inaktiv – Klick zum Aktivieren'}): Aktive Datei automatisch im Projektbaum markieren">
+                <button id="btn-toggle-follow-in-tree" class="btn btn-icon ${followInTree ? 'tone-primary-fg tone-primary-bg' : 'tone-neutral-fg hover-tone-neutral-fg-strong'}" title="Follow in Tree (${followInTree ? 'Aktiv – Klick zum Deaktivieren' : 'Inaktiv – Klick zum Aktivieren'}): Aktive Datei automatisch im Projektbaum markieren">
                   <i data-lucide="locate-fixed" class="w-3.5 h-3.5"></i>
                 </button>
 
+                <!-- 4c. EIGENSCHAFTEN-TAB IM RECHTEN DOCK (SCHNELLSCHALTER) -->
+                <button id="btn-toggle-explorer-properties" class="btn btn-icon ${inspectorOpen ? 'tone-primary-fg tone-primary-bg' : 'tone-neutral-fg hover-tone-neutral-fg-strong'}" title="Datei-Eigenschaften (${inspectorOpen ? 'Tab aktiv – Klick zeigt wieder Snippets' : 'Klick öffnet den Eigenschaften-Tab rechts'}): Eigenschaften der ausgewählten Datei im rechten Dock anzeigen">
+                  <i data-lucide="panel-right" class="w-3.5 h-3.5"></i>
+                </button>
+
                 <!-- 5. WEITERE PROJEKT-AKTIONEN DROPDOWN TRIGGER -->
-                <button id="btn-project-more-trigger" class="btn btn-icon tone-neutral-fg hover:text-white" title="Weitere Projekt-Aktionen...">
+                <button id="btn-project-more-trigger" class="btn btn-icon tone-neutral-fg hover-tone-neutral-fg-strong" title="Weitere Projekt-Aktionen...">
                   <i data-lucide="more-vertical" class="w-3.5 h-3.5"></i>
                 </button>
 
@@ -150,7 +160,7 @@ export function renderExplorerTemplate({
           </div>
         </div>
 
-        ${selectedCount > 0 ? `
+        ${selectedCount > 0 && !showingTrash ? `
           <div class="px-2.5 py-1.5 bg-[var(--bg-subtle)] border-b border-[var(--border-color)] flex items-center justify-between text-xs">
             <span class="font-mono text-[var(--text-main)] font-medium">${selectedCount} gewählt</span>
             <div class="flex items-center space-x-1.5">
@@ -165,13 +175,46 @@ export function renderExplorerTemplate({
           </div>
         ` : ''}
 
-        <!-- DATEI- & ORDNERBAUM -->
+        ${pendingConfirmation ? `
+          <section class="explorer-inline-confirmation panel" role="alertdialog" aria-labelledby="explorer-confirm-title" aria-describedby="explorer-confirm-message">
+            <strong id="explorer-confirm-title">${escapeHtml(pendingConfirmation.title)}</strong>
+            <p id="explorer-confirm-message">${escapeHtml(pendingConfirmation.message)}</p>
+            <div class="explorer-inline-confirmation-actions">
+              <button id="explorer-confirm-cancel" class="btn btn-secondary btn-sm">Abbrechen</button>
+              <button id="explorer-confirm-accept" class="btn btn-danger btn-sm">${escapeHtml(pendingConfirmation.confirmLabel || 'Löschen')}</button>
+            </div>
+          </section>
+        ` : ''}
+
+        ${pendingInput ? `
+          <section class="explorer-inline-prompt panel" role="dialog" aria-labelledby="explorer-prompt-title">
+            <strong id="explorer-prompt-title">${escapeHtml(pendingInput.title)}</strong>
+            ${pendingInput.hint ? `<p class="explorer-inline-prompt-hint">${escapeHtml(pendingInput.hint)}</p>` : ''}
+            <input type="text"
+                   id="explorer-prompt-input"
+                   class="field"
+                   value="${escapeHtml(pendingInput.defaultValue || '')}"
+                   placeholder="${escapeHtml(pendingInput.placeholder || '')}">
+            <div class="explorer-inline-confirmation-actions">
+              <button id="explorer-prompt-cancel" class="btn btn-secondary btn-sm">Abbrechen</button>
+              <button id="explorer-prompt-accept" class="btn btn-primary btn-sm">${escapeHtml(pendingInput.submitLabel || 'OK')}</button>
+            </div>
+          </section>
+        ` : ''}
+
+        ${operationNotice ? `
+          <div class="explorer-operation-notice panel ${operationNotice.type === 'error' ? 'is-error' : 'is-success'}" role="${operationNotice.type === 'error' ? 'alert' : 'status'}">
+            <span>${escapeHtml(operationNotice.message)}</span>
+            <button id="explorer-notice-dismiss" class="btn btn-icon btn-sm" title="Meldung schließen" aria-label="Meldung schließen">
+              <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        ` : ''}
+
+        <!-- DATEI- & ORDNERBAUM (VOLLE HÖHE) -->
         <div id="explorer-tree-content" class="flex-1 overflow-y-auto p-1.5 space-y-0.5 min-h-0">
           ${treeHtml}
         </div>
-
-        <!-- AUSKLAPPBARE EIGENSCHAFTEN (PROPERTIES) -->
-        ${propertiesPanelHtml}
       </div>
     `;
 }

@@ -9,7 +9,7 @@ import {
   getAllCorrelationRules,
   extractValueWithCatalogRule,
   saveCustomRuleToLibrary
-} from '../../../shared/flow/correlate/correlation_rules_catalog.js';
+} from '@shared/flow/correlate/correlation_rules_catalog.js';
 
 export function renderRuleModal(view) {
   const isEdit = !!view.editingRuleId;

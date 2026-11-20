@@ -6,13 +6,14 @@ from typing import Dict, Any, Optional
 import logging
 
 from src.agent.executors.base_executor import BaseExecutor
+from src.agent.engine_locator import find_jmeter_binary
 
 logger = logging.getLogger("luprunner.agent.jmeter")
 
 
 class JMeterExecutor(BaseExecutor):
     def start(self, script_path: Path, params: Dict[str, Any]) -> bool:
-        jmeter_bin = shutil.which("jmeter")
+        jmeter_bin = find_jmeter_binary()
         if not jmeter_bin:
             logger.error("Apache JMeter Binary wurde auf diesem Agenten nicht gefunden!")
             return False

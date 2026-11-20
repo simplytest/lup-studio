@@ -76,7 +76,7 @@ export class SaveAsModal {
 
     const modal = document.createElement('div');
     modal.id = 'modal-save-as';
-    modal.className = 'fixed inset-0 bg-black/75 backdrop-blur-sm flex items-center justify-center z-50 p-4';
+    modal.className = 'modal-overlay';
     modal.innerHTML = renderSaveAsModalTemplate({
       isHar,
       suggestedName,

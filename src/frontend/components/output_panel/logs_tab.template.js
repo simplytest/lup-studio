@@ -15,10 +15,16 @@ export function renderLogsTabTemplate({
   logTarget = 'local', // 'local' oder 'agent'
   agentLogs = [],
   isAgentLoading = false,
-  agentAutoRefresh = false
+  agentAutoRefresh = false,
+  fileSource = 'none', // 'none' | 'frontend' | 'agent' | 'backend' | 'executor'
+  fileContent = '',
+  isFileLoading = false,
+  executorRuns = [],
+  selectedExecutorRun = ''
 }) {
   const safeQuery = escapeHtml(searchQuery);
   const isAgent = logTarget === 'agent' && selectedAgent;
+  const isFile = fileSource !== 'none';
   const agentHost = selectedAgent ? (selectedAgent.hostname || (selectedAgent.capabilities_json || {}).physical_hostname || 'Agent') : 'Agent';
   const agentIp = selectedAgent ? (selectedAgent.physical_ip || selectedAgent.ip_address || '127.0.0.1') : '';
 
@@ -41,7 +47,29 @@ export function renderLogsTabTemplate({
             ` : ''}
           </div>
 
-          ${!isAgent ? `
+          <!-- PERSISTENTE DATEI-LOGS (FRONTEND/AGENT/BACKEND/EXECUTOR) -->
+          <div class="flex items-center gap-1 ml-1 pl-2 border-l border-[var(--border-color)]">
+            <select id="log-source-select" class="field py-0.5 px-1 text-[10px] font-mono" title="Persistierte Datei-Logs anzeigen (Rotation 10 Tage)">
+              <option value="none" ${!isFile ? 'selected' : ''}>Datei-Logs: Aus</option>
+              <option value="frontend" ${fileSource === 'frontend' ? 'selected' : ''}>Frontend (ui.log)</option>
+              <option value="agent" ${fileSource === 'agent' ? 'selected' : ''}>Agent (agent.log)</option>
+              <option value="backend" ${fileSource === 'backend' ? 'selected' : ''}>Backend (backend.log)</option>
+              <option value="executor" ${fileSource === 'executor' ? 'selected' : ''}>Executor-Runs</option>
+            </select>
+            ${isFile ? `
+              <button id="btn-refresh-file-logs" class="btn btn-secondary btn-xs flex items-center gap-1" title="Datei-Logs neu laden">
+                <i data-lucide="refresh-cw" class="w-3 h-3 ${isFileLoading ? 'animate-spin' : ''}"></i>
+              </button>
+            ` : ''}
+            ${fileSource === 'executor' ? `
+              <select id="executor-run-select" class="field py-0.5 px-1 text-[10px] font-mono" title="Executor-Run auswählen">
+                <option value="">Run wählen…</option>
+                ${executorRuns.map(r => `<option value="${escapeHtml(r.run_id)}" ${selectedExecutorRun === r.run_id ? 'selected' : ''}>${escapeHtml(r.run_id)}</option>`).join('')}
+              </select>
+            ` : ''}
+          </div>
+
+          ${!isAgent && !isFile ? `
             <!-- LEVEL FILTER BUTTONS (FÜR LOKAL) -->
             <button class="btn btn-xs ${activeLevel === 'all' ? 'btn-primary' : 'btn-secondary'} btn-log-filter" data-level="all">
               <span>Alle</span>
@@ -128,32 +156,61 @@ export function renderLogsTabTemplate({
       ` : ''}
 
       <!-- 2. LOG-EINTRÄGE BODY -->
-      ${isAgent ? renderAgentLogsBody(agentLogs, searchQuery) : renderLocalLogsBody(logs, searchQuery, activeLevel)}
+      ${isFile
+        ? renderFileLogsBody(fileContent, searchQuery, isFileLoading, fileSource === 'executor' && !selectedExecutorRun)
+        : (isAgent ? renderAgentLogsBody(agentLogs, searchQuery) : renderLocalLogsBody(logs, searchQuery, activeLevel))}
     </div>
   `;
 }
 
 function renderAgentLogsBody(agentLogs, searchQuery) {
   const cleanQuery = (searchQuery || '').toLowerCase();
-  const filtered = cleanQuery 
+  const filtered = cleanQuery
     ? agentLogs.filter(l => String(l).toLowerCase().includes(cleanQuery))
     : agentLogs;
 
   if (filtered.length === 0) {
-    return `
-      <div id="logs-list-scroll-pane" class="flex-1 overflow-y-auto p-12 text-center text-[var(--text-muted)] space-y-2 font-mono text-[11px]">
-        <i data-lucide="clipboard-check" class="w-8 h-8 mx-auto opacity-40"></i>
-        <div class="font-semibold text-xs text-[var(--text-main)]">Keine Agent-Logs vorhanden</div>
-        <div class="text-[11px]">
-          ${cleanQuery ? 'Keine Zeilen entsprechen dem Suchfilter.' : 'Klicke oben auf "Aktualisieren", um aktuelle Logs des Daemons oder aktiven Laufs abzurufen.'}
-        </div>
-      </div>
-    `;
+    return renderEmptyLogBody({
+      title: 'Keine Agent-Logs vorhanden',
+      hint: cleanQuery
+        ? 'Keine Zeilen entsprechen dem Suchfilter.'
+        : 'Klicke oben auf "Aktualisieren", um aktuelle Logs des Daemons oder aktiven Laufs abzurufen.'
+    });
+  }
+  return renderRawLogLines(filtered);
+}
+
+function renderFileLogsBody(fileContent, searchQuery, isLoading, needsRunSelection) {
+  if (isLoading) {
+    return renderEmptyLogBody({ title: 'Log-Datei wird geladen…', hint: '', spinner: true });
+  }
+  if (needsRunSelection) {
+    return renderEmptyLogBody({
+      title: 'Kein Run ausgewählt',
+      hint: 'Wähle oben einen Executor-Run aus, um dessen Logs anzuzeigen.'
+    });
   }
 
+  const lines = (fileContent || '').length ? fileContent.split(/\r?\n/) : [];
+  const cleanQuery = (searchQuery || '').toLowerCase();
+  const filtered = cleanQuery ? lines.filter(l => l.toLowerCase().includes(cleanQuery)) : lines;
+
+  if (filtered.length === 0) {
+    return renderEmptyLogBody({
+      title: 'Keine Log-Zeilen vorhanden',
+      hint: cleanQuery
+        ? 'Keine Zeilen entsprechen dem Suchfilter.'
+        : 'Für diese Quelle liegen (noch) keine persistierten Datei-Logs vor.'
+    });
+  }
+  return renderRawLogLines(filtered);
+}
+
+/** Gemeinsames Rendering roher Log-Zeilen (Agent-Live & Datei-Quellen). */
+function renderRawLogLines(lines) {
   return `
     <div id="logs-list-scroll-pane" class="flex-1 overflow-y-auto p-2 space-y-0.5 select-text font-mono text-[11px] bg-[var(--bg-app)]">
-      ${filtered.map((line, idx) => {
+      ${lines.map((line, idx) => {
         const strLine = String(line);
         let colorClass = 'text-[var(--text-main)]';
         if (strLine.includes('[ERROR]') || strLine.includes('ERR') || strLine.includes('Failed')) {
@@ -173,6 +230,17 @@ function renderAgentLogsBody(agentLogs, searchQuery) {
           </div>
         `;
       }).join('')}
+    </div>
+  `;
+}
+
+/** Einheitlicher Leer-/Ladezustand für Log-Bodys. */
+function renderEmptyLogBody({ title, hint, spinner = false }) {
+  return `
+    <div id="logs-list-scroll-pane" class="flex-1 overflow-y-auto p-12 text-center text-[var(--text-muted)] space-y-2 font-mono text-[11px]">
+      <i data-lucide="${spinner ? 'loader-2' : 'clipboard-check'}" class="w-8 h-8 mx-auto opacity-40 ${spinner ? 'animate-spin' : ''}"></i>
+      <div class="font-semibold text-xs text-[var(--text-main)]">${escapeHtml(title)}</div>
+      ${hint ? `<div class="text-[11px]">${escapeHtml(hint)}</div>` : ''}
     </div>
   `;
 }

@@ -12,17 +12,24 @@ export class ActivityBar {
     this.onProfileClick = onProfileClick;
     this.activeView = 'explorer';
     this.currentUser = null;
+    // Gruppierung nach Verantwortungsebene:
+    //   work  = Arbeiten am Projekt (täglich, versioniert)
+    //   test  = Test-Betrieb (planen → ausführen → auswerten)
+    //   admin = Verwaltung globaler Entitäten (geteilt, selten geändert)
+    //   system = Systemeinstellungen (unten, beim Benutzerprofil)
     this.items = [
-      { id: 'explorer', icon: 'folder', title: 'Projekt-Explorer (Skripte & Ordner)' },
-      { id: 'search', icon: 'search', title: 'Projektweite Suche' },
-      { id: 'git', icon: 'git-branch', title: 'Git Versionskontrolle (Commits, Diff)' },
-      { id: 'flow', icon: 'workflow', title: 'Flow Studio (Visueller Lasttest-Flows Editor)' },
-      { id: 'controller', icon: 'crosshair', title: 'Lasttest-Controller (Ausführung)' },
-      { id: 'datapools', icon: 'database', title: 'Testdaten-Pools (Redis)' },
-      { id: 'backlog', icon: 'check-square', title: 'Backlog, SLAs & Testziele (Goals)' },
-      { id: 'agents', icon: 'server', title: 'Lasttest-Cluster & Agenten (50.000 VUs)' },
-      { id: 'calendar', icon: 'calendar', title: 'Ressourcen- & Reservierungskalender (SUT, Agenten, Tester)' },
-      { id: 'settings', icon: 'settings', title: 'Globale Einstellungen' }
+      { id: 'explorer', icon: 'folder', group: 'work', title: 'Projekt-Explorer (Flows, Skripte, Rezepte, Recordings)' },
+      { id: 'search', icon: 'search', group: 'work', title: 'Projektweite Suche' },
+      { id: 'flow', icon: 'workflow', group: 'work', title: 'Flow Studio (Visueller Lasttest-Flows Editor)' },
+      { id: 'stands', icon: 'layers', group: 'work', title: 'Stände & Team-Stand (Teststände, Arbeitskopie)' },
+      { id: 'backlog', icon: 'check-square', group: 'work', title: 'Backlog & Anforderungen (Projekt)' },
+      { id: 'calendar', icon: 'calendar', group: 'test', title: 'Ressourcen- & Reservierungskalender (SUT, Agenten, Tester)' },
+      { id: 'controller', icon: 'crosshair', group: 'test', title: 'Lasttest-Controller (Ausführung)' },
+      { id: 'goals', icon: 'shield', group: 'admin', title: 'SLAs & Testziele (global)' },
+      { id: 'datapools', icon: 'database', group: 'admin', title: 'Testdaten-Pools (Redis)' },
+      { id: 'agents', icon: 'server', group: 'admin', title: 'Lasttest-Cluster & Agenten (50.000 VUs)' },
+      { id: 'trash', icon: 'trash-2', group: 'system', title: 'Papierkorb (gelöschte Workspace-Elemente wiederherstellen oder endgültig löschen)' },
+      { id: 'settings', icon: 'settings', group: 'system', title: 'Globale Einstellungen' }
     ];
   }
 

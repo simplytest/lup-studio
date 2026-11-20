@@ -1,6 +1,31 @@
 /** Explorer-Mixin: Kontextmenüs für Skripte, Ordner und Baum-Hintergrund. */
 export const explorerContextMenuMixin = {
   bindContextMenus() {
+    // 0. Kontextmenü auf Papierkorb-Einträgen (Wiederherstellen / Endgültig löschen)
+    this.container.querySelectorAll('.trash-node').forEach(node => {
+      node.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const entryId = node.getAttribute('data-trash-entry-id');
+        const entry = (this.trashEntries || []).find(t => t.id === entryId);
+        if (!entry) return;
+        this.contextMenu.open(e.clientX, e.clientY, [
+          {
+            label: 'Wiederherstellen',
+            icon: 'rotate-ccw',
+            action: () => this.restoreTrashEntry(entry.id)
+          },
+          { separator: true },
+          {
+            label: 'Endgültig löschen',
+            icon: 'trash-2',
+            danger: true,
+            action: () => this.purgeTrashEntry(entry.id)
+          }
+        ]);
+      });
+    });
+
     // 1. Kontextmenü auf Skripten
     this.container.querySelectorAll('.script-node').forEach(node => {
       node.addEventListener('contextmenu', (e) => {
@@ -153,11 +178,7 @@ export const explorerContextMenuMixin = {
             {
               label: 'Eigenschaften anzeigen / bearbeiten',
               icon: 'sliders-horizontal',
-              action: () => {
-                this.activeScriptId = script.id;
-                this.isPropertiesCollapsed = false;
-                this.render();
-              }
+              action: () => this.showScriptProperties(script.id)
             },
             { separator: true }
           ];
@@ -218,9 +239,9 @@ export const explorerContextMenuMixin = {
             action: () => this.promptMoveScript(script)
           },
           {
-            label: 'Metadaten & Notizen bearbeiten...',
-            icon: 'file-text',
-            action: () => this.openMetadataModal(script)
+            label: 'Eigenschaften anzeigen / bearbeiten',
+            icon: 'sliders-horizontal',
+            action: () => this.showScriptProperties(script.id)
           },
           {
             label: 'Umbenennen (Dateiname)...',
@@ -293,6 +314,11 @@ export const explorerContextMenuMixin = {
               label: 'Neuer Flow (.flow.json)...',
               icon: 'workflow',
               action: () => this.newItemModal.open('flow', this.activeProject.id, null)
+            },
+            {
+              label: 'Neue Request-Sammlung (.requests.json)...',
+              icon: 'send',
+              action: () => this.newItemModal.open('requests', this.activeProject.id, null)
             },
             {
               label: 'Neuer Ordner...',
@@ -412,6 +438,11 @@ export const explorerContextMenuMixin = {
             action: () => this.newItemModal.open('flow', this.activeProject.id, folder.id)
           },
           {
+            label: 'Neue Request-Sammlung (.requests.json)...',
+            icon: 'send',
+            action: () => this.newItemModal.open('requests', this.activeProject.id, folder.id)
+          },
+          {
             label: 'Neuer Unterordner...',
             icon: 'folder-plus',
             action: () => this.newItemModal.open('folder', this.activeProject.id, folder.id)
@@ -471,8 +502,11 @@ export const explorerContextMenuMixin = {
     const treeContent = this.container.querySelector('#explorer-tree-content');
     if (treeContent && this.activeProject) {
       treeContent.addEventListener('contextmenu', (e) => {
-        if (e.target.closest('.script-node') || e.target.closest('.folder-header')) return;
+        if (e.target.closest('.script-node') || e.target.closest('.folder-header') || e.target.closest('.trash-node') || e.target.closest('.trash-section-header')) return;
         e.preventDefault();
+
+        // Im Papierkorb keinen Anlage-Kontext anbieten
+        if (this.showingTrash) return;
 
         this.contextMenu.open(e.clientX, e.clientY, [
           {
@@ -484,6 +518,11 @@ export const explorerContextMenuMixin = {
             label: 'Neuer Ordner...',
             icon: 'folder-plus',
             action: () => this.newItemModal.open('folder', this.activeProject.id, null)
+          },
+          {
+            label: 'Projekt öffnen (workspace.json)',
+            icon: 'file-json',
+            action: () => window.openWorkspaceManifestInEditor?.(this.activeProject)
           },
           {
             label: 'Projekt im Datei-Manager anzeigen (Reveal in Finder)',

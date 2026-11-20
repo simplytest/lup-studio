@@ -1,5 +1,5 @@
 /** har_save.js – Speicher-/Export-Mixin für HarHttpGenerator. */
-import { scanHarEntriesWithCatalogRules } from '../../../shared/flow/correlate/correlation_rules_catalog.js';
+import { scanHarEntriesWithCatalogRules } from '@shared/flow/correlate/correlation_rules_catalog.js';
 
 export const harSaveMixin = {
   runAutocorrelation() {
@@ -43,6 +43,20 @@ export const harSaveMixin = {
     if (window.luprunnerNotify) {
       window.luprunnerNotify(`🪄 Autokorrelation erfolgreich: ${addedCount} Token-Regeln hinzugefügt.`, 'success', 3000);
     }
+  },
+
+  // Persistiert nur explizite Transaktions-Zuweisungen. Requests ohne eigene
+  // Transaktion gehören implizit zur Standard-Transaktion (transactions[0]) und
+  // werden deshalb nicht in die Map geschrieben – so bleibt workspace.json schlank.
+  buildPersistedTransactionMap() {
+    const defaultTxId = this.transactions?.[0]?.id || null;
+    const compacted = {};
+    Object.entries(this.entryTransactionMap || {}).forEach(([entryId, txId]) => {
+      if (txId && txId !== defaultTxId) {
+        compacted[entryId] = txId;
+      }
+    });
+    return compacted;
   },
 
   async promptSaveAsWithEngine(engine = 'k6_http') {
@@ -133,7 +147,7 @@ export const harSaveMixin = {
         excluded_entry_ids: Array.from(this.excludedEntryIds),
         deleted_entry_ids: Array.from(this.deletedEntryIds),
         transactions: this.transactions,
-        entry_transaction_map: this.entryTransactionMap,
+        entry_transaction_map: this.buildPersistedTransactionMap(),
         test_rules: this.testRules,
         sla_assignments: this.slaAssignments,
         header_export_mode: this.headerExportMode,
@@ -209,7 +223,7 @@ export const harSaveMixin = {
           excluded_entry_ids: Array.from(this.excludedEntryIds),
           deleted_entry_ids: Array.from(this.deletedEntryIds),
           transactions: this.transactions,
-          entry_transaction_map: this.entryTransactionMap,
+          entry_transaction_map: this.buildPersistedTransactionMap(),
           test_rules: this.testRules,
           sla_assignments: this.slaAssignments,
           header_export_mode: this.headerExportMode,

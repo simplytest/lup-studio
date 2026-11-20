@@ -86,7 +86,66 @@ export const outputPanelTabsMixin = {
       logTarget: this.logTargetMode,
       agentLogs: this.agentLogs,
       isAgentLoading: this.isAgentLogsLoading,
-      agentAutoRefresh: this.agentLogAutoRefresh
+      agentAutoRefresh: this.agentLogAutoRefresh,
+      fileSource: this.logFileSource,
+      fileContent: this.logFileContent,
+      isFileLoading: this.isLogFileLoading,
+      executorRuns: this.executorRuns,
+      selectedExecutorRun: this.selectedExecutorRun
     });
+  },
+
+  /**
+   * Wechselt die persistierte Datei-Log-Quelle (Frontend/Agent/Backend/Executor).
+   * Bei 'none' wird wieder die Live-/Agent-Ansicht angezeigt.
+   */
+  async setLogFileSource(source) {
+    const allowed = ['none', 'frontend', 'agent', 'backend', 'executor'];
+    this.logFileSource = allowed.includes(source) ? source : 'none';
+    this.logFileContent = '';
+    this.selectedExecutorRun = '';
+
+    if (this.logFileSource === 'executor') {
+      this.executorRuns = await logService.listExecutorRuns();
+      if (this.executorRuns.length > 0) {
+        this.selectedExecutorRun = this.executorRuns[0].run_id;
+      }
+    }
+    await this.loadLogFileContent();
+    this.render();
+  },
+
+  /** Wählt einen Executor-Run aus und lädt dessen Log. */
+  async setSelectedExecutorRun(runId) {
+    this.selectedExecutorRun = runId || '';
+    await this.loadLogFileContent();
+    this.render();
+  },
+
+  /** Lädt den Inhalt der aktuell gewählten Datei-Log-Quelle. */
+  async loadLogFileContent() {
+    if (this.logFileSource === 'none') {
+      this.logFileContent = '';
+      return;
+    }
+    this.isLogFileLoading = true;
+    this.render();
+
+    try {
+      if (this.logFileSource === 'frontend') {
+        this.logFileContent = await logService.readUiLogFile({ lines: 500 });
+      } else if (this.logFileSource === 'agent') {
+        this.logFileContent = await logService.readLogFile('agent', 500);
+      } else if (this.logFileSource === 'backend') {
+        this.logFileContent = await logService.readLogFile('backend', 500);
+      } else if (this.logFileSource === 'executor') {
+        this.logFileContent = this.selectedExecutorRun
+          ? await logService.readExecutorRun(this.selectedExecutorRun, 500)
+          : '';
+      }
+    } finally {
+      this.isLogFileLoading = false;
+      this.render();
+    }
   }
 };

@@ -1,12 +1,6 @@
 /**
  * recording_flow_wizard.template.js
- * Reines HTML-Template für den 6-stufigen Recording-to-Flow Wizard:
- * 1. HAR Recording (Primär-Aufnahme oder Auswahl)
- * 2. HAR Studio Edit (Unnötige Requests & Domains aus Primär-HAR entfernen)
- * 3. Event-Driven Script mit automatischem Recording ausführen (Replay-Aufnahme)
- * 4. Recorded Replay-HAR Edit (Sekundär-HAR synchron bereinigen)
- * 5. Transpile to Flow (Flow-IR + Dual-HAR Diff & LoadRunner Katalog Korrelation)
- * 6. Optional Skript generieren (k6 HTTP / JMeter .jmx / Event-Driven Browser Skript)
+ * Reines HTML-Template für den vierstufigen Recording-to-Flow Wizard.
  *
  * Strikte Clean-Code-Trennung gemäß AGENTS.md Rule 1 & Rule 7:
  * Reines Markup mit escapeHtml, keine DOM-Zugriffe, keine Inline-Styles.
@@ -15,12 +9,10 @@
 import { escapeHtml } from '../../utils/html.js';
 
 const WIZARD_STEPS = [
-  { num: 1, title: '1. HAR Recording', subtitle: 'Primär-Aufnahme', icon: 'video' },
-  { num: 2, title: '2. HAR Bereinigen', subtitle: 'Requests filtern', icon: 'filter' },
-  { num: 3, title: '3. Event-Driven Replay', subtitle: 'Auto-Recording #2', icon: 'play-circle' },
-  { num: 4, title: '4. Replay-HAR Edit', subtitle: 'Synchron filtern', icon: 'git-compare' },
-  { num: 5, title: '5. Transpile to Flow', subtitle: 'Flow & Korrelation', icon: 'workflow' },
-  { num: 6, title: '6. Skript Generieren', subtitle: 'k6 / JMeter / Browser', icon: 'file-code' }
+  { num: 1, title: 'Requests', subtitle: 'Auswahl & Vorschau', icon: 'list-filter' },
+  { num: 2, title: 'Regeln', subtitle: 'Validierung & Extraktion', icon: 'key-round' },
+  { num: 3, title: 'Replay', subtitle: 'Event-Ablauf & Abgleich', icon: 'play-circle' },
+  { num: 4, title: 'Ergebnisse', subtitle: 'Ausgaben auswählen', icon: 'file-code' }
 ];
 
 export function getHarDisplayName(script) {
@@ -35,7 +27,9 @@ export function getHarDisplayName(script) {
       return `${u.hostname}${u.pathname && u.pathname !== '/' ? u.pathname : ''}`;
     } catch (_) {}
   }
-  return disp || script.name || 'Aufnahme.har';
+  const physicalName = String(script.name || '').replace(/\.har$/i, '');
+  if (physicalName && !isUuidLike(physicalName)) return physicalName;
+  return 'Recording';
 }
 
 export function renderRecordingFlowWizardTemplate(state) {
@@ -45,11 +39,15 @@ export function renderRecordingFlowWizardTemplate(state) {
     : 'Noch keine Primär-HAR gewählt';
   const replayScriptName = state.replayHarScript
     ? getHarDisplayName(state.replayHarScript)
-    : (state.replayAnalysis ? 'Replay-HAR (In-Memory)' : 'Optional / Noch nicht aufgezeichnet');
+    : state.isRunningReplay
+      ? 'Event-Replay läuft'
+      : state.replayAnalysis
+        ? 'Replay-HAR (In-Memory)'
+        : 'Wird automatisch aufgezeichnet';
 
   return `
     <div class="h-full w-full flex flex-col bg-[var(--bg-app)] text-[var(--text-main)] select-none overflow-hidden font-sans">
-      <!-- WIZARD HEADER & 6-SCHRITTE STEPPER -->
+      <!-- WIZARD HEADER & 4-SCHRITTE STEPPER -->
       <div class="px-5 py-2.5 border-b border-[var(--border-color)] bg-[var(--bg-darkest)] shrink-0 space-y-2.5">
         <div class="flex items-center justify-between gap-4 flex-wrap">
           <div class="flex items-center space-x-2.5">
@@ -58,35 +56,38 @@ export function renderRecordingFlowWizardTemplate(state) {
             </div>
             <div>
               <div class="flex items-center space-x-2">
-                <span class="text-xs font-bold text-[var(--text-main)]">Recording-to-Flow Wizard (Dual-HAR &amp; Event-Driven Pipeline)</span>
-                <span class="badge badge-indigo text-[10px] font-mono">Schritt ${escapeHtml(currentStep)} / 6</span>
+                <span class="text-xs font-bold text-[var(--text-main)]">HAR bearbeiten &amp; Ausgaben erstellen</span>
+                <span class="badge badge-indigo text-[10px] font-mono">Schritt ${escapeHtml(currentStep)} / 4</span>
               </div>
               <div class="text-[11px] text-[var(--text-muted)] flex items-center gap-3 font-mono">
                 <span>Primär: <strong class="text-[var(--text-main)]">${escapeHtml(primaryScriptName)}</strong></span>
-                <span>•</span>
+                <span>·</span>
                 <span>Replay: <strong class="text-[var(--text-main)]">${escapeHtml(replayScriptName)}</strong></span>
               </div>
             </div>
           </div>
 
           <div class="flex items-center space-x-2">
+            <button id="btn-wizard-discard" class="btn btn-secondary btn-sm" title="Nicht gespeicherte Verarbeitung verwerfen und Wizard schließen">Verwerfen</button>
             ${currentStep > 1 ? `
               <button id="btn-wizard-prev" class="btn btn-secondary btn-sm flex items-center gap-1.5 py-1 px-2.5">
                 <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
                 <span>Zurück</span>
               </button>
             ` : ''}
-            ${currentStep < 6 ? `
+            ${currentStep < 4 ? `
               <button id="btn-wizard-next" class="btn btn-primary btn-sm flex items-center gap-1.5 py-1 px-3" ${!state.primaryHarScript && !state.primaryAnalysis ? 'disabled' : ''}>
-                <span>Weiter zu Schritt ${escapeHtml(currentStep + 1)}</span>
+                <span>Weiter</span>
                 <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
               </button>
+            ` : ''}
+            ${currentStep === 2 ? `
+              <button id="btn-wizard-skip-step" class="btn btn-secondary btn-sm" title="Regeln ohne Änderungen überspringen">Überspringen</button>
             ` : ''}
           </div>
         </div>
 
-        <!-- 6-STEPS NAVIGATION BAR -->
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-1.5">
           ${WIZARD_STEPS.map(s => {
             const isActive = s.num === currentStep;
             const isDone = s.num < currentStep;
@@ -140,15 +141,11 @@ function renderStepBody(step, state) {
     case 1:
       return renderStep1Recording(state);
     case 2:
-      return renderStep2HarEdit(state, 'primary');
+      return renderRulesAndValidation(state);
     case 3:
       return renderStep3ReplayEvents(state);
     case 4:
-      return renderStep2HarEdit(state, 'replay');
-    case 5:
-      return renderStep5TranspileFlow(state);
-    case 6:
-      return renderStep6GenerateScripts(state);
+      return renderOutputSelection(state);
     default:
       return renderStep1Recording(state);
   }
@@ -165,7 +162,7 @@ function renderStep1Recording(state) {
   const primaryEventsCount = (state.primaryAnalysis?.browser_events || state.primaryEvents || []).length;
 
   return `
-    <div class="max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-2 gap-5">
+    <div class="content-full compact-section-stack wizard-recording-options">
       <!-- OPTION A: NEUE LIVE BROWSER-AUFZEICHNUNG STARTEN -->
       <div class="panel p-4 space-y-4">
         <div class="flex items-center justify-between border-b border-[var(--border-color)] pb-3">
@@ -227,7 +224,7 @@ function renderStep1Recording(state) {
             ` : `
               <button id="btn-wiz-stop-primary-rec" class="btn btn-danger btn-sm py-1.5 px-3 flex items-center gap-1.5">
                 <i data-lucide="square" class="w-3.5 h-3.5"></i>
-                <span>Aufnahme beenden &amp; zu Schritt 2 wechseln (${escapeHtml(state.liveRequestsCount || 0)} Requests, ${escapeHtml(state.liveEventsCount || 0)} Events)</span>
+                <span>Aufnahme beenden (${escapeHtml(state.liveRequestsCount || 0)} Requests, ${escapeHtml(state.liveEventsCount || 0)} Events)</span>
               </button>
             `}
           </div>
@@ -252,14 +249,12 @@ function renderStep1Recording(state) {
           ` : harScripts.map(s => {
             const isSelected = state.primaryHarScript && state.primaryHarScript.id === s.id;
             const dispName = getHarDisplayName(s);
-            const showPhysicalSub = dispName !== s.name;
             return `
               <div class="wiz-select-existing-har p-2.5 rounded border cursor-pointer transition flex items-center justify-between ${isSelected ? 'tone-primary-bd tone-primary-bg' : 'border-[var(--border-color)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)]'}" data-script-id="${escapeHtml(s.id)}">
                 <div class="flex items-center space-x-2 min-w-0">
                   <i data-lucide="file-json" class="w-3.5 h-3.5 tone-warning-fg shrink-0"></i>
                   <div class="min-w-0">
                     <div class="text-xs truncate font-semibold text-[var(--text-main)]">${escapeHtml(dispName)}</div>
-                    ${showPhysicalSub ? `<div class="text-[10px] font-mono text-[var(--text-muted)] truncate">${escapeHtml(s.name)}</div>` : ''}
                   </div>
                 </div>
                 <span class="badge ${isSelected ? 'badge-indigo' : 'badge-slate'} text-[10px] font-mono">
@@ -282,44 +277,30 @@ function renderStep1Recording(state) {
               <button id="btn-wiz-clear-primary-har" class="btn btn-secondary btn-sm py-1 px-2 text-[11px]" title="Primär-HAR Verknüpfung lösen / Andere wählen">
                 Ändern
               </button>
-              <button id="btn-wiz-goto-step2" class="btn btn-primary btn-sm py-1 px-2.5">
-                Weiter zu Schritt 2 →
-              </button>
             </div>
           </div>
         ` : ''}
       </div>
     </div>
+    ${state.primaryAnalysis ? renderRequestPreselection(state) : ''}
   `;
 }
 
 /**
- * SCHRITT 2 (Primär-HAR) & SCHRITT 4 (Replay-HAR): HAR BEREINIGEN & UNNÖTIGE REQUESTS ENTFERNEN
+ * SCHRITT 1: Requests vorselektieren und Response-Inhalte prüfen.
  */
-function renderStep2HarEdit(state, mode = 'primary') {
-  const isReplay = mode === 'replay';
-  const analysis = isReplay ? state.replayAnalysis : state.primaryAnalysis;
-  const selectedIds = isReplay ? state.replaySelectedEntryIds : state.primarySelectedEntryIds;
+function renderRequestPreselection(state) {
+  const analysis = state.primaryAnalysis;
+  const selectedIds = state.primarySelectedEntryIds;
 
   if (!analysis || !Array.isArray(analysis.entries)) {
     return `
       <div class="max-w-xl mx-auto panel p-8 text-center space-y-3">
         <i data-lucide="alert-circle" class="w-8 h-8 mx-auto tone-warning-fg"></i>
-        <div class="text-sm font-bold">${isReplay ? 'Noch keine Replay-HAR vorhanden' : 'Noch keine Primär-HAR geladen'}</div>
-        <p class="text-xs text-[var(--text-muted)]">
-          ${isReplay
-            ? 'Führen Sie in Schritt 3 das Event-Driven Skript mit Auto-Recording aus (oder überspringen Sie Schritt 4 direkt zu Schritt 5, falls Sie ohne Replay-HAR arbeiten möchten).'
-            : 'Bitte nehmen Sie zuerst in Schritt 1 eine HAR-Datei auf oder wählen Sie eine vorhandene Aufnahme aus.'}
-        </p>
+        <div class="text-sm font-bold">Noch keine Primär-HAR geladen</div>
+        <p class="text-xs text-[var(--text-muted)]">Bitte nehmen Sie zuerst eine HAR-Datei auf oder wählen Sie eine vorhandene Aufnahme aus.</p>
         <div class="flex justify-center gap-2 pt-2">
-          <button class="btn btn-secondary btn-sm wizard-step-btn" data-step="${isReplay ? 3 : 1}">
-            ← Zurück zu Schritt ${isReplay ? 3 : 1}
-          </button>
-          ${isReplay ? `
-            <button class="btn btn-primary btn-sm wizard-step-btn" data-step="5">
-              Ohne Replay-HAR weiter zu Schritt 5 →
-            </button>
-          ` : ''}
+          <button class="btn btn-secondary btn-sm wizard-step-btn" data-step="1">Zur Recording-Auswahl</button>
         </div>
       </div>
     `;
@@ -328,63 +309,59 @@ function renderStep2HarEdit(state, mode = 'primary') {
   const allEntries = analysis.entries || [];
   const domains = analysis.domains || [];
   const search = (state.harFilterSearch || '').toLowerCase().trim();
+  const category = state.harFilterCategory || 'all';
+  const categories = [...new Set(allEntries.map(entry => entry.category || 'other'))].sort();
   const visibleEntries = allEntries.filter(e => {
-    if (!search) return true;
-    return (
+    const matchesSearch = !search || (
       (e.url || '').toLowerCase().includes(search) ||
       (e.method || '').toLowerCase().includes(search) ||
       (e.domain || '').toLowerCase().includes(search) ||
+      (e.category || '').toLowerCase().includes(search) ||
+      (e.mime_type || '').toLowerCase().includes(search) ||
       String(e.status || '').includes(search)
     );
+    const matchesCategory = category === 'all' || (e.category || 'other') === category;
+    return matchesSearch && matchesCategory;
   });
 
   const activeCount = allEntries.filter(e => selectedIds.has(e.id)).length;
 
   return `
-    <div class="max-w-6xl mx-auto space-y-4">
+    <div class="content-full compact-section-stack">
       <!-- FILTER TOOLBAR -->
       <div class="panel p-4 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div class="text-xs font-bold flex items-center gap-2">
               <i data-lucide="filter" class="w-4 h-4 tone-primary-fg"></i>
-              <span>${isReplay ? 'Schritt 4: Aufgezeichnete Replay-HAR genauso bereinigen wie Primär-HAR' : 'Schritt 2: Primär-HAR im HAR Studio bereinigen (Unnötige Requests entfernen)'}</span>
+              <span>Schritt 1: Unnötige Requests, Domains und Inhaltstypen ausfiltern</span>
               <span class="badge badge-emerald font-mono text-[10px]">${activeCount} / ${allEntries.length} Requests aktiv</span>
             </div>
             <p class="text-[11px] text-[var(--text-muted)] mt-0.5">
-              ${isReplay
-                ? 'Die Domain- und Asset-Filter aus Schritt 2 wurden automatisch synchron auf die Replay-HAR angewendet. Sie können einzelne Requests hier bei Bedarf nachjustieren.'
-                : 'Deaktivieren Sie statische Assets (Bilder, Fonts, CSS, JS), Tracking-Domains oder einzelne irrelevante Requests. Diese Filter werden in Schritt 4 automatisch auch auf die Replay-HAR übertragen.'}
+              Requests lassen sich einzeln, nach Domain oder nach Dokumenttyp abwählen. Wähle eine Zeile aus, um den Response-Inhalt in der Vorschau zu prüfen.
             </p>
           </div>
 
           <div class="flex items-center gap-2">
-            ${isReplay ? `
-              <button id="btn-wiz-sync-filters-from-primary" class="btn btn-secondary btn-sm py-1 px-2.5 flex items-center gap-1.5">
-                <i data-lucide="refresh-cw" class="w-3.5 h-3.5 tone-primary-fg"></i>
-                <span>Filter aus Primär-HAR erneut synchron anwenden</span>
-              </button>
-            ` : `
-              <button id="btn-wiz-open-full-har-studio" class="btn btn-secondary btn-sm py-1 px-2.5 flex items-center gap-1.5" title="Im vollständigen HAR Studio öffnen">
-                <i data-lucide="sliders" class="w-3.5 h-3.5 tone-primary-fg"></i>
-                <span>Im Vollbild-HAR-Studio bearbeiten</span>
-              </button>
-            `}
+            <button id="btn-wiz-open-full-har-studio" class="btn btn-secondary btn-sm py-1 px-2.5 flex items-center gap-1.5" title="Im vollständigen HAR Studio öffnen">
+              <i data-lucide="sliders" class="w-3.5 h-3.5 tone-primary-fg"></i>
+              <span>Im Vollbild-HAR-Studio bearbeiten</span>
+            </button>
           </div>
         </div>
 
         <!-- KATEGORIE-SCHALTER & DOMAIN-PILLS -->
         <div class="flex flex-wrap items-center gap-4 pt-2 border-t border-[var(--border-color)] text-xs">
           <label class="flex items-center space-x-1.5 cursor-pointer">
-            <input type="checkbox" id="wiz-chk-hide-static" ${state.filterHideStatic !== false ? 'checked' : ''} class="rounded tone-primary-fg" data-mode="${escapeHtml(mode)}" />
+            <input type="checkbox" id="wiz-chk-hide-static" ${state.filterHideStatic !== false ? 'checked' : ''} class="rounded tone-primary-fg" />
             <span>Statische Assets ausfiltern (Bilder, Fonts, CSS, Media)</span>
           </label>
           <label class="flex items-center space-x-1.5 cursor-pointer">
-            <input type="checkbox" id="wiz-chk-hide-scripts" ${state.filterHideScripts !== false ? 'checked' : ''} class="rounded tone-primary-fg" data-mode="${escapeHtml(mode)}" />
+            <input type="checkbox" id="wiz-chk-hide-scripts" ${state.filterHideScripts !== false ? 'checked' : ''} class="rounded tone-primary-fg" />
             <span>Frontend .js Bundles ausfiltern</span>
           </label>
           <label class="flex items-center space-x-1.5 cursor-pointer">
-            <input type="checkbox" id="wiz-chk-hide-304" ${state.filterHide304 !== false ? 'checked' : ''} class="rounded tone-primary-fg" data-mode="${escapeHtml(mode)}" />
+            <input type="checkbox" id="wiz-chk-hide-304" ${state.filterHide304 !== false ? 'checked' : ''} class="rounded tone-primary-fg" />
             <span>HTTP 304 / Cache-Hits ausfiltern</span>
           </label>
         </div>
@@ -400,7 +377,7 @@ function renderStep2HarEdit(state, mode = 'primary') {
                   !isExcluded
                     ? 'tone-primary-bg tone-primary-fg tone-primary-bd'
                     : 'bg-[var(--bg-subtle)] text-[var(--text-muted)] border-[var(--border-color)] line-through opacity-60'
-                }" data-domain="${escapeHtml(d.domain)}" data-mode="${escapeHtml(mode)}">
+                }" data-domain="${escapeHtml(d.domain)}">
                   <span>${escapeHtml(d.domain)}</span>
                   <span class="text-[9px] opacity-75">(${escapeHtml(d.count)})</span>
                 </button>
@@ -410,362 +387,364 @@ function renderStep2HarEdit(state, mode = 'primary') {
         ` : ''}
 
         <!-- SUCHE & BULK SELECT -->
-        <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div class="compact-filter-row">
           <div class="relative flex-1 min-w-[220px]">
             <i data-lucide="search" class="w-3.5 h-3.5 absolute left-2.5 top-2 text-[var(--text-muted)]"></i>
-            <input type="text" id="wiz-input-har-search" value="${escapeHtml(state.harFilterSearch || '')}" placeholder="Requests nach URL, Methode oder Status filtern..." class="field pl-8 py-1 text-xs font-mono w-full" />
+            <input type="text" id="wiz-input-har-search" value="${escapeHtml(state.harFilterSearch || '')}" placeholder="Requests nach URL, Methode, Status oder Inhaltstyp filtern..." class="field pl-8 py-1 text-xs font-mono w-full" />
           </div>
+          <select id="wiz-filter-category" class="field compact-category-filter" aria-label="Requests nach Kategorie filtern">
+            <option value="all" ${category === 'all' ? 'selected' : ''}>Alle Kategorien (${allEntries.length})</option>
+            ${categories.map(item => `
+              <option value="${escapeHtml(item)}" ${category === item ? 'selected' : ''}>
+                ${escapeHtml(item)} (${allEntries.filter(entry => (entry.category || 'other') === item).length})
+              </option>
+            `).join('')}
+          </select>
           <div class="flex items-center gap-1.5">
-            <button id="btn-wiz-select-all-reqs" class="btn btn-secondary btn-sm py-1 px-2 text-[11px]" data-mode="${escapeHtml(mode)}">Alle sichtbaren wählen</button>
-            <button id="btn-wiz-deselect-all-reqs" class="btn btn-secondary btn-sm py-1 px-2 text-[11px]" data-mode="${escapeHtml(mode)}">Alle sichtbaren abwählen</button>
+            <button id="btn-wiz-select-all-reqs" class="btn btn-secondary btn-sm">Sichtbare wählen</button>
+            <button id="btn-wiz-deselect-all-reqs" class="btn btn-secondary btn-sm">Sichtbare abwählen</button>
           </div>
         </div>
       </div>
 
-      <!-- REQUEST TABELLE -->
-      <div class="panel overflow-hidden">
-        <div class="max-h-[420px] overflow-y-auto">
-          <table class="w-full text-left text-xs border-collapse">
-            <thead>
-              <tr class="border-b border-[var(--border-color)] bg-[var(--bg-darkest)] text-[10px] font-bold text-[var(--text-muted)] uppercase">
-                <th class="py-2 px-3 w-10 text-center">Aktiv</th>
-                <th class="py-2 px-2 w-12">#</th>
-                <th class="py-2 px-2 w-16">Method</th>
-                <th class="py-2 px-2 w-14">Status</th>
-                <th class="py-2 px-3">URL / Pfad</th>
-                <th class="py-2 px-2 w-28">Kategorie</th>
-                <th class="py-2 px-3 w-36">Transaktion</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-[var(--border-color)] font-mono text-[11px]">
-              ${visibleEntries.map(e => {
-                const isSelected = selectedIds.has(e.id);
-                const mCls = e.method === 'POST' ? 'badge-amber' : e.method === 'DELETE' ? 'badge-rose' : 'badge-indigo';
-                return `
-                  <tr class="hover:bg-[var(--bg-hover)] transition ${isSelected ? '' : 'opacity-45'}">
-                    <td class="py-1.5 px-3 text-center">
-                      <input type="checkbox" class="wiz-chk-entry rounded tone-primary-fg cursor-pointer" data-entry-id="${escapeHtml(e.id)}" data-mode="${escapeHtml(mode)}" ${isSelected ? 'checked' : ''} />
-                    </td>
-                    <td class="py-1.5 px-2 text-[var(--text-muted)]">${escapeHtml(e.id)}</td>
-                    <td class="py-1.5 px-2"><span class="badge ${mCls} text-[10px] px-1.5 py-0">${escapeHtml(e.method)}</span></td>
-                    <td class="py-1.5 px-2 ${e.status >= 400 ? 'tone-danger-fg font-bold' : 'tone-success-fg'}">${escapeHtml(e.status)}</td>
-                    <td class="py-1.5 px-3 truncate max-w-md" title="${escapeHtml(e.url)}">${escapeHtml(e.path || e.url)}</td>
-                    <td class="py-1.5 px-2"><span class="badge badge-slate text-[9px]">${escapeHtml(e.category || 'other')}</span></td>
-                    <td class="py-1.5 px-3 truncate text-[var(--text-subtle)]">${escapeHtml(e.transaction || '-')}</td>
-                  </tr>
-                `;
-              }).join('')}
-            </tbody>
-          </table>
+      <div class="wizard-request-workbench">
+        <div class="panel overflow-hidden">
+          <div class="request-list-scroll">
+            <table class="request-selection-table">
+              <thead>
+                <tr class="border-b border-[var(--border-color)] bg-[var(--bg-darkest)] text-[10px] font-bold text-[var(--text-muted)] uppercase">
+                  <th class="py-2 px-3 w-10 text-center">Aktiv</th>
+                  <th class="py-2 px-2 w-16">Method</th>
+                  <th class="py-2 px-2 w-14">Status</th>
+                  <th class="py-2 px-3">URL / Pfad</th>
+                  <th class="py-2 px-2 w-24">Kategorie</th>
+                  <th class="py-2 px-3 w-52">Inhaltstyp</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-[var(--border-color)] font-mono text-[11px]">
+                ${visibleEntries.map(e => {
+                  const isSelected = selectedIds.has(e.id);
+                  const mCls = e.method === 'POST' ? 'badge-amber' : e.method === 'DELETE' ? 'badge-rose' : 'badge-indigo';
+                  return `
+                    <tr class="wiz-preview-entry hover:bg-[var(--bg-hover)] transition cursor-pointer ${isSelected ? '' : 'opacity-45'} ${String(state.previewEntryId) === String(e.id) ? 'is-active' : ''}" data-entry-id="${escapeHtml(e.id)}">
+                      <td class="py-1.5 px-3 text-center">
+                        <input type="checkbox" class="wiz-chk-entry rounded tone-primary-fg cursor-pointer" data-entry-id="${escapeHtml(e.id)}" ${isSelected ? 'checked' : ''} />
+                      </td>
+                      <td class="py-1.5 px-2"><span class="badge ${mCls} text-[10px] px-1.5 py-0">${escapeHtml(e.method)}</span></td>
+                      <td class="py-1.5 px-2 ${e.status >= 400 ? 'tone-danger-fg font-bold' : 'tone-success-fg'}">${escapeHtml(e.status)}</td>
+                      <td class="request-url-cell" title="${escapeHtml(e.url)}">${escapeHtml(e.url || e.path)}</td>
+                      <td class="py-1.5 px-2"><span class="badge badge-slate text-[9px]">${escapeHtml(e.category || 'other')}</span></td>
+                      <td class="request-mime-cell" title="${escapeHtml(e.mime_type || '')}">${escapeHtml(e.mime_type || '—')}</td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
         </div>
+        ${renderRequestPreview(state, allEntries)}
       </div>
     </div>
   `;
 }
 
+function renderRequestPreview(state, entries) {
+  const entry = entries.find(item => String(item.id) === String(state.previewEntryId)) || entries[0];
+  if (!entry) return '<div class="panel compact-muted">Keine Requests für die Vorschau vorhanden.</div>';
+
+  const body = String(entry.response_body || entry.response_body_preview || entry.res_preview || '');
+  const mime = (entry.mime_type || '').toLowerCase();
+  if (!body) {
+    return `<section class="panel compact-panel-section"><div class="compact-panel-heading"><span class="text-xs font-semibold">Response-Vorschau</span><span class="badge badge-slate">${escapeHtml(entry.status || '—')}</span></div><div class="compact-muted">Für diesen Request ist kein Response-Inhalt verfügbar.</div></section>`;
+  }
+
+  if (mime.includes('html')) {
+    const safePreview = body.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '');
+    return `
+      <section class="panel compact-panel-section">
+        <div class="compact-panel-heading">
+          <span class="text-xs font-semibold">Response-Vorschau</span>
+          <span class="flex items-center gap-1.5"><span class="badge ${entry.status >= 400 ? 'badge-rose' : 'badge-emerald'}">${escapeHtml(entry.status)}</span><span class="badge badge-slate">${escapeHtml(entry.mime_type || 'text/html')}</span></span>
+        </div>
+        <div class="wizard-response-preview"><iframe sandbox="" title="Sichere Response-Vorschau" srcdoc="${escapeHtml(safePreview)}"></iframe></div>
+      </section>
+    `;
+  }
+
+  let formatted = body;
+  try {
+    formatted = JSON.stringify(JSON.parse(body), null, 2);
+  } catch (_) {}
+  return `
+    <section class="panel compact-panel-section">
+      <div class="compact-panel-heading">
+        <span class="text-xs font-semibold">Response-Vorschau</span>
+        <span class="flex items-center gap-1.5"><span class="badge ${entry.status >= 400 ? 'badge-rose' : 'badge-emerald'}">${escapeHtml(entry.status)}</span><span class="badge badge-slate">${escapeHtml(entry.mime_type || 'text/plain')}</span></span>
+      </div>
+      <pre class="wizard-response-text">${escapeHtml(formatted)}</pre>
+    </section>
+  `;
+}
+
+function renderRulesAndValidation(state) {
+  const correlations = state.detectedCorrelations || [];
+  const selectedIds = state.selectedCorrelationIds || new Set();
+  const selectedCount = correlations.filter(c => selectedIds.has(c.id)).length;
+  const activeEntries = (state.primaryAnalysis?.entries || []).filter(entry =>
+    state.primarySelectedEntryIds?.has(entry.id)
+  );
+  const errorStatusCount = activeEntries.filter(entry => Number(entry.status) >= 400).length;
+  const groups = new Map();
+  correlations.forEach(correlation => {
+    const key = correlation.vendor || (correlation.manual ? 'custom' : 'other');
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(correlation);
+  });
+  const groupNames = {
+    microsoft: 'Microsoft',
+    oracle: 'Oracle',
+    sap: 'SAP',
+    java_ibm: 'Java & IBM',
+    oauth_saml: 'OAuth & SAML',
+    web_frameworks: 'Web-Frameworks',
+    custom: 'Eigene Regeln',
+    other: 'Weitere erkannte Regeln'
+  };
+  return `
+    <div class="content-wide compact-section-stack">
+    <section class="panel compact-panel-section" aria-label="Regeln und Validierung">
+      <div class="compact-panel-heading">
+        <div class="compact-panel-title">
+          <i data-lucide="key-round" class="w-3.5 h-3.5 tone-warning-fg shrink-0"></i>
+          <span class="text-xs font-semibold">Korrelations-, Extraktions- und Validierungsregeln</span>
+          <span class="badge badge-amber">${selectedCount}/${correlations.length} ausgewählt</span>
+        </div>
+        <span class="text-[10px] text-[var(--text-muted)]">Auswahl erst übernehmen, danach gemeinsam auf das Replay anwenden</span>
+      </div>
+      ${correlations.length === 0 ? `
+        <div class="compact-muted">Noch keine Regeln erkannt. Ergänze eine eigene Extraktionsregel oder fahre ohne Korrelation fort.</div>
+      ` : `
+        <div class="compact-section-stack">
+          ${Array.from(groups.entries()).map(([group, items]) => {
+            const groupChecked = items.every(item => selectedIds.has(item.id));
+            return `
+              <details class="panel compact-panel-section" open>
+                <summary class="compact-panel-heading">
+                  <span class="compact-panel-title">
+                    <input type="checkbox" class="wiz-corr-group rounded tone-primary-fg" data-corr-group="${escapeHtml(group)}" aria-label="Gruppe ${escapeHtml(groupNames[group] || group)} auswählen" ${groupChecked ? 'checked' : ''}>
+                    <span class="text-xs font-semibold">${escapeHtml(groupNames[group] || group)}</span>
+                    <span class="badge badge-slate">${items.length}</span>
+                  </span>
+                </summary>
+                <div class="compact-list">
+                  ${items.map(c => `
+                    <div class="compact-list-row">
+                      <input type="checkbox" class="wiz-chk-corr rounded tone-primary-fg" data-corr-id="${escapeHtml(c.id)}" data-corr-group="${escapeHtml(group)}" aria-label="${escapeHtml(c.token_name || c.var_name || 'Regel')} auswählen" ${selectedIds.has(c.id) ? 'checked' : ''}>
+                      <span class="font-mono font-semibold truncate">${escapeHtml(c.token_name || c.var_name || 'Token')}</span>
+                      <span class="compact-correlation-source truncate">${escapeHtml(c.extractor_type || 'Extraktion')} · ${escapeHtml(c.source_url || 'Quell-Request')}</span>
+                      ${c.manual ? `<button type="button" class="btn btn-icon btn-sm wiz-delete-manual-correlation" data-corr-id="${escapeHtml(c.id)}" title="Manuelle Regel entfernen" aria-label="Manuelle Regel entfernen"><i data-lucide="x" class="w-3 h-3"></i></button>` : ''}
+                    </div>
+                  `).join('')}
+                </div>
+              </details>
+            `;
+          }).join('')}
+        </div>
+      `}
+      <details class="compact-inline-editor">
+        <summary>Manuelle Extraktionsregel hinzufügen</summary>
+        <form id="wiz-form-manual-correlation" class="compact-form-list">
+          <label class="compact-field">
+            <span>Regel aus Bibliothek übernehmen</span>
+            <select id="wiz-rule-catalog" class="field">
+              <option value="">Eigene Regel erstellen</option>
+              ${(state.correlationRuleCatalog || []).map(rule => `
+                <option value="${escapeHtml(rule.id)}">${escapeHtml(rule.name || rule.varName)}</option>
+              `).join('')}
+            </select>
+          </label>
+          <div class="compact-form-grid">
+            <label class="compact-field">
+              <span>Token / Beschreibung</span>
+              <input id="wiz-rule-token-name" class="field" required placeholder="z. B. csrf_token">
+            </label>
+            <label class="compact-field">
+              <span>Variablenname</span>
+              <input id="wiz-rule-var-name" class="field" placeholder="csrf_token">
+            </label>
+            <label class="compact-field">
+              <span>Quell-Request</span>
+              <select id="wiz-rule-source-entry" class="field" required>
+                ${activeEntries.map(entry => `
+                  <option value="${escapeHtml(entry.id)}">${escapeHtml(entry.method)} ${escapeHtml(entry.path || entry.url)}</option>
+                `).join('')}
+              </select>
+            </label>
+            <label class="compact-field">
+              <span>Extraktion</span>
+              <select id="wiz-rule-extractor-type" class="field">
+                <option value="json_body">JSON-Pfad</option>
+                <option value="header">Response-Header</option>
+                <option value="cookie">Cookie</option>
+                <option value="boundary">Text zwischen Grenzen</option>
+              </select>
+            </label>
+            <label class="compact-field">
+              <span>JSON-Pfad / Headername</span>
+              <input id="wiz-rule-extract-path" class="field" placeholder="data.token oder X-CSRF-Token">
+            </label>
+            <label class="compact-field">
+              <span>Bekannter Beispielwert (optional)</span>
+              <input id="wiz-rule-exact-value" class="field" placeholder="wird in Folge-Requests ersetzt">
+            </label>
+            <label class="compact-field">
+              <span>Linke Grenze</span>
+              <input id="wiz-rule-left-boundary" class="field" placeholder='name="csrf" value="'>
+            </label>
+            <label class="compact-field">
+              <span>Rechte Grenze</span>
+              <input id="wiz-rule-right-boundary" class="field" placeholder='"'>
+            </label>
+          </div>
+          <div class="compact-actions">
+            <button type="submit" class="btn btn-secondary btn-sm" ${activeEntries.length ? '' : 'disabled'}>Zur Regelauswahl hinzufügen</button>
+          </div>
+        </form>
+      </details>
+      <div class="compact-actions">
+        <span class="compact-muted">${state.correlationSelectionApplied ? 'Regelauswahl übernommen' : 'Änderungen sind noch nicht übernommen.'}</span>
+        <button id="btn-wiz-apply-correlations" class="btn btn-primary btn-sm">Auswahl übernehmen</button>
+      </div>
+    </section>
+    <section class="panel compact-panel-section" aria-label="Regelprüfung">
+      <div class="compact-panel-heading"><span class="text-xs font-semibold">Prüfumfang</span><span class="badge badge-slate">${activeEntries.length} Requests</span></div>
+      <div class="compact-list">
+        <div class="compact-list-row"><span>Status-Validierungen im Ergebnis</span><strong>${activeEntries.length}</strong></div>
+        <div class="compact-list-row"><span>Requests mit aufgezeichnetem Fehlerstatus</span><strong class="${errorStatusCount ? 'tone-danger-fg' : 'tone-success-fg'}">${errorStatusCount}</strong></div>
+        <div class="compact-list-row"><span>Extraktionsregeln zur Auswahl</span><strong>${correlations.length}</strong></div>
+      </div>
+      <div class="compact-muted">Die aufgezeichneten Statuscodes werden als Prüfungen in den Flow übernommen. Erkannte Token-Extraktionen werden gruppiert ausgewählt und im Event-Replay mit dem zweiten Ablauf abgeglichen.</div>
+    </section>
+    </div>
+  `;
+}
+
 /**
- * SCHRITT 3: EXECUTE EVENT-DRIVEN SCRIPT WITH AUTOMATIC RECORDING
+ * SCHRITT 3: automatisch ausgeführtes Event-Replay mit Regelabgleich.
  */
 function renderStep3ReplayEvents(state) {
-  const actions = state.eventActions || [];
-  const harScripts = (state.project?.scripts || []).filter(s =>
-    (s.name || '').toLowerCase().endsWith('.har') &&
-    (!state.primaryHarScript || s.id !== state.primaryHarScript.id)
-  );
+  const status = state.isRunningReplay
+    ? 'Event-Replay läuft …'
+    : state.replayAnalysis
+      ? 'Replay abgeschlossen'
+      : state.replayError || 'Replay wird beim Öffnen dieses Schritts automatisch gestartet.';
+  const tone = state.isRunningReplay ? 'badge-indigo' : state.replayAnalysis ? 'badge-emerald' : state.replayError ? 'badge-rose' : 'badge-slate';
+  const activeCorrelations = (state.detectedCorrelations || []).filter(correlation =>
+    state.approvedCorrelationIds?.has(correlation.id)
+  ).length;
 
   return `
-    <div class="max-w-5xl mx-auto space-y-4">
-      <div class="panel p-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div class="text-xs font-bold flex items-center gap-2">
-            <i data-lucide="play-circle" class="w-4 h-4 tone-primary-fg"></i>
-            <span>Schritt 3: Event-Driven Browser-Skript mit automatischer HAR-Aufzeichnung ausführen</span>
-            <span class="badge badge-indigo font-mono text-[10px]">${actions.length} Browser-Schritte</span>
+    <div class="content-wide compact-section-stack">
+      <section class="panel compact-panel-section">
+        <div class="compact-panel-heading">
+          <span class="compact-panel-title">
+            <i data-lucide="${state.isRunningReplay ? 'loader-2' : 'play-circle'}" class="w-4 h-4 tone-primary-fg ${state.isRunningReplay ? 'animate-spin' : ''}"></i>
+            <span class="text-xs font-semibold">Event-gesteuertes Replay mit automatischer HAR-Aufzeichnung</span>
+          </span>
+          <span class="badge ${tone}">${escapeHtml(status)}</span>
+        </div>
+        <p class="compact-muted">Das Replay läuft immer über die aufgezeichneten Browser-Events. Die Requests werden mit den Filtern aus Schritt 1 bereinigt und anschließend mit den ausgewählten Extraktionsregeln abgeglichen.</p>
+        ${state.replayAnalysis ? `
+          <div class="compact-list">
+            <div class="compact-list-row"><span>Replay-Requests</span><strong>${escapeHtml(state.replayAnalysis.entries?.length || 0)}</strong></div>
+            <div class="compact-list-row"><span>Nach Filtern aktiv</span><strong>${escapeHtml(state.replaySelectedEntryIds.size)}</strong></div>
+            <div class="compact-list-row"><span>Übernommene Extraktionsregeln</span><strong>${escapeHtml(activeCorrelations)}</strong></div>
           </div>
-          <p class="text-[11px] text-[var(--text-muted)] mt-0.5">
-            Spielt die aufgezeichneten Browser-Events (Navigation, Klicks, Formular-Eingaben) automatisch in einer frischen Chrome-CDP-Sitzung ab und schneidet dabei ein zweites HAR (Replay-HAR) für den automatischen Token-/Korrelations-Vergleich mit.
-          </p>
+          ${state.replayError ? '<button id="btn-wiz-run-event-replay" class="btn btn-secondary btn-sm">Replay erneut ausführen</button>' : ''}
+        ` : state.replayError ? `
+          <button id="btn-wiz-run-event-replay" class="btn btn-primary btn-sm">Replay erneut ausführen</button>
+        ` : `
+          <div class="compact-muted">${escapeHtml((state.eventActions || []).length)} Browser-Aktionen werden ausgeführt.</div>
+        `}
+      </section>
+      <section class="panel compact-panel-section">
+        <div class="compact-panel-heading"><span class="text-xs font-semibold">Angewandte Auswahl</span></div>
+        <div class="compact-list-row"><span>Primär-Requests</span><strong>${escapeHtml(state.primarySelectedEntryIds?.size || 0)} aktiv</strong></div>
+        <div class="compact-list-row"><span>Domains ausgeschlossen</span><strong>${escapeHtml(state.excludedDomains?.size || 0)}</strong></div>
+        <div class="compact-list-row"><span>Statische Assets / Skripte / HTTP 304</span><strong>${state.filterHideStatic ? 'Assets' : ''}${state.filterHideScripts ? ' · Skripte' : ''}${state.filterHide304 ? ' · 304' : ''}</strong></div>
+      </section>
+    </div>
+  `;
+}
+
+/**
+ * SCHRITT 4: Ausgaben auswählen.
+ */
+function renderOutputSelection(state) {
+  const outputs = [
+    { id: 'flow', label: 'Flow', description: 'Bearbeitbarer Ablauf im Flow Studio' },
+    { id: 'k6_http', label: 'k6', description: 'HTTP-Lasttest für k6' },
+    { id: 'jmeter', label: 'JMeter', description: 'JMeter-Testplan' }
+  ];
+  const selected = state.selectedOutputTypes || new Set(['k6_http']);
+  const names = state.outputNames || {};
+  const stem = String(getHarDisplayName(state.primaryHarScript) || 'recording').replace(/\.(har|flow\.json|js|jmx)$/i, '');
+  return `
+    <div class="content-wide compact-section-stack">
+      <div class="panel compact-panel-section">
+        <div>
+          <div class="text-xs font-bold">Welche Ergebnisse sollen gespeichert werden?</div>
+          <p class="text-[11px] text-[var(--text-muted)] mt-0.5">Mehrere Formate können gemeinsam erzeugt werden. Die Namen werden erst beim Speichern als neue Artefakte angelegt.</p>
         </div>
 
-        <div class="flex items-center gap-2">
-          <button id="btn-wiz-add-event-step" class="btn btn-secondary btn-sm py-1.5 px-2.5 flex items-center gap-1">
-            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-            <span>Schritt hinzufügen</span>
-          </button>
-          <button id="btn-wiz-run-event-replay" class="btn btn-primary btn-sm py-1.5 px-3 flex items-center gap-1.5" ${state.isRunningReplay ? 'disabled' : ''}>
-            <i data-lucide="${state.isRunningReplay ? 'loader-2' : 'play'}" class="w-3.5 h-3.5 ${state.isRunningReplay ? 'animate-spin' : ''}"></i>
-            <span>${state.isRunningReplay ? 'Führe Event-Driven Skript & Auto-Recording aus...' : 'Event-Driven Skript mit Auto-Recording jetzt starten'}</span>
+        <div class="compact-form-list">
+          ${outputs.map(output => `
+            <div class="compact-form-row">
+              <input type="checkbox" class="wiz-output-toggle rounded tone-primary-fg" data-output="${output.id}" aria-label="${output.label} speichern" ${selected.has(output.id) ? 'checked' : ''}>
+              <span class="compact-form-label">${output.label}</span>
+              <span class="compact-form-description">${output.description}</span>
+              <input type="text" class="field compact-form-name wiz-output-name" data-output="${output.id}" value="${escapeHtml(names[output.id] || `${stem}${output.id === 'flow' ? '.flow.json' : output.id === 'jmeter' ? '.jmeter.jmx' : '.k6.js'}`)}" aria-label="${output.label} Dateiname" ${selected.has(output.id) ? '' : 'disabled'}>
+            </div>
+          `).join('')}
+        </div>
+
+        <div class="compact-form-options">
+          ${state.replayAnalysis && !state.replayHarScript?.id ? `
+          <label class="compact-form-option">
+            <input id="wiz-save-replay" type="checkbox" class="rounded tone-primary-fg" ${state.saveReplayRecording ? 'checked' : ''}>
+            <span>Replay als eigenständiges Recording speichern</span>
+          </label>
+          ` : ''}
+          <label class="compact-form-option">
+          <input id="wiz-save-recipe" type="checkbox" class="rounded tone-primary-fg" ${state.saveRecipe ? 'checked' : ''}>
+          <span>Filter und Regeln als optionales Rezept speichern</span>
+          </label>
+        </div>
+        <div class="compact-actions">
+          <button id="btn-wiz-generate-outputs" class="btn btn-primary btn-sm" ${state.isSavingOutputs ? 'disabled' : ''}>
+            ${state.isSavingOutputs ? 'Erzeuge Artefakte …' : 'Auswahl speichern'}
           </button>
         </div>
       </div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <!-- EVENT-DRIVEN SCHRITTE LISTE (2/3) -->
-        <div class="lg:col-span-2 panel p-4 space-y-2.5">
-          <div class="flex items-center justify-between border-b border-[var(--border-color)] pb-2">
-            <span class="text-xs font-bold">Aufgezeichnete Event-Driven Browser-Aktionen</span>
-            <div class="flex items-center gap-2 text-xs">
-              <label class="text-[11px] text-[var(--text-muted)]">Verzögerung/Schritt (Sek.):</label>
-              <input type="number" id="wiz-input-replay-delay" step="0.2" min="0.2" max="5" value="${escapeHtml(state.replayStepDelay || 0.8)}" class="field w-16 font-mono text-xs py-0.5 px-1.5" />
-            </div>
-          </div>
-
-          <div class="space-y-1.5 max-h-80 overflow-y-auto pr-1">
-            ${actions.length === 0 ? `
-              <div class="p-6 text-center text-xs text-[var(--text-muted)]">
-                Keine DOM-Events vorhanden. Sie können über „+ Schritt hinzufügen“ eigene Browser-Schritte (Navigate, Click, Fill) anlegen.
-              </div>
-            ` : actions.map((act, idx) => `
-              <div class="p-2 rounded border border-[var(--border-color)] bg-[var(--bg-subtle)] flex items-center justify-between gap-2 text-xs">
-                <div class="flex items-center gap-2 min-w-0 flex-1">
-                  <span class="badge badge-slate font-mono text-[10px]">#${idx + 1}</span>
-                  <select class="wiz-event-type-select field py-0.5 px-1.5 text-[11px] w-28 font-mono" data-idx="${idx}">
-                    <option value="navigate" ${act.type === 'navigate' ? 'selected' : ''}>navigate</option>
-                    <option value="click" ${act.type === 'click' ? 'selected' : ''}>click</option>
-                    <option value="fill" ${act.type === 'fill' ? 'selected' : ''}>fill</option>
-                    <option value="wait_timeout" ${act.type === 'wait_timeout' ? 'selected' : ''}>wait</option>
-                  </select>
-                  <input type="text" class="wiz-event-target-input field py-0.5 px-2 text-[11px] font-mono flex-1" data-idx="${idx}" value="${escapeHtml(act.type === 'navigate' ? (act.url || '') : act.type === 'wait_timeout' ? String(act.duration_ms || 1000) : (act.selector || ''))}" placeholder="${act.type === 'navigate' ? 'https://...' : act.type === 'wait_timeout' ? 'Dauer in ms' : 'CSS Selektor (z.B. #login-btn)'}" />
-                  ${act.type === 'fill' ? `
-                    <input type="text" class="wiz-event-value-input field py-0.5 px-2 text-[11px] font-mono w-36" data-idx="${idx}" value="${escapeHtml(act.value || '')}" placeholder="Eingabewert..." />
-                  ` : ''}
-                </div>
-                <button class="btn btn-icon p-1 hover-tone-danger-fg btn-wiz-del-event" data-idx="${idx}" title="Schritt entfernen">
-                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                </button>
+      <section class="panel compact-panel-section" aria-label="Arbeitsstand">
+        <div class="compact-panel-heading">
+          <span class="text-xs font-semibold">Arbeitsstand</span>
+          <span class="badge badge-slate">${(state.artifactStack || []).length} Entitäten</span>
+        </div>
+        ${(state.artifactStack || []).length ? `
+          <div class="compact-list is-scrollable">
+            ${state.artifactStack.map(item => `
+              <div class="compact-list-row">
+                <span class="badge ${item.saved ? 'badge-emerald' : 'badge-indigo'}">${escapeHtml(item.type)}</span>
+                <span class="min-w-0 flex-1 truncate">${escapeHtml(item.name)}</span>
+                ${item.count !== null && item.count !== undefined ? `<span class="text-[var(--text-muted)]">${escapeHtml(item.count)}</span>` : ''}
+                <span class="text-[var(--text-muted)]">${item.saved ? 'gespeichert' : 'temporär'}</span>
               </div>
             `).join('')}
           </div>
-        </div>
-
-        <!-- RECHTE SPALTE: REPLAY STATUS ODER VORHANDENES ZWEIT-HAR WÄHLEN -->
-        <div class="panel p-4 space-y-3">
-          <div class="flex items-center justify-between border-b border-[var(--border-color)] pb-2">
-            <span class="text-xs font-bold">Replay-Aufnahme Status</span>
-            ${state.replayAnalysis ? `
-              <button id="btn-wiz-clear-replay-har" class="btn btn-secondary btn-xs py-0.5 px-2 text-[10px] flex items-center gap-1" title="Verknüpftes Replay-HAR entfernen oder anderes wählen">
-                <i data-lucide="unlink" class="w-3 h-3"></i>
-                <span>Verknüpfung lösen</span>
-              </button>
-            ` : ''}
-          </div>
-
-          ${state.replayAnalysis ? `
-            <div class="p-3 rounded border tone-success-bd tone-success-bg space-y-2 text-xs">
-              <div class="font-bold tone-success-fg flex items-center gap-1.5">
-                <i data-lucide="check-circle-2" class="w-4 h-4"></i>
-                <span>Replay-HAR aktiv verknüpft!</span>
-              </div>
-              <div class="text-[11px] text-[var(--text-subtle)] space-y-0.5">
-                <div>Aufnahme: <strong class="text-[var(--text-main)]">${escapeHtml(getHarDisplayName(state.replayHarScript) || 'Replay-Aufnahme')}</strong></div>
-                <div class="font-mono text-[10px] text-[var(--text-muted)]">Datei: ${escapeHtml(state.replayHarScript?.name || 'replay.har')} • ${escapeHtml(state.replayAnalysis.entries?.length || 0)} Requests</div>
-              </div>
-              <button id="btn-wiz-goto-step4" class="btn btn-primary btn-sm w-full py-1.5">
-                Weiter zu Schritt 4 (Replay-HAR bereinigen) →
-              </button>
-            </div>
-          ` : ''}
-
-          <div class="text-xs text-[var(--text-muted)] space-y-2">
-            <p>${state.replayAnalysis ? 'Andere vorhandene HAR-Aufnahme als Replay-HAR wählen / wechseln:' : 'Klicken Sie oben auf <strong>„Event-Driven Skript mit Auto-Recording jetzt starten“</strong>, oder wählen Sie alternativ eine vorhandene zweite HAR-Aufnahme aus dem Projekt:'}</p>
-            <div class="space-y-1 max-h-48 overflow-y-auto pr-1">
-              ${harScripts.length === 0 ? `
-                <div class="p-2.5 rounded border border-[var(--border-color)] bg-[var(--bg-subtle)] text-[11px] text-center">
-                  Keine weiteren .har Aufnahmen im Projekt.
-                </div>
-              ` : harScripts.map(s => {
-                const isSelectedReplay = state.replayHarScript && state.replayHarScript.id === s.id;
-                const dispName = getHarDisplayName(s);
-                return `
-                  <button class="wiz-select-replay-har w-full text-left px-2.5 py-1.5 rounded border transition flex items-center justify-between gap-2 ${isSelectedReplay ? 'tone-primary-bd tone-primary-bg font-semibold' : 'border-[var(--border-color)] bg-[var(--bg-subtle)] hover:bg-[var(--bg-hover)]'}" data-script-id="${escapeHtml(s.id)}">
-                    <div class="min-w-0">
-                      <div class="text-[11px] text-[var(--text-main)] truncate">${escapeHtml(dispName)}</div>
-                      ${dispName !== s.name ? `<div class="font-mono text-[9px] text-[var(--text-muted)] truncate">${escapeHtml(s.name)}</div>` : ''}
-                    </div>
-                    <span class="badge ${isSelectedReplay ? 'badge-indigo' : 'badge-slate'} text-[9px] font-mono shrink-0">
-                      ${isSelectedReplay ? 'Aktiv' : 'Verknüpfen'}
-                    </span>
-                  </button>
-                `;
-              }).join('')}
-            </div>
-          </div>
-        </div>
-      </div>
+        ` : '<div class="compact-muted">Noch keine Entitäten im Arbeitsstand.</div>'}
+      </section>
     </div>
   `;
 }
-
-/**
- * SCHRITT 5: TRANSPILE TO FLOW (FLOW-IR & DUAL-HAR / LOADRUNNER KORRELATION)
- */
-function renderStep5TranspileFlow(state) {
-  const corrs = state.detectedCorrelations || [];
-  const flow = state.transpiledFlow;
-  const actionNodes = flow?.sections?.action || [];
-
-  return `
-    <div class="max-w-6xl mx-auto space-y-4">
-      <div class="panel p-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div class="text-xs font-bold flex items-center gap-2">
-            <i data-lucide="workflow" class="w-4 h-4 text-teal-400"></i>
-            <span>Schritt 5: Transpile to Flow &amp; Automatische Korrelation (Dual-HAR Diff + LoadRunner Katalog)</span>
-            <span class="badge badge-teal font-mono text-[10px]">${actionNodes.length} Flow-Knoten</span>
-            <span class="badge badge-amber font-mono text-[10px]">${corrs.filter(c => state.approvedCorrelationIds.has(c.id)).length} / ${corrs.length} Korrelationen aktiv</span>
-          </div>
-          <p class="text-[11px] text-[var(--text-muted)] mt-0.5">
-            Die bereinigten Requests wurden in das Luprunner Flow-IR übertragen und mit den erkannten Korrelationsregeln (aus dem Vergleich Primär-HAR vs. Replay-HAR sowie dem Microsoft/Oracle/SAP/Custom-Katalog) verknüpft.
-          </p>
-        </div>
-
-        <div class="flex items-center gap-2">
-          <input type="text" id="wiz-input-flow-name" value="${escapeHtml(state.flowFileName || 'user_journey.flow.json')}" class="field font-mono text-xs py-1 px-2.5 w-56" />
-          <button id="btn-wiz-save-and-open-flow" class="btn btn-secondary btn-sm py-1.5 px-3 flex items-center gap-1.5">
-            <i data-lucide="external-link" class="w-3.5 h-3.5 text-teal-400"></i>
-            <span>Flow speichern &amp; im Flow Studio öffnen</span>
-          </button>
-          <button id="btn-wiz-goto-step6" class="btn btn-primary btn-sm py-1.5 px-3 flex items-center gap-1.5">
-            <span>Weiter zu Schritt 6 (Skript-Export) →</span>
-          </button>
-        </div>
-      </div>
-
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <!-- LINKE SPALTE: ERKANNTE KORRELATIONEN -->
-        <div class="panel p-4 space-y-3">
-          <div class="flex items-center justify-between border-b border-[var(--border-color)] pb-2">
-            <span class="text-xs font-bold flex items-center gap-1.5">
-              <i data-lucide="key" class="w-3.5 h-3.5 tone-warning-fg"></i>
-              <span>Erkannte Dynamische Tokens &amp; Korrelationen (${corrs.length})</span>
-            </span>
-          </div>
-
-          <div class="space-y-2 max-h-96 overflow-y-auto pr-1">
-            ${corrs.length === 0 ? `
-              <div class="p-6 text-center text-xs text-[var(--text-muted)]">
-                Keine dynamischen Session-/CSRF-Tokens in den ausgewählten Requests erkannt.
-              </div>
-            ` : corrs.map(c => {
-              const isApproved = state.approvedCorrelationIds.has(c.id);
-              const badgeCls = c.is_dual_diff ? 'badge-emerald' : c.vendor ? 'badge-indigo' : 'badge-amber';
-              const badgeLabel = c.is_dual_diff ? 'Dual-HAR Diff' : (c.vendor || c.extractor_type || 'Auto');
-              return `
-                <label class="p-2.5 rounded border border-[var(--border-color)] bg-[var(--bg-subtle)] flex items-start justify-between gap-2 cursor-pointer text-xs ${isApproved ? '' : 'opacity-50'}">
-                  <div class="flex items-start gap-2 min-w-0">
-                    <input type="checkbox" class="wiz-chk-corr mt-0.5 rounded tone-primary-fg" data-corr-id="${escapeHtml(c.id)}" ${isApproved ? 'checked' : ''} />
-                    <div class="min-w-0">
-                      <div class="flex items-center gap-1.5 flex-wrap">
-                        <span class="font-bold font-mono tone-warning-fg">${escapeHtml(c.token_name || c.var_name)}</span>
-                        <span>→</span>
-                        <code class="px-1 py-0 rounded bg-[var(--bg-card)] tone-success-fg font-mono">\${${escapeHtml(c.var_name)}}</code>
-                        <span class="badge ${badgeCls} text-[9px] font-mono">${escapeHtml(badgeLabel)}</span>
-                      </div>
-                      <div class="text-[10px] text-[var(--text-muted)] font-mono truncate mt-1">
-                        Quelle: ${escapeHtml(c.source_url || 'Response')} ${c.replay_value ? `• Primär: "${escapeHtml(c.value_sample)}" ≠ Replay: "${escapeHtml(String(c.replay_value).slice(0, 24))}"` : ''}
-                      </div>
-                    </div>
-                  </div>
-                </label>
-              `;
-            }).join('')}
-          </div>
-        </div>
-
-        <!-- RECHTE SPALTE: TRANSPILIERTE FLOW-KNOTEN VORSCHAU -->
-        <div class="panel p-4 space-y-3">
-          <div class="flex items-center justify-between border-b border-[var(--border-color)] pb-2">
-            <span class="text-xs font-bold flex items-center gap-1.5">
-              <i data-lucide="git-branch" class="w-3.5 h-3.5 text-teal-400"></i>
-              <span>Transpilierte Flow-Pipeline (${actionNodes.length} Schritte)</span>
-            </span>
-          </div>
-
-          <div class="space-y-1.5 max-h-96 overflow-y-auto pr-1 font-mono text-[11px]">
-            ${actionNodes.map((n, idx) => {
-              const exts = n.config?.extractors || [];
-              return `
-                <div class="p-2 rounded border border-[var(--border-color)] bg-[var(--bg-subtle)] flex items-center justify-between gap-2">
-                  <div class="flex items-center gap-2 min-w-0">
-                    <span class="text-[10px] text-[var(--text-muted)]">#${idx + 1}</span>
-                    <span class="badge badge-indigo text-[9px] px-1.5 py-0">${escapeHtml(n.config?.method || n.type)}</span>
-                    <span class="truncate text-[var(--text-main)]">${escapeHtml(n.name || n.config?.url || '')}</span>
-                  </div>
-                  ${exts.length > 0 ? `<span class="badge badge-amber text-[9px] shrink-0">${exts.length} Extractor(s)</span>` : ''}
-                </div>
-              `;
-            }).join('')}
-          </div>
-        </div>
-      </div>
-    </div>
-  `;
-}
-
-/**
- * SCHRITT 6: OPTIONAL GENERATE SCRIPT (k6 HTTP / JMeter .jmx / Event-Driven Browser Skript)
- */
-function renderStep6GenerateScripts(state) {
-  const targetType = state.exportTargetType || 'k6_http';
-
-  return `
-    <div class="max-w-6xl mx-auto space-y-4">
-      <div class="panel p-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div class="text-xs font-bold flex items-center gap-2">
-            <i data-lucide="file-code" class="w-4 h-4 tone-primary-fg"></i>
-            <span>Schritt 6 (Optional): Ausführbares Lasttest-Skript aus dem Flow generieren</span>
-          </div>
-          <p class="text-[11px] text-[var(--text-muted)] mt-0.5">
-            Wählen Sie das gewünschte Zielformat (Grafana k6 HTTP-Skript, Apache JMeter .jmx Testplan oder Event-Driven k6 Browser-Skript) und speichern Sie es direkt im Projekt.
-          </p>
-        </div>
-
-        <div class="flex items-center gap-2">
-          <input type="text" id="wiz-input-export-filename" value="${escapeHtml(state.exportScriptName || 'generated_test.js')}" class="field font-mono text-xs py-1 px-2.5 w-60" />
-          <button id="btn-wiz-save-generated-script" class="btn btn-primary btn-sm py-1.5 px-3 flex items-center gap-1.5">
-            <i data-lucide="save" class="w-3.5 h-3.5"></i>
-            <span>Skript speichern &amp; im Editor öffnen</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- AUSWAHL DER 3 ZIEL-ENGINES -->
-      <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-        <button class="wiz-target-engine-card p-3.5 rounded-lg border text-left transition flex items-start space-x-3 ${targetType === 'k6_http' ? 'tone-primary-bd tone-primary-bg' : 'border-[var(--border-color)] bg-[var(--bg-card)] hover:bg-[var(--bg-hover)]'}" data-engine="k6_http">
-          <i data-lucide="zap" class="w-5 h-5 tone-accent-fg shrink-0 mt-0.5"></i>
-          <div>
-            <div class="text-xs font-bold text-[var(--text-main)]">1. Grafana k6 HTTP-Skript (.js)</div>
-            <div class="text-[11px] text-[var(--text-muted)] mt-0.5">Protokoll-basiertes High-Performance Skript inkl. aller Korrelationen &amp; Gruppen.</div>
-          </div>
-        </button>
-
-        <button class="wiz-target-engine-card p-3.5 rounded-lg border text-left transition flex items-start space-x-3 ${targetType === 'jmeter' ? 'tone-primary-bd tone-primary-bg' : 'border-[var(--border-color)] bg-[var(--bg-card)] hover:bg-[var(--bg-hover)]'}" data-engine="jmeter">
-          <i data-lucide="cpu" class="w-5 h-5 tone-danger-fg shrink-0 mt-0.5"></i>
-          <div>
-            <div class="text-xs font-bold text-[var(--text-main)]">2. Apache JMeter Testplan (.jmx)</div>
-            <div class="text-[11px] text-[var(--text-muted)] mt-0.5">Standardkonformer JMeter 5.6+ XML-Testplan mit Regex-/JSON-PostProcessors.</div>
-          </div>
-        </button>
-
-        <button class="wiz-target-engine-card p-3.5 rounded-lg border text-left transition flex items-start space-x-3 ${targetType === 'k6_browser' ? 'tone-primary-bd tone-primary-bg' : 'border-[var(--border-color)] bg-[var(--bg-card)] hover:bg-[var(--bg-hover)]'}" data-engine="k6_browser">
-          <i data-lucide="monitor-play" class="w-5 h-5 tone-success-fg shrink-0 mt-0.5"></i>
-          <div>
-            <div class="text-xs font-bold text-[var(--text-main)]">3. Event-Driven Browser Skript (.browser.js)</div>
-            <div class="text-[11px] text-[var(--text-muted)] mt-0.5">Echtes Chromium / Playwright-kompatibles k6-Browser-Skript aus Ihren DOM-Events.</div>
-          </div>
-        </button>
-      </div>
-
-      <!-- CODE VORSCHAU -->
-      <div class="panel p-4 space-y-2">
-        <div class="flex items-center justify-between border-b border-[var(--border-color)] pb-2">
-          <span class="text-xs font-bold font-mono">${escapeHtml(state.exportScriptName || 'generated_test.js')}</span>
-          <span class="badge badge-slate font-mono text-[10px]">${escapeHtml(targetType)}</span>
-        </div>
-        <pre class="p-3 rounded bg-[var(--bg-darkest)] border border-[var(--border-color)] font-mono text-[11px] text-[var(--text-main)] overflow-x-auto max-h-96 select-text whitespace-pre">${escapeHtml(state.generatedCodePreview || '// Code wird generiert...')}</pre>
-      </div>
-    </div>
-  `;
-}
-

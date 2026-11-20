@@ -20,15 +20,15 @@ import { SaveAsModal } from './save_as_modal.js';
 import { RecorderModal as RecordModal } from '../recorder/recorder_modal.js';
 import { ContextMenu } from './context_menu.js';
 import { HarCatalogModal } from './har_catalog_modal.js';
-import { renderPropertiesPanelTemplate } from './properties_panel.template.js';
-import { renderExplorerTemplate } from './explorer.template.js';
+import { renderPropertiesPanelTemplate } from './properties_panel.template.js?v=20261118a';
+import { renderExplorerTemplate } from './explorer.template.js?v=20261119b';
 
-import { explorerTreeRenderMixin } from './explorer_tree_render.js';
-import { explorerEventsMixin } from './explorer_events.js';
+import { explorerTreeRenderMixin } from './explorer_tree_render.js?v=20261119b';
+import { explorerEventsMixin } from './explorer_events.js?v=20261119b';
 import { explorerDndMixin } from './explorer_dnd.js';
-import { explorerContextMenuMixin } from './explorer_context_menu.js';
+import { explorerContextMenuMixin } from './explorer_context_menu.js?v=20261119b';
 import { explorerScriptOpsMixin } from './explorer_script_ops.js';
-import { explorerProjectOpsMixin } from './explorer_project_ops.js';
+import { explorerProjectOpsMixin } from './explorer_project_ops.js?v=20261119b';
 
 export class Explorer {
   constructor(onScriptSelect, onSaveRequest, onProjectChange, onSaveAsRequest = null) {
@@ -42,13 +42,26 @@ export class Explorer {
     this.activeCompanionFile = null;
     this.currentUser = null;
     this.selectedScriptIds = new Set();
+    this.selectionAnchorId = null;
+    this.pendingConfirmation = null;
+    this.operationNotice = null;
+    this.confirmationResolver = null;
+    this.pendingInput = null;
+    this.inputResolver = null;
+    this.showingTrash = false;
+    this.trashEntries = [];
+    this.trashLoading = false;
+    this.trashError = '';
 
     // Ordner- und Ansichtsstatus
     this.activeFolderId = null; // null = Standard-Root 'Skripte'
     this.targetImportFolderId = null;
     this.collapsedFolders = new Set(); // Eingeklappte Ordner ('root' oder folder.id)
-    this.isPropertiesCollapsed = localStorage.getItem('luprunner_explorer_props_collapsed') === 'true';
-    this.propertiesHeight = parseInt(localStorage.getItem('luprunner_explorer_props_height') || '220', 10);
+    // Rechter Eigenschaften-Inspector (Tab im rechten Editor-Dock).
+    // Der Dock-Tab wird vom Editor gehalten; der Explorer wird per Event synchronisiert.
+    this.sidebarRootContainer = document.getElementById('sidebar-mount');
+    this.inspectorOpen = false;
+    this.inspectorWidth = parseInt(localStorage.getItem('luprunner_explorer_inspector_width') || '300', 10);
     this.width = parseInt(localStorage.getItem('luprunner_sidebar_width') || '260', 10);
 
     this.projectModal = new ProjectModal(
@@ -59,8 +72,11 @@ export class Explorer {
       await this.loadProjects();
       if (createdItem) {
         const isFlow = type === 'flow' || (createdItem.name || '').toLowerCase().endsWith('.flow.json') || (createdItem.name || '').toLowerCase().endsWith('.flow');
+        const isRequests = type === 'requests' || (createdItem.name || '').toLowerCase().endsWith('.requests.json');
         if (isFlow && window.openFlowStudio) {
           window.openFlowStudio(this.activeProject, createdItem);
+        } else if (isRequests && window.openRequestWorkbench) {
+          window.openRequestWorkbench(this.activeProject, createdItem);
         } else if (type === 'script') {
           this.selectScript(createdItem.id);
         }
@@ -146,12 +162,15 @@ export class Explorer {
             for (const sid of this.selectedScriptIds) {
               if (!validIds.has(sid)) this.selectedScriptIds.delete(sid);
             }
+            if (!validIds.has(this.selectionAnchorId)) this.selectionAnchorId = null;
           } else {
             this.selectedScriptIds.clear();
+            this.selectionAnchorId = null;
           }
         } else {
           this.activeProject = null;
           this.selectedScriptIds.clear();
+          this.selectionAnchorId = null;
           this.testrunStatuses = {};
         }
       }
@@ -178,18 +197,13 @@ export class Explorer {
     if (container) this.container = container;
     if (!this.container) return;
 
+    this.setupInspectorObserver();
+
     const hasProjects = this.projects && this.projects.length > 0;
     const isK6 = this.activeProject ? this.activeProject.engine_type === 'k6' : true;
 
-    // Vorgerenderte Teilbereiche (Datei-/Ordnerbaum & Eigenschaften-Panel)
-    const activeScript = (this.activeProject?.scripts || []).find(s => s.id === this.activeScriptId) || null;
-    const treeHtml = this.renderTreeHtml();
-    const propertiesPanelHtml = renderPropertiesPanelTemplate({
-      isCollapsed: this.isPropertiesCollapsed,
-      script: activeScript,
-      project: this.activeProject,
-      propertiesHeight: this.propertiesHeight
-    });
+    // Vorgerenderter Datei-/Ordnerbaum bzw. Papierkorb-Baum (volle Höhe der Seitenleiste)
+    const treeHtml = this.showingTrash ? this.renderTrashTreeHtml() : this.renderTreeHtml();
 
     this.container.innerHTML = renderExplorerTemplate({
       width: this.width,
@@ -197,19 +211,124 @@ export class Explorer {
       isK6,
       hasActiveFolder: !!this.activeFolderId,
       followInTree: this.isFollowInTreeEnabled ? this.isFollowInTreeEnabled() : true,
+      inspectorOpen: this.inspectorOpen,
       projects: this.projects,
       activeProjectId: this.activeProject ? this.activeProject.id : null,
       selectedCount: this.selectedScriptIds.size,
-      treeHtml,
-      propertiesPanelHtml
+      pendingConfirmation: this.pendingConfirmation,
+      pendingInput: this.pendingInput,
+      operationNotice: this.operationNotice,
+      showingTrash: this.showingTrash,
+      treeHtml
     });
 
     if (window.lucide) window.lucide.createIcons();
+    this.renderInspector();
     this.bindEvents();
 
     if (this.onProjectChange) {
       this.onProjectChange(this.activeProject);
     }
+  }
+
+  /**
+   * Beobachtet die Sichtbarkeit der Explorer-Sidebar, damit der rechte
+   * Eigenschaften-Inspector stets synchron mit ihr ein-/ausgeblendet wird.
+   */
+  setupInspectorObserver() {
+    if (this.inspectorObserver || typeof MutationObserver === 'undefined' || !this.container) return;
+    if (!this.sidebarRootContainer) this.sidebarRootContainer = document.getElementById('sidebar-mount');
+    this.inspectorObserver = new MutationObserver(() => this.syncInspectorVisibility());
+    this.inspectorObserver.observe(this.container, { attributes: true, attributeFilter: ['class'] });
+    if (this.sidebarRootContainer) {
+      this.inspectorObserver.observe(this.sidebarRootContainer, { attributes: true, attributeFilter: ['class'] });
+    }
+  }
+
+  /** Prüft, ob die Explorer-Sidebar (bzw. die linke Spalte) aktuell ausgeblendet ist. */
+  isExplorerSidebarHidden() {
+    return Boolean(
+      (this.container && this.container.classList.contains('hidden')) ||
+      (this.sidebarRootContainer && this.sidebarRootContainer.classList.contains('hidden'))
+    );
+  }
+
+  /** Synchronisiert die Sichtbarkeit des Inspectors mit der Explorer-Sidebar. */
+  syncInspectorVisibility() {
+    this.renderInspector();
+  }
+
+  /**
+   * Rendert den Inhalt des rechten Eigenschaften-Tabs.
+   * Das Dock selbst (Tabs, Einklappen) gehört dem Editor; hier wird nur der
+   * Body befüllt. Der Knoten wird bewusst jedes Mal frisch gesucht, da der
+   * Editor das Panel-InnerHTML bei Updates ersetzt.
+   */
+  renderInspector() {
+    const mount = document.getElementById('inspector-mount');
+    if (!mount) return;
+
+    const hasProjects = this.projects && this.projects.length > 0;
+    if (!hasProjects) {
+      mount.innerHTML = '';
+      return;
+    }
+
+    const activeScript = (this.activeProject?.scripts || []).find(s => s.id === this.activeScriptId) || null;
+    mount.innerHTML = renderPropertiesPanelTemplate({
+      script: activeScript,
+      project: this.activeProject,
+      width: this.inspectorWidth,
+      embedded: true
+    });
+    if (window.lucide) window.lucide.createIcons();
+  }
+
+  /** Leert den rechten Eigenschaften-Tab. */
+  hideInspector() {
+    const mount = document.getElementById('inspector-mount');
+    if (mount) mount.innerHTML = '';
+  }
+
+  /** Blendet den rechten Eigenschaften-Tab wieder ein. */
+  showInspector() {
+    this.renderInspector();
+  }
+
+  /**
+   * Fordert beim Editor den Wechsel des rechten Dock-Tabs an.
+   * Der Editor ist die einzige Quelle für den Zustand und meldet das Ergebnis
+   * über 'luprunner:right-dock-tab-changed' zurück.
+   */
+  requestRightDockTab(tab, { expand = false } = {}) {
+    window.dispatchEvent(new CustomEvent('luprunner:right-dock-tab-request', {
+      detail: { tab, expand }
+    }));
+  }
+
+  /** Wird vom Editor aufgerufen, wenn der rechte Dock-Tab gewechselt hat. */
+  applyRightDockTab(tab) {
+    const isProperties = tab === 'properties';
+    if (this.inspectorOpen === isProperties) return;
+    this.inspectorOpen = isProperties;
+    this.render();
+  }
+
+  toggleInspector() {
+    this.requestRightDockTab(this.inspectorOpen ? 'snippets' : 'properties', {
+      expand: !this.inspectorOpen
+    });
+  }
+
+  /**
+   * Öffnet den Eigenschaften-Tab im rechten Dock für eine bestimmte Datei.
+   * Wird u. a. vom Kontextmenü ("Eigenschaften anzeigen / bearbeiten") aufgerufen.
+   */
+  showScriptProperties(scriptId) {
+    if (!scriptId) return;
+    this.activeScriptId = scriptId;
+    this.requestRightDockTab('properties', { expand: true });
+    this.render();
   }
 }
 

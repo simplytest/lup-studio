@@ -19,6 +19,7 @@ export class GitSidebar {
     this.onOpenGitLog = options.onOpenGitLog || null;
     this.onBranchChanged = options.onBranchChanged || null;
     this.onStatusChanged = options.onStatusChanged || null;
+    this.onBackToStands = options.onBackToStands || null;
 
     this.container = null;
     this.activeProject = null;
@@ -502,7 +503,8 @@ export class GitSidebar {
       showNewStashInput: this.showNewStashInput,
       showMoreMenu: this.showMoreMenu,
       selectedStashDetails: this.selectedStashDetails,
-      sidebarWidth: this.sidebarWidth
+      sidebarWidth: this.sidebarWidth,
+      showBackToStands: typeof this.onBackToStands === 'function'
     });
 
     if (window.lucide) window.lucide.createIcons();
@@ -517,6 +519,12 @@ export class GitSidebar {
     const btnRefresh = this.container.querySelector('#btn-git-refresh');
     if (btnRefresh) {
       btnRefresh.onclick = () => this.refreshStatus();
+    }
+
+    // 1b. Zurück zur Stände-Übersicht (Expertenmodus verlassen)
+    const btnBack = this.container.querySelector('#btn-git-back-to-stands');
+    if (btnBack && typeof this.onBackToStands === 'function') {
+      btnBack.onclick = () => this.onBackToStands();
     }
 
     // 2. Git Log unten öffnen

@@ -4,7 +4,7 @@
  * Modularisiert für saubere Dateigrößen.
  */
 
-import { createEmptyFlow, insertNode } from '../../../shared/flow/ir/ir_model.js';
+import { createEmptyFlow, insertNode } from '@shared/flow/ir/ir_model.js';
 
 export const flowStudioDemoMixin = {
   _loadLayoutSettings() {
