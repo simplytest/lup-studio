@@ -1,0 +1,210 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="de" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Frontend-Komponenten &mdash; luprunner 2.0.0 Dokumentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=2cc8abb9"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../_static/translations.js?v=9bf55d28"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Stichwortverzeichnis" href="../genindex.html" />
+    <link rel="search" title="Suche" href="../search.html" />
+    <link rel="next" title="Plugin-Entwicklung" href="../plugins/development.html" />
+    <link rel="prev" title="Lokaler Agent" href="../agent/local-agent.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            luprunner
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Dokumentation durchsuchen" aria-label="Dokumentation durchsuchen" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Für Endanwender</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user-guide/index.html">Benutzeranleitung</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Architektur</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/overview.html">Architekturübersicht</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/components.html">Komponenten</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/protocols.html">Protokolle &amp; Kommunikation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/data-model.html">Datenmodell</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Komponenten</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../backend/api.html">Backend API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../agent/local-agent.html">Lokaler Agent</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Frontend-Komponenten</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#komponenten-architektur">Komponenten-Architektur</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#wichtige-services">Wichtige Services</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#styling">Styling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#kommunikation">Kommunikation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#routing">Routing</a></li>
+</ul>
+</li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Plugin-Entwicklung</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../plugins/development.html">Plugin-Entwicklung</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Entwicklung &amp; Betrieb</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../testing/bdd.html">BDD-Tests (pytest-bdd)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../design-system.html">Design-System</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">luprunner</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Frontend-Komponenten</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/frontend/components.rst.txt" rel="nofollow"> Quelltext anzeigen</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="frontend-komponenten">
+<h1>Frontend-Komponenten<a class="headerlink" href="#frontend-komponenten" title="Link to this heading"></a></h1>
+<p>Das Frontend folgt einer strikten Clean-Code-Trennung:</p>
+<ul class="simple">
+<li><p><strong>Templates</strong> (<code class="docutils literal notranslate"><span class="pre">*.template.js</span></code>): Reine Renderfunktionen, liefern
+HTML-Strings, sichern dynamische Werte per <code class="docutils literal notranslate"><span class="pre">escapeHtml</span></code>. Keine
+DOM-Zugriffe, keine Event-Listener, keine Business-Logik.</p></li>
+<li><p><strong>Controller</strong> (<code class="docutils literal notranslate"><span class="pre">*.js</span></code>): Event-Listener, State, DOM-Selektoren, API-Calls.</p></li>
+</ul>
+<p>Detaillierte Informationen zu den einzelnen Komponenten findest du in
+<a class="reference internal" href="../architecture/components.html"><span class="doc">Komponenten</span></a>. Diese Seite beschreibt die übergreifenden
+Konzepte.</p>
+<section id="komponenten-architektur">
+<h2>Komponenten-Architektur<a class="headerlink" href="#komponenten-architektur" title="Link to this heading"></a></h2>
+<p>Jede Komponente folgt dem gleichen Muster:</p>
+<ol class="arabic simple">
+<li><p><strong>Template-Datei</strong> (<code class="docutils literal notranslate"><span class="pre">&lt;name&gt;.template.js</span></code>)
+- Exportiert eine oder mehrere <code class="docutils literal notranslate"><span class="pre">render*Template()</span></code>-Funktionen
+- Nimmt ein Options-Objekt entgegen
+- Gibt einen HTML-String zurück
+- Nutzt <code class="docutils literal notranslate"><span class="pre">escapeHtml</span></code> für alle dynamischen Werte</p></li>
+<li><p><strong>Controller-Datei</strong> (<code class="docutils literal notranslate"><span class="pre">&lt;name&gt;.js</span></code>)
+- Importiert die Template-Funktion
+- Verwaltet State und Event-Listener
+- Ruft bei Bedarf die API auf
+- Rendert durch Zuweisung an <code class="docutils literal notranslate"><span class="pre">container.innerHTML</span></code></p></li>
+</ol>
+<p>Komponenten mit vielen Sub-Ansichten nutzen <strong>Mixins</strong> (z. B.
+<code class="docutils literal notranslate"><span class="pre">output_panel_runs_mixin.js</span></code>), um den Code modular zu halten. Mixins
+werden per <code class="docutils literal notranslate"><span class="pre">Object.assign(Component.prototype,</span> <span class="pre">mixin)</span></code> eingebunden.</p>
+</section>
+<section id="wichtige-services">
+<h2>Wichtige Services<a class="headerlink" href="#wichtige-services" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">services/api_client.js</span></code> – REST-Client für das Backend</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">services/agent_client.js</span></code> – SSE-Client für Live-Logs</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">services/log_service.js</span></code> – Zentraler Log-Service</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">services/theme_service.js</span></code> – Dark/Light-Theme-Umschaltung</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">services/navigation_history_service.js</span></code> – Zurück/Vorwärts-Navigation</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">services/script_validation.js</span></code> – Skript-Validierung</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">services/terminal_client.js</span></code> – Terminal-IPC</p></li>
+</ul>
+</section>
+<section id="styling">
+<h2>Styling<a class="headerlink" href="#styling" title="Link to this heading"></a></h2>
+<p>Das gesamte Layout läuft über zentrale CSS-Klassen in
+<code class="docutils literal notranslate"><span class="pre">src/frontend/styles/main.css</span></code>. Keine Inline-Styles, keine Ad-hoc-
+Formatierung. Siehe auch <a class="reference internal" href="../design-system.html"><span class="doc">Design-System</span></a>.</p>
+<p><strong>Buttons:</strong> <code class="docutils literal notranslate"><span class="pre">btn-primary</span></code>, <code class="docutils literal notranslate"><span class="pre">btn-secondary</span></code>, <code class="docutils literal notranslate"><span class="pre">btn-danger</span></code>,
+<code class="docutils literal notranslate"><span class="pre">btn-warning</span></code>, <code class="docutils literal notranslate"><span class="pre">btn-icon</span></code>. Größen: <code class="docutils literal notranslate"><span class="pre">btn-sm</span></code>, <code class="docutils literal notranslate"><span class="pre">btn-md</span></code>.</p>
+<p><strong>Badges:</strong> <code class="docutils literal notranslate"><span class="pre">badge-indigo</span></code>, <code class="docutils literal notranslate"><span class="pre">badge-emerald</span></code>, <code class="docutils literal notranslate"><span class="pre">badge-rose</span></code>,
+<code class="docutils literal notranslate"><span class="pre">badge-amber</span></code>, <code class="docutils literal notranslate"><span class="pre">badge-slate</span></code>.</p>
+<p><strong>Farbschema:</strong> Dark-/Light-Mode über CSS-Variablen (<code class="docutils literal notranslate"><span class="pre">--vscode-bg</span></code>,
+<code class="docutils literal notranslate"><span class="pre">--vscode-sidebar</span></code>, <code class="docutils literal notranslate"><span class="pre">--vscode-panel-bg</span></code>, <code class="docutils literal notranslate"><span class="pre">--vscode-border</span></code>).</p>
+</section>
+<section id="kommunikation">
+<h2>Kommunikation<a class="headerlink" href="#kommunikation" title="Link to this heading"></a></h2>
+<p>Das Frontend kommuniziert über drei Kanäle:</p>
+<ol class="arabic simple">
+<li><p><strong>REST</strong> (<code class="docutils literal notranslate"><span class="pre">services/api_client.js</span></code>) – mit dem Backend</p></li>
+<li><p><strong>SSE</strong> (<code class="docutils literal notranslate"><span class="pre">services/agent_client.js</span></code>) – für Live-Log-Streams</p></li>
+<li><p><strong>Electron IPC</strong> – für lokale Aktionen (Git, Shell, lokaler Agent)</p></li>
+</ol>
+</section>
+<section id="routing">
+<h2>Routing<a class="headerlink" href="#routing" title="Link to this heading"></a></h2>
+<p>Die Ansichts-Navigation wird in <code class="docutils literal notranslate"><span class="pre">app_view_routing.js</span></code> verwaltet. Jeder
+Arbeitsbereich hat eine eindeutige ID (z. B. <code class="docutils literal notranslate"><span class="pre">explorer</span></code>, <code class="docutils literal notranslate"><span class="pre">flow</span></code>,
+<code class="docutils literal notranslate"><span class="pre">controller</span></code>). Die Aktivitätsleiste löst den Wechsel aus.</p>
+<p><strong>Navigation History:</strong> Über die Pfeile im Header (oder
+<code class="docutils literal notranslate"><span class="pre">Alt+Links</span></code>/<code class="docutils literal notranslate"><span class="pre">Alt+Rechts</span></code>) kannst du zwischen zuletzt besuchten
+Ansichten navigieren.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="../agent/local-agent.html" class="btn btn-neutral float-left" title="Lokaler Agent" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Zurück</a>
+        <a href="../plugins/development.html" class="btn btn-neutral float-right" title="Plugin-Entwicklung" accesskey="n" rel="next">Weiter <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2026, luprunner Team.</p>
+  </div>
+
+  Erstellt mit <a href="https://www.sphinx-doc.org/">Sphinx</a> mit einem
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    bereitgestellt von <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

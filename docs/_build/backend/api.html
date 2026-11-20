@@ -1,0 +1,442 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="de" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Backend API &mdash; luprunner 2.0.0 Dokumentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=2cc8abb9"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../_static/translations.js?v=9bf55d28"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Stichwortverzeichnis" href="../genindex.html" />
+    <link rel="search" title="Suche" href="../search.html" />
+    <link rel="next" title="Lokaler Agent" href="../agent/local-agent.html" />
+    <link rel="prev" title="Datenmodell" href="../architecture/data-model.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            luprunner
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Dokumentation durchsuchen" aria-label="Dokumentation durchsuchen" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Für Endanwender</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user-guide/index.html">Benutzeranleitung</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Architektur</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/overview.html">Architekturübersicht</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/components.html">Komponenten</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/protocols.html">Protokolle &amp; Kommunikation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/data-model.html">Datenmodell</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Komponenten</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Backend API</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#authentifizierung">Authentifizierung</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#endpunkt-ubersicht">Endpunkt-Übersicht</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#run-report-historie">Run- &amp; Report-Historie</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#get-api-v1-projects-project-id-runs"><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/v1/projects/{project_id}/runs</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#get-api-v1-runs"><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/v1/runs</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#get-api-v1-projects-project-id-runs-run-id"><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/v1/projects/{project_id}/runs/{run_id}</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#testrunresponse-modell">TestRunResponse-Modell</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#testdaten-management-tdm">Testdaten-Management (TDM)</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#get-api-v1-tdm-pools"><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/v1/tdm/pools</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#post-api-v1-tdm-pools"><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/v1/tdm/pools</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#get-api-v1-tdm-pools-pool-id"><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/v1/tdm/pools/{pool_id}</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#delete-api-v1-tdm-pools-pool-id"><code class="docutils literal notranslate"><span class="pre">DELETE</span> <span class="pre">/api/v1/tdm/pools/{pool_id}</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#post-api-v1-tdm-feed-pool-name-batch"><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/v1/tdm/feed/{pool_name}/batch</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#sicherheit">Sicherheit</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#router-struktur">Router-Struktur</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../agent/local-agent.html">Lokaler Agent</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../frontend/components.html">Frontend-Komponenten</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Plugin-Entwicklung</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../plugins/development.html">Plugin-Entwicklung</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Entwicklung &amp; Betrieb</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../testing/bdd.html">BDD-Tests (pytest-bdd)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../design-system.html">Design-System</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">luprunner</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Backend API</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/backend/api.rst.txt" rel="nofollow"> Quelltext anzeigen</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="backend-api">
+<h1>Backend API<a class="headerlink" href="#backend-api" title="Link to this heading"></a></h1>
+<p>Das Backend ist eine FastAPI-Anwendung, die als Orchestrator dient. Alle
+Endpunkte liegen unter <code class="docutils literal notranslate"><span class="pre">/api/v1/</span></code>.</p>
+<section id="authentifizierung">
+<h2>Authentifizierung<a class="headerlink" href="#authentifizierung" title="Link to this heading"></a></h2>
+<p>Die meisten Endpunkte erfordern eine Authentifizierung:</p>
+<ul class="simple">
+<li><p><strong>JWT Bearer-Token</strong> im <code class="docutils literal notranslate"><span class="pre">Authorization</span></code>-Header</p></li>
+<li><p><strong>Session-Cookie</strong> (nach Login)</p></li>
+</ul>
+<p>Die Auth-Dependency <code class="docutils literal notranslate"><span class="pre">get_current_user</span></code> wird in geschützten Endpunkten
+verwendet. Siehe <code class="docutils literal notranslate"><span class="pre">src/backend/api/auth_router.py</span></code> und
+<code class="docutils literal notranslate"><span class="pre">src/backend/core/security.py</span></code>.</p>
+</section>
+<section id="endpunkt-ubersicht">
+<h2>Endpunkt-Übersicht<a class="headerlink" href="#endpunkt-ubersicht" title="Link to this heading"></a></h2>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 20.0%" />
+<col style="width: 50.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Endpunkt</p></th>
+<th class="head"><p>Methode</p></th>
+<th class="head"><p>Zweck</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/auth/register</span></code></p></td>
+<td><p>POST</p></td>
+<td><p>Registrierung</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/auth/login</span></code></p></td>
+<td><p>POST</p></td>
+<td><p>Login (JWT + Session)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/auth/logout</span></code></p></td>
+<td><p>POST</p></td>
+<td><p>Logout</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/auth/me</span></code></p></td>
+<td><p>GET</p></td>
+<td><p>Aktueller Nutzer</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/projects</span></code></p></td>
+<td><p>GET/POST</p></td>
+<td><p>Projektverwaltung</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/projects/{id}</span></code></p></td>
+<td><p>GET/PUT/DELETE</p></td>
+<td><p>Einzelnes Projekt</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/projects/{id}/scripts</span></code></p></td>
+<td><p>GET/POST</p></td>
+<td><p>Skripte eines Projekts</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/projects/{id}/releases</span></code></p></td>
+<td><p>GET/POST</p></td>
+<td><p>Releases</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/projects/{id}/runs</span></code></p></td>
+<td><p>GET</p></td>
+<td><p>Run-Historie pro Projekt</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/runs</span></code></p></td>
+<td><p>GET</p></td>
+<td><p>Runs projektübergreifend (nur eigene)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/projects/{id}/runs/{run_id}</span></code></p></td>
+<td><p>GET</p></td>
+<td><p>Run-Details mit Metriken</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/tdm/pools</span></code></p></td>
+<td><p>GET/POST</p></td>
+<td><p>Testdaten-Pools</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/tdm/pools/{id}</span></code></p></td>
+<td><p>GET/DELETE</p></td>
+<td><p>Pool-Details / Löschen</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/tdm/instances</span></code></p></td>
+<td><p>GET/POST</p></td>
+<td><p>Redis-Instanzen</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/tdm/feed/{pool}/batch</span></code></p></td>
+<td><p>POST</p></td>
+<td><p>Testdaten-Batch abrufen</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/agents</span></code></p></td>
+<td><p>GET/POST</p></td>
+<td><p>Remote-Agenten</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/agents/{id}/status</span></code></p></td>
+<td><p>GET</p></td>
+<td><p>Agenten-Status</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/goals</span></code></p></td>
+<td><p>GET/POST</p></td>
+<td><p>SLA-Klassen</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/reservations</span></code></p></td>
+<td><p>GET/POST</p></td>
+<td><p>Kalender-Reservierungen</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/backlog</span></code></p></td>
+<td><p>GET/POST</p></td>
+<td><p>Backlog-Tasks</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="run-report-historie">
+<h2>Run- &amp; Report-Historie<a class="headerlink" href="#run-report-historie" title="Link to this heading"></a></h2>
+<p>Die Runs-API bietet zwei Listen-Endpunkte und einen Detail-Endpunkt.</p>
+<section id="get-api-v1-projects-project-id-runs">
+<h3><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/v1/projects/{project_id}/runs</span></code><a class="headerlink" href="#get-api-v1-projects-project-id-runs" title="Link to this heading"></a></h3>
+<p>Listet alle Runs eines Projekts mit optionaler Filterung.</p>
+<p><strong>Query-Parameter:</strong></p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">status</span></code> – Filter nach Status (pending/running/completed/aborted/failed)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">script_id</span></code> – Filter nach Skript</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">date_from</span></code> / <code class="docutils literal notranslate"><span class="pre">date_to</span></code> – Zeitraum (ISO 8601)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">limit</span></code> / <code class="docutils literal notranslate"><span class="pre">offset</span></code> – Pagination</p></li>
+</ul>
+<p><strong>Antwort:</strong> Liste von <code class="docutils literal notranslate"><span class="pre">TestRunResponse</span></code> mit aufgelösten Namen
+(<code class="docutils literal notranslate"><span class="pre">project_name</span></code>, <code class="docutils literal notranslate"><span class="pre">script_name</span></code>, <code class="docutils literal notranslate"><span class="pre">creator_name</span></code>).</p>
+</section>
+<section id="get-api-v1-runs">
+<h3><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/v1/runs</span></code><a class="headerlink" href="#get-api-v1-runs" title="Link to this heading"></a></h3>
+<p>Listet Runs projektübergreifend – <strong>nur</strong> Projekte des aktuellen Nutzers.</p>
+</section>
+<section id="get-api-v1-projects-project-id-runs-run-id">
+<h3><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/v1/projects/{project_id}/runs/{run_id}</span></code><a class="headerlink" href="#get-api-v1-projects-project-id-runs-run-id" title="Link to this heading"></a></h3>
+<p>Liefert die Details eines einzelnen Runs inkl. <code class="docutils literal notranslate"><span class="pre">metrics_summary_json</span></code>.</p>
+</section>
+<section id="testrunresponse-modell">
+<h3>TestRunResponse-Modell<a class="headerlink" href="#testrunresponse-modell" title="Link to this heading"></a></h3>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Feld</p></th>
+<th class="head"><p>Typ</p></th>
+<th class="head"><p>Beschreibung</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">id</span></code></p></td>
+<td><p>UUID</p></td>
+<td><p>Run-ID</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">project_id</span></code></p></td>
+<td><p>UUID</p></td>
+<td><p>Projekt-ID</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">script_id</span></code></p></td>
+<td><p>UUID</p></td>
+<td><p>Skript-ID</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">scenario_name</span></code></p></td>
+<td><p>String</p></td>
+<td><p>Name des Szenarios</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">engine_type</span></code></p></td>
+<td><p>String</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">k6</span></code> oder <code class="docutils literal notranslate"><span class="pre">jmeter</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">target_vus</span></code></p></td>
+<td><p>Integer</p></td>
+<td><p>Ziel-VU-Anzahl</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">duration_seconds</span></code></p></td>
+<td><p>Integer</p></td>
+<td><p>Laufdauer</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">status</span></code></p></td>
+<td><p>String</p></td>
+<td><p>Status</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">metrics_summary_json</span></code></p></td>
+<td><p>Object</p></td>
+<td><p>Metriken-Zusammenfassung</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">project_name</span></code></p></td>
+<td><p>String</p></td>
+<td><p>Aufgelöster Projektname</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">script_name</span></code></p></td>
+<td><p>String</p></td>
+<td><p>Aufgelöster Skriptname</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">creator_name</span></code></p></td>
+<td><p>String</p></td>
+<td><p>Aufgelöster Erstellername</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">created_at</span></code></p></td>
+<td><p>DateTime</p></td>
+<td><p>Startzeit</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">finished_at</span></code></p></td>
+<td><p>DateTime</p></td>
+<td><p>Endzeit (optional)</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+</section>
+<section id="testdaten-management-tdm">
+<h2>Testdaten-Management (TDM)<a class="headerlink" href="#testdaten-management-tdm" title="Link to this heading"></a></h2>
+<p>Die TDM-API verwaltet Datenpools für realistische Lasttests.</p>
+<section id="get-api-v1-tdm-pools">
+<h3><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/v1/tdm/pools</span></code><a class="headerlink" href="#get-api-v1-tdm-pools" title="Link to this heading"></a></h3>
+<p>Listet alle Datenpools.</p>
+</section>
+<section id="post-api-v1-tdm-pools">
+<h3><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/v1/tdm/pools</span></code><a class="headerlink" href="#post-api-v1-tdm-pools" title="Link to this heading"></a></h3>
+<p>Erstellt einen neuen Datenpool.</p>
+<p><strong>Body:</strong></p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"users"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"project_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"uuid"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"scope"</span><span class="p">:</span><span class="w"> </span><span class="s2">"shared"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"columns"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span>
+<span class="w">      </span><span class="nt">"column_name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"email"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"data_type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"unique"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"generator_type"</span><span class="p">:</span><span class="w"> </span><span class="s2">"none"</span><span class="p">,</span>
+<span class="w">      </span><span class="nt">"initial_values"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"a@b.com"</span><span class="p">,</span><span class="w"> </span><span class="s2">"c@d.com"</span><span class="p">]</span>
+<span class="w">    </span><span class="p">}</span>
+<span class="w">  </span><span class="p">]</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+</section>
+<section id="get-api-v1-tdm-pools-pool-id">
+<h3><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/v1/tdm/pools/{pool_id}</span></code><a class="headerlink" href="#get-api-v1-tdm-pools-pool-id" title="Link to this heading"></a></h3>
+<p>Liefert Details eines Pools.</p>
+</section>
+<section id="delete-api-v1-tdm-pools-pool-id">
+<h3><code class="docutils literal notranslate"><span class="pre">DELETE</span> <span class="pre">/api/v1/tdm/pools/{pool_id}</span></code><a class="headerlink" href="#delete-api-v1-tdm-pools-pool-id" title="Link to this heading"></a></h3>
+<p>Löscht einen Pool (archiviert das Rezept).</p>
+</section>
+<section id="post-api-v1-tdm-feed-pool-name-batch">
+<h3><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/v1/tdm/feed/{pool_name}/batch</span></code><a class="headerlink" href="#post-api-v1-tdm-feed-pool-name-batch" title="Link to this heading"></a></h3>
+<p>Gibt eine Batch von Testdaten zurück (für den Einsatz in Tests).</p>
+<p><strong>Body:</strong></p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"columns"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"email"</span><span class="p">,</span><span class="w"> </span><span class="s2">"password"</span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"count"</span><span class="p">:</span><span class="w"> </span><span class="mi">10</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<p><strong>Antwort:</strong></p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"pool_name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"users"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"columns"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"email"</span><span class="p">,</span><span class="w"> </span><span class="s2">"password"</span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"count"</span><span class="p">:</span><span class="w"> </span><span class="mi">10</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"rows"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"email"</span><span class="p">:</span><span class="w"> </span><span class="s2">"a@b.com"</span><span class="p">,</span><span class="w"> </span><span class="nt">"password"</span><span class="p">:</span><span class="w"> </span><span class="s2">"secret1"</span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"email"</span><span class="p">:</span><span class="w"> </span><span class="s2">"c@d.com"</span><span class="p">,</span><span class="w"> </span><span class="nt">"password"</span><span class="p">:</span><span class="w"> </span><span class="s2">"secret2"</span><span class="p">}</span>
+<span class="w">  </span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"exhausted"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+</section>
+</section>
+<section id="sicherheit">
+<h2>Sicherheit<a class="headerlink" href="#sicherheit" title="Link to this heading"></a></h2>
+<p>Jeder Run-Endpunkt prüft, ob das Projekt dem aktuellen Nutzer gehört.
+Fremde Projekte liefern <code class="docutils literal notranslate"><span class="pre">404</span> <span class="pre">Not</span> <span class="pre">Found</span></code>.</p>
+<p>TDM-Endpunkte sind aktuell ohne Auth-Layer (nur <code class="docutils literal notranslate"><span class="pre">Depends(get_db)</span></code>) –
+dies ist für den lokalen Betrieb gedacht. In einer Produktionsumgebung
+sollte Auth hinzugefügt werden.</p>
+<section id="router-struktur">
+<h3>Router-Struktur<a class="headerlink" href="#router-struktur" title="Link to this heading"></a></h3>
+<p>Jede Domäne hat einen eigenen Router unter <code class="docutils literal notranslate"><span class="pre">src/backend/api/</span></code>:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">auth_router.py</span></code> – Authentifizierung</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">projects_router.py</span></code> – Projekte &amp; Skripte</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">runs_router.py</span></code> – Run-Historie</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">testdata_router.py</span></code> – TDM</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">agents_router.py</span></code> – Agenten</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">goals_router.py</span></code> – SLA-Klassen</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">reservation_router.py</span></code> – Kalender/Reservierungen</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">backlog_router.py</span></code> – Backlog-Tasks</p></li>
+</ul>
+</section>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="../architecture/data-model.html" class="btn btn-neutral float-left" title="Datenmodell" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Zurück</a>
+        <a href="../agent/local-agent.html" class="btn btn-neutral float-right" title="Lokaler Agent" accesskey="n" rel="next">Weiter <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2026, luprunner Team.</p>
+  </div>
+
+  Erstellt mit <a href="https://www.sphinx-doc.org/">Sphinx</a> mit einem
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    bereitgestellt von <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

@@ -1,0 +1,295 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="de" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BDD-Tests (pytest-bdd) &mdash; luprunner 2.0.0 Dokumentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=2cc8abb9"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../_static/translations.js?v=9bf55d28"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Stichwortverzeichnis" href="../genindex.html" />
+    <link rel="search" title="Suche" href="../search.html" />
+    <link rel="next" title="Design-System" href="../design-system.html" />
+    <link rel="prev" title="Plugin-Entwicklung" href="../plugins/development.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            luprunner
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Dokumentation durchsuchen" aria-label="Dokumentation durchsuchen" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Für Endanwender</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user-guide/index.html">Benutzeranleitung</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Architektur</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/overview.html">Architekturübersicht</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/components.html">Komponenten</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/protocols.html">Protokolle &amp; Kommunikation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../architecture/data-model.html">Datenmodell</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Komponenten</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../backend/api.html">Backend API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../agent/local-agent.html">Lokaler Agent</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../frontend/components.html">Frontend-Komponenten</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Plugin-Entwicklung</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../plugins/development.html">Plugin-Entwicklung</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Entwicklung &amp; Betrieb</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">BDD-Tests (pytest-bdd)</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#isolation">Isolation</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#test-isolation-im-detail">Test-Isolation im Detail</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#feature-dateien">Feature-Dateien</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#allure-report">Allure-Report</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#setup">Setup</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#allure-steps">Allure-Steps</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#allure-history">Allure-History</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#ausfuhren">Ausführen</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#wichtige-test-helfer">Wichtige Test-Helfer</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../design-system.html">Design-System</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">luprunner</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">BDD-Tests (pytest-bdd)</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/testing/bdd.rst.txt" rel="nofollow"> Quelltext anzeigen</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="bdd-tests-pytest-bdd">
+<h1>BDD-Tests (pytest-bdd)<a class="headerlink" href="#bdd-tests-pytest-bdd" title="Link to this heading"></a></h1>
+<p>luprunner nutzt <strong>pytest-bdd</strong> für Behavior-Driven-Development. Die Tests
+sind vollständig isoliert und berühren das laufende System nicht.</p>
+<section id="isolation">
+<h2>Isolation<a class="headerlink" href="#isolation" title="Link to this heading"></a></h2>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Aspekt</p></th>
+<th class="head"><p>Produktion</p></th>
+<th class="head"><p>Tests</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Datenbank</p></td>
+<td><p>PostgreSQL</p></td>
+<td><p>SQLite in Temp-Datei</p></td>
+</tr>
+<tr class="row-odd"><td><p>Redis</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">localhost:6380</span></code></p></td>
+<td><p>Nicht genutzt</p></td>
+</tr>
+<tr class="row-even"><td><p>Agent-Verzeichnis</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">~/.luprunner</span></code></p></td>
+<td><p>Temp-Verzeichnis</p></td>
+</tr>
+</tbody>
+</table>
+<p>Nach jedem Test werden alle Tabellen geleert (<code class="docutils literal notranslate"><span class="pre">autouse</span></code>-Fixture), sodass
+die Tests unabhängig und flüchtig sind.</p>
+<section id="test-isolation-im-detail">
+<h3>Test-Isolation im Detail<a class="headerlink" href="#test-isolation-im-detail" title="Link to this heading"></a></h3>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">DATABASE_URL</span></code> = SQLite-Datei in Temp (<code class="docutils literal notranslate"><span class="pre">/tmp/luprunner_bdd_*/tests.db</span></code>)</p></li>
+<li><p>Shims: <code class="docutils literal notranslate"><span class="pre">PG_UUID</span> <span class="pre">→</span> <span class="pre">CHAR(36)</span></code>, <code class="docutils literal notranslate"><span class="pre">PG_JSONB</span> <span class="pre">→</span> <span class="pre">JSON</span></code> via <code class="docutils literal notranslate"><span class="pre">&#64;compiles</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">LUP_SERVE_FRONTEND=false</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">LUP_AGENT_BASE_DIR</span></code> = Temp-Verzeichnis</p></li>
+<li><p>Auth via <code class="docutils literal notranslate"><span class="pre">app.dependency_overrides[get_current_user]</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">agent_client</span></code> <strong>ohne</strong> Kontextmanager (unterdrückt Lifespan/Heartbeat)</p></li>
+</ul>
+</section>
+</section>
+<section id="feature-dateien">
+<h2>Feature-Dateien<a class="headerlink" href="#feature-dateien" title="Link to this heading"></a></h2>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 25.0%" />
+<col style="width: 10.0%" />
+<col style="width: 65.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Feature</p></th>
+<th class="head"><p>Szenarien</p></th>
+<th class="head"><p>Abgedeckte Pfade</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">backend_runs.feature</span></code></p></td>
+<td><p>5</p></td>
+<td><p>Liste, Filter, Fremdprojekt-404, Detail-Namen</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">local_agent.feature</span></code></p></td>
+<td><p>4</p></td>
+<td><p>Health, Deploy, Start→404, Exec</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">flow_compiler.feature</span></code></p></td>
+<td><p>4</p></td>
+<td><p>Leer, HTTP-GET, unbekannter Typ, Testdaten</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">test_data_management.feature</span></code></p></td>
+<td><p>6</p></td>
+<td><p>Instanz, Pool, Liste, 400, 404, Löschen</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="allure-report">
+<h2>Allure-Report<a class="headerlink" href="#allure-report" title="Link to this heading"></a></h2>
+<p>Die Ergebnisse werden als Allure-Report aufbereitet.</p>
+<section id="setup">
+<h3>Setup<a class="headerlink" href="#setup" title="Link to this heading"></a></h3>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">allure-pytest</span></code> (pip) – pytest-Plugin für Allure</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">allure-commandline</span></code> (npm) – Allure-Report-Generator</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">pytest.ini</span></code>: <code class="docutils literal notranslate"><span class="pre">addopts</span> <span class="pre">=</span> <span class="pre">-q</span> <span class="pre">--alluredir=allure-results</span> <span class="pre">--clean-alluredir</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">tests/conftest.py</span></code>: pytest-bdd-Hooks erfassen Given/When/Then als
+Allure-Steps</p></li>
+</ul>
+</section>
+<section id="allure-steps">
+<h3>Allure-Steps<a class="headerlink" href="#allure-steps" title="Link to this heading"></a></h3>
+<p>Da pytest-bdd 9.x Steps nicht automatisch an Allure übergibt, werden in
+<code class="docutils literal notranslate"><span class="pre">conftest.py</span></code> die Hooks <code class="docutils literal notranslate"><span class="pre">pytest_bdd_before_step</span></code>,
+<code class="docutils literal notranslate"><span class="pre">pytest_bdd_after_step</span></code> und <code class="docutils literal notranslate"><span class="pre">pytest_bdd_step_error</span></code> implementiert,
+die jeden Step per <code class="docutils literal notranslate"><span class="pre">allure.step()</span></code> erfassen.</p>
+</section>
+<section id="allure-history">
+<h3>Allure-History<a class="headerlink" href="#allure-history" title="Link to this heading"></a></h3>
+<p>Die Testfall-Historie wird über mehrere Läufe hinweg aufgebaut. Das Skript
+<code class="docutils literal notranslate"><span class="pre">scripts/run_tests_with_allure.sh</span></code> übernimmt das Management:</p>
+<ol class="arabic simple">
+<li><p>History aus <code class="docutils literal notranslate"><span class="pre">allure-report/history/</span></code> in ein Temp-Verzeichnis sichern</p></li>
+<li><p>Tests ausführen (<code class="docutils literal notranslate"><span class="pre">--clean-alluredir</span></code> löscht <code class="docutils literal notranslate"><span class="pre">allure-results</span></code> komplett)</p></li>
+<li><p>Gesicherte History nach <code class="docutils literal notranslate"><span class="pre">allure-results/history/</span></code> zurückkopieren</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">allure</span> <span class="pre">generate</span></code> merged die History in den Report</p></li>
+</ol>
+<p>So bleibt die History pro Testfall erhalten, obwohl <code class="docutils literal notranslate"><span class="pre">--clean-alluredir</span></code>
+das <code class="docutils literal notranslate"><span class="pre">allure-results</span></code>-Verzeichnis löscht.</p>
+</section>
+</section>
+<section id="ausfuhren">
+<h2>Ausführen<a class="headerlink" href="#ausfuhren" title="Link to this heading"></a></h2>
+<p>Einzelne Tests:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">cd</span><span class="w"> </span>/Users/alexeyziganow/lup-runner_trae
+.venv/bin/python3<span class="w"> </span>-m<span class="w"> </span>pytest<span class="w"> </span>tests/<span class="w"> </span>-v
+</pre></div>
+</div>
+<p>Mit Allure-Report &amp; History:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>./scripts/run_tests_with_allure.sh
+</pre></div>
+</div>
+<p>Allure-Report öffnen:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>npx<span class="w"> </span>allure<span class="w"> </span>serve<span class="w"> </span>allure-results
+</pre></div>
+</div>
+<p>oder</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>npm<span class="w"> </span>run<span class="w"> </span>allure:serve
+</pre></div>
+</div>
+</section>
+<section id="wichtige-test-helfer">
+<h2>Wichtige Test-Helfer<a class="headerlink" href="#wichtige-test-helfer" title="Link to this heading"></a></h2>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">tests/helpers/compile_flow.mjs</span></code> – Node-Helfer für Flow-Compiler-Tests.
+Nimmt ein Flow-IR als JSON entgegen und gibt den generierten k6-Code aus.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">tests/conftest.py</span></code> – Zentrale Fixtures (<code class="docutils literal notranslate"><span class="pre">app</span></code>, <code class="docutils literal notranslate"><span class="pre">db</span></code>,
+<code class="docutils literal notranslate"><span class="pre">backend_client</span></code>, <code class="docutils literal notranslate"><span class="pre">agent_client</span></code>, <code class="docutils literal notranslate"><span class="pre">current_user</span></code>, <code class="docutils literal notranslate"><span class="pre">context</span></code>)</p></li>
+</ul>
+<p>Beispiel-Flow-Compiler-Test:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span><span class="nb">echo</span><span class="w"> </span><span class="s1">'{</span>
+<span class="s1">  "meta": {"name": "Test"},</span>
+<span class="s1">  "sections": {</span>
+<span class="s1">    "action": [</span>
+<span class="s1">      {"id": "n1", "type": "http.get", "config": {"url": "https://example.com"}}</span>
+<span class="s1">    ]</span>
+<span class="s1">  }</span>
+<span class="s1">}'</span><span class="w"> </span><span class="p">|</span><span class="w"> </span>node<span class="w"> </span>tests/helpers/compile_flow.mjs
+</pre></div>
+</div>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="../plugins/development.html" class="btn btn-neutral float-left" title="Plugin-Entwicklung" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Zurück</a>
+        <a href="../design-system.html" class="btn btn-neutral float-right" title="Design-System" accesskey="n" rel="next">Weiter <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2026, luprunner Team.</p>
+  </div>
+
+  Erstellt mit <a href="https://www.sphinx-doc.org/">Sphinx</a> mit einem
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    bereitgestellt von <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

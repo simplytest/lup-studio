@@ -1,0 +1,98 @@
+{
+  "_hinweis": "Zentrale luprunner-Konfiguration. Profilwahl über LUP_ENV (Default: active_profile). Secrets stehen NICHT hier, sondern in der Umgebung/.env und werden per ${VAR} bzw. ${VAR:-default} eingesetzt. Lokale Abweichungen gehören in config/luprunner.local.json.",
+  "active_profile": "dev",
+  "profiles": {
+    "dev": {
+      "server": {
+        "host": "0.0.0.0",
+        "port": 9100,
+        "serve_frontend": true,
+        "cors_origins": ["*"]
+      },
+      "database": {
+        "url": "postgresql+psycopg2://luprunner:${LUP_DB_PASSWORD:-luprunner_secret}@localhost:5434/luprunner"
+      },
+      "redis": {
+        "url": "redis://localhost:6380/0",
+        "master_url": "redis://localhost:6382/0"
+      },
+      "influx": {
+        "url": "http://localhost:8086",
+        "org": "luprunner_org",
+        "bucket": "luprunner_metrics",
+        "token": "${LUP_INFLUX_TOKEN:-luprunner_influx_super_token}"
+      },
+      "auth": {
+        "jwt_secret": "${LUP_JWT_SECRET:-luprunner_super_secret_jwt_key_2026}",
+        "session_inactivity_hours": 10.0
+      },
+      "ci": {
+        "api_key": "${LUP_CI_API_KEY:-luprunner-ci-secret-token}"
+      },
+      "workspace": {
+        "default_dir": "~/.luprunner/workspaces"
+      },
+      "git": {
+        "mode": "local",
+        "local": {
+          "base_path": "~/.luprunner/repos"
+        },
+        "central": {
+          "provider": "gitea",
+          "base_url": "",
+          "namespace": "luprunner",
+          "token": ""
+        }
+      },
+      "frontend": {
+        "api_base_url": "http://localhost:9100"
+      }
+    },
+    "prod": {
+      "server": {
+        "host": "0.0.0.0",
+        "port": 9100,
+        "serve_frontend": false,
+        "cors_origins": []
+      },
+      "database": {
+        "url": "postgresql+psycopg2://luprunner:${LUP_DB_PASSWORD}@${LUP_DB_HOST}${LUP_DB_PORT:-:5432}/luprunner"
+      },
+      "redis": {
+        "url": "${LUP_REDIS_URL}",
+        "master_url": "${LUP_REDIS_MASTER_URL}"
+      },
+      "influx": {
+        "url": "${LUP_INFLUX_URL}",
+        "org": "${LUP_INFLUX_ORG}",
+        "bucket": "${LUP_INFLUX_BUCKET}",
+        "token": "${LUP_INFLUX_TOKEN}"
+      },
+      "auth": {
+        "jwt_secret": "${LUP_JWT_SECRET}",
+        "session_inactivity_hours": 10.0
+      },
+      "ci": {
+        "api_key": "${LUP_CI_API_KEY}"
+      },
+      "workspace": {
+        "default_dir": "${LUP_WORKSPACE_DIR}"
+      },
+      "git": {
+        "mode": "central",
+        "local": {
+          "base_path": "${LUP_WORKSPACE_DIR}/repos"
+        },
+        "central": {
+          "provider": "${LUP_GIT_PROVIDER:-gitea}",
+          "base_url": "${LUP_GIT_BASE_URL}",
+          "namespace": "${LUP_GIT_NAMESPACE}",
+          "token": "${LUP_GIT_TOKEN}"
+        }
+      },
+      "frontend": {
+        "api_base_url": "${LUP_API_BASE_URL}"
+      }
+    }
+  }
+}

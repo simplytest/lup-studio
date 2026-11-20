@@ -1,0 +1,408 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="de" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Komponenten &mdash; luprunner 2.0.0 Dokumentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=2cc8abb9"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../_static/translations.js?v=9bf55d28"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Stichwortverzeichnis" href="../genindex.html" />
+    <link rel="search" title="Suche" href="../search.html" />
+    <link rel="next" title="Protokolle &amp; Kommunikation" href="protocols.html" />
+    <link rel="prev" title="Architekturübersicht" href="overview.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            luprunner
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Dokumentation durchsuchen" aria-label="Dokumentation durchsuchen" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Für Endanwender</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user-guide/index.html">Benutzeranleitung</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Architektur</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="overview.html">Architekturübersicht</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Komponenten</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#clean-code-trennung-html-vs-js">Clean-Code-Trennung (HTML vs. JS)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#wichtige-komponenten">Wichtige Komponenten</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#projekt-explorer-explorer">Projekt-Explorer (<code class="docutils literal notranslate"><span class="pre">explorer/</span></code>)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#flow-studio-flow-studio">Flow Studio (<code class="docutils literal notranslate"><span class="pre">flow_studio/</span></code>)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#har-studio-har-studio">HAR Studio (<code class="docutils literal notranslate"><span class="pre">har_studio/</span></code>)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#editor-editor">Editor (<code class="docutils literal notranslate"><span class="pre">editor/</span></code>)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#output-panel-output-panel">Output Panel (<code class="docutils literal notranslate"><span class="pre">output_panel/</span></code>)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#controller-controller">Controller (<code class="docutils literal notranslate"><span class="pre">controller/</span></code>)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#datapools-datapools">Datapools (<code class="docutils literal notranslate"><span class="pre">datapools/</span></code>)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#cluster-monitor-cluster-monitor">Cluster Monitor (<code class="docutils literal notranslate"><span class="pre">cluster_monitor/</span></code>)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#backlog-backlog">Backlog (<code class="docutils literal notranslate"><span class="pre">backlog/</span></code>)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#kalender-calendar">Kalender (<code class="docutils literal notranslate"><span class="pre">calendar/</span></code>)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#activity-bar-activity-bar">Activity Bar (<code class="docutils literal notranslate"><span class="pre">activity_bar/</span></code>)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#app-header-header">App Header (<code class="docutils literal notranslate"><span class="pre">header/</span></code>)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#status-bar-status-bar">Status Bar (<code class="docutils literal notranslate"><span class="pre">status_bar/</span></code>)</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#weitere-komponenten">Weitere Komponenten</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#styling">Styling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#kommunikation">Kommunikation</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="protocols.html">Protokolle &amp; Kommunikation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="data-model.html">Datenmodell</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Komponenten</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../backend/api.html">Backend API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../agent/local-agent.html">Lokaler Agent</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../frontend/components.html">Frontend-Komponenten</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Plugin-Entwicklung</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../plugins/development.html">Plugin-Entwicklung</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Entwicklung &amp; Betrieb</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../testing/bdd.html">BDD-Tests (pytest-bdd)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../design-system.html">Design-System</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">luprunner</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Komponenten</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/architecture/components.rst.txt" rel="nofollow"> Quelltext anzeigen</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="komponenten">
+<h1>Komponenten<a class="headerlink" href="#komponenten" title="Link to this heading"></a></h1>
+<p>Diese Seite beschreibt die interne Komponenten-Architektur des Frontends
+und die Clean-Code-Trennung, die für alle Komponenten gilt.</p>
+<section id="clean-code-trennung-html-vs-js">
+<h2>Clean-Code-Trennung (HTML vs. JS)<a class="headerlink" href="#clean-code-trennung-html-vs-js" title="Link to this heading"></a></h2>
+<p>Jede Frontend-Komponente besteht aus zwei Dateien:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">&lt;name&gt;.template.js</span></code> – Reine Renderfunktionen, die HTML-Strings
+liefern. Dynamische Werte werden per <code class="docutils literal notranslate"><span class="pre">escapeHtml</span></code> abgesichert.
+<strong>Keine</strong> DOM-Zugriffe, keine Event-Listener, keine Business-Logik.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">&lt;name&gt;.js</span></code> – Controller. Importiert die Template-Funktion und
+übernimmt ausschließlich Event-Listener, State, DOM-Selektoren und
+API-Calls.</p></li>
+</ul>
+<p>Beispiel-Struktur einer Komponente:</p>
+<div class="highlight-javascript notranslate"><div class="highlight"><pre><span></span><span class="c1">// my_component.template.js</span>
+<span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">escapeHtml</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s1">'../../utils/html.js'</span><span class="p">;</span>
+
+<span class="k">export</span><span class="w"> </span><span class="kd">function</span><span class="w"> </span><span class="nx">renderMyComponentTemplate</span><span class="p">({</span><span class="w"> </span><span class="nx">items</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">[]</span><span class="w"> </span><span class="p">})</span><span class="w"> </span><span class="p">{</span>
+<span class="w">  </span><span class="kd">const</span><span class="w"> </span><span class="nx">itemsHtml</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">items</span><span class="p">.</span><span class="nx">map</span><span class="p">(</span><span class="nx">i</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="sb">`</span>
+<span class="sb">    &lt;li class="my-item" data-id="</span><span class="si">${</span><span class="nx">escapeHtml</span><span class="p">(</span><span class="nx">i</span><span class="p">.</span><span class="nx">id</span><span class="p">)</span><span class="si">}</span><span class="sb">"&gt;</span>
+<span class="sb">      </span><span class="si">${</span><span class="nx">escapeHtml</span><span class="p">(</span><span class="nx">i</span><span class="p">.</span><span class="nx">name</span><span class="p">)</span><span class="si">}</span>
+<span class="sb">    &lt;/li&gt;</span>
+<span class="sb">  `</span><span class="p">).</span><span class="nx">join</span><span class="p">(</span><span class="s1">''</span><span class="p">);</span>
+
+<span class="w">  </span><span class="k">return</span><span class="w"> </span><span class="sb">`</span>
+<span class="sb">    &lt;div class="my-component"&gt;</span>
+<span class="sb">      &lt;ul&gt;</span><span class="si">${</span><span class="nx">itemsHtml</span><span class="si">}</span><span class="sb">&lt;/ul&gt;</span>
+<span class="sb">    &lt;/div&gt;</span>
+<span class="sb">  `</span><span class="p">;</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<div class="highlight-javascript notranslate"><div class="highlight"><pre><span></span><span class="c1">// my_component.js</span>
+<span class="k">import</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">renderMyComponentTemplate</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="kr">from</span><span class="w"> </span><span class="s1">'./my_component.template.js'</span><span class="p">;</span>
+
+<span class="k">export</span><span class="w"> </span><span class="kd">class</span><span class="w"> </span><span class="nx">MyComponent</span><span class="w"> </span><span class="p">{</span>
+<span class="w">  </span><span class="kr">constructor</span><span class="p">(</span><span class="nx">api</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">this</span><span class="p">.</span><span class="nx">api</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">api</span><span class="p">;</span>
+<span class="w">    </span><span class="k">this</span><span class="p">.</span><span class="nx">state</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nx">items</span><span class="o">:</span><span class="w"> </span><span class="p">[]</span><span class="w"> </span><span class="p">};</span>
+<span class="w">  </span><span class="p">}</span>
+
+<span class="w">  </span><span class="k">async</span><span class="w"> </span><span class="nx">load</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">this</span><span class="p">.</span><span class="nx">state</span><span class="p">.</span><span class="nx">items</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="k">await</span><span class="w"> </span><span class="k">this</span><span class="p">.</span><span class="nx">api</span><span class="p">.</span><span class="nx">getItems</span><span class="p">();</span>
+<span class="w">    </span><span class="k">this</span><span class="p">.</span><span class="nx">render</span><span class="p">();</span>
+<span class="w">  </span><span class="p">}</span>
+
+<span class="w">  </span><span class="nx">render</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">this</span><span class="p">.</span><span class="nx">container</span><span class="p">.</span><span class="nx">innerHTML</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">renderMyComponentTemplate</span><span class="p">(</span><span class="k">this</span><span class="p">.</span><span class="nx">state</span><span class="p">);</span>
+<span class="w">    </span><span class="k">this</span><span class="p">.</span><span class="nx">bindEvents</span><span class="p">();</span>
+<span class="w">  </span><span class="p">}</span>
+
+<span class="w">  </span><span class="nx">bindEvents</span><span class="p">()</span><span class="w"> </span><span class="p">{</span>
+<span class="w">    </span><span class="k">this</span><span class="p">.</span><span class="nx">container</span><span class="p">.</span><span class="nx">querySelectorAll</span><span class="p">(</span><span class="s1">'.my-item'</span><span class="p">).</span><span class="nx">forEach</span><span class="p">(</span><span class="nx">el</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="p">{</span>
+<span class="w">      </span><span class="nx">el</span><span class="p">.</span><span class="nx">addEventListener</span><span class="p">(</span><span class="s1">'click'</span><span class="p">,</span><span class="w"> </span><span class="p">()</span><span class="w"> </span><span class="p">=&gt;</span><span class="w"> </span><span class="p">{</span>
+<span class="w">        </span><span class="kd">const</span><span class="w"> </span><span class="nx">id</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nx">el</span><span class="p">.</span><span class="nx">dataset</span><span class="p">.</span><span class="nx">id</span><span class="p">;</span>
+<span class="w">        </span><span class="c1">// ... Aktion ausführen</span>
+<span class="w">      </span><span class="p">});</span>
+<span class="w">    </span><span class="p">});</span>
+<span class="w">  </span><span class="p">}</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+</section>
+<section id="wichtige-komponenten">
+<h2>Wichtige Komponenten<a class="headerlink" href="#wichtige-komponenten" title="Link to this heading"></a></h2>
+<section id="projekt-explorer-explorer">
+<h3>Projekt-Explorer (<code class="docutils literal notranslate"><span class="pre">explorer/</span></code>)<a class="headerlink" href="#projekt-explorer-explorer" title="Link to this heading"></a></h3>
+<p>Hierarchische Baumansicht der Projekte und Skripte. Unterstützt
+Drag-&amp;-Drop, Kontextmenüs, Inline-Bearbeitung und „Save As“ mit
+automatischer Mitnahme des HAR-Rezepts.</p>
+<p>Dateien:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">explorer.js</span></code> – Haupt-Controller</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">explorer.template.js</span></code> – Baum-Template</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">explorer_dnd.js</span></code> – Drag-&amp;-Drop-Logik</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">explorer_context_menu.js</span></code> – Rechtsklick-Menü</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">explorer_project_ops.js</span></code> – Projektoperationen</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">explorer_script_ops.js</span></code> – Skriptoperationen (inkl. Save As)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">context_menu.js</span></code> – Generisches Kontextmenü</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">new_item_modal.js</span></code> – Dialog für neue Objekte</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">project_modal.js</span></code> – Projektdialog</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">record_modal.js</span></code> – Aufnahme-Dialog</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">save_as_modal.js</span></code> – „Speichern unter“-Dialog</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">har_catalog_modal.js</span></code> – HAR-Katalog</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">properties_panel.template.js</span></code> – Rechte Eigenschaften-Leiste</p></li>
+</ul>
+</section>
+<section id="flow-studio-flow-studio">
+<h3>Flow Studio (<code class="docutils literal notranslate"><span class="pre">flow_studio/</span></code>)<a class="headerlink" href="#flow-studio-flow-studio" title="Link to this heading"></a></h3>
+<p>Visueller Editor für Lasttest-Flows mit Drag-&amp;-Drop. Nodes werden aus
+einer Palette gezogen und verbunden. Der Flow wird zu k6 oder JMeter
+kompiliert.</p>
+<p>Dateien:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">flow_studio_view.js</span></code> – Haupt-Controller</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">flow_studio_view.template.js</span></code> – Gesamt-Template</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">flow_canvas.template.js</span></code> – Canvas mit Phasen (Init/Run/Teardown)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">node_workbench.template.js</span></code> – Node-Bearbeitung</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">flow_studio_dnd_mixin.js</span></code> – Drag-&amp;-Drop</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">flow_studio_cards_mixin.js</span></code> – Node-Karten</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">flow_studio_demo_mixin.js</span></code> – Demo-Flows</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">inspectors/</span></code> – Inspector-Templates für Node-Typen</p></li>
+</ul>
+</section>
+<section id="har-studio-har-studio">
+<h3>HAR Studio (<code class="docutils literal notranslate"><span class="pre">har_studio/</span></code>)<a class="headerlink" href="#har-studio-har-studio" title="Link to this heading"></a></h3>
+<p>Bearbeitet aufgezeichnete HAR-Dateien. Unterstützt Filterung nach
+Domains, Gruppierung zu Transaktionen, Korrelationen und generiert
+k6/JMeter-Skripte.</p>
+<p>Dateien:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">har_studio_view.js</span></code> – Haupt-Controller</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">har_studio_view.template.js</span></code> – Gesamt-Template</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">har_domains_tab.js</span></code> – Domain-Filter</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">har_groups_tab.js</span></code> – Gruppen / Transaktionen</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">har_correlations_tab.js</span></code> – Korrelationsregeln</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">har_requests_tab.js</span></code> – Request-Liste</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">har_http_generator.js</span></code> – k6/JMeter-Code-Generierung</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">har_script_generation.js</span></code> – Skript-Generierungslogik</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">har_save.js</span></code> – Speichern mit Rezept</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">har_rule_modal.js</span></code> – Regel-Editor</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">har_inspector.js</span></code> – Request-Detail-Inspector</p></li>
+</ul>
+</section>
+<section id="editor-editor">
+<h3>Editor (<code class="docutils literal notranslate"><span class="pre">editor/</span></code>)<a class="headerlink" href="#editor-editor" title="Link to this heading"></a></h3>
+<p>Code-Editor für k6- und JMeter-Skripte. Mit Syntax-Highlighting,
+Snippets und TDM-Integration.</p>
+<p>Dateien:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">editor.js</span></code> – Haupt-Controller</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">editor.template.js</span></code> – Template</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">editor_events_mixin.js</span></code> – Event-Handling</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">editor_snippets.js</span></code> – Snippet-Definitionen</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">editor_snippets_mixin.js</span></code> – Snippet-Panel</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">editor_tdm_mixin.js</span></code> – TDM-Integration</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">editor_view_mixin.js</span></code> – View-Logik</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">tab_bar.js</span></code> – Tab-Leiste für mehrere Skripte</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">jmeter_tree_view.js</span></code> – Visueller JMeter-Baum</p></li>
+</ul>
+</section>
+<section id="output-panel-output-panel">
+<h3>Output Panel (<code class="docutils literal notranslate"><span class="pre">output_panel/</span></code>)<a class="headerlink" href="#output-panel-output-panel" title="Link to this heading"></a></h3>
+<p>Zeigt Logs, Run-Historie, Reports und Traffic. Tabs für Protokoll,
+Performance, Konsole, Runs/Reports, Traffic und Agenten.</p>
+<p>Dateien:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">output_panel.js</span></code> – Haupt-Controller</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">output_panel.template.js</span></code> – Template</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">output_panel_tabs_mixin.js</span></code> – Tab-Logik</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">output_panel_runs_mixin.js</span></code> – Run-Historie</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">output_panel_runs_history_mixin.js</span></code> – Run-Verlauf</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">output_panel_traffic_mixin.js</span></code> – Traffic-Anzeige</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">output_panel_agents_mixin.js</span></code> – Agenten-Status</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">output_panel_events_mixin.js</span></code> – Event-Handling</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">logs_tab.template.js</span></code> – Log-Tab</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">runs_tab.template.js</span></code> – Runs-Tab</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">traffic_tab.template.js</span></code> – Traffic-Tab</p></li>
+</ul>
+</section>
+<section id="controller-controller">
+<h3>Controller (<code class="docutils literal notranslate"><span class="pre">controller/</span></code>)<a class="headerlink" href="#controller-controller" title="Link to this heading"></a></h3>
+<p>Lasttest-Ausführung: Szenarien konfigurieren, VUs/Dauer/Ramping
+einstellen, Releases ausführen.</p>
+<p>Dateien:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">loadtest_controller_view.js</span></code> – Haupt-Controller</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">loadtest_controller_view.template.js</span></code> – Template (Barrel)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">templates/loadtest_main.template.js</span></code> – Szenario-Editor</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">templates/loadtest_sidebar.template.js</span></code> – Szenarien-Liste</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">templates/loadtest_inspector.template.js</span></code> – Detail-Inspector</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">templates/loadtest_presets.template.js</span></code> – Lasttest-Presets</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">templates/loadtest_curve_single.template.js</span></code> – Einzellastkurve</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">templates/loadtest_curve_multi.template.js</span></code> – Multi-Skript-Kurve</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">loadtest_events.js</span></code> – Event-Handling</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">loadtest_release.js</span></code> – Release-Logik</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">loadtest_save_run.js</span></code> – Run speichern</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">loadtest_scenario_actions.js</span></code> – Szenario-Aktionen</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">loadtest_stage_metrics.js</span></code> – Stages &amp; Metriken</p></li>
+</ul>
+</section>
+<section id="datapools-datapools">
+<h3>Datapools (<code class="docutils literal notranslate"><span class="pre">datapools/</span></code>)<a class="headerlink" href="#datapools-datapools" title="Link to this heading"></a></h3>
+<p>Testdaten-Verwaltung: Pools anlegen, CSV importieren, SQL-Quellen
+anbinden, Lua-Skripte für TDM-Logik erstellen.</p>
+<p>Dateien:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">datapools_view.js</span></code> – Haupt-Controller</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">datapools_view.template.js</span></code> – Template (Barrel)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">datapools_data_actions.js</span></code> – Datenaktionen</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">datapools_db.js</span></code> – DB-Verbindungen</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">datapools_lua.js</span></code> – Lua-Skript-Editor</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">datapools_sql_wizard.js</span></code> – SQL-Import-Assistent</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">datapools_main_events.js</span></code> – Event-Handling</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">datapools_pool_modals.js</span></code> – Pool-Dialoge</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">datapools_sidebar_events.js</span></code> – Sidebar-Events</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">templates/</span></code> – Alle Sub-Templates</p></li>
+</ul>
+</section>
+<section id="cluster-monitor-cluster-monitor">
+<h3>Cluster Monitor (<code class="docutils literal notranslate"><span class="pre">cluster_monitor/</span></code>)<a class="headerlink" href="#cluster-monitor-cluster-monitor" title="Link to this heading"></a></h3>
+<p>Überwachung der Remote-Agenten: Status, Auslastung, Logs.</p>
+</section>
+<section id="backlog-backlog">
+<h3>Backlog (<code class="docutils literal notranslate"><span class="pre">backlog/</span></code>)<a class="headerlink" href="#backlog-backlog" title="Link to this heading"></a></h3>
+<p>Anforderungen und Testkriterien pro Projekt mit SLA-Zuordnung und
+Kanban-Board.</p>
+</section>
+<section id="kalender-calendar">
+<h3>Kalender (<code class="docutils literal notranslate"><span class="pre">calendar/</span></code>)<a class="headerlink" href="#kalender-calendar" title="Link to this heading"></a></h3>
+<p>Ressourcen- und SUT-Reservierungen für geplante Lasttests.</p>
+</section>
+<section id="activity-bar-activity-bar">
+<h3>Activity Bar (<code class="docutils literal notranslate"><span class="pre">activity_bar/</span></code>)<a class="headerlink" href="#activity-bar-activity-bar" title="Link to this heading"></a></h3>
+<p>Die linke Schnellstartleiste mit allen Arbeitsbereichen. Icons sind in
+vier Gruppen unterteilt (Arbeiten, Test-Betrieb, Verwaltung, System).</p>
+</section>
+<section id="app-header-header">
+<h3>App Header (<code class="docutils literal notranslate"><span class="pre">header/</span></code>)<a class="headerlink" href="#app-header-header" title="Link to this heading"></a></h3>
+<p>Oberer Header mit Command Center, Navigation, Theme-Umschalter und
+Hilfe. Toast-Meldungen erscheinen hier.</p>
+</section>
+<section id="status-bar-status-bar">
+<h3>Status Bar (<code class="docutils literal notranslate"><span class="pre">status_bar/</span></code>)<a class="headerlink" href="#status-bar-status-bar" title="Link to this heading"></a></h3>
+<p>Untere Leiste mit Verbindungsstatus und Versionsinfo.</p>
+</section>
+<section id="weitere-komponenten">
+<h3>Weitere Komponenten<a class="headerlink" href="#weitere-komponenten" title="Link to this heading"></a></h3>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">auth/</span></code> – Anmelde- und Registrierungsdialog</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">git/</span></code> – Git-Integration (Sidebar mit Commit-Log)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">recorder/</span></code> – Browser-Aufzeichnung</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">search/</span></code> – Projektweite Suche</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">settings/</span></code> – Globale Einstellungen</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">stand/</span></code> – Teststands-Verwaltung</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">wizard/</span></code> – Recording → Flow Wizard</p></li>
+</ul>
+</section>
+</section>
+<section id="styling">
+<h2>Styling<a class="headerlink" href="#styling" title="Link to this heading"></a></h2>
+<p>Das gesamte Layout läuft über zentrale CSS-Klassen in
+<code class="docutils literal notranslate"><span class="pre">src/frontend/styles/main.css</span></code>. Keine Inline-Styles, keine Ad-hoc-
+Formatierung. Siehe auch <a class="reference internal" href="../design-system.html"><span class="doc">Design-System</span></a>.</p>
+</section>
+<section id="kommunikation">
+<h2>Kommunikation<a class="headerlink" href="#kommunikation" title="Link to this heading"></a></h2>
+<p>Das Frontend kommuniziert über drei Kanäle:</p>
+<ol class="arabic simple">
+<li><p><strong>REST</strong> (<code class="docutils literal notranslate"><span class="pre">services/api_client.js</span></code>) – mit dem Backend</p></li>
+<li><p><strong>SSE</strong> (<code class="docutils literal notranslate"><span class="pre">services/agent_client.js</span></code>) – für Live-Log-Streams</p></li>
+<li><p><strong>Electron IPC</strong> – für lokale Aktionen (Git, Shell, lokaler Agent)</p></li>
+</ol>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="overview.html" class="btn btn-neutral float-left" title="Architekturübersicht" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Zurück</a>
+        <a href="protocols.html" class="btn btn-neutral float-right" title="Protokolle &amp; Kommunikation" accesskey="n" rel="next">Weiter <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2026, luprunner Team.</p>
+  </div>
+
+  Erstellt mit <a href="https://www.sphinx-doc.org/">Sphinx</a> mit einem
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    bereitgestellt von <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

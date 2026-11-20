@@ -1,0 +1,382 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="de" data-content_root="../">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Protokolle &amp; Kommunikation &mdash; luprunner 2.0.0 Dokumentation</title>
+      <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+
+  
+      <script src="../_static/jquery.js?v=5d32c60e"></script>
+      <script src="../_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="../_static/documentation_options.js?v=2cc8abb9"></script>
+      <script src="../_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="../_static/translations.js?v=9bf55d28"></script>
+    <script src="../_static/js/theme.js"></script>
+    <link rel="index" title="Stichwortverzeichnis" href="../genindex.html" />
+    <link rel="search" title="Suche" href="../search.html" />
+    <link rel="next" title="Datenmodell" href="data-model.html" />
+    <link rel="prev" title="Komponenten" href="components.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="../index.html" class="icon icon-home">
+            luprunner
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../search.html" method="get">
+    <input type="text" name="q" placeholder="Dokumentation durchsuchen" aria-label="Dokumentation durchsuchen" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Für Endanwender</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../user-guide/index.html">Benutzeranleitung</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Architektur</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="overview.html">Architekturübersicht</a></li>
+<li class="toctree-l1"><a class="reference internal" href="components.html">Komponenten</a></li>
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Protokolle &amp; Kommunikation</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#rest-api-hauptweg">REST API (Hauptweg)</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#wichtige-endpunkte">Wichtige Endpunkte</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#run-api-im-detail">Run-API im Detail</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#tdm-api-im-detail">TDM-API im Detail</a></li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="#sse-server-sent-events">SSE (Server-Sent Events)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#electron-ipc">Electron IPC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#agent-kommunikation-backend-remote-agenten">Agent-Kommunikation (Backend ↔ Remote-Agenten)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#keine-websockets">Keine WebSockets</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="data-model.html">Datenmodell</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Komponenten</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../backend/api.html">Backend API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../agent/local-agent.html">Lokaler Agent</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../frontend/components.html">Frontend-Komponenten</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Plugin-Entwicklung</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../plugins/development.html">Plugin-Entwicklung</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Entwicklung &amp; Betrieb</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../testing/bdd.html">BDD-Tests (pytest-bdd)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../design-system.html">Design-System</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../index.html">luprunner</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Protokolle &amp; Kommunikation</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="../_sources/architecture/protocols.rst.txt" rel="nofollow"> Quelltext anzeigen</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="protokolle-kommunikation">
+<h1>Protokolle &amp; Kommunikation<a class="headerlink" href="#protokolle-kommunikation" title="Link to this heading"></a></h1>
+<p>luprunner nutzt eine kleine, bewährte Protokoll-Auswahl. Es gibt keine
+WebSockets – die Kombination REST + SSE reicht für die Anforderungen aus.</p>
+<section id="rest-api-hauptweg">
+<h2>REST API (Hauptweg)<a class="headerlink" href="#rest-api-hauptweg" title="Link to this heading"></a></h2>
+<p>Die gesamte Frontend-Backend-Kommunikation läuft über <strong>HTTP/REST</strong> mit
+JSON-Payloads.</p>
+<ul class="simple">
+<li><p><strong>Basis-Pfad:</strong> <code class="docutils literal notranslate"><span class="pre">/api/v1/</span></code></p></li>
+<li><p><strong>Auth:</strong> Bearer-Token (JWT) oder Session-Cookie</p></li>
+<li><p><strong>Frontend-Proxy:</strong> Electron leitet <code class="docutils literal notranslate"><span class="pre">/api/*</span></code> an das Backend weiter
+(<code class="docutils literal notranslate"><span class="pre">electron/app-protocol.js</span></code>)</p></li>
+</ul>
+<section id="wichtige-endpunkte">
+<h3>Wichtige Endpunkte<a class="headerlink" href="#wichtige-endpunkte" title="Link to this heading"></a></h3>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 20.0%" />
+<col style="width: 50.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Endpunkt</p></th>
+<th class="head"><p>Methode</p></th>
+<th class="head"><p>Zweck</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/auth/register</span></code></p></td>
+<td><p>POST</p></td>
+<td><p>Registrierung</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/auth/login</span></code></p></td>
+<td><p>POST</p></td>
+<td><p>Login (JWT + Session)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/auth/logout</span></code></p></td>
+<td><p>POST</p></td>
+<td><p>Logout</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/auth/me</span></code></p></td>
+<td><p>GET</p></td>
+<td><p>Aktueller Nutzer</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/projects</span></code></p></td>
+<td><p>GET/POST</p></td>
+<td><p>Projektverwaltung</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/projects/{id}/scripts</span></code></p></td>
+<td><p>GET/POST</p></td>
+<td><p>Skriptverwaltung</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/projects/{id}/runs</span></code></p></td>
+<td><p>GET</p></td>
+<td><p>Run-Historie pro Projekt</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/runs</span></code></p></td>
+<td><p>GET</p></td>
+<td><p>Runs projektübergreifend (nur eigene)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/projects/{id}/runs/{run_id}</span></code></p></td>
+<td><p>GET</p></td>
+<td><p>Run-Details mit Metriken</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/projects/{id}/releases</span></code></p></td>
+<td><p>GET/POST</p></td>
+<td><p>Versionierte Releases</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/tdm/pools</span></code></p></td>
+<td><p>GET/POST</p></td>
+<td><p>Testdaten-Pools</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/tdm/instances</span></code></p></td>
+<td><p>GET/POST</p></td>
+<td><p>Redis-Instanzen</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/tdm/feed/{pool}/batch</span></code></p></td>
+<td><p>POST</p></td>
+<td><p>Batch von Testdaten abrufen</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/agents</span></code></p></td>
+<td><p>GET/POST</p></td>
+<td><p>Remote-Agenten registrieren</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/agents/{id}/status</span></code></p></td>
+<td><p>GET</p></td>
+<td><p>Agenten-Status</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/goals</span></code></p></td>
+<td><p>GET/POST</p></td>
+<td><p>SLA-Klassen &amp; Testziele</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/reservations</span></code></p></td>
+<td><p>GET/POST</p></td>
+<td><p>Kalender-Reservierungen</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="run-api-im-detail">
+<h3>Run-API im Detail<a class="headerlink" href="#run-api-im-detail" title="Link to this heading"></a></h3>
+<p>Die Runs-API unterstützt Filterung über Query-Parameter:</p>
+<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>GET /api/v1/projects/{project_id}/runs?status=completed&amp;date_from=2026-01-01
+</pre></div>
+</div>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Parameter</p></th>
+<th class="head"><p>Beschreibung</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">status</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">pending</span></code>, <code class="docutils literal notranslate"><span class="pre">running</span></code>, <code class="docutils literal notranslate"><span class="pre">completed</span></code>, <code class="docutils literal notranslate"><span class="pre">failed</span></code>, <code class="docutils literal notranslate"><span class="pre">aborted</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">script_id</span></code></p></td>
+<td><p>Filter nach Skript</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">date_from</span></code></p></td>
+<td><p>Nur Runs ab diesem Zeitpunkt (ISO 8601)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">date_to</span></code></p></td>
+<td><p>Nur Runs bis zu diesem Zeitpunkt</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">limit</span></code></p></td>
+<td><p>Maximale Anzahl Ergebnisse (1–500)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">offset</span></code></p></td>
+<td><p>Offset für Pagination</p></td>
+</tr>
+</tbody>
+</table>
+<p>Jeder Run-Endpunkt prüft die Besitzerschaft – fremde Projekte liefern
+<code class="docutils literal notranslate"><span class="pre">404</span> <span class="pre">Not</span> <span class="pre">Found</span></code>.</p>
+<p><strong>Wichtiger Implementierungs-Detail:</strong> Der Query-Parameter heißt intern
+<code class="docutils literal notranslate"><span class="pre">status_filter</span></code> (mit <code class="docutils literal notranslate"><span class="pre">alias=&quot;status&quot;</span></code>), weil er sonst das importierte
+FastAPI-<code class="docutils literal notranslate"><span class="pre">status</span></code>-Modul überschatten würde. Siehe
+<code class="docutils literal notranslate"><span class="pre">src/backend/api/runs_router.py</span></code>.</p>
+</section>
+<section id="tdm-api-im-detail">
+<h3>TDM-API im Detail<a class="headerlink" href="#tdm-api-im-detail" title="Link to this heading"></a></h3>
+<p>Die Testdaten-API verwaltet Pools und liefert Daten für Tests:</p>
+<ul class="simple">
+<li><p><strong>Pools</strong> – Metadaten (Name, Scope, Spalten)</p></li>
+<li><p><strong>Instances</strong> – Redis-Verbindungen</p></li>
+<li><p><strong>Feed</strong> – Batch-Abruf von Testdaten</p></li>
+</ul>
+<div class="highlight-text notranslate"><div class="highlight"><pre><span></span>POST /api/v1/tdm/feed/users/batch
+{
+  "columns": ["email", "password"],
+  "count": 10
+}
+</pre></div>
+</div>
+<p>Antwort:</p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"pool_name"</span><span class="p">:</span><span class="w"> </span><span class="s2">"users"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"columns"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"email"</span><span class="p">,</span><span class="w"> </span><span class="s2">"password"</span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"count"</span><span class="p">:</span><span class="w"> </span><span class="mi">10</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"rows"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"email"</span><span class="p">:</span><span class="w"> </span><span class="s2">"a@b.com"</span><span class="p">,</span><span class="w"> </span><span class="nt">"password"</span><span class="p">:</span><span class="w"> </span><span class="s2">"secret1"</span><span class="p">},</span>
+<span class="w">    </span><span class="p">{</span><span class="nt">"email"</span><span class="p">:</span><span class="w"> </span><span class="s2">"c@d.com"</span><span class="p">,</span><span class="w"> </span><span class="nt">"password"</span><span class="p">:</span><span class="w"> </span><span class="s2">"secret2"</span><span class="p">}</span>
+<span class="w">  </span><span class="p">],</span>
+<span class="w">  </span><span class="nt">"exhausted"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+</section>
+</section>
+<section id="sse-server-sent-events">
+<h2>SSE (Server-Sent Events)<a class="headerlink" href="#sse-server-sent-events" title="Link to this heading"></a></h2>
+<p>Für <strong>Live-Log-Streams</strong> während eines laufenden Runs wird SSE verwendet.</p>
+<ul class="simple">
+<li><p><strong>Agent:</strong> <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/v1/agent/runs/{run_id}/stream</span></code></p></li>
+<li><p><strong>Backend:</strong> <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/v1/execution/...</span></code></p></li>
+<li><p><strong>Media-Type:</strong> <code class="docutils literal notranslate"><span class="pre">text/event-stream</span></code></p></li>
+</ul>
+<p>Im Frontend wird <code class="docutils literal notranslate"><span class="pre">new</span> <span class="pre">EventSource(url)</span></code> genutzt.</p>
+<p><strong>Warum SSE?</strong> Für Einweg-Streaming (Server → Client) ist SSE einfacher
+und effizienter als WebSockets. Es erfordert kein eigenes Protokoll-
+Handling und funktioniert über Standard-HTTP.</p>
+</section>
+<section id="electron-ipc">
+<h2>Electron IPC<a class="headerlink" href="#electron-ipc" title="Link to this heading"></a></h2>
+<p>Das Frontend kommuniziert mit dem lokalen Agenten über Electron-IPC:</p>
+<table class="docutils align-default">
+<thead>
+<tr class="row-odd"><th class="head"><p>Kanal</p></th>
+<th class="head"><p>Zweck</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">deploy-run</span></code></p></td>
+<td><p>Skript auf dem Agenten ablegen</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">start-run</span></code></p></td>
+<td><p>Test starten</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">stop-run</span></code></p></td>
+<td><p>Laufenden Test stoppen</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">exec</span></code></p></td>
+<td><p>Shell-Befehl ausführen (Git, npm, …)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">open-file</span></code></p></td>
+<td><p>Datei im System-Explorer öffnen</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">git-*</span></code></p></td>
+<td><p>Git-Operationen (status, commit, push, pull)</p></td>
+</tr>
+</tbody>
+</table>
+<p>IPC wird gewählt, weil der lokale Agent im selben Prozess-Kontext wie
+Electron läuft und keine Netzwerk-Verbindung benötigt.</p>
+</section>
+<section id="agent-kommunikation-backend-remote-agenten">
+<h2>Agent-Kommunikation (Backend ↔ Remote-Agenten)<a class="headerlink" href="#agent-kommunikation-backend-remote-agenten" title="Link to this heading"></a></h2>
+<p>Das Backend orchestriert Remote-Agenten über REST:</p>
+<ol class="arabic simple">
+<li><p><strong>Handshake</strong> – Agent registriert sich beim Backend.</p></li>
+<li><p><strong>Heartbeat</strong> – Agent sendet regelmäßig Status-Updates.</p></li>
+<li><p><strong>Deploy</strong> – Backend schickt Skript + Daten an den Agenten.</p></li>
+<li><p><strong>Start/Stop</strong> – Backend löst Ausführung aus.</p></li>
+<li><p><strong>Logs</strong> – Agent streamt Logs per SSE an das Backend (→ Frontend).</p></li>
+<li><p><strong>Fertigstellung</strong> – Agent meldet sich mit Metriken-Summary zurück.</p></li>
+</ol>
+</section>
+<section id="keine-websockets">
+<h2>Keine WebSockets<a class="headerlink" href="#keine-websockets" title="Link to this heading"></a></h2>
+<p>Es werden bewusst keine WebSockets verwendet. Die Kombination REST + SSE
+bietet:</p>
+<ul class="simple">
+<li><p>Einfachere Implementierung und Wartung</p></li>
+<li><p>Bessere Kompatibilität mit Proxys und Load-Balancern</p></li>
+<li><p>Ausreichende Performance für die Anforderungen</p></li>
+</ul>
+<p>WebSockets würden nur bei <strong>bidirektionaler</strong> Echtzeit-Kommunikation
+Vorteile bringen, die in luprunner nicht benötigt wird.</p>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="components.html" class="btn btn-neutral float-left" title="Komponenten" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Zurück</a>
+        <a href="data-model.html" class="btn btn-neutral float-right" title="Datenmodell" accesskey="n" rel="next">Weiter <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2026, luprunner Team.</p>
+  </div>
+
+  Erstellt mit <a href="https://www.sphinx-doc.org/">Sphinx</a> mit einem
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    bereitgestellt von <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

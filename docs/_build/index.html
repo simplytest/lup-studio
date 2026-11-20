@@ -1,0 +1,280 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="de" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>luprunner Dokumentation &mdash; luprunner 2.0.0 Dokumentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=2cc8abb9"></script>
+      <script src="_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="_static/translations.js?v=9bf55d28"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Stichwortverzeichnis" href="genindex.html" />
+    <link rel="search" title="Suche" href="search.html" />
+    <link rel="next" title="Benutzeranleitung" href="user-guide/index.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="#" class="icon icon-home">
+            luprunner
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Dokumentation durchsuchen" aria-label="Dokumentation durchsuchen" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Für Endanwender</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="user-guide/index.html">Benutzeranleitung</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Architektur</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="architecture/overview.html">Architekturübersicht</a></li>
+<li class="toctree-l1"><a class="reference internal" href="architecture/components.html">Komponenten</a></li>
+<li class="toctree-l1"><a class="reference internal" href="architecture/protocols.html">Protokolle &amp; Kommunikation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="architecture/data-model.html">Datenmodell</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Komponenten</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="backend/api.html">Backend API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="agent/local-agent.html">Lokaler Agent</a></li>
+<li class="toctree-l1"><a class="reference internal" href="frontend/components.html">Frontend-Komponenten</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Plugin-Entwicklung</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="plugins/development.html">Plugin-Entwicklung</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Entwicklung &amp; Betrieb</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="testing/bdd.html">BDD-Tests (pytest-bdd)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="design-system.html">Design-System</a></li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="#">luprunner</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="#" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">luprunner Dokumentation</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/index.rst.txt" rel="nofollow"> Quelltext anzeigen</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="luprunner-dokumentation">
+<h1>luprunner Dokumentation<a class="headerlink" href="#luprunner-dokumentation" title="Link to this heading"></a></h1>
+<a class="reference internal image-reference" href="_images/app_icon_64.png"><img alt="luprunner Logo" class="align-right" src="_images/app_icon_64.png" style="width: 80px;" />
+</a>
+<p><strong>luprunner Studio – Enterprise Load Testing</strong></p>
+<p>Eine Plattform zum Entwerfen, Aufzeichnen und Ausführen von verteilten
+Lasttests. Die Architektur trennt die lokale Desktop-Anwendung (Frontend)
+von einem Team-Server (Backend) und Remote-Agenten, die die eigentliche
+Lastausführung übernehmen.</p>
+<section id="zielgruppe">
+<h2>Zielgruppe<a class="headerlink" href="#zielgruppe" title="Link to this heading"></a></h2>
+<p>Diese Dokumentation richtet sich an:</p>
+<ul class="simple">
+<li><p><strong>Endanwender</strong> – Nutzer, die Lasttests erstellen und ausführen möchten</p></li>
+<li><p><strong>Entwickler</strong> – Entwickler, die Plugins oder das System erweitern möchten</p></li>
+<li><p><strong>Betreiber</strong> – Administratoren, die die Plattform aufsetzen und warten</p></li>
+</ul>
+<div class="toctree-wrapper compound">
+<p class="caption" role="heading"><span class="caption-text">Für Endanwender</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="user-guide/index.html">Benutzeranleitung</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="user-guide/index.html#uberblick-uber-die-oberflache">Überblick über die Oberfläche</a></li>
+<li class="toctree-l2"><a class="reference internal" href="user-guide/index.html#die-aktivitatsleiste-und-ihre-arbeitsbereiche">Die Aktivitätsleiste und ihre Arbeitsbereiche</a></li>
+<li class="toctree-l2"><a class="reference internal" href="user-guide/index.html#der-app-header">Der App-Header</a></li>
+<li class="toctree-l2"><a class="reference internal" href="user-guide/index.html#projekt-explorer">Projekt-Explorer</a></li>
+<li class="toctree-l2"><a class="reference internal" href="user-guide/index.html#der-editor">Der Editor</a></li>
+<li class="toctree-l2"><a class="reference internal" href="user-guide/index.html#flow-studio">Flow Studio</a></li>
+<li class="toctree-l2"><a class="reference internal" href="user-guide/index.html#har-studio-aufzeichnung">HAR Studio &amp; Aufzeichnung</a></li>
+<li class="toctree-l2"><a class="reference internal" href="user-guide/index.html#lasttest-controller">Lasttest-Controller</a></li>
+<li class="toctree-l2"><a class="reference internal" href="user-guide/index.html#slas-testziele">SLAs &amp; Testziele</a></li>
+<li class="toctree-l2"><a class="reference internal" href="user-guide/index.html#testdaten-management-tdm">Testdaten-Management (TDM)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="user-guide/index.html#backlog-anforderungen">Backlog &amp; Anforderungen</a></li>
+<li class="toctree-l2"><a class="reference internal" href="user-guide/index.html#kalender-reservierungen">Kalender &amp; Reservierungen</a></li>
+<li class="toctree-l2"><a class="reference internal" href="user-guide/index.html#stande">Stände</a></li>
+<li class="toctree-l2"><a class="reference internal" href="user-guide/index.html#cluster-agenten">Cluster &amp; Agenten</a></li>
+<li class="toctree-l2"><a class="reference internal" href="user-guide/index.html#output-panel">Output-Panel</a></li>
+<li class="toctree-l2"><a class="reference internal" href="user-guide/index.html#suche">Suche</a></li>
+<li class="toctree-l2"><a class="reference internal" href="user-guide/index.html#einstellungen">Einstellungen</a></li>
+<li class="toctree-l2"><a class="reference internal" href="user-guide/index.html#command-palette-befehlspalette">Command Palette (Befehlspalette)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="user-guide/index.html#tastenkurzel">Tastenkürzel</a></li>
+<li class="toctree-l2"><a class="reference internal" href="user-guide/index.html#arbeitsablaufe-im-uberblick">Arbeitsabläufe im Überblick</a></li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="toctree-wrapper compound">
+<p class="caption" role="heading"><span class="caption-text">Architektur</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="architecture/overview.html">Architekturübersicht</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="architecture/overview.html#systemubersicht">Systemübersicht</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/overview.html#kernprinzipien">Kernprinzipien</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/overview.html#komponenten-im-detail">Komponenten im Detail</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/overview.html#entscheidungen">Entscheidungen</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/overview.html#datenflusse">Datenflüsse</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/overview.html#lebenszyklus-eines-cluster-lasttests">Lebenszyklus eines Cluster-Lasttests</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="architecture/components.html">Komponenten</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="architecture/components.html#clean-code-trennung-html-vs-js">Clean-Code-Trennung (HTML vs. JS)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/components.html#wichtige-komponenten">Wichtige Komponenten</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/components.html#styling">Styling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/components.html#kommunikation">Kommunikation</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="architecture/protocols.html">Protokolle &amp; Kommunikation</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="architecture/protocols.html#rest-api-hauptweg">REST API (Hauptweg)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/protocols.html#sse-server-sent-events">SSE (Server-Sent Events)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/protocols.html#electron-ipc">Electron IPC</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/protocols.html#agent-kommunikation-backend-remote-agenten">Agent-Kommunikation (Backend ↔ Remote-Agenten)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/protocols.html#keine-websockets">Keine WebSockets</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="architecture/data-model.html">Datenmodell</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="architecture/data-model.html#postgresql">PostgreSQL</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/data-model.html#redis">Redis</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/data-model.html#influxdb">InfluxDB</a></li>
+<li class="toctree-l2"><a class="reference internal" href="architecture/data-model.html#lokales-dateisystem">Lokales Dateisystem</a></li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="toctree-wrapper compound">
+<p class="caption" role="heading"><span class="caption-text">Komponenten</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="backend/api.html">Backend API</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="backend/api.html#authentifizierung">Authentifizierung</a></li>
+<li class="toctree-l2"><a class="reference internal" href="backend/api.html#endpunkt-ubersicht">Endpunkt-Übersicht</a></li>
+<li class="toctree-l2"><a class="reference internal" href="backend/api.html#run-report-historie">Run- &amp; Report-Historie</a></li>
+<li class="toctree-l2"><a class="reference internal" href="backend/api.html#testdaten-management-tdm">Testdaten-Management (TDM)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="backend/api.html#sicherheit">Sicherheit</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="agent/local-agent.html">Lokaler Agent</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="agent/local-agent.html#aufgabe-und-grenzen">Aufgabe und Grenzen</a></li>
+<li class="toctree-l2"><a class="reference internal" href="agent/local-agent.html#endpunkte">Endpunkte</a></li>
+<li class="toctree-l2"><a class="reference internal" href="agent/local-agent.html#konfiguration">Konfiguration</a></li>
+<li class="toctree-l2"><a class="reference internal" href="agent/local-agent.html#lebenszyklus">Lebenszyklus</a></li>
+<li class="toctree-l2"><a class="reference internal" href="agent/local-agent.html#tests">Tests</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="frontend/components.html">Frontend-Komponenten</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="frontend/components.html#komponenten-architektur">Komponenten-Architektur</a></li>
+<li class="toctree-l2"><a class="reference internal" href="frontend/components.html#wichtige-services">Wichtige Services</a></li>
+<li class="toctree-l2"><a class="reference internal" href="frontend/components.html#styling">Styling</a></li>
+<li class="toctree-l2"><a class="reference internal" href="frontend/components.html#kommunikation">Kommunikation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="frontend/components.html#routing">Routing</a></li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="toctree-wrapper compound">
+<p class="caption" role="heading"><span class="caption-text">Plugin-Entwicklung</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="plugins/development.html">Plugin-Entwicklung</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="plugins/development.html#uberblick">Überblick</a></li>
+<li class="toctree-l2"><a class="reference internal" href="plugins/development.html#plugin-struktur">Plugin-Struktur</a></li>
+<li class="toctree-l2"><a class="reference internal" href="plugins/development.html#der-compile-context-ctx">Der Compile-Context (<code class="docutils literal notranslate"><span class="pre">ctx</span></code>)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="plugins/development.html#beispiel-1-einfaches-step-plugin-custom-request-header">Beispiel 1: Einfaches Step-Plugin (Custom-Request-Header)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="plugins/development.html#beispiel-2-container-plugin-retry-block">Beispiel 2: Container-Plugin (Retry-Block)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="plugins/development.html#plugin-registrieren">Plugin registrieren</a></li>
+<li class="toctree-l2"><a class="reference internal" href="plugins/development.html#plugin-im-test">Plugin im Test</a></li>
+<li class="toctree-l2"><a class="reference internal" href="plugins/development.html#tipps-best-practices">Tipps &amp; Best Practices</a></li>
+</ul>
+</li>
+</ul>
+</div>
+<div class="toctree-wrapper compound">
+<p class="caption" role="heading"><span class="caption-text">Entwicklung &amp; Betrieb</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="testing/bdd.html">BDD-Tests (pytest-bdd)</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="testing/bdd.html#isolation">Isolation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="testing/bdd.html#feature-dateien">Feature-Dateien</a></li>
+<li class="toctree-l2"><a class="reference internal" href="testing/bdd.html#allure-report">Allure-Report</a></li>
+<li class="toctree-l2"><a class="reference internal" href="testing/bdd.html#ausfuhren">Ausführen</a></li>
+<li class="toctree-l2"><a class="reference internal" href="testing/bdd.html#wichtige-test-helfer">Wichtige Test-Helfer</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="design-system.html">Design-System</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="design-system.html#grundsatze">Grundsätze</a></li>
+<li class="toctree-l2"><a class="reference internal" href="design-system.html#layout">Layout</a></li>
+<li class="toctree-l2"><a class="reference internal" href="design-system.html#buttons">Buttons</a></li>
+<li class="toctree-l2"><a class="reference internal" href="design-system.html#badges">Badges</a></li>
+<li class="toctree-l2"><a class="reference internal" href="design-system.html#tabs">Tabs</a></li>
+<li class="toctree-l2"><a class="reference internal" href="design-system.html#tabellen">Tabellen</a></li>
+<li class="toctree-l2"><a class="reference internal" href="design-system.html#weitere-pflichtklassen">Weitere Pflichtklassen</a></li>
+<li class="toctree-l2"><a class="reference internal" href="design-system.html#farbschema-css-variablen">Farbschema (CSS-Variablen)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="design-system.html#workflow-regeln">Workflow-Regeln</a></li>
+</ul>
+</li>
+</ul>
+</div>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="user-guide/index.html" class="btn btn-neutral float-right" title="Benutzeranleitung" accesskey="n" rel="next">Weiter <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2026, luprunner Team.</p>
+  </div>
+
+  Erstellt mit <a href="https://www.sphinx-doc.org/">Sphinx</a> mit einem
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    bereitgestellt von <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
