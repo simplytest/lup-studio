@@ -40,10 +40,6 @@ logs/**
 tmp/
 workspaces/
 # Binaries & external runtimes
-bin/*
-!bin/jmeter
-!bin/luprun-ci
-!bin/luprun-logs
-!bin/.gitkeep
+bin/__pycache__
 testruns/
 
