@@ -4,13 +4,14 @@ import { navigationHistoryService } from './services/navigation_history_service.
 import { ensureLocalAgent } from './services/agent_client.js';
 
 // Ansichten, die den gesamten Arbeitsbereich beanspruchen und das untere Panel überflüssig machen.
-const FULL_HEIGHT_VIEW_IDS = new Set(['backlog', 'goals', 'agents', 'datapools', 'controller', 'calendar', 'flow', 'settings', 'stands', 'git']);
+const FULL_HEIGHT_VIEW_IDS = new Set(['backlog', 'planung', 'goals', 'agents', 'datapools', 'controller', 'calendar', 'flow', 'settings', 'stands', 'git']);
 
 // Befehls-IDs der nativen Menübar -> Ansichts-IDs.
 const MENU_VIEW_ACTIONS = {
   'view-explorer': 'explorer',
   'view-search': 'search',
   'view-backlog': 'backlog',
+  'view-planung': 'planung',
   'view-goals': 'goals',
   'view-agents': 'agents',
   'view-datapools': 'datapools',
@@ -45,6 +46,11 @@ export const appViewRoutingMixin = {
       this.collapseOutputPanel();
     }
 
+    // Beim Wechsel in eine andere Ansicht die Planungsansicht ausblenden
+    if (viewId !== 'planung' && this.planungContainer) {
+      this.planungContainer.classList.add('hidden');
+    }
+
     if (!skipPush) {
       navigationHistoryService.push(viewId, {}, viewId);
     }
@@ -66,6 +72,11 @@ export const appViewRoutingMixin = {
 
     if (viewId === 'backlog') {
       this.openBacklogView('backlog');
+      return;
+    }
+
+    if (viewId === 'planung') {
+      this.openPlanungView();
       return;
     }
 
@@ -837,6 +848,39 @@ export const appViewRoutingMixin = {
     }
     if (this.statusBar) {
       this.statusBar.setActiveFile('Ressourcen- & Reservierungskalender (SUT, Agenten, Tester)');
+    }
+  },
+
+  openPlanungView() {
+    // Planung nutzt ein integriertes 2-Spalten-Layout (Dokumente | Review) und
+    // verzichtet auf die globale Sidebar.
+    this.sidebarContainer.classList.add('hidden');
+
+    if (this.editorContainer) this.editorContainer.classList.add('hidden');
+    if (this.harStudioContainer) this.harStudioContainer.classList.add('hidden');
+    if (this.recorderContainer) this.recorderContainer.classList.add('hidden');
+    if (this.backlogContainer) this.backlogContainer.classList.add('hidden');
+    if (this.clusterMonitorContainer) this.clusterMonitorContainer.classList.add('hidden');
+    if (this.datapoolsContainer) this.datapoolsContainer.classList.add('hidden');
+    if (this.controllerContainer) this.controllerContainer.classList.add('hidden');
+    if (this.settingsContainer) this.settingsContainer.classList.add('hidden');
+    if (this.calendarContainer) this.calendarContainer.classList.add('hidden');
+    if (this.flowStudioContainer) this.flowStudioContainer.classList.add('hidden');
+    if (this.recordingWizardContainer) this.recordingWizardContainer.classList.add('hidden');
+    if (this.calendarView) this.calendarView.closeModals();
+    if (this.clusterMonitor) this.clusterMonitor.destroy();
+
+    if (this.planungContainer) {
+      this.planungContainer.classList.remove('hidden');
+      if (this.planningView) {
+        const project = this.activeProject || this.explorer?.activeProject || (this.explorer?.projects && this.explorer.projects[0]) || null;
+        this.planningView.setCurrentUser(this.authModal?.currentUser);
+        this.planningView.setProject(project);
+        this.planningView.mount(this.planungContainer);
+      }
+    }
+    if (this.statusBar) {
+      this.statusBar.setActiveFile('Planung & Anforderungen (Testplan-Assistent)');
     }
   },
 

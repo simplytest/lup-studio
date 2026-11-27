@@ -14,8 +14,18 @@ from pathlib import Path
 _HELPER = Path(__file__).resolve().parent / "helpers" / "flow_step_runner_body.mjs"
 
 
-def _run_runner(flow: dict, vars: dict | None = None, target_node_id: str | None = None) -> dict:
-    spec = {"flow": flow, "vars": vars or {}, "targetNodeId": target_node_id}
+def _run_runner(
+    flow: dict,
+    vars: dict | None = None,
+    target_node_id: str | None = None,
+    responses: list[dict] | None = None,
+) -> dict:
+    spec = {
+        "flow": flow,
+        "vars": vars or {},
+        "targetNodeId": target_node_id,
+        "responses": responses or [],
+    }
     result = subprocess.run(
         ["node", str(_HELPER)],
         input=json.dumps(spec),
@@ -98,3 +108,105 @@ def test_no_content_type_header_without_body():
     flow = _flow_with_node({"body": {"type": "none", "content": ""}})
     out = _run_runner(flow)
     assert "Content-Type" not in out["captured"]["payload"]["headers"]
+
+
+def test_callbacks_report_start_completion_and_skipped_nodes():
+    flow = _flow_with_node({})
+    flow["sections"]["action"].append(
+        {
+            "id": "n2",
+            "type": "control.noop",
+            "name": "Skipped Step",
+            "config": {},
+            "wires": [[]],
+        }
+    )
+
+    out = _run_runner(flow)
+
+    assert out["callback_events"] == [
+        {
+            "nodeId": "n1",
+            "index": 0,
+            "total": 2,
+            "status": "running",
+            "success": None,
+            "executionStatusCode": None,
+        },
+        {
+            "nodeId": "n1",
+            "index": 0,
+            "total": 2,
+            "status": "completed",
+            "success": True,
+            "executionStatusCode": 200,
+        },
+        {
+            "nodeId": "n2",
+            "index": 1,
+            "total": 2,
+            "status": "running",
+            "success": None,
+            "executionStatusCode": None,
+        },
+        {
+            "nodeId": "n2",
+            "index": 1,
+            "total": 2,
+            "status": "skipped",
+            "success": None,
+            "executionStatusCode": None,
+        },
+    ]
+
+
+def test_login_token_is_extracted_and_sent_on_the_following_request():
+    flow = {
+        "variables": [{"name": "authToken", "value": ""}],
+        "settings": {"base_url": "https://api.example.com"},
+        "sections": {
+            "action": [
+                {
+                    "id": "login",
+                    "type": "http.request",
+                    "name": "Login",
+                    "config": {
+                        "method": "POST",
+                        "url": "{{ base_url }}/api/users/token/login",
+                        "headers": {},
+                        "body": {"type": "json", "content": '{"username":"demo"}'},
+                        "extract": [
+                            {
+                                "type": "jsonpath",
+                                "var": "authToken",
+                                "path": "$.token",
+                                "default": "",
+                            }
+                        ],
+                    },
+                },
+                {
+                    "id": "protected",
+                    "type": "http.request",
+                    "name": "Protected request",
+                    "config": {
+                        "method": "GET",
+                        "url": "{{ base_url }}/api/pizzas",
+                        "headers": {
+                            "Authorization": "Token {{ vars.authToken }}"
+                        },
+                    },
+                },
+            ]
+        },
+    }
+
+    out = _run_runner(
+        flow,
+        responses=[{"body": '{"token":"session-123"}'}, {"body": '{"items":[]}'}],
+    )
+
+    assert out["executed_count"] == 2
+    assert out["captured_requests"][1]["payload"]["headers"]["Authorization"] == (
+        "Token session-123"
+    )

@@ -5,12 +5,21 @@
  * Strikte Clean-Code-Trennung gemäß AGENTS.md Rule 1: Reiner Controller ohne Inline-HTML.
  */
 
-import { renderRecordingFlowWizardTemplate, getHarDisplayName } from './recording_flow_wizard.template.js?v=20261110a';
+import { renderRecordingFlowWizardTemplate, getHarDisplayName } from './recording_flow_wizard.template.js?v=20261123a';
 import { analyzeDualHarCorrelations } from '@shared/flow/correlate/dual_har_correlator.js';
+import {
+  analyzeDualHarCorrelationsWithOllama,
+  suggestManualExtractionWithOllama,
+  detectProducerForValue,
+  validateDualHarExtractor
+} from '@shared/flow/correlate/dual_har_llm_assistant.js';
 import { getAllCorrelationRules, scanHarEntriesWithCatalogRules } from '@shared/flow/correlate/correlation_rules_catalog.js';
+import { isDefaultPreset, describeDateFormat } from '@shared/flow/expr/date_formats.js';
 import { harToFlowIR } from '@shared/flow/transpile/har_to_flow.js';
 import { compileFlowToK6 } from '@shared/flow/compile/k6_compiler.js';
 import { compileFlowToJMeter } from '@shared/flow/compile/jmeter_compiler.js';
+import { apiFetch } from '../../services/api_client.js';
+import { fetchRecordingBrowsers, BUNDLED_RECORDING_BROWSER_ID } from '../../services/recording_browser_client.js';
 import '@shared/flow/plugins/index.js'; // Stellt sicher, dass Builtin-Flow-Plugins registriert sind
 
 export class RecordingFlowWizard {
@@ -31,6 +40,7 @@ export class RecordingFlowWizard {
     this.recordingEngine = 'cdp';
     this.selectedBrowserId = 'chrome';
     this.availableBrowsers = [];
+    this.hostAgentToken = null;
     this.captureBrowserEvents = true;
     this.isRecordingPrimary = false;
     this.recordingStartTime = null;
@@ -54,6 +64,12 @@ export class RecordingFlowWizard {
     this.replaySelectedEntryIds = new Set();
     this.replayError = null;
     this.replayRunStarted = false;
+    this.showReplayDiff = false;
+    this.replayDiffViewMode = 'pairings';
+    this.replayDiffEditor = null;
+    this.replayDiffOriginalModel = null;
+    this.replayDiffModifiedModel = null;
+    this.manualExtraction = null; // { value, consumerEntryId, consumerLocation, suggestion, loading, error }
 
     // Shared request filters applied to both HAR analyses.
     this.filterHideStatic = true;
@@ -67,6 +83,9 @@ export class RecordingFlowWizard {
     this.eventActions = [];
     this.replayStepDelay = 0.8;
     this.isRunningReplay = false;
+    this.isRevokingReplay = false;
+    this.replayCancelRequested = false;
+    this.replayRequestController = null;
 
     // Correlation rules and generated Flow state.
     this.detectedCorrelations = [];
@@ -74,10 +93,22 @@ export class RecordingFlowWizard {
     this.correlationRuleCatalog = [];
     this.approvedCorrelationIds = new Set();
     this.selectedCorrelationIds = new Set();
+    this.rejectedCorrelationIds = new Set();
     this.correlationSelectionApplied = false;
     this.transpiledFlow = null;
     this.flowFileName = 'user_journey.flow.json';
     this.artifactStack = [];
+    this.ollamaSettings = {};
+    this.isAiCorrelationAnalysisRunning = false;
+    this.aiCorrelationMessage = '';
+    this.aiCorrelationResults = {};
+    this.correlationLearningProfile = { version: 1, rules: {} };
+    this.editingCorrelationId = null;
+    this.dateFormatSelections = {};
+    this.replayExecutionLog = [];
+    this.replayActionFailures = [];
+    this.replayApproval = null;
+    this.flowCorrelationValidation = [];
 
     this.selectedOutputTypes = new Set(['k6_http']);
     this.outputNames = {};
@@ -104,6 +135,23 @@ export class RecordingFlowWizard {
     this.replaySelectedEntryIds = new Set();
     this.replayError = null;
     this.replayRunStarted = false;
+    this.showReplayDiff = false;
+    this.replayDiffViewMode = 'pairings';
+    this.disposeReplayDiffEditor();
+    this.manualExtraction = null;
+    this.isRunningReplay = false;
+    this.isRevokingReplay = false;
+    this.replayCancelRequested = false;
+    this.replayRequestController = null;
+    this.isAiCorrelationAnalysisRunning = false;
+    this.aiCorrelationMessage = '';
+    this.aiCorrelationResults = {};
+    this.editingCorrelationId = null;
+    this.dateFormatSelections = {};
+    this.replayExecutionLog = [];
+    this.replayActionFailures = [];
+    this.replayApproval = null;
+    this.flowCorrelationValidation = [];
     this.filterHideStatic = true;
     this.filterHideScripts = true;
     this.filterHide304 = true;
@@ -115,6 +163,7 @@ export class RecordingFlowWizard {
     this.correlationRuleCatalog = getAllCorrelationRules();
     this.approvedCorrelationIds = new Set();
     this.selectedCorrelationIds = new Set();
+    this.rejectedCorrelationIds = new Set();
     this.correlationSelectionApplied = false;
     this.transpiledFlow = null;
     this.artifactStack = [];
@@ -125,6 +174,7 @@ export class RecordingFlowWizard {
     this.saveReplayRecording = false;
     this.isSavingOutputs = false;
 
+    await this.loadAssistantSettings();
     await this.loadPreferredBrowserSetting();
 
     if (initialHarScript) {
@@ -135,6 +185,94 @@ export class RecordingFlowWizard {
     }
 
     this.render();
+  }
+
+  async loadAssistantSettings() {
+    this.correlationLearningProfile = { version: 1, rules: {} };
+    let localSettings = {};
+    try {
+      localSettings = JSON.parse(localStorage.getItem('luprunner_settings') || '{}');
+    } catch (_) {}
+
+    this.ollamaSettings = {
+      endpoint: localSettings.ollama_endpoint || 'http://localhost:11434',
+      model: localSettings.ollama_model || 'qwen2.5-coder:7b',
+      temperature: localSettings.ollama_temperature ?? 0.2,
+      timeoutSeconds: localSettings.ollama_timeout || 30
+    };
+
+    try {
+      const response = await apiFetch('/api/v1/user/settings');
+      if (!response.ok) return;
+      const data = await response.json();
+      const settings = data.settings_json || {};
+      if (settings.ollamaSettings) {
+        this.ollamaSettings = { ...this.ollamaSettings, ...settings.ollamaSettings };
+      }
+      const profile = settings.correlationLearningProfile;
+      if (profile?.version === 1 && profile.rules && typeof profile.rules === 'object') {
+        this.correlationLearningProfile = profile;
+      }
+    } catch (_) {}
+  }
+
+  correlationFeedbackKey(correlation) {
+    const field = correlation.locations?.[0]?.split(':')[0] || correlation.extractor_type || 'unknown';
+    return `${correlation.vendor || 'rule'}:${field}:${correlation.extractor_type || 'unknown'}`;
+  }
+
+  correlationFeedbackWeight(correlation) {
+    const stats = this.correlationLearningProfile.rules[this.correlationFeedbackKey(correlation)] || {};
+    const accepted = (stats.accepted || 0) + (stats.edited || 0);
+    if (accepted + (stats.rejected || 0) < 3) return 0.5;
+    return (accepted + 1) / (accepted + (stats.rejected || 0) + 2);
+  }
+
+  async recordCorrelationFeedback(correlation, decision) {
+    const key = this.correlationFeedbackKey(correlation);
+    const rules = { ...(this.correlationLearningProfile.rules || {}) };
+    const stats = { ...(rules[key] || {}) };
+    stats[decision] = (stats[decision] || 0) + 1;
+    stats.updated_at = new Date().toISOString();
+    rules[key] = stats;
+    this.correlationLearningProfile = { version: 1, rules };
+
+    try {
+      const response = await apiFetch('/api/v1/user/settings', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          settings_json: { correlationLearningProfile: this.correlationLearningProfile }
+        })
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async registerDateWorkExcerpt(correlation) {
+    const format = this.dateFormatSelections?.[correlation.id]
+      || correlation.ai_suggestion?.date_format
+      || correlation.date_format
+      || 'iso';
+    // Standardformate sind app-seitig immer vorhanden – nur eigene Formate werden angehängt.
+    if (isDefaultPreset(format)) return;
+    try {
+      await apiFetch('/api/v1/tdm/date-formats/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          format_id: format,
+          pattern: format.startsWith('custom:') ? format.slice(7) : undefined,
+          label: describeDateFormat(format),
+          sample_value: correlation.exact_value || undefined
+        })
+      });
+    } catch (_) {
+      // Der Work-Excerpt ist optional und blockiert die Entscheidung nicht.
+    }
   }
 
   async loadPreferredBrowserSetting() {
@@ -151,20 +289,22 @@ export class RecordingFlowWizard {
     } catch (_) {}
 
     try {
-      const res = await fetch('/api/v1/recording/browsers');
-      if (res.ok) {
-        const all = await res.json();
-        const chromiumIds = new Set(['chrome', 'vivaldi', 'brave', 'edge', 'chromium']);
-        this.availableBrowsers = all.filter(b => b.installed && (b.is_chromium || chromiumIds.has(b.id)));
-      }
-    } catch (_) {}
+      const result = await fetchRecordingBrowsers();
+      this.hostAgentToken = result.hostAgentToken;
+      this.availableBrowsers = result.browsers.filter(b => b.installed && b.is_chromium);
+    } catch (error) {
+      this.availableBrowsers = [];
+      this.browserDiscoveryError = error.message;
+    }
 
     if (pref && pref !== 'auto' && this.availableBrowsers.some(b => b.id === pref)) {
       this.selectedBrowserId = pref;
     } else if (this.availableBrowsers.length > 0) {
-      this.selectedBrowserId = this.availableBrowsers[0].id;
+      this.selectedBrowserId = this.availableBrowsers.find(b => b.id === BUNDLED_RECORDING_BROWSER_ID)?.id
+        || this.availableBrowsers.find(b => b.id === 'vivaldi')?.id
+        || this.availableBrowsers[0].id;
     } else {
-      this.selectedBrowserId = pref !== 'auto' ? pref : 'chrome';
+      this.selectedBrowserId = pref !== 'auto' ? pref : BUNDLED_RECORDING_BROWSER_ID;
     }
   }
 
@@ -358,6 +498,9 @@ export class RecordingFlowWizard {
       c.id = id;
       if (!priorIds.has(id)) this.selectedCorrelationIds.add(id);
     });
+    this.detectedCorrelations.sort((a, b) =>
+      this.correlationFeedbackWeight(b) - this.correlationFeedbackWeight(a)
+    );
     const currentIds = new Set(this.detectedCorrelations.map(c => c.id));
     this.selectedCorrelationIds = new Set([...this.selectedCorrelationIds].filter(id => currentIds.has(id)));
     this.approvedCorrelationIds = new Set([...this.approvedCorrelationIds].filter(id => currentIds.has(id)));
@@ -420,19 +563,26 @@ export class RecordingFlowWizard {
     const catalogCorrs = scanHarEntriesWithCatalogRules(primaryEntries, baseCorrs);
     const dualHarCorrs = analyzeDualHarCorrelations(primaryEntries, replayEntries, [...baseCorrs, ...catalogCorrs]);
     const uniqueCorrelations = new Map();
+    const previousCorrelations = new Map(
+      this.detectedCorrelations.map(correlation => [String(correlation.id), correlation])
+    );
     const manualCorrs = this.manualCorrelations.filter(c =>
       this.primarySelectedEntryIds.has(c.source_entry_id)
     );
     [...baseCorrs, ...catalogCorrs, ...dualHarCorrs, ...manualCorrs].forEach(c => {
-      uniqueCorrelations.set(c.id || `${c.source_entry_id}:${c.token_name || c.var_name}`, c);
+      const id = c.id || `${c.source_entry_id}:${c.token_name || c.var_name}`;
+      const previous = previousCorrelations.get(String(id));
+      uniqueCorrelations.set(id, previous ? { ...c, ...previous } : c);
     });
     this.detectedCorrelations = Array.from(uniqueCorrelations.values());
     this.detectedCorrelations.forEach(c => {
       const id = c.id || `${c.source_entry_id}:${c.token_name || c.var_name}`;
       c.id = id;
       if (!priorIds.has(id)) {
-        this.selectedCorrelationIds.add(id);
-        this.approvedCorrelationIds.add(id);
+        if (!c.is_dual_diff && !c.is_date_field) {
+          this.selectedCorrelationIds.add(id);
+          this.approvedCorrelationIds.add(id);
+        }
       }
     });
 
@@ -502,12 +652,513 @@ export class RecordingFlowWizard {
     }
   }
 
+  getReplayDiffPairs() {
+    if (!this.primaryAnalysis || !this.replayAnalysis) return [];
+
+    const normalizePath = (rawUrl) => {
+      if (!rawUrl) return '/';
+      try { return new URL(rawUrl).pathname.replace(/\/+/g, '/') || '/'; }
+      catch (_) { return String(rawUrl).split('?')[0]; }
+    };
+
+    const primaryEntries = (this.primaryAnalysis.entries || []).filter(e =>
+      this.primarySelectedEntryIds.has(e.id)
+    );
+    const replayEntries = (this.replayAnalysis.entries || []).filter(e =>
+      this.replaySelectedEntryIds.has(e.id)
+    );
+
+    // Replay-Entries nach (method + path) in Buckets gruppieren
+    const replayBuckets = new Map();
+    for (const re of replayEntries) {
+      const key = `${(re.method || 'GET').toUpperCase()} ${normalizePath(re.url)}`;
+      if (!replayBuckets.has(key)) replayBuckets.set(key, []);
+      replayBuckets.get(key).push(re);
+    }
+    const cursor = new Map();
+
+    const pairs = [];
+    for (const pe of primaryEntries) {
+      const key = `${(pe.method || 'GET').toUpperCase()} ${normalizePath(pe.url)}`;
+      const bucket = replayBuckets.get(key) || [];
+      const cur = cursor.get(key) || 0;
+      const replay = cur < bucket.length ? bucket[cur] : null;
+      cursor.set(key, cur + 1);
+
+      // Unterschiede erkennen (Query, Status, Content-Type)
+      const diffs = [];
+      if (replay) {
+        if ((pe.status || 0) !== (replay.status || 0)) {
+          diffs.push({ kind: 'status', primary: pe.status, replay: replay.status });
+        }
+        const pq = new URL(pe.url).searchParams;
+        const rq = new URL(replay.url).searchParams;
+        for (const [k, v] of pq.entries()) {
+          const rv = rq.get(k);
+          if (rv !== undefined && rv !== v) diffs.push({ kind: 'query', name: k, primary: v, replay: rv });
+        }
+        const pMime = (pe.mime_type || '').toLowerCase();
+        const rMime = (replay.mime_type || '').toLowerCase();
+        if (pMime && rMime && pMime !== rMime) {
+          diffs.push({ kind: 'mime', primary: pMime, replay: rMime });
+        }
+      }
+
+      pairs.push({
+        primary: pe,
+        replay,
+        method: pe.method,
+        path: normalizePath(pe.url),
+        matched: !!replay,
+        diffs
+      });
+    }
+
+    // Ungepaarte Replay-Requests anhängen
+    const pairedReplayIds = new Set(pairs.filter(p => p.replay).map(p => p.replay.id));
+    for (const re of replayEntries) {
+      if (pairedReplayIds.has(re.id)) continue;
+      pairs.push({
+        primary: null,
+        replay: re,
+        method: re.method,
+        path: normalizePath(re.url),
+        matched: false,
+        diffs: []
+      });
+    }
+
+    return pairs;
+  }
+
+  buildReplayPairingTexts() {
+    const pairs = this.getReplayDiffPairs();
+    // Paarweise ausgerichtete JSON-Arrays: links nur die gefilterten Primär-Requests,
+    // rechts die zugehörigen Replay-Requests in derselben Reihenfolge.
+    // Fehlende Partner werden als Platzhalterobjekt markiert, damit der Diff
+    // Unterschiede pro Request zeigt und der Detailgrad dem Raw-HAR-Modus entspricht.
+    const placeholder = (note) => ({ _status: 'fehlend', _note: note });
+    const original = JSON.stringify({
+      _comment: 'Gefilterte Pairings – Primäraufnahme',
+      entries: pairs.map(pair => pair.primary || placeholder('Kein passender Replay-Request'))
+    }, null, 2);
+    const modified = JSON.stringify({
+      _comment: 'Gefilterte Pairings – Replayaufnahme',
+      entries: pairs.map(pair => pair.replay || placeholder('Kein passender Primär-Request'))
+    }, null, 2);
+    return { language: 'json', original, modified };
+  }
+
+  buildReplayRawTexts() {
+    const original = this.primaryRawHarObj
+      ? JSON.stringify(this.primaryRawHarObj, null, 2)
+      : '';
+    const modified = this.replayRawHarObj
+      ? JSON.stringify(this.replayRawHarObj, null, 2)
+      : (this.replayRawHarText || '');
+    return { language: 'json', original, modified };
+  }
+
+  buildReplayDiffContent() {
+    return this.replayDiffViewMode === 'raw'
+      ? this.buildReplayRawTexts()
+      : this.buildReplayPairingTexts();
+  }
+
+  disposeReplayDiffEditor() {
+    if (this.replayDiffEditor) {
+      this.replayDiffEditor.dispose();
+      this.replayDiffEditor = null;
+    }
+    if (this.replayDiffOriginalModel) {
+      this.replayDiffOriginalModel.dispose();
+      this.replayDiffOriginalModel = null;
+    }
+    if (this.replayDiffModifiedModel) {
+      this.replayDiffModifiedModel.dispose();
+      this.replayDiffModifiedModel = null;
+    }
+  }
+
+  mountReplayDiffEditor() {
+    if (this.currentStep !== 3 || !this.showReplayDiff) return;
+    const host = this.container?.querySelector('#wizard-replay-diff-host');
+    if (!host) return;
+
+    // Monaco wird asynchron über den AMD-Loader geladen (index.html dispatches 'monaco-ready').
+    // Ist es beim ersten Render noch nicht bereit, einmalig auf das Event warten.
+    if (!window.monaco?.editor) {
+      window.addEventListener('monaco-ready', () => this.mountReplayDiffEditor(), { once: true });
+      return;
+    }
+
+    this.disposeReplayDiffEditor();
+
+    const isLight = document.documentElement.classList.contains('light');
+    this.replayDiffEditor = window.monaco.editor.createDiffEditor(host, {
+      theme: isLight ? 'vscode-light-plus' : 'vscode-dark-plus',
+      automaticLayout: true,
+      fontSize: 12,
+      fontFamily: "Menlo, Monaco, 'Courier New', monospace",
+      readOnly: true,
+      renderSideBySide: true,
+      scrollBeyondLastLine: false,
+      minimap: { enabled: false },
+      renderOverviewRuler: false
+    });
+
+    const { language, original, modified } = this.buildReplayDiffContent();
+    this.replayDiffOriginalModel = window.monaco.editor.createModel(original, language);
+    this.replayDiffModifiedModel = window.monaco.editor.createModel(modified, language);
+    this.replayDiffEditor.setModel({
+      original: this.replayDiffOriginalModel,
+      modified: this.replayDiffModifiedModel
+    });
+  }
+
+  // --- Manuelle Extraktion aus dem Diff (mit Einstein-Unterstützung) ---
+
+  findEntryForValue(value) {
+    const norm = String(value || '').trim();
+    if (!norm) return null;
+    const entries = this.primaryAnalysis?.entries || [];
+    for (const entry of entries) {
+      // Request-Parameter
+      const params = this.collectRequestParams(entry);
+      for (const [location, paramValue] of params.entries()) {
+        if (String(paramValue) === norm) {
+          return { entry, location, side: 'request' };
+        }
+      }
+      // Response-Header
+      for (const header of (entry.response_headers || entry.response?.headers || [])) {
+        if (String(header.value || '').trim() === norm) {
+          return { entry, location: `response_header:${header.name}`, side: 'response' };
+        }
+      }
+      // Response-Body
+      const body = entry.response_body || entry.response?.content?.text || '';
+      if (body.indexOf(norm) >= 0) {
+        return { entry, location: 'response_body', side: 'response' };
+      }
+    }
+    return null;
+  }
+
+  collectRequestParams(entry) {
+    const map = new Map();
+    try {
+      const u = new URL(entry.url || '');
+      for (const [k, v] of u.searchParams.entries()) map.set(`query:${k}`, v);
+    } catch (_) {}
+    const post = entry.post_data || '';
+    if (post.includes('=') && !post.trim().startsWith('{') && !post.trim().startsWith('<')) {
+      try {
+        for (const [k, v] of new URLSearchParams(post).entries()) map.set(`form:${k}`, v);
+      } catch (_) {}
+    }
+    try {
+      if (post.trim().startsWith('{')) {
+        const flat = (obj, prefix = '$') => {
+          if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
+            for (const [k, v] of Object.entries(obj)) {
+              if (v && typeof v === 'object') flat(v, `${prefix}.${k}`);
+              else map.set(`json:${prefix}.${k}`, v == null ? '' : String(v));
+            }
+          }
+        };
+        flat(JSON.parse(post));
+      }
+    } catch (_) {}
+    for (const header of (entry.request_headers || [])) {
+      const name = String(header.name || '').toLowerCase();
+      if (name && !['host','connection','content-length'].includes(name)) {
+        map.set(`header:${name}`, header.value || '');
+      }
+    }
+    return map;
+  }
+
+  extractSelectionFromDiff() {
+    if (!this.replayDiffEditor) return;
+    // Fokus-Pane bestimmen (original = Primär, modified = Replay).
+    const originalEditor = this.replayDiffEditor.getOriginalEditor();
+    const modifiedEditor = this.replayDiffEditor.getModifiedEditor();
+    let value = '';
+    let side = 'primary';
+    const origSel = originalEditor.getSelection();
+    const origVal = origSel ? originalEditor.getModel().getValueInRange(origSel) : '';
+    const modSel = modifiedEditor.getSelection();
+    const modVal = modSel ? modifiedEditor.getModel().getValueInRange(modSel) : '';
+    if (origVal && origVal.length >= 2) { value = origVal; side = 'primary'; }
+    else if (modVal && modVal.length >= 2) { value = modVal; side = 'replay'; }
+    if (!value) {
+      this.manualExtraction = { error: 'Bitte zuerst einen Wert im Diff markieren.', loading: false };
+      this.render();
+      return;
+    }
+    // Wert bereinigen (JSON-Quotes entfernen).
+    value = value.replace(/^["']|["']$/g, '').trim();
+    const found = this.findEntryForValue(value);
+    if (!found) {
+      this.manualExtraction = { value, error: 'Wert in keiner Aufnahme gefunden.', loading: false };
+      this.render();
+      return;
+    }
+    this.manualExtraction = {
+      value,
+      side,
+      consumerEntryId: found.entry.id,
+      consumerLocation: found.location,
+      consumerSide: found.side,
+      suggestion: null,
+      loading: false,
+      error: null
+    };
+    this.render();
+  }
+
+  async runManualExtractionAi() {
+    if (!this.manualExtraction?.value || this.manualExtraction.loading) return;
+    const entries = this.primaryAnalysis?.entries || [];
+    const consumerIdx = entries.findIndex(entry => entry.id === this.manualExtraction.consumerEntryId);
+    const priorEntries = consumerIdx >= 0 ? entries.slice(0, consumerIdx) : entries;
+    const consumerEntry = entries.find(entry => entry.id === this.manualExtraction.consumerEntryId);
+    this.manualExtraction.loading = true;
+    this.manualExtraction.error = null;
+    this.render();
+    try {
+      const result = await suggestManualExtractionWithOllama({
+        value: this.manualExtraction.value,
+        consumerRequest: {
+          method: consumerEntry?.method,
+          url: consumerEntry?.url,
+          location: this.manualExtraction.consumerLocation
+        },
+        priorEntries,
+        ...this.ollamaSettings
+      });
+      this.manualExtraction.suggestion = result;
+    } catch (error) {
+      this.manualExtraction.error = `Einstein-Fehler: ${error.message}`;
+    } finally {
+      this.manualExtraction.loading = false;
+      this.render();
+    }
+  }
+
+  commitManualExtraction() {
+    const me = this.manualExtraction;
+    if (!me?.value) return;
+    const suggestion = me.suggestion;
+    const consumerEntry = (this.primaryAnalysis?.entries || []).find(entry => entry.id === me.consumerEntryId);
+    const id = `manual_${Date.now()}`;
+    if (suggestion?.is_date_field) {
+      this.detectedCorrelations.push({
+        id,
+        vendor: 'manual_diff',
+        token_name: me.consumerLocation || 'Manuelles Datum',
+        var_name: me.consumerLocation?.split(':').pop() || 'manual_date',
+        is_date_field: true,
+        date_format: suggestion.date_format || 'iso',
+        date_preset: suggestion.is_default_format ? suggestion.date_format : null,
+        date_pattern: !suggestion.is_default_format ? suggestion.date_format : null,
+        is_default_format: !!suggestion.is_default_format,
+        exact_value: me.value,
+        replay_value: '',
+        target_url: consumerEntry?.url || '',
+        target_entry_ids: consumerEntry ? [consumerEntry.id] : [],
+        replay_target_entry_ids: [],
+        locations: [me.consumerLocation],
+        is_dual_diff: false,
+        verification_status: 'verified',
+        verified_runs: ['primary'],
+        manual: true
+      });
+    } else {
+      const extractor = suggestion?.extractor || {};
+      const producerEntry = (this.primaryAnalysis?.entries || []).find(entry =>
+        entry.id === suggestion?.producer_entry_id || entry.id === suggestion?.producer?.entry?.id
+      );
+      this.detectedCorrelations.push({
+        id,
+        vendor: 'manual_diff',
+        token_name: me.consumerLocation || 'Manuelle Korrelation',
+        var_name: me.consumerLocation?.split(':').pop() || 'manual_value',
+        exact_value: me.value,
+        replay_value: '',
+        source_url: producerEntry?.url || '',
+        source_entry_id: producerEntry?.id || null,
+        target_url: consumerEntry?.url || '',
+        target_entry_ids: consumerEntry ? [consumerEntry.id] : [],
+        replay_target_entry_ids: [],
+        locations: [me.consumerLocation],
+        extractor_type: extractor.type || 'boundary',
+        extract_path: extractor.path || extractor.name || '',
+        left_boundary: extractor.left || '',
+        right_boundary: extractor.right || '',
+        is_dual_diff: false,
+        verification_status: 'verified',
+        verified_runs: ['primary'],
+        manual: true,
+        ai_suggestion: suggestion
+      });
+    }
+    this.manualExtraction = null;
+    this.render();
+  }
+
+  cancelManualExtraction() {
+    this.manualExtraction = null;
+    this.render();
+  }
+
+  async runAiDualHarAnalysis() {
+    const candidates = this.detectedCorrelations.filter(correlation =>
+      (correlation.is_dual_diff && correlation.verification_status === 'verified') ||
+      correlation.is_date_field
+    );
+    if (!candidates.length || this.isAiCorrelationAnalysisRunning) return;
+
+    this.isAiCorrelationAnalysisRunning = true;
+    this.aiCorrelationMessage = 'Einstein vergleicht die beiden Request-/Response-Läufe …';
+    this.render();
+
+    try {
+      const results = await analyzeDualHarCorrelationsWithOllama({
+        correlations: candidates,
+        primaryEntries: this.primaryAnalysis?.entries || [],
+        replayEntries: this.replayAnalysis?.entries || [],
+        ...this.ollamaSettings
+      });
+      this.aiCorrelationResults = Object.fromEntries(results.map(result => [result.id, result]));
+
+      for (const result of results) {
+        const correlation = this.detectedCorrelations.find(item => item.id === result.id);
+        if (correlation) correlation.ai_suggestion = result;
+      }
+
+      const verifiedCount = results.filter(result => result.valid).length;
+      this.aiCorrelationMessage = verifiedCount
+        ? `${verifiedCount} LLM-Vorschlag bzw. Vorschläge bestehen die Prüfung gegen beide Läufe.`
+        : 'Die LLM-Vorschläge konnten nicht gegen beide Läufe bestätigt werden.';
+    } catch (error) {
+      this.aiCorrelationMessage = `KI-Analyse fehlgeschlagen: ${error.message}`;
+    } finally {
+      this.isAiCorrelationAnalysisRunning = false;
+      this.render();
+    }
+  }
+
+  async decideDualHarCorrelation(correlationId, decision, editedExtractor = null) {
+    const correlation = this.detectedCorrelations.find(item => item.id === correlationId);
+    if (!correlation || !['accepted', 'rejected', 'edited'].includes(decision)) return;
+
+    if (decision === 'accepted' || decision === 'edited') {
+      if (!correlation.is_date_field) {
+        const extractor = decision === 'edited'
+          ? editedExtractor
+          : correlation.ai_suggestion?.extractor;
+        if (extractor) {
+          correlation.extractor_type = extractor.type;
+          correlation.extract_path = extractor.path || extractor.name || '';
+          correlation.left_boundary = extractor.left || '';
+          correlation.right_boundary = extractor.right || '';
+          correlation.extractor_prefix = extractor.strip_prefix || correlation.extractor_prefix || '';
+        }
+      }
+      this.selectedCorrelationIds.add(correlationId);
+      this.approvedCorrelationIds.add(correlationId);
+    } else {
+      this.selectedCorrelationIds.delete(correlationId);
+      this.approvedCorrelationIds.delete(correlationId);
+    }
+    this.rejectedCorrelationIds ||= new Set();
+    if (decision === 'rejected') this.rejectedCorrelationIds.add(correlationId);
+    else this.rejectedCorrelationIds.delete(correlationId);
+
+    if (correlation.is_date_field && decision !== 'rejected') {
+      await this.registerDateWorkExcerpt(correlation);
+    }
+
+    this.editingCorrelationId = null;
+    this.transpiledFlow = null;
+    this.buildFlowAndCorrelations();
+    const flowFailure = this.flowCorrelationValidation.find(item =>
+      item.id === correlationId && !item.valid
+    );
+    if (decision !== 'rejected' && flowFailure) {
+      this.aiCorrelationMessage = flowFailure.reason;
+      this.render();
+      return;
+    }
+    const persisted = await this.recordCorrelationFeedback(correlation, decision);
+    this.aiCorrelationMessage = persisted
+      ? `Entscheidung gespeichert: ${
+        decision === 'rejected' ? 'Vorschlag abgelehnt' :
+          decision === 'edited' ? 'Vorschlag bearbeitet und angenommen' : 'Vorschlag angenommen'
+      }.`
+      : 'Entscheidung gilt für diesen Wizard-Lauf; sie konnte nicht in den Benutzer-Einstellungen gespeichert werden.';
+    this.render();
+  }
+
+  async saveEditedDualHarCorrelation(correlationId) {
+    const correlation = this.detectedCorrelations.find(item => item.id === correlationId);
+    const form = [...this.container.querySelectorAll('[data-corr-edit]')]
+      .find(item => item.getAttribute('data-corr-edit') === String(correlationId));
+    if (!correlation || !form) return;
+
+    const type = form.querySelector('[name="extractor-type"]')?.value;
+    const path = form.querySelector('[name="extractor-path"]')?.value.trim() || '';
+    const producer = this.primaryAnalysis?.entries?.find(entry =>
+      String(entry.id) === String(correlation.source_entry_id)
+    );
+    const selectedHeader = (producer?.response_headers || []).find(header =>
+      (header.name || '').toLowerCase() === path.toLowerCase()
+    );
+    const extractor = {
+      type,
+      path,
+      name: path,
+      strip_prefix: type === 'header' && /^Bearer\s+/i.test(selectedHeader?.value || '') ? 'Bearer ' : '',
+      left: form.querySelector('[name="extractor-left"]')?.value || '',
+      right: form.querySelector('[name="extractor-right"]')?.value || ''
+    };
+    const validation = validateDualHarExtractor(
+      correlation,
+      extractor,
+      this.primaryAnalysis?.entries || [],
+      this.replayAnalysis?.entries || []
+    );
+    if (!validation.valid) {
+      this.aiCorrelationMessage = `Bearbeiteter Extraktor nicht übernommen: ${validation.reason}`;
+      this.render();
+      return;
+    }
+
+    await this.decideDualHarCorrelation(correlationId, 'edited', extractor);
+  }
+
+  replaceInFlowValue(value, search, replacement) {
+    if (!search) return value;
+    if (typeof value === 'string') return value.split(search).join(replacement);
+    if (Array.isArray(value)) return value.map(item => this.replaceInFlowValue(item, search, replacement));
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(Object.entries(value).map(([key, child]) => [
+        key,
+        this.replaceInFlowValue(child, search, replacement)
+      ]));
+    }
+    return value;
+  }
+
   injectApprovedCorrelationsIntoFlow(flow, sourceEntryIds = []) {
     if (!flow || !Array.isArray(flow.sections?.action)) return;
     const actionNodes = flow.sections.action.filter(n => n.type === 'http.request');
     const activeCorrs = this.detectedCorrelations.filter(c => this.approvedCorrelationIds.has(c.id));
+    this.flowCorrelationValidation = [];
     const sourceNodeByEntryId = new Map(
-      sourceEntryIds.map((entryId, index) => [Number(entryId), actionNodes[index]])
+      actionNodes.map(node => [String(node._sourceHarEntryId), node])
     );
 
     for (const corr of activeCorrs) {
@@ -515,76 +1166,130 @@ export class RecordingFlowWizard {
       const varName = corr.var_name;
       if (!varName) continue;
 
-      let sourceNode = sourceNodeByEntryId.get(Number(corr.source_entry_id));
-      if (!sourceNode) {
+      // Client-generiertes Datumsfeld: kein Producer-Extraktor, sondern dynamischer now()-Ausdruck.
+      if (corr.is_date_field) {
+        const dateFormat = this.dateFormatSelections?.[corr.id]
+          || corr.ai_suggestion?.date_format
+          || corr.date_format
+          || 'iso';
+        const placeholder = `{{ now('${dateFormat}') }}`;
+        const targetIds = new Set((corr.target_entry_ids || []).map(String));
+        const targetNodes = actionNodes.filter(node =>
+          targetIds.has(String(node._sourceHarEntryId))
+        );
+        for (const targetNode of targetNodes) {
+          for (const key of ['url', 'query', 'headers', 'cookies', 'body']) {
+            if (targetNode.config?.[key] !== undefined) {
+              targetNode.config[key] = this.replaceInFlowValue(targetNode.config[key], exactVal, placeholder);
+            }
+          }
+        }
+        const substituted = targetNodes.some(targetNode =>
+          ['url', 'query', 'headers', 'cookies', 'body'].some(key =>
+            JSON.stringify(targetNode.config?.[key] || '').includes(placeholder)
+          )
+        );
+        if (!targetNodes.length || !substituted) {
+          this.flowCorrelationValidation.push({
+            id: corr.id,
+            valid: false,
+            reason: 'Flow-Integration blockiert: dynamisches Datum ließ sich im Consumer nicht substituieren.'
+          });
+          this.approvedCorrelationIds.delete(corr.id);
+          this.selectedCorrelationIds.delete(corr.id);
+        } else {
+          this.flowCorrelationValidation.push({
+            id: corr.id,
+            valid: true,
+            reason: `Dynamisches Datum als {{ now('${dateFormat}') }} im Flow integriert.`
+          });
+        }
+        continue;
+      }
+
+      let sourceNode = sourceNodeByEntryId.get(String(corr.source_entry_id));
+      if (!sourceNode && !corr.is_dual_diff) {
         sourceNode = actionNodes.find(node =>
           (corr.source_url && node.config?.url?.includes(corr.source_url)) ||
           (exactVal && node.recordedResponse?.body?.includes(exactVal))
         );
       }
 
-      if (sourceNode) {
-        const srcNode = sourceNode;
-        if (!Array.isArray(srcNode.config.extractors)) srcNode.config.extractors = [];
-        const alreadyHas = srcNode.config.extractors.some(ex => ex.var === varName);
-        if (!alreadyHas) {
-          if (corr.extractor_type === 'boundary' && corr.left_boundary) {
-            srcNode.config.extractors.push({
-              type: 'boundary',
-              from: 'body',
-              left: corr.left_boundary,
-              right: corr.right_boundary || '"',
-              var: varName
-            });
-          } else if (corr.extractor_type === 'header') {
-            srcNode.config.extractors.push({
-              type: 'header',
-              name: corr.extract_path || corr.token_name,
-              var: varName
-            });
-          } else if (corr.extractor_type === 'cookie') {
-            srcNode.config.extractors.push({
-              type: 'cookie',
-              name: corr.extract_path || corr.token_name,
-              var: varName
-            });
-          } else if (corr.extractor_type === 'json_body') {
-            srcNode.config.extractors.push({
-              type: 'jsonpath',
-              path: corr.extract_path ? `$.${corr.extract_path.replace(/^\$\.?/, '')}` : `$.${varName}`,
-              var: varName
-            });
-          } else {
-            srcNode.config.extractors.push({
-              type: 'regex',
-              from: 'body',
-              expression: corr.extract_path || `${varName}=([^&"\\s]+)`,
-              group: 1,
-              var: varName
-            });
+      const recordValidationFailure = reason => {
+        this.flowCorrelationValidation.push({ id: corr.id, valid: false, reason });
+        this.approvedCorrelationIds.delete(corr.id);
+        this.selectedCorrelationIds.delete(corr.id);
+      };
+      if (!sourceNode) {
+        if (corr.is_dual_diff) recordValidationFailure('Flow-Integration blockiert: Producer-Node fehlt im erzeugten Flow.');
+        continue;
+      }
+
+      const srcNode = sourceNode;
+      if (!Array.isArray(srcNode.config.extract)) srcNode.config.extract = [];
+      const alreadyHas = srcNode.config.extract.some(ex => ex.var === varName);
+      if (!alreadyHas) {
+        if (corr.extractor_type === 'boundary' && corr.left_boundary) {
+          srcNode.config.extract.push({
+            type: 'boundary',
+            left: corr.left_boundary,
+            right: corr.right_boundary || '"',
+            var: varName
+          });
+        } else if (corr.extractor_type === 'header') {
+          srcNode.config.extract.push({
+            type: 'header',
+            name: corr.extract_path || corr.token_name,
+            strip_prefix: corr.extractor_prefix || '',
+            var: varName
+          });
+        } else if (corr.extractor_type === 'json_body' || corr.extractor_type === 'jsonpath') {
+          srcNode.config.extract.push({
+            type: 'jsonpath',
+            path: corr.extract_path ? `$.${corr.extract_path.replace(/^\$\.?/, '')}` : `$.${varName}`,
+            var: varName
+          });
+        } else {
+          srcNode.config.extract.push({
+            type: 'regex',
+            from: 'body',
+            expression: corr.extract_path || `${varName}=([^&"\\s]+)`,
+            group: 1,
+            var: varName
+          });
+        }
+      }
+
+      const targetIds = new Set((corr.target_entry_ids || []).map(String));
+      const targetNodes = actionNodes.filter(node =>
+        targetIds.has(String(node._sourceHarEntryId))
+      );
+      const placeholder = `{{ vars.${varName} }}`;
+      for (const targetNode of targetNodes) {
+        for (const key of ['url', 'query', 'headers', 'cookies', 'body']) {
+          if (targetNode.config?.[key] !== undefined) {
+            targetNode.config[key] = this.replaceInFlowValue(targetNode.config[key], exactVal, placeholder);
           }
         }
+      }
 
-        // In nachfolgenden Knoten exactVal durch {{ vars.<varName> }} ersetzen
-        if (exactVal && exactVal.length >= 4) {
-          const placeholder = `{{ vars.${varName} }}`;
-          const sourceNodeIdx = actionNodes.indexOf(srcNode);
-          for (let j = sourceNodeIdx + 1; j < actionNodes.length; j++) {
-            const targetNode = actionNodes[j];
-            if (targetNode.config?.url && targetNode.config.url.includes(exactVal)) {
-              targetNode.config.url = targetNode.config.url.split(exactVal).join(placeholder);
-            }
-            if (targetNode.config?.body?.content && typeof targetNode.config.body.content === 'string' && targetNode.config.body.content.includes(exactVal)) {
-              targetNode.config.body.content = targetNode.config.body.content.split(exactVal).join(placeholder);
-            }
-            if (targetNode.config?.headers && typeof targetNode.config.headers === 'object') {
-              for (const [hk, hv] of Object.entries(targetNode.config.headers)) {
-                if (typeof hv === 'string' && hv.includes(exactVal)) {
-                  targetNode.config.headers[hk] = hv.split(exactVal).join(placeholder);
-                }
-              }
-            }
-          }
+      if (corr.is_dual_diff) {
+        const extractorInstalled = srcNode.config.extract.some(ex => ex.var === varName);
+        const hasSubstitution = targetNodes.some(targetNode =>
+          ['url', 'query', 'headers', 'cookies', 'body'].some(key =>
+            JSON.stringify(targetNode.config?.[key] || '').includes(placeholder)
+          )
+        );
+        if (!extractorInstalled || !targetNodes.length || !hasSubstitution) {
+          recordValidationFailure(
+            !extractorInstalled
+              ? 'Flow-Integration blockiert: Producer-Extraktor fehlt.'
+              : !targetNodes.length
+                ? 'Flow-Integration blockiert: verifizierter Consumer fehlt im Flow.'
+                : 'Flow-Integration blockiert: dynamischer Wert ließ sich im Consumer nicht substituieren.'
+          );
+        } else {
+          this.flowCorrelationValidation.push({ id: corr.id, valid: true, reason: 'Producer und Consumer im Flow verifiziert.' });
         }
       }
     }
@@ -593,11 +1298,14 @@ export class RecordingFlowWizard {
   render() {
     if (!this.container) return;
 
+    this.disposeReplayDiffEditor();
+    this.refreshReplayApprovalState();
     this.container.innerHTML = renderRecordingFlowWizardTemplate(this);
     if (window.lucide && typeof window.lucide.createIcons === 'function') {
       window.lucide.createIcons();
     }
     this.bindEvents();
+    this.mountReplayDiffEditor();
   }
 
   bindEvents() {
@@ -671,8 +1379,7 @@ export class RecordingFlowWizard {
     }
     this.currentStep = step;
     this.render();
-    if (step === 3 && !this.replayRunStarted && !this.replayAnalysis) {
-      this.replayRunStarted = true;
+    if (step === 3 && !this.replayRunStarted && !this.replayAnalysis && this.isReplayTargetApproved()) {
       this.runEventReplay();
     }
   }
@@ -704,7 +1411,8 @@ export class RecordingFlowWizard {
               recording_engine: this.recordingEngine,
               capture_browser_events: this.captureBrowserEvents,
               script_name: this.recordingScriptName,
-              project_id: this.project?.id || null
+              project_id: this.project?.id || null,
+              host_agent_token: this.hostAgentToken
             })
           });
           if (!res.ok) {
@@ -972,18 +1680,194 @@ export class RecordingFlowWizard {
     this.container.querySelector('#btn-wiz-run-event-replay')?.addEventListener('click', () => {
       this.runEventReplay();
     });
+    this.container.querySelector('#btn-wiz-approve-replay')?.addEventListener('click', () => {
+      this.approveReplayTarget();
+    });
+    this.container.querySelector('#btn-wiz-revoke-replay')?.addEventListener('click', () => {
+      this.revokeReplayTarget();
+    });
+    this.container.querySelector('#btn-wiz-ai-correlate')?.addEventListener('click', () => {
+      this.runAiDualHarAnalysis();
+    });
+    this.container.querySelector('#btn-wiz-toggle-replay-diff')?.addEventListener('click', () => {
+      this.showReplayDiff = !this.showReplayDiff;
+      this.render();
+    });
+    this.container.querySelectorAll('.wiz-replay-diff-mode').forEach(button => {
+      button.addEventListener('click', () => {
+        this.replayDiffViewMode = button.getAttribute('data-mode');
+        this.render();
+      });
+    });
+    this.container.querySelector('#btn-wiz-extract-selection')?.addEventListener('click', () => {
+      this.extractSelectionFromDiff();
+    });
+    this.container.querySelector('#btn-wiz-manual-ai')?.addEventListener('click', () => {
+      this.runManualExtractionAi();
+    });
+    this.container.querySelector('#btn-wiz-manual-commit')?.addEventListener('click', () => {
+      this.commitManualExtraction();
+    });
+    this.container.querySelector('#btn-wiz-manual-cancel')?.addEventListener('click', () => {
+      this.cancelManualExtraction();
+    });
+    this.container.querySelectorAll('.wiz-ai-correlation-feedback').forEach(button => {
+      button.addEventListener('click', () => {
+        this.decideDualHarCorrelation(
+          button.getAttribute('data-corr-id'),
+          button.getAttribute('data-decision')
+        );
+      });
+    });
+    this.container.querySelectorAll('.wiz-ai-correlation-edit').forEach(button => {
+      button.addEventListener('click', () => {
+        this.editingCorrelationId = button.getAttribute('data-corr-id');
+        this.render();
+      });
+    });
+    this.container.querySelectorAll('.wiz-ai-correlation-cancel-edit').forEach(button => {
+      button.addEventListener('click', () => {
+        this.editingCorrelationId = null;
+        this.render();
+      });
+    });
+    this.container.querySelectorAll('.wiz-ai-correlation-save-edit').forEach(button => {
+      button.addEventListener('click', () => {
+        this.saveEditedDualHarCorrelation(button.getAttribute('data-corr-id'));
+      });
+    });
+    this.container.querySelectorAll('.wiz-date-format').forEach(select => {
+      select.addEventListener('change', () => {
+        this.dateFormatSelections[select.getAttribute('data-corr-id')] = select.value;
+      });
+    });
+  }
+
+  getReplayTargetUrl() {
+    const firstNav = this.eventActions.find(action =>
+      ['navigate', 'navigation'].includes((action.type || '').toLowerCase()) && action.url
+    );
+    return firstNav?.url || this.primaryHarScript?.script_options_json?.target_url || this.startUrl;
+  }
+
+  getReplayTargetOrigin() {
+    try {
+      const url = new URL(this.getReplayTargetUrl());
+      return ['http:', 'https:'].includes(url.protocol) ? url.origin : '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  readReplayApprovals() {
+    try {
+      const approvals = JSON.parse(localStorage.getItem('luprunner_replay_approvals_v1') || '{}');
+      return approvals && typeof approvals === 'object' ? approvals : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  refreshReplayApprovalState() {
+    this.replayTargetOrigin = this.getReplayTargetOrigin();
+    const approval = this.readReplayApprovals()[this.replayTargetOrigin];
+    this.replayApproval = approval?.targetOrigin === this.replayTargetOrigin ? approval : null;
+    this.replayAllowedOrigins = this.replayApproval?.allowedOrigins || [];
+  }
+
+  isReplayTargetApproved() {
+    this.refreshReplayApprovalState();
+    return !!this.replayTargetOrigin &&
+      Array.isArray(this.replayAllowedOrigins) &&
+      this.replayAllowedOrigins.includes(this.replayTargetOrigin);
+  }
+
+  approveReplayTarget() {
+    const targetOrigin = this.getReplayTargetOrigin();
+    if (!targetOrigin) {
+      this.replayError = 'Für das Replay muss eine gültige HTTP(S)-Ziel-Origin vorliegen.';
+      this.render();
+      return;
+    }
+
+    const rawDomains = this.container.querySelector('#wiz-replay-extra-origins')?.value || '';
+    const allowedOrigins = new Set([targetOrigin]);
+    for (const rawOrigin of rawDomains.split(',').map(value => value.trim()).filter(Boolean)) {
+      try {
+        const parsed = new URL(rawOrigin);
+        if (!['http:', 'https:'].includes(parsed.protocol) || parsed.origin !== rawOrigin.replace(/\/+$/, '')) {
+          throw new Error('Origin muss exakt als https://host[:port] angegeben werden.');
+        }
+        allowedOrigins.add(parsed.origin);
+      } catch (error) {
+        this.replayError = `Zusätzliche Domain ungültig: ${error.message}`;
+        this.render();
+        return;
+      }
+    }
+
+    const approvals = this.readReplayApprovals();
+    approvals[targetOrigin] = {
+      targetOrigin,
+      allowedOrigins: [...allowedOrigins],
+      approvedAt: new Date().toISOString()
+    };
+    localStorage.setItem('luprunner_replay_approvals_v1', JSON.stringify(approvals));
+    this.refreshReplayApprovalState();
+    this.replayError = null;
+    this.render();
+    if (this.currentStep === 3) this.runEventReplay();
+  }
+
+  async revokeReplayTarget() {
+    const targetOrigin = this.getReplayTargetOrigin();
+    const approvals = this.readReplayApprovals();
+    delete approvals[targetOrigin];
+    localStorage.setItem('luprunner_replay_approvals_v1', JSON.stringify(approvals));
+    this.replayApproval = null;
+    this.replayAllowedOrigins = [];
+    this.replayRunStarted = false;
+    this.replayCancelRequested = this.isRunningReplay;
+    this.replayError = this.isRunningReplay
+      ? 'Replay-Abbruch wird angefordert; Ziel-Freigabe ist lokal widerrufen.'
+      : 'Replay-Freigabe widerrufen.';
+    this.isRevokingReplay = this.isRunningReplay;
+    this.render();
+    if (!this.replayCancelRequested) return;
+
+    try {
+      const response = await apiFetch('/api/v1/recording/session/replay/cancel', { method: 'POST' });
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(error.detail || 'Der laufende Replay konnte nicht abgebrochen werden.');
+      }
+      this.replayRequestController?.abort();
+      this.replayError = 'Replay abgebrochen und Ziel-Freigabe widerrufen.';
+    } catch (error) {
+      this.replayError = `Ziel-Freigabe lokal widerrufen, aber Replay-Abbruch fehlgeschlagen: ${error.message}`;
+    } finally {
+      this.isRunningReplay = false;
+      this.isRevokingReplay = false;
+      this.render();
+    }
   }
 
   async runEventReplay() {
     if (this.isRunningReplay || !this.primaryAnalysis) return;
+    if (!this.isReplayTargetApproved()) {
+      this.replayRunStarted = false;
+      this.replayError = 'Replay ist blockiert, bis du die Ziel-Origin ausdrücklich freigibst.';
+      this.render();
+      return;
+    }
     this.replayRunStarted = true;
+    this.replayCancelRequested = false;
     this.replayError = null;
     this.isRunningReplay = true;
     this.render();
 
     try {
-      const firstNav = this.eventActions.find(action => action.type === 'navigate' && action.url);
-      const targetUrl = firstNav?.url || this.primaryHarScript?.script_options_json?.target_url || this.startUrl;
+      const targetUrl = this.getReplayTargetUrl();
       const baseDisplayName = (getHarDisplayName(this.primaryHarScript) || 'flow').replace(/\.har$/i, '');
       const filenameStem = baseDisplayName.replace(/[^a-zA-Z0-9_.-]/g, '_');
       const replayFilename = `${filenameStem}_replay_${Date.now()}.har`;
@@ -993,15 +1877,20 @@ export class RecordingFlowWizard {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {})
       };
-      const replayResponse = await fetch('/api/v1/recording/session/replay-events', {
+      this.replayRequestController = new AbortController();
+      const replayResponse = await apiFetch('/api/v1/recording/session/replay-events', {
         method: 'POST',
         headers,
+        signal: this.replayRequestController.signal,
         body: JSON.stringify({
           url: targetUrl,
           browser_id: this.selectedBrowserId || 'chrome',
           events: this.eventActions,
+          target_origin: this.replayTargetOrigin,
+          allowed_origins: this.replayAllowedOrigins,
           script_name: replayFilename,
-          step_delay_sec: this.replayStepDelay
+          step_delay_sec: this.replayStepDelay,
+          host_agent_token: this.hostAgentToken
         })
       });
       if (!replayResponse.ok) {
@@ -1010,6 +1899,12 @@ export class RecordingFlowWizard {
       }
 
       const replayResult = await replayResponse.json();
+      if (this.replayCancelRequested) return;
+      this.replayExecutionLog = replayResult.execution_log || [];
+      this.replayActionFailures = this.replayExecutionLog.filter(item => item.status !== 'ok');
+      if (this.replayActionFailures.length) {
+        this.replayError = `${this.replayActionFailures.length} Replay-Aktion(en) konnten nicht erfolgreich ausgeführt werden.`;
+      }
       const analysisResponse = await fetch(`/api/v1/projects/${this.project.id}/har/analyze`, {
         method: 'POST',
         headers,
@@ -1042,13 +1937,22 @@ export class RecordingFlowWizard {
       this.updateArtifactStack();
       this.isRunningReplay = false;
       this.showNotice(
-        `Event-Replay abgeschlossen (${replayResult.flows_count || 0} Requests). Filter und Regeln wurden abgeglichen.`
+        `Event-Replay abgeschlossen (${replayResult.flows_count || 0} Requests, ${this.replayActionFailures.length} Aktionsfehler).`,
+        this.replayActionFailures.length ? 'warning' : 'success'
       );
     } catch (error) {
+      if (this.replayCancelRequested) {
+        this.isRunningReplay = false;
+        this.replayRunStarted = false;
+        this.render();
+        return;
+      }
       this.isRunningReplay = false;
       this.replayRunStarted = false;
       this.replayError = error.message;
       this.showNotice(error.message, 'error');
+    } finally {
+      this.replayRequestController = null;
     }
   }
 

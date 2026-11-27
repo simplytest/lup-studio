@@ -7,7 +7,7 @@ import asyncio
 from pathlib import Path
 from typing import Dict, Any, Optional
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import httpx
@@ -20,6 +20,7 @@ from src.agent.installer import AgentInstaller
 from src.agent.executors.k6_executor import K6Executor
 from src.agent.executors.jmeter_executor import JMeterExecutor
 from src.agent.executors.base_executor import BaseExecutor
+from src.agent.browser_host_manager import BrowserHostManager
 from src.agent.streaming import stream_run
 from src.logging_setup import configure_file_logging
 
@@ -117,6 +118,7 @@ async def lifespan(app: FastAPI):
         heartbeat_worker.stop()
     if active_executor:
         active_executor.stop()
+    BrowserHostManager.stop_all()
 
 
 app = FastAPI(title="luprunner Load Agent Daemon", version="1.0.0", lifespan=lifespan)
@@ -169,6 +171,58 @@ def health():
         "agent_id": AgentConfig.AGENT_ID,
         "runtime": get_current_agent_status(),
     }
+
+
+def require_browser_control_token(
+    x_lup_agent_control_token: Optional[str] = Header(default=None)
+):
+    if not BrowserHostManager.is_authorized(x_lup_agent_control_token):
+        raise HTTPException(status_code=401, detail="Ungültiger lokaler Agent-Token.")
+
+
+@app.get("/api/v1/agent/browsers", dependencies=[Depends(require_browser_control_token)])
+def list_host_browsers():
+    return BrowserHostManager.list_browsers()
+
+
+@app.post("/api/v1/agent/browsers/{browser_id}/start", dependencies=[Depends(require_browser_control_token)])
+def start_host_browser(browser_id: str):
+    result = BrowserHostManager.start_browser(browser_id)
+    if not result.get("success"):
+        raise HTTPException(status_code=400, detail=result.get("error", "Browser konnte nicht gestartet werden."))
+    return result
+
+
+@app.get("/api/v1/agent/browsers/{process_id}/json", dependencies=[Depends(require_browser_control_token)])
+def get_host_browser_cdp_targets(process_id: int):
+    result = BrowserHostManager.get_cdp_targets(process_id)
+    if result is None:
+        raise HTTPException(status_code=404, detail="CDP-Ziel des Browser-Prozesses nicht gefunden.")
+    return result
+
+
+@app.get("/api/v1/agent/browsers/{process_id}/status", dependencies=[Depends(require_browser_control_token)])
+def get_host_browser_status(process_id: int):
+    return BrowserHostManager.status(process_id)
+
+
+@app.post("/api/v1/agent/browsers/{process_id}/stop", dependencies=[Depends(require_browser_control_token)])
+def stop_host_browser(process_id: int, force: bool = False):
+    return BrowserHostManager.stop_browser(process_id, force=force)
+
+
+@app.websocket("/api/v1/agent/browsers/{process_id}/cdp")
+async def proxy_host_browser_cdp(
+    websocket: WebSocket,
+    process_id: int,
+    cdp_path: str = "",
+):
+    authorization = websocket.headers.get("authorization", "")
+    supplied_token = authorization[7:] if authorization.lower().startswith("bearer ") else ""
+    if not BrowserHostManager.is_authorized(supplied_token):
+        await websocket.close(code=4401)
+        return
+    await BrowserHostManager.proxy_cdp_websocket(process_id, cdp_path, websocket)
 
 
 @app.get("/api/v1/agent/capabilities")

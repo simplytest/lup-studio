@@ -107,7 +107,10 @@ function registerHandler(getSource, getApiBaseUrl) {
     const data = fs.readFileSync(filePath);
     return new Response(data, {
       status: 200,
-      headers: { 'Content-Type': contentTypeFor(filePath) },
+      headers: {
+        'Content-Type': contentTypeFor(filePath),
+        'Cache-Control': 'no-store, no-cache, must-revalidate',
+      },
     });
   });
 }

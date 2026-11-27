@@ -5,7 +5,7 @@
  */
 
 import { renderRecordingInspectorTemplate } from './har_recording_inspector.template.js?v=20261110a';
-import { getHarDisplayName } from '../wizard/recording_flow_wizard.template.js?v=20261110a';
+import { getHarDisplayName } from '../wizard/recording_flow_wizard.template.js?v=20261123a';
 
 export class HarRecordingInspector {
   constructor(studioView) {

@@ -118,7 +118,7 @@ export function renderSettingsSidebarTemplate({ activeCategory, userCount, sessi
           </div>
         </div>
 
-        <!-- 4. GRUPPE: KI & AUTOMATION (OLLAMA & HAR FILTER) -->
+        <!-- 4. GRUPPE: KI & AUTOMATION (LLM-PROVIDER, HAR FILTER, KORRELATION) -->
         <div class="tree-group">
           <div class="flex items-center justify-between px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--text-muted)] hover:text-[var(--text-main)] cursor-pointer tree-group-toggle" data-group="ai">
             <span class="flex items-center gap-1.5">
@@ -128,10 +128,10 @@ export function renderSettingsSidebarTemplate({ activeCategory, userCount, sessi
           </div>
 
           <div class="space-y-0.5 mt-0.5 pl-1 ${isAiCollapsed ? 'hidden' : ''}">
-            <button class="settings-nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition ${activeCategory === 'ollama' ? 'tone-primary-bg-strong tone-primary-fg font-semibold' : 'text-[var(--text-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]'}" data-category="ollama">
+            <button class="settings-nav-item w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition ${activeCategory === 'llm' ? 'tone-primary-bg-strong tone-primary-fg font-semibold' : 'text-[var(--text-subtle)] hover:bg-[var(--bg-hover)] hover:text-[var(--text-main)]'}" data-category="llm">
               <div class="flex items-center space-x-2 truncate">
-                <i data-lucide="bot" class="w-3.5 h-3.5 shrink-0 ${activeCategory === 'ollama' ? 'tone-primary-fg' : 'tone-neutral-fg'}"></i>
-                <span class="truncate">KI &amp; LLM (Ollama)</span>
+                <i data-lucide="bot" class="w-3.5 h-3.5 shrink-0 ${activeCategory === 'llm' ? 'tone-primary-fg' : 'tone-neutral-fg'}"></i>
+                <span class="truncate">KI &amp; LLM (Provider)</span>
               </div>
             </button>
 
@@ -202,7 +202,7 @@ export function renderSettingsMainTemplate({ activeCategory, state, currentUser 
     engines: 'Lasttest-Engines (k6 & Apache JMeter)',
     recording: 'Browser-Aufzeichnung & HAR Studio',
     infrastructure: 'Infrastruktur & Cluster-Dienste',
-    ollama: 'Lokale KI & LLM (Ollama Inferenz)',
+    llm: 'KI & LLM (Provider-Auswahl)',
     har_filters: 'HAR Auto-Filter & Bereinigungsregeln',
     correlation_rules: 'Korrelations-Regeln (Microsoft, Oracle, SAP & Eigene Regeln)'
   };
@@ -215,7 +215,7 @@ export function renderSettingsMainTemplate({ activeCategory, state, currentUser 
     engines: 'System &amp; Studio &gt; Lasttest-Engines',
     recording: 'System &amp; Studio &gt; HAR &amp; Aufzeichnung',
     infrastructure: 'Infrastruktur &amp; Cluster &gt; Dienste',
-    ollama: 'KI &amp; Automation &gt; LLM (Ollama)',
+    llm: 'KI &amp; Automation &gt; LLM-Provider',
     har_filters: 'KI &amp; Automation &gt; HAR Auto-Filter',
     correlation_rules: 'KI &amp; Automation &gt; Korrelations-Regeln'
   };
@@ -290,8 +290,8 @@ function renderCategoryEditor(category, state, currentUser) {
       return renderRecordingEditor(state);
     case 'infrastructure':
       return renderInfrastructureEditor(state);
-    case 'ollama':
-      return renderOllamaEditor(state);
+    case 'llm':
+      return renderLlmEditor(state);
     case 'har_filters':
       return renderHarFiltersEditor(state);
     case 'correlation_rules':
@@ -929,6 +929,12 @@ export function renderRecordingEditor(state) {
           </button>
         </div>
 
+        ${state.browserDiscoveryError ? `
+          <div class="rounded border p-2.5 text-xs tone-danger-bg tone-danger-bd tone-danger-fg" role="alert">
+            ${escapeHtml(state.browserDiscoveryError)}
+          </div>
+        ` : ''}
+
         <div class="space-y-3 text-xs">
           <div>
             <label class="block mb-1.5 font-semibold text-[var(--text-subtle)]">Bevorzugter Chromium-Browser (Standard)</label>
@@ -964,7 +970,9 @@ export function renderRecordingEditor(state) {
                         <span>${escapeHtml(b.name)}</span>
                       </div>
                       <div class="text-[10px] font-mono text-[var(--text-muted)] truncate">
-                        ${b.installed ? escapeHtml(b.path || 'Installiert') : 'Nicht installiert'}
+                        ${b.installed && b.bundled && !b.provisioned
+                          ? 'Wird beim ersten Start geladen'
+                          : (b.installed ? escapeHtml(b.path || 'Installiert') : 'Nicht installiert')}
                       </div>
                     </div>
                   </div>
@@ -1208,14 +1216,14 @@ export function renderSettingsInspectorTemplate({ activeCategory, state }) {
         'InfluxDB: Port 8086 für Live-Telemetrie bei 50.000 VUs.'
       ]
     },
-    ollama: {
-      title: 'Lokale KI (Ollama)',
+    llm: {
+      title: 'KI & LLM-Provider',
       icon: 'bot',
       items: [
         'Ollama läuft vollkommen autark und offline auf Ihrem lokalen Rechner.',
-        'Keine API-Tokens, keine Cloud-Abhängigkeiten und 100% Datenschutz.',
-        'qwen2.5-coder:7b ist ideal für Code-Analysen, Header-Diffs und Korrelationen.',
-        'Über den "Verbindung testen" Button wird der Server-Heartbeat abgefragt.'
+        'Google Gemini, OpenAI und Anthropic werden über einen API-Key angebunden.',
+        'Der gewählte Provider gilt zentral für Flow Studio, Wizard und Planung.',
+        'Über den "Verbindung testen" Button wird Erreichbarkeit und Modell-Liste geprüft.'
       ]
     },
     har_filters: {
@@ -1278,16 +1286,57 @@ export function renderSettingsInspectorTemplate({ activeCategory, state }) {
 }
 
 /**
- * 8. LOKALE KI & LLM (OLLAMA) EDITOR
+ * 8. KI & LLM PROVIDER EDITOR (Multi-Provider-Auswahl)
  */
-export function renderOllamaEditor(state) {
-  const o = state.ollamaSettings || {
-    endpoint: 'http://localhost:11434',
-    model: 'qwen2.5-coder:7b',
-    temperature: 0.2,
-    timeoutSeconds: 30
+const LLM_PROVIDER_LABELS = {
+  ollama: 'Ollama (lokal)',
+  gemini: 'Google Gemini',
+  openai: 'OpenAI',
+  anthropic: 'Anthropic Claude'
+};
+
+function llmProviderPanel(key, activeProvider, bodyHtml) {
+  const active = key === activeProvider;
+  return `
+        <div class="space-y-3 p-4 rounded border border-[var(--border-color)] bg-[var(--bg-subtle)] ${active ? '' : 'hidden'}" data-llm-panel="${key}">
+          ${bodyHtml}
+        </div>
+  `;
+}
+
+export function renderLlmEditor(state) {
+  const settings = state.llmSettings || {};
+  const providers = settings.providers || {};
+  const provider = settings.provider || 'ollama';
+  const temperature = settings.temperature ?? 0.2;
+  const timeoutSeconds = settings.timeoutSeconds ?? 180;
+  const status = state.llmStatus;
+
+  const ollama = providers.ollama || {};
+  const gemini = providers.gemini || {};
+  const openai = providers.openai || {};
+  const anthropic = providers.anthropic || {};
+
+  const providerOptions = Object.entries(LLM_PROVIDER_LABELS)
+    .map(([key, label]) => `<option value="${key}" ${provider === key ? 'selected' : ''}>${escapeHtml(label)}</option>`)
+    .join('');
+
+  const statusBadge = (status?.online || status?.available)
+    ? `<span class="badge badge-emerald"><span class="w-2 h-2 rounded-full bg-emerald-400"></span>${escapeHtml(status.label || LLM_PROVIDER_LABELS[status.provider] || 'Verbunden')} (${status.models?.length || 0} Modelle)</span>`
+    : `<span class="badge badge-rose"><span class="w-2 h-2 rounded-full bg-rose-400"></span>Nicht erreichbar / Offline</span>`;
+
+  // Pro Provider eine eigene Datalist mit passenden Standard-Modellen,
+  // damit Modellnamen nicht zwischen den Anbietern "leaken".
+  const providerDefaultModels = {
+    ollama: ['qwen2.5-coder:7b', 'qwen2.5-coder:3b', 'llama3.2', 'codellama', 'mistral', 'deepseek-coder:6.7b'],
+    gemini: ['gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-1.5-pro', 'gemini-1.5-flash', 'gemini-2.5-pro'],
+    openai: ['gpt-4o-mini', 'gpt-4o', 'gpt-4-turbo', 'gpt-3.5-turbo'],
+    anthropic: ['claude-3-5-sonnet-latest', 'claude-3-5-haiku-latest', 'claude-3-opus-latest']
   };
-  const status = state.ollamaStatus;
+  const renderModelDatalist = (key) => {
+    const models = state.llmModels?.[key] || providerDefaultModels[key] || [];
+    return `<datalist id="llm-${key}-models">${models.map(m => `<option value="${escapeHtml(m)}"></option>`).join('')}</datalist>`;
+  };
 
   return `
     <div class="max-w-4xl space-y-6">
@@ -1295,95 +1344,142 @@ export function renderOllamaEditor(state) {
       <div class="p-4 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] flex items-start justify-between">
         <div class="space-y-1">
           <div class="flex items-center space-x-2">
-            <i data-lucide="bot" class="w-5 h-5 text-purple-400"></i>
-            <h3 class="text-sm font-bold text-[var(--text-main)]">Lokale KI &amp; Large Language Model (Ollama)</h3>
+            <i data-lucide="bot" class="w-5 h-5 tone-primary-fg"></i>
+            <h3 class="text-sm font-bold text-[var(--text-main)]">KI &amp; Large Language Model (Provider-Auswahl)</h3>
           </div>
           <p class="text-xs text-[var(--text-muted)] leading-relaxed">
-            Ermöglicht vollautomatische Fehleranalysen ("Warum ist der Request fehlgeschlagen?") und intelligente Korrelations-Vorschläge auf Basis eines lokal installierten KI-Modells. 100% datenschutzkonform ohne Cloud-Zwang.
+            Wählen Sie den KI-Anbieter für Fehleranalysen ("Warum ist der Request fehlgeschlagen?"), Korrelations-Vorschläge und den KI-Berater im Flow Studio. Ollama läuft vollständig lokal ohne Internet; Cloud-Anbieter benötigen einen API-Key.
           </p>
         </div>
 
-        <div class="flex items-center space-x-2 shrink-0">
-          ${(status?.online || status?.available) ? `
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-              <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-              Ollama Verbunden (${status.models?.length || 0} Modelle)
-            </span>
-          ` : `
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-medium bg-rose-500/15 text-rose-400 border border-rose-500/30">
-              <span class="w-2 h-2 rounded-full bg-rose-400"></span>
-              Nicht erreichbar / Offline
-            </span>
-          `}
-        </div>
+        <div class="flex items-center space-x-2 shrink-0">${statusBadge}</div>
       </div>
 
       <!-- KONFIGURATIONS FORMULAR -->
       <div class="p-5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-4">
-        <h4 class="text-xs font-bold text-[var(--text-main)] uppercase tracking-wider mb-2">Verbindung &amp; Modellparameter</h4>
+        <h4 class="text-xs font-bold text-[var(--text-main)] uppercase tracking-wider mb-2">Bevorzugter Anbieter</h4>
 
-        <div class="grid grid-cols-2 gap-4">
-          <div>
-            <label class="block text-xs font-semibold text-[var(--text-main)] mb-1">Ollama API Endpunkt</label>
-            <input type="text" id="input-ollama-url" value="${escapeHtml(o.endpoint || 'http://localhost:11434')}" placeholder="http://localhost:11434" class="w-full px-3 py-1.5 rounded bg-[var(--bg-input)] border border-[var(--border-color)] text-xs text-[var(--text-main)] font-mono outline-none focus:border-purple-500" />
-            <span class="text-[10px] text-[var(--text-muted)] mt-1 block">Standard-Port für lokale Ollama-Dienste ist 11434.</span>
-          </div>
-
-          <div>
-            <label class="block text-xs font-semibold text-[var(--text-main)] mb-1">Modellname</label>
-            <div class="flex space-x-2">
-              <input type="text" id="input-ollama-model" value="${escapeHtml(o.model || 'qwen2.5-coder:7b')}" placeholder="qwen2.5-coder:7b" class="flex-1 px-3 py-1.5 rounded bg-[var(--bg-input)] border border-[var(--border-color)] text-xs text-[var(--text-main)] font-mono outline-none focus:border-purple-500" list="ollama-model-datalist" />
-              <datalist id="ollama-model-datalist">
-                ${(status?.models || ['qwen2.5-coder:7b', 'llama3.2', 'codellama', 'mistral', 'deepseek-coder:6.7b']).map(m => `<option value="${escapeHtml(m)}"></option>`).join('')}
-              </datalist>
-            </div>
-            <span class="text-[10px] text-[var(--text-muted)] mt-1 block">Empfohlen: <strong>qwen2.5-coder:7b</strong> für exzellentes Code- &amp; HTTP-Reasoning.</span>
-          </div>
+        <div>
+          <label class="block text-xs font-semibold text-[var(--text-main)] mb-1">LLM-Provider</label>
+          <select id="input-llm-provider" class="field">
+            ${providerOptions}
+          </select>
+          <span class="text-[10px] text-[var(--text-muted)] mt-1 block">Der ausgewählte Anbieter wird für alle KI-Funktionen in LuP Studio verwendet.</span>
         </div>
 
-        <div class="grid grid-cols-2 gap-4 pt-2">
+        ${llmProviderPanel('ollama', provider, `
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-[var(--text-main)] mb-1">Ollama API Endpunkt</label>
+              <input type="text" id="input-llm-ollama-endpoint" class="field font-mono" value="${escapeHtml(ollama.endpoint || 'http://localhost:11434')}" placeholder="http://localhost:11434" />
+              <span class="text-[10px] text-[var(--text-muted)] mt-1 block">Standard-Port 11434. Im Docker-Container: <code>http://host.docker.internal:11434</code></span>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-[var(--text-main)] mb-1">Modellname</label>
+              <input type="text" id="input-llm-ollama-model" class="field font-mono" value="${escapeHtml(ollama.model || 'qwen2.5-coder:7b')}" placeholder="qwen2.5-coder:7b" list="llm-ollama-models" autocomplete="off" />
+              <span class="text-[10px] text-[var(--text-muted)] mt-1 block">Empfohlen: <strong>qwen2.5-coder:7b</strong> für Code- &amp; HTTP-Reasoning.</span>
+            </div>
+          </div>
+        `)}
+
+        ${llmProviderPanel('gemini', provider, `
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-[var(--text-main)] mb-1">API-Key</label>
+              <input type="password" id="input-llm-gemini-apikey" class="field font-mono" value="${escapeHtml(gemini.apiKey || '')}" placeholder="Gemini API-Key" autocomplete="off" />
+              <span class="text-[10px] text-[var(--text-muted)] mt-1 block">Erhältlich unter <code>ai.google.dev</code>.</span>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-[var(--text-main)] mb-1">Modellname</label>
+              <input type="text" id="input-llm-gemini-model" class="field font-mono" value="${escapeHtml(gemini.model || 'gemini-2.0-flash')}" placeholder="gemini-2.0-flash" list="llm-gemini-models" autocomplete="off" />
+              <span class="text-[10px] text-[var(--text-muted)] mt-1 block">Empfohlen: <strong>gemini-2.0-flash</strong>.</span>
+            </div>
+          </div>
+        `)}
+
+        ${llmProviderPanel('openai', provider, `
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-[var(--text-main)] mb-1">API-Key</label>
+              <input type="password" id="input-llm-openai-apikey" class="field font-mono" value="${escapeHtml(openai.apiKey || '')}" placeholder="OpenAI API-Key" autocomplete="off" />
+              <span class="text-[10px] text-[var(--text-muted)] mt-1 block">Erhältlich unter <code>platform.openai.com</code>.</span>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-[var(--text-main)] mb-1">Modellname</label>
+              <input type="text" id="input-llm-openai-model" class="field font-mono" value="${escapeHtml(openai.model || 'gpt-4o-mini')}" placeholder="gpt-4o-mini" list="llm-openai-models" autocomplete="off" />
+              <span class="text-[10px] text-[var(--text-muted)] mt-1 block">Empfohlen: <strong>gpt-4o-mini</strong>.</span>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-[var(--text-main)] mb-1">Basis-URL (optional)</label>
+            <input type="text" id="input-llm-openai-baseurl" class="field font-mono" value="${escapeHtml(openai.baseUrl || '')}" placeholder="https://api.openai.com/v1" />
+            <span class="text-[10px] text-[var(--text-muted)] mt-1 block">Leer lassen für die Standard-URL. Für kompatible Gateways (Azure, LocalAI) anpassbar.</span>
+          </div>
+        `)}
+
+        ${llmProviderPanel('anthropic', provider, `
+          <div class="grid grid-cols-2 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-[var(--text-main)] mb-1">API-Key</label>
+              <input type="password" id="input-llm-anthropic-apikey" class="field font-mono" value="${escapeHtml(anthropic.apiKey || '')}" placeholder="Anthropic API-Key" autocomplete="off" />
+              <span class="text-[10px] text-[var(--text-muted)] mt-1 block">Erhältlich unter <code>console.anthropic.com</code>.</span>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-[var(--text-main)] mb-1">Modellname</label>
+              <input type="text" id="input-llm-anthropic-model" class="field font-mono" value="${escapeHtml(anthropic.model || 'claude-3-5-sonnet-latest')}" placeholder="claude-3-5-sonnet-latest" list="llm-anthropic-models" autocomplete="off" />
+              <span class="text-[10px] text-[var(--text-muted)] mt-1 block">Empfohlen: <strong>claude-3-5-sonnet-latest</strong>.</span>
+            </div>
+          </div>
+        `)}
+
+        ${renderModelDatalist('ollama')}
+        ${renderModelDatalist('gemini')}
+        ${renderModelDatalist('openai')}
+        ${renderModelDatalist('anthropic')}
+
+        <div class="grid grid-cols-2 gap-4 pt-2 border-t border-[var(--border-color)]">
           <div>
             <label class="block text-xs font-semibold text-[var(--text-main)] mb-1">Temperatur (Kreativität vs. Präzision)</label>
-            <input type="number" id="input-ollama-temp" step="0.05" min="0" max="1" value="${o.temperature ?? 0.2}" class="w-full px-3 py-1.5 rounded bg-[var(--bg-input)] border border-[var(--border-color)] text-xs text-[var(--text-main)] font-mono outline-none focus:border-purple-500" />
+            <input type="number" id="input-llm-temp" step="0.05" min="0" max="2" class="field font-mono" value="${temperature}" />
             <span class="text-[10px] text-[var(--text-muted)] mt-1 block">Niedrig (0.1 - 0.2) für deterministische und präzise Fehlerursachen-Analysen.</span>
           </div>
 
           <div>
             <label class="block text-xs font-semibold text-[var(--text-main)] mb-1">Timeout (Sekunden)</label>
-            <input type="number" id="input-ollama-timeout" min="5" max="300" value="${o.timeoutSeconds ?? 30}" class="w-full px-3 py-1.5 rounded bg-[var(--bg-input)] border border-[var(--border-color)] text-xs text-[var(--text-main)] font-mono outline-none focus:border-purple-500" />
-            <span class="text-[10px] text-[var(--text-muted)] mt-1 block">Max. Antwortzeit für LLM-Inferenz bei großen HTTP Payloads.</span>
+            <input type="number" id="input-llm-timeout" min="5" max="600" class="field font-mono" value="${timeoutSeconds}" />
+            <span class="text-[10px] text-[var(--text-muted)] mt-1 block">Max. Antwortzeit für die LLM-Inferenz bei großen HTTP-Payloads.</span>
           </div>
         </div>
 
         <div class="flex items-center justify-between pt-4 border-t border-[var(--border-color)]">
-          <button id="btn-test-ollama-conn" class="btn btn-secondary text-xs flex items-center space-x-1.5 py-1.5 px-3">
+          <button id="btn-test-llm-conn" class="btn btn-secondary text-xs flex items-center space-x-1.5 py-1.5 px-3">
             <i data-lucide="activity" class="w-3.5 h-3.5"></i>
             <span>Verbindung &amp; Modelle testen</span>
           </button>
 
-          <button id="btn-save-ollama-settings" class="btn btn-primary text-xs flex items-center space-x-1.5 py-1.5 px-3">
+          <button id="btn-save-llm-settings" class="btn btn-primary text-xs flex items-center space-x-1.5 py-1.5 px-3">
             <i data-lucide="save" class="w-3.5 h-3.5"></i>
             <span>KI-Einstellungen speichern</span>
           </button>
         </div>
       </div>
 
-      <!-- UMFASSENDE OLLAMA HILFE & EINRICHTUNGS-ANLEITUNG -->
+      <!-- HILFE & EINRICHTUNGS-ANLEITUNG -->
       <div class="p-5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-card)] space-y-4">
         <div class="flex items-center justify-between border-b border-[var(--border-color)] pb-3">
           <div class="flex items-center space-x-2 text-purple-400 text-xs font-bold uppercase tracking-wider">
             <i data-lucide="help-circle" class="w-4 h-4"></i>
-            <span>Ollama Hilfe, Setup-Guide &amp; Funktionsübersicht</span>
+            <span>LLM-Provider Hilfe, Setup-Guide &amp; Funktionsübersicht</span>
           </div>
-          <span class="badge badge-indigo text-[10px] font-mono">100% Lokal &amp; Offline</span>
+          <span class="badge badge-indigo text-[10px] font-mono">Lokal &amp; Cloud</span>
         </div>
 
         <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-          <!-- 1. INSTALLATION & MODELL LADEN -->
+          <!-- 1. LOKALER BETRIEB (OLLAMA) -->
           <div class="p-3.5 rounded border border-[var(--border-color)] bg-[var(--bg-subtle)] space-y-2">
             <div class="font-bold text-[var(--text-main)] flex items-center gap-1.5">
               <i data-lucide="terminal" class="w-3.5 h-3.5 text-purple-400"></i>
-              <span>1. Installation &amp; Modell herunterladen</span>
+              <span>1. Lokaler Betrieb (Ollama) einrichten</span>
             </div>
             <p class="text-[11px] text-[var(--text-muted)] leading-relaxed">
               Installieren Sie Ollama von <code>ollama.com</code> oder per Homebrew und laden Sie das empfohlene Coding-Modell:
@@ -1396,27 +1492,28 @@ ollama serve
 ollama pull qwen2.5-coder:7b</pre>
           </div>
 
-          <!-- 2. EMPFOHLENE MODELLE -->
+          <!-- 2. CLOUD-ANBIETER & API-KEYS -->
           <div class="p-3.5 rounded border border-[var(--border-color)] bg-[var(--bg-subtle)] space-y-2">
             <div class="font-bold text-[var(--text-main)] flex items-center gap-1.5">
-              <i data-lucide="cpu" class="w-3.5 h-3.5 text-teal-400"></i>
-              <span>2. Empfohlene Modelle nach Hardware</span>
+              <i data-lucide="key-round" class="w-3.5 h-3.5 text-teal-400"></i>
+              <span>2. Cloud-Anbieter &amp; API-Keys</span>
             </div>
             <ul class="text-[11px] text-[var(--text-muted)] space-y-1.5">
-              <li>• <strong class="text-[var(--text-main)] font-mono">qwen2.5-coder:7b</strong> (ca. 4.7 GB RAM/VRAM) – <em>Standard-Empfehlung</em> für präzise JSONPath-/Regex-Extraktoren, k6/JMeter-Code &amp; HTTP-Diffs.</li>
-              <li>• <strong class="text-[var(--text-main)] font-mono">qwen2.5-coder:3b</strong> oder <strong class="text-[var(--text-main)] font-mono">llama3.2:3b</strong> (ca. 2.0 GB) – Sehr schnell auf Laptops ohne dedizierte GPU.</li>
-              <li>• <strong class="text-[var(--text-main)] font-mono">deepseek-coder:6.7b</strong> / <strong class="text-[var(--text-main)] font-mono">qwen2.5-coder:14b</strong> – Für komplexe Enterprise-Korrelationen (SAP/Siebel/ADF).</li>
+              <li>• <strong class="text-[var(--text-main)]">Google Gemini:</strong> API-Key erstellen unter <code>ai.google.dev</code>.</li>
+              <li>• <strong class="text-[var(--text-main)]">OpenAI:</strong> API-Key erstellen unter <code>platform.openai.com</code>.</li>
+              <li>• <strong class="text-[var(--text-main)]">Anthropic Claude:</strong> API-Key erstellen unter <code>console.anthropic.com</code>.</li>
+              <li>• Die Keys werden ausschließlich in Ihren Nutzer-Einstellungen gespeichert.</li>
             </ul>
           </div>
 
-          <!-- 3. WO WIRD OLLAMA IN LUP STUDIO GENUTZT? -->
+          <!-- 3. WO WIRD DAS LLM IN LUP STUDIO GENUTZT? -->
           <div class="p-3.5 rounded border border-[var(--border-color)] bg-[var(--bg-subtle)] space-y-2">
             <div class="font-bold text-[var(--text-main)] flex items-center gap-1.5">
               <i data-lucide="sparkles" class="w-3.5 h-3.5 tone-warning-fg"></i>
-              <span>3. Wo unterstützt Ollama Sie in LuP Studio?</span>
+              <span>3. Wo unterstützt Sie das LLM in LuP Studio?</span>
             </div>
             <ul class="text-[11px] text-[var(--text-muted)] space-y-1.5">
-              <li>• <strong class="text-[var(--text-main)]">Flow Studio (Autokorrelation):</strong> Klick auf <em>„Autokorrelation“</em> scannt alle Flow-Requests nach dynamischen Tokens und lässt Ollama passende Extractor-Regeln vorschlagen.</li>
+              <li>• <strong class="text-[var(--text-main)]">Flow Studio (Autokorrelation):</strong> Klick auf <em>„Autokorrelation“</em> scannt alle Flow-Requests nach dynamischen Tokens und lässt das LLM passende Extractor-Regeln vorschlagen.</li>
               <li>• <strong class="text-[var(--text-main)]">Flow Studio (KI-Berater im Inspector):</strong> Erklärt einzelne HTTP-Knoten, schlägt Assertions vor und repariert fehlerhafte Korrelationen.</li>
               <li>• <strong class="text-[var(--text-main)]">1-VU Probelauf &amp; HTTP-Diff:</strong> Analysiert fehlgeschlagene Requests (HTTP 401/403/500) im Vergleich zur ursprünglichen HAR-Aufzeichnung.</li>
             </ul>
@@ -1432,9 +1529,9 @@ ollama pull qwen2.5-coder:7b</pre>
               Falls <em>„Nicht erreichbar / Offline“</em> angezeigt wird:
             </p>
             <ul class="text-[11px] text-[var(--text-muted)] space-y-1">
-              <li>• Prüfen Sie mit <code>curl http://localhost:11434/api/tags</code>, ob Ollama antwortet.</li>
-              <li>• Läuft LuP Studio im Docker-Container, nutzen Sie <code>http://host.docker.internal:11434</code> als API-Endpunkt.</li>
-              <li>• Für Remote-/Browser-Zugriffe starten Sie Ollama mit: <code>OLLAMA_ORIGINS="*" ollama serve</code></li>
+              <li>• Ollama: mit <code>curl http://localhost:11434/api/tags</code> prüfen, ob der Dienst antwortet.</li>
+              <li>• Ollama im Docker: <code>http://host.docker.internal:11434</code> als Endpunkt nutzen.</li>
+              <li>• Cloud: ungültigen/abgelaufenen API-Key und das gewählte Modell prüfen.</li>
             </ul>
           </div>
         </div>

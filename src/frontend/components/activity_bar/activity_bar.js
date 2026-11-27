@@ -22,6 +22,7 @@ export class ActivityBar {
       { id: 'search', icon: 'search', group: 'work', title: 'Projektweite Suche' },
       { id: 'stands', icon: 'layers', group: 'work', title: 'Stände & Team-Stand (Teststände, Arbeitskopie)' },
       { id: 'backlog', icon: 'check-square', group: 'work', title: 'Backlog & Anforderungen (Projekt)' },
+      { id: 'planung', icon: 'clipboard-list', group: 'work', title: 'Planung & Anforderungen (Testplan-Assistent)' },
       { id: 'calendar', icon: 'calendar', group: 'test', title: 'Ressourcen- & Reservierungskalender (SUT, Agenten, Tester)' },
       { id: 'controller', icon: 'crosshair', group: 'test', title: 'Lasttest-Controller (Ausführung)' },
       { id: 'goals', icon: 'shield', group: 'admin', title: 'SLAs & Testziele (global)' },

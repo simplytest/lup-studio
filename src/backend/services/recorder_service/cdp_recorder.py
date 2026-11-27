@@ -6,7 +6,7 @@ import os
 import threading
 import time
 from typing import Dict, Any, List, Optional
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import httpx
 import websockets
@@ -28,13 +28,22 @@ class CDPRecorder:
         target_url: str,
         domain_filters: Optional[List[str]] = None,
         hud_path: Optional[str] = None,
-        capture_events: bool = True
+        capture_events: bool = True,
+        allowed_origins: Optional[List[str]] = None,
+        cdp_http_url: Optional[str] = None,
+        cdp_websocket_base_url: Optional[str] = None,
+        cdp_auth_token: Optional[str] = None
     ):
         self.cdp_port = cdp_port
+        self.cdp_http_url = cdp_http_url
+        self.cdp_websocket_base_url = cdp_websocket_base_url
+        self.cdp_auth_token = cdp_auth_token
         self.target_url = target_url
         self.domain_filters = domain_filters or []
         self.hud_path = hud_path
         self.capture_events = capture_events
+        self.allowed_origins = set(allowed_origins or [])
+        self.replay_network_restriction_enabled = False
 
         # Domain für Standard-Transaktion ermitteln
         parsed = urlparse(target_url)
@@ -53,8 +62,10 @@ class CDPRecorder:
         self._thread: Optional[threading.Thread] = None
         self._ws = None
         self._is_running = False
+        self.startup_error: Optional[str] = None
         self._stopped_by_hud = False
         self._ready_event = threading.Event()
+        self._hud_ready_event: Optional[asyncio.Event] = None
         self._msg_id = 0
         self._cmd_futures: Dict[int, asyncio.Future] = {}
 
@@ -70,14 +81,17 @@ class CDPRecorder:
         self._msg_id += 1
         return self._msg_id
 
-    def start(self, wait_ready: bool = True):
+    def start(self, wait_ready: bool = True, timeout: float = 45.0) -> bool:
         """Startet den asynchronen CDP-Client in einem Hintergrund-Thread."""
         self._is_running = True
         self._thread = threading.Thread(target=self._run_event_loop, daemon=True, name="CDPRecorderThread")
         self._thread.start()
-        if wait_ready:
-            # Warten bis WebSocket verbunden und Page.navigate ausgelöst wurde
-            self._ready_event.wait(timeout=6.0)
+        if not wait_ready:
+            return True
+        if not self._ready_event.wait(timeout=timeout):
+            self.startup_error = f"CDP-Initialisierung dauerte länger als {timeout:g} Sekunden."
+            return False
+        return self._ws is not None and self.startup_error is None
 
     def _run_event_loop(self):
         self._loop = asyncio.new_event_loop()
@@ -85,6 +99,8 @@ class CDPRecorder:
         try:
             self._loop.run_until_complete(self._connect_and_listen())
         except Exception as e:
+            if not self._ready_event.is_set():
+                self.startup_error = str(e)
             print(f"❌ [CDPRecorder] Event-Loop-Fehler: {e}")
         finally:
             self._ready_event.set()
@@ -115,8 +131,15 @@ class CDPRecorder:
             if not self._is_running:
                 return
             try:
-                async with httpx.AsyncClient(timeout=1.0) as client:
-                    resp = await client.get(f"http://127.0.0.1:{self.cdp_port}/json")
+                headers = (
+                    {"X-Lup-Agent-Control-Token": self.cdp_auth_token}
+                    if self.cdp_auth_token else {}
+                )
+                async with httpx.AsyncClient(timeout=1.0, trust_env=False) as client:
+                    resp = await client.get(
+                        self.cdp_http_url or f"http://127.0.0.1:{self.cdp_port}/json",
+                        headers=headers,
+                    )
                     if resp.status_code == 200:
                         targets = resp.json()
                         # Normales Page-Target suchen (kein chrome-extension / omnibox)
@@ -128,12 +151,19 @@ class CDPRecorder:
                             page = next((t for t in targets if t.get("type") == "page"), None)
                         if page and page.get("webSocketDebuggerUrl"):
                             page_ws_url = page["webSocketDebuggerUrl"]
+                            if self.cdp_websocket_base_url:
+                                cdp_path = urlparse(page_ws_url).path
+                                page_ws_url = (
+                                    f"{self.cdp_websocket_base_url}"
+                                    f"?cdp_path={quote(cdp_path, safe='/')}"
+                                )
                             break
             except Exception:
                 pass
             await asyncio.sleep(0.2)
 
         if not page_ws_url:
+            self.startup_error = "Kein CDP-Page-Target im Browser gefunden."
             print(f"❌ [CDPRecorder] Kein Page-Target auf Port {self.cdp_port} gefunden.")
             self._ready_event.set()
             return
@@ -142,8 +172,18 @@ class CDPRecorder:
 
         # 2. WebSocket-Verbindung aufbauen
         try:
-            async with websockets.connect(page_ws_url, max_size=100_000_000) as ws:
+            headers = (
+                {"Authorization": f"Bearer {self.cdp_auth_token}"}
+                if self.cdp_auth_token else None
+            )
+            async with websockets.connect(
+                page_ws_url,
+                max_size=100_000_000,
+                additional_headers=headers,
+                proxy=None,
+            ) as ws:
                 self._ws = ws
+                self._hud_ready_event = asyncio.Event()
                 print("✅ [CDPRecorder] WebSocket verbunden! Starte Reader-Task & initialisiere CDP...")
 
                 # WICHTIG: Reader-Task SOFORT starten, damit eingehende Antworten empfangen
@@ -151,28 +191,54 @@ class CDPRecorder:
                 reader_task = asyncio.create_task(self._reader_loop(ws))
 
                 # CDP Domains aktivieren
-                await self._send_command("Page.enable")
-                await self._send_command("Network.enable", {
-                    "maxTotalBufferSize": 100_000_000,
-                    "maxResourceBufferSize": 50_000_000,
-                    "maxPostDataSize": 50_000_000
-                })
-                await self._send_command("Runtime.enable")
+                startup_commands = [
+                    ("Page.enable", None),
+                    ("Network.enable", {
+                        "maxTotalBufferSize": 100_000_000,
+                        "maxResourceBufferSize": 50_000_000,
+                        "maxPostDataSize": 50_000_000
+                    }),
+                    ("Runtime.enable", None),
+                    ("Runtime.addBinding", {"name": "__lup_event_sink"}),
+                ]
+                for method, params in startup_commands:
+                    if await self._send_command(method, params) is None:
+                        raise RuntimeError(f"CDP-Initialisierung fehlgeschlagen bei {method}.")
 
-                # In-Browser HUD Event Callback einrichten
-                await self._send_command("Runtime.addBinding", {"name": "__lup_event_sink"})
-
-                # HUD bei jeder Navigation automatisch ausführen (VOR allen Webseiten-Skripten!)
-                if self._hud_script:
-                    await self._send_command("Page.addScriptToEvaluateOnNewDocument", {
-                        "source": self._hud_script
+                if self.allowed_origins:
+                    fetch_result = await self._send_command("Fetch.enable", {
+                        "patterns": [{"urlPattern": "*", "requestStage": "Request"}]
                     })
+                    if fetch_result is None:
+                        raise RuntimeError("CDP konnte die Replay-Origin-Beschränkung nicht aktivieren.")
+                    self.replay_network_restriction_enabled = True
+
+                if not self._hud_script:
+                    raise RuntimeError("Das LuP-Floating-Toolbar-Skript wurde nicht geladen.")
+
+                # Das HUD vor jedem Seitenskript registrieren und seine DOM-Montage abwarten.
+                hud_result = await self._send_command("Page.addScriptToEvaluateOnNewDocument", {
+                    "source": self._hud_script
+                })
+                if hud_result is None:
+                    raise RuntimeError("Das LuP-Floating-Toolbar-Skript konnte nicht registriert werden.")
 
                 # JETZT zur Startseite navigieren: Alle Requests (inkl. Startseite & Cookie-Banner)
                 # und alle User-Klicks ab Millisekunde 0 werden lückenlos aufgezeichnet!
                 if self.target_url:
-                    print(f"🧭 [CDPRecorder] Navigiere zu Startseite: {self.target_url}")
-                    await self._send_command("Page.navigate", {"url": self.target_url})
+                    target = urlparse(self.target_url)
+                    print(f"🧭 [CDPRecorder] Navigiere zur freigegebenen Origin: {target.scheme}://{target.netloc}")
+                    self._hud_ready_event.clear()
+                    navigation_result = await self._send_command("Page.navigate", {"url": self.target_url})
+                    if navigation_result is None:
+                        raise RuntimeError("CDP konnte die Start-URL nicht navigieren.")
+
+                    try:
+                        await asyncio.wait_for(self._hud_ready_event.wait(), timeout=15.0)
+                    except asyncio.TimeoutError as exc:
+                        raise RuntimeError(
+                            "Das LuP-Floating-Toolbar wurde nach dem Laden der Startseite nicht sichtbar."
+                        ) from exc
 
                 self._ready_event.set()
 
@@ -181,6 +247,8 @@ class CDPRecorder:
 
         except Exception as e:
             if self._is_running:
+                if not self._ready_event.is_set():
+                    self.startup_error = str(e)
                 print(f"⚠️ [CDPRecorder] WebSocket-Verbindung beendet: {e}")
         finally:
             self._ready_event.set()
@@ -220,6 +288,9 @@ class CDPRecorder:
         if method == "Network.requestWillBeSent":
             self._handle_request_will_be_sent(params)
 
+        elif method == "Fetch.requestPaused":
+            asyncio.create_task(self._handle_replay_request_paused(params))
+
         elif method == "Network.responseReceived":
             self._handle_response_received(params)
 
@@ -232,19 +303,31 @@ class CDPRecorder:
             if req_id in self._pending_requests:
                 self._pending_requests.pop(req_id, None)
 
-        elif method == "Page.loadEventFired" or method == "Page.domContentEventFired":
-            # Bei Seitenwechsel sicherstellen, dass das HUD aktiv ist
-            if self._hud_script:
-                await self._send_command("Runtime.evaluate", {
-                    "expression": self._hud_script,
-                    "returnByValue": False
-                })
+        elif method == "Page.domContentEventFired" and self._hud_ready_event:
+            # Keep the WebSocket reader free to resolve the evaluation command response.
+            asyncio.create_task(self._confirm_hud_mounted())
 
         elif method == "Runtime.bindingCalled":
             name = params.get("name")
             payload_str = params.get("payload")
             if name == "__lup_event_sink" and payload_str:
                 self._handle_hud_event(payload_str)
+
+    async def _confirm_hud_mounted(self):
+        ready_event = self._hud_ready_event
+        if not ready_event or ready_event.is_set():
+            return
+
+        result = await self._send_command("Runtime.evaluate", {
+            "expression": "Boolean(document.querySelector('#lup-recording-dock-host'))",
+            "returnByValue": True
+        })
+        if (
+            result
+            and (result.get("result") or {}).get("value") is True
+            and self._hud_ready_event is ready_event
+        ):
+            ready_event.set()
 
     def _matches_domain_filter(self, url: str) -> bool:
         if not self.domain_filters:
@@ -259,6 +342,40 @@ class CDPRecorder:
             return False
         except Exception:
             return True
+
+    async def _handle_replay_request_paused(self, params: Dict[str, Any]):
+        request_id = params.get("requestId")
+        request_url = (params.get("request") or {}).get("url", "")
+        if not request_id:
+            return
+        try:
+            parsed = urlparse(request_url)
+            if parsed.scheme in {"data", "blob", "chrome", "chrome-extension", "devtools"}:
+                await self._send_command("Fetch.continueRequest", {"requestId": request_id})
+                return
+            scheme = {"ws": "http", "wss": "https"}.get(parsed.scheme, parsed.scheme)
+            if scheme not in {"http", "https"}:
+                await self._send_command("Fetch.failRequest", {
+                    "requestId": request_id,
+                    "errorReason": "BlockedByClient"
+                })
+                return
+            host = (parsed.hostname or "").lower()
+            port = parsed.port
+            default_port = 80 if scheme == "http" else 443
+            if ":" in host:
+                host = f"[{host}]"
+            origin = f"{scheme}://{host}" + (f":{port}" if port and port != default_port else "")
+            command = "Fetch.continueRequest" if origin in self.allowed_origins else "Fetch.failRequest"
+            payload = {"requestId": request_id}
+            if command.endswith("failRequest"):
+                payload["errorReason"] = "BlockedByClient"
+            await self._send_command(command, payload)
+        except Exception:
+            await self._send_command("Fetch.failRequest", {
+                "requestId": request_id,
+                "errorReason": "BlockedByClient"
+            })
 
     def _handle_request_will_be_sent(self, params: Dict[str, Any]):
         req_id = params.get("requestId")
@@ -483,17 +600,21 @@ class CDPRecorder:
                     continue
 
                 if raw_type in ("navigation", "navigate") and url:
+                    parsed_url = urlparse(url)
+                    safe_url = f"{parsed_url.scheme}://{parsed_url.netloc}"
                     # Wenn es exakt die initiale Start-URL beim ersten Schritt ist, nicht doppelt navigieren
                     if idx == 0 and url.rstrip("/") == (self.target_url or "").rstrip("/"):
-                        execution_log.append({"step": idx + 1, "type": "navigate", "status": "ok", "detail": f"{url} (initial)"})
+                        execution_log.append({"step": idx + 1, "type": "navigate", "status": "ok", "detail": f"{safe_url} (initial)"})
                         continue
                     fut = asyncio.run_coroutine_threadsafe(
                         self._send_command("Page.navigate", {"url": url}),
                         self._loop
                     )
-                    fut.result(timeout=5.0)
+                    result = fut.result(timeout=5.0)
+                    if not result or result.get("errorText"):
+                        raise RuntimeError("Navigation failed")
                     time.sleep(max(step_delay_sec, 1.2))
-                    execution_log.append({"step": idx + 1, "type": "navigate", "status": "ok", "detail": url})
+                    execution_log.append({"step": idx + 1, "type": "navigate", "status": "ok", "detail": safe_url})
 
                 elif raw_type in ("dom_input", "fill") and selector:
                     js_expr = f"""
@@ -513,9 +634,14 @@ class CDPRecorder:
                         self._send_command("Runtime.evaluate", {"expression": js_expr, "returnByValue": True}),
                         self._loop
                     )
-                    fut.result(timeout=4.0)
+                    result = fut.result(timeout=4.0)
+                    remote_value = (result or {}).get("result", {}).get("value", {})
+                    if not result or (result or {}).get("exceptionDetails") or (
+                        isinstance(remote_value, dict) and not remote_value.get("ok")
+                    ):
+                        raise RuntimeError("Fill action failed")
                     time.sleep(max(step_delay_sec * 0.6, 0.4))
-                    execution_log.append({"step": idx + 1, "type": "fill", "status": "ok", "detail": selector})
+                    execution_log.append({"step": idx + 1, "type": "fill", "status": "ok", "detail": "Fill-Aktion ausgeführt."})
 
                 elif raw_type in ("dom_click", "click") and selector:
                     js_expr = f"""
@@ -532,18 +658,35 @@ class CDPRecorder:
                         self._send_command("Runtime.evaluate", {"expression": js_expr, "returnByValue": True}),
                         self._loop
                     )
-                    fut.result(timeout=4.0)
+                    result = fut.result(timeout=4.0)
+                    remote_value = (result or {}).get("result", {}).get("value", {})
+                    if not result or (result or {}).get("exceptionDetails") or (
+                        isinstance(remote_value, dict) and not remote_value.get("ok")
+                    ):
+                        raise RuntimeError("Click action failed")
                     time.sleep(max(step_delay_sec, 0.9))
-                    execution_log.append({"step": idx + 1, "type": "click", "status": "ok", "detail": selector})
+                    execution_log.append({"step": idx + 1, "type": "click", "status": "ok", "detail": "Click-Aktion ausgeführt."})
 
                 elif raw_type in ("wait_timeout", "sleep", "wait"):
                     dur_ms = float(payload.get("duration_ms") or act.get("duration_ms") or 1000)
                     wait_s = min(max(dur_ms / 1000.0, 0.2), 5.0)
                     time.sleep(wait_s)
                     execution_log.append({"step": idx + 1, "type": "wait", "status": "ok", "detail": f"{wait_s:.1f}s"})
+                else:
+                    execution_log.append({
+                        "step": idx + 1,
+                        "type": raw_type or "unknown",
+                        "status": "error",
+                        "detail": "Nicht unterstützter Replay-Aktionstyp."
+                    })
 
-            except Exception as e:
-                execution_log.append({"step": idx + 1, "type": raw_type, "status": "warn", "detail": str(e)})
+            except Exception:
+                execution_log.append({
+                    "step": idx + 1,
+                    "type": raw_type or "unknown",
+                    "status": "error",
+                    "detail": "Aktion fehlgeschlagen; sensible Formwerte wurden nicht protokolliert."
+                })
 
         # Abschließende Wartezeit damit alle ausgelösten XHR/Fetch-Requests sauber abgeschlossen werden
         time.sleep(1.5)

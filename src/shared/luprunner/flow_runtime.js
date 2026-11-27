@@ -15,6 +15,7 @@ import { sleep, group } from 'k6';
 import { Trend } from 'k6/metrics';
 import exec from 'k6/execution';
 import { TdmClient } from '../tdm.js';
+import { formatDate } from '../flow/expr/date_formats.js';
 
 let txTrend = null;
 try {
@@ -139,8 +140,12 @@ class FlowRuntime {
   }
 
   now(format = 'epoch_ms') {
-    if (format === 'iso') return new Date().toISOString();
-    return Date.now();
+    const key = String(format || 'epoch_ms');
+    // Epoch-Formate bleiben numerisch (Abwärtskompatibilität zu Date.now()).
+    if (key === 'epoch_ms') return Date.now();
+    if (key === 'epoch_s') return Math.floor(Date.now() / 1000);
+    // Alle übrigen Presets sowie "custom:<strftime>" über den Standard-Katalog.
+    return formatDate(new Date(), key);
   }
 
   stopVu() {
@@ -336,11 +341,13 @@ export const extract = {
     }
   },
 
-  header(res, vars, targetVar, headerName, defaultValue = 'NOT_FOUND') {
+  header(res, vars, targetVar, headerName, defaultValue = 'NOT_FOUND', stripPrefix = '') {
     try {
       const headers = res?.headers || {};
       const val = headers[headerName] || headers[headerName.toLowerCase()];
-      vars[targetVar] = val !== undefined ? val : defaultValue;
+      vars[targetVar] = val !== undefined
+        ? (stripPrefix && String(val).startsWith(stripPrefix) ? String(val).slice(stripPrefix.length) : val)
+        : defaultValue;
     } catch (e) {
       vars[targetVar] = defaultValue;
     }

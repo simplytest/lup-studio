@@ -6,11 +6,13 @@ from sqlalchemy import text
 sys.path.insert(0, str(Path(__file__).parent.parent.parent.parent))
 
 from src.backend.db.connection import engine, Base
+from src.backend.db.planning_activity_migration import apply_planning_activity_migration
 import src.backend.db.models  # Lädt alle Tabellenmodelle
 
 def init_database():
     print("🔌 Verbinde mit PostgreSQL (Port 5434)...")
     Base.metadata.create_all(bind=engine)
+    apply_planning_activity_migration(engine)
     with engine.begin() as conn:
         conn.execute(text("ALTER TABLE projects ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ"))
         conn.execute(text("ALTER TABLE projects ADD COLUMN IF NOT EXISTS deleted_workspace_path VARCHAR(2048)"))

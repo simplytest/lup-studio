@@ -1,0 +1,32 @@
+{
+  "provider": "chrome-for-testing",
+  "channel": "Stable",
+  "version": "158.0.8127.36",
+  "base_url": "https://storage.googleapis.com/chrome-for-testing-public",
+  "platforms": {
+    "mac-arm64": {
+      "artifact": "chrome-mac-arm64.zip",
+      "executable": "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
+    },
+    "mac-x64": {
+      "artifact": "chrome-mac-x64.zip",
+      "executable": "chrome-mac-x64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
+    },
+    "linux64": {
+      "artifact": "chrome-linux64.zip",
+      "executable": "chrome-linux64/chrome"
+    },
+    "linux-arm64": {
+      "artifact": "chrome-linux-arm64.zip",
+      "executable": "chrome-linux-arm64/chrome"
+    },
+    "win64": {
+      "artifact": "chrome-win64.zip",
+      "executable": "chrome-win64/chrome.exe"
+    },
+    "win32": {
+      "artifact": "chrome-win32.zip",
+      "executable": "chrome-win32/chrome.exe"
+    }
+  }
+}

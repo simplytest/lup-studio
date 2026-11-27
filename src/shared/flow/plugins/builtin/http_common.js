@@ -40,6 +40,7 @@ export const httpConfigSchema = {
           path: { type: 'string' },
           expression: { type: 'string' },
           name: { type: 'string' },
+          strip_prefix: { type: 'string' },
           default: { type: 'string' }
         }
       }
@@ -146,7 +147,7 @@ export function compileHttpRequestK6(node, ctx) {
         const grp = parseInt(e.group || 1, 10);
         ctx.line(`extract.regex(res, vars, ${JSON.stringify(e.var)}, ${JSON.stringify(e.expression || e.pattern || '')}, ${grp}, ${def}, ${ord}, ${src});`);
       } else if (e.type === 'header') {
-        ctx.line(`extract.header(res, vars, ${JSON.stringify(e.var)}, ${JSON.stringify(e.name || e.header || 'Location')}, ${def});`);
+        ctx.line(`extract.header(res, vars, ${JSON.stringify(e.var)}, ${JSON.stringify(e.name || e.header || 'Location')}, ${def}, ${JSON.stringify(e.strip_prefix || '')});`);
       } else if (e.type === 'cookie') {
         ctx.line(`extract.cookie(res, vars, ${JSON.stringify(e.var)}, ${JSON.stringify(e.name || e.cookieName || 'session_id')}, ${def});`);
       } else if (e.type === 'css') {

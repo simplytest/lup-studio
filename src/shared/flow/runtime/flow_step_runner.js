@@ -5,10 +5,10 @@
  * Baseline-Vergleiche und KI-gestützte Abweichungsanalysen via Ollama.
  */
 
-import { queryOllama } from '../correlate/ollama_client.js';
+import { queryLlm } from '../correlate/llm_client.js';
 
 // Lokaler Agent (Standard-Port 9115) – führt Einzelschritte direkt auf dem
-// Rechner aus, ohne Umweg über das Backend. Muster wie ollama_client.js.
+// Rechner aus, ohne Umweg über das Backend.
 const DEFAULT_AGENT_URL = 'http://localhost:9115';
 
 /**
@@ -25,13 +25,21 @@ export function interpolateVariables(templateStr, vars = {}) {
   });
 }
 
+function interpolatePathParameters(templateStr, vars = {}) {
+  return interpolateVariables(templateStr, vars).replace(/\{([a-zA-Z0-9_]+)\}/g, (match, varName) => (
+    Object.prototype.hasOwnProperty.call(vars, varName)
+      ? encodeURIComponent(String(vars[varName] ?? ''))
+      : match
+  ));
+}
+
 /**
  * Führt den Flow in einer Phase sequentiell vom ersten Knoten bis zum Zielknoten aus.
  * @param {object} flow Flow-IR Modell
  * @param {string} targetNodeId ID des Knotens, bis zu dem ausgeführt werden soll (null = alle)
  * @param {string} phase Phase ('action' | 'init' | 'finish')
  * @param {object} initialVars Initiale Variablen
- * @param {function} onStepCallback Optionaler Callback nach jedem Schritt
+ * @param {function} onStepCallback Optionaler Callback beim Start und Ende jedes Schritts
  */
 export async function executeFlowUpToNode(flow, targetNodeId = null, phase = 'action', initialVars = {}, onStepCallback = null) {
   const nodes = flow?.sections?.[phase] || [];
@@ -46,8 +54,15 @@ export async function executeFlowUpToNode(flow, targetNodeId = null, phase = 'ac
   }
 
   const nodesToRun = nodes.slice(0, targetIndex + 1);
-  const vars = { ...initialVars, ...(flow.variables || {}) };
-  const baseUrl = flow.settings?.base_url || flow.config?.baseUrl || flow.variables?.base_url || '';
+  const configuredVars = Array.isArray(flow.variables)
+    ? flow.variables.reduce((result, variable) => {
+      const name = variable?.name || variable?.key;
+      if (name) result[name] = variable.value ?? variable.default ?? '';
+      return result;
+    }, {})
+    : (flow.variables && typeof flow.variables === 'object' ? flow.variables : {});
+  const vars = { ...configuredVars, ...initialVars };
+  const baseUrl = flow.settings?.base_url || flow.config?.baseUrl || configuredVars.base_url || '';
   if (!vars.base_url && baseUrl) {
     vars.base_url = baseUrl;
   }
@@ -56,6 +71,9 @@ export async function executeFlowUpToNode(flow, targetNodeId = null, phase = 'ac
 
   for (let i = 0; i < nodesToRun.length; i++) {
     const node = nodesToRun[i];
+    if (onStepCallback) {
+      onStepCallback(node, i, nodesToRun.length, { status: 'running' });
+    }
 
     // Nur HTTP-Nodes tatsächlich per Netzwerk ausführen, andere logisch verarbeiten
     if (node.type.startsWith('http.')) {
@@ -63,7 +81,7 @@ export async function executeFlowUpToNode(flow, targetNodeId = null, phase = 'ac
       const method = c.method || node.type.replace('http.', '').toUpperCase();
       let rawUrl = c.url || '';
       // Erst Variablen im URL-Template auflösen (z. B. {{ base_url }})
-      let url = interpolateVariables(rawUrl, vars);
+      let url = interpolatePathParameters(rawUrl, vars);
 
       // Falls die aufgelöste URL kein Protokoll enthält, Base-URL davorhängen
       if (!url.startsWith('http://') && !url.startsWith('https://')) {
@@ -160,19 +178,25 @@ export async function executeFlowUpToNode(flow, targetNodeId = null, phase = 'ac
       const isNodeSuccess = responseData.status_code >= 200 && responseData.status_code < 400;
       if (!isNodeSuccess) allSuccess = false;
 
-      // Extraktionen ausführen und in vars speichern
+      // Extraktionen ausführen und in vars speichern.
+      // Einheitliches Extraktor-Format wie im k6-Compiler (http_common.js):
+      //   type: 'boundary' | 'jsonpath' | 'regex' | 'header' | 'cookie' | 'css'
+      //   var: Variablenname (in vars gespeichert)
+      // Damit werden Variablen aus Extraktoren genau wie Lua-/Redis-Variablen
+      // einheitlich über {{ vars.<name> }} substituiert.
       const extractedVals = {};
       if (Array.isArray(c.extract)) {
         for (const rule of c.extract) {
-          const varName = rule.name || rule.variable;
+          const varName = rule.var || rule.name || rule.variable;
           if (!varName) continue;
 
           let extracted = null;
-          if (rule.source === 'header' || rule.type === 'header') {
-            const hKey = (rule.header || rule.expression || '').toLowerCase();
+          const rType = rule.type || rule.source;
+          if (rType === 'header') {
+            const hKey = (rule.name || rule.header || rule.expression || '').toLowerCase();
             const matchingKey = Object.keys(responseData.headers || {}).find(k => k.toLowerCase() === hKey);
             if (matchingKey) extracted = responseData.headers[matchingKey];
-          } else if (rule.type === 'json' || rule.type === 'jsonpath') {
+          } else if (rType === 'json' || rType === 'jsonpath') {
             try {
               const parsedJson = JSON.parse(responseData.body);
               const path = (rule.expression || rule.path || '').replace(/^\$\.?/, '');
@@ -180,19 +204,32 @@ export async function executeFlowUpToNode(flow, targetNodeId = null, phase = 'ac
             } catch (e) {
               // Nicht-JSON Body
             }
-          } else if (rule.type === 'regex') {
+          } else if (rType === 'regex') {
             try {
-              const regex = new RegExp(rule.expression || rule.regex);
+              const regex = new RegExp(rule.expression || rule.regex || rule.pattern);
               const match = responseData.body.match(regex);
               if (match) extracted = match[1] !== undefined ? match[1] : match[0];
             } catch (e) {
               // Regex Fehler
             }
+          } else if (rType === 'boundary') {
+            const left = String(rule.left || '');
+            const right = String(rule.right || '');
+            const leftIndex = responseData.body.indexOf(left);
+            if (left && leftIndex >= 0) {
+              const valueStart = leftIndex + left.length;
+              const rightIndex = right ? responseData.body.indexOf(right, valueStart) : responseData.body.length;
+              if (rightIndex >= 0) extracted = responseData.body.slice(valueStart, rightIndex);
+            }
           }
 
           if (extracted !== null && extracted !== undefined) {
-            vars[varName] = String(extracted);
-            extractedVals[varName] = String(extracted);
+            let value = String(extracted);
+            if (rType === 'header' && rule.strip_prefix) {
+              value = value.replace(new RegExp('^' + rule.strip_prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), '').trim();
+            }
+            vars[varName] = value;
+            extractedVals[varName] = value;
           }
         }
       }
@@ -209,7 +246,11 @@ export async function executeFlowUpToNode(flow, targetNodeId = null, phase = 'ac
       };
 
       if (onStepCallback) {
-        onStepCallback(node, i, nodesToRun.length);
+        onStepCallback(node, i, nodesToRun.length, {
+          status: 'completed',
+          success: isNodeSuccess,
+          execution: node._lastExecution
+        });
       }
 
       // Bei Fehler Weiterlauf stoppen, wenn es der letzte Schritt war
@@ -226,7 +267,15 @@ export async function executeFlowUpToNode(flow, targetNodeId = null, phase = 'ac
         success: true,
         type: 'think'
       };
-      if (onStepCallback) onStepCallback(node, i, nodesToRun.length);
+      if (onStepCallback) {
+        onStepCallback(node, i, nodesToRun.length, {
+          status: 'completed',
+          success: true,
+          execution: node._lastExecution
+        });
+      }
+    } else if (onStepCallback) {
+      onStepCallback(node, i, nodesToRun.length, { status: 'skipped' });
     }
   }
 
@@ -344,13 +393,13 @@ BITTE ANALYSIERE KURZ UND PRÄZISE:
 Antworte strukturiert in maximal 4 kurzen Sätzen auf Deutsch.`;
 
   try {
-    const res = await queryOllama(prompt, ollamaConfig);
+    const res = await queryLlm(prompt, ollamaConfig);
     return {
       success: true,
       explanation: res.text,
       analysis: res.text,
-      source: `Ollama (${ollamaConfig.model || 'qwen2.5-coder:7b'})`,
-      model: ollamaConfig.model || 'qwen2.5-coder:7b',
+      source: `${res.providerLabel || 'LLM'} (${res.model || 'Standard'})`,
+      model: res.model || '',
       diff
     };
   } catch (err) {

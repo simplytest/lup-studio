@@ -7,6 +7,26 @@
  */
 
 import { escapeHtml } from '../../utils/html.js';
+import { listDateFormatPresets, describeDateFormat } from '@shared/flow/expr/date_formats.js';
+
+/**
+ * Baut die <option>-Liste für die dynamische Datums-Formatwahl.
+ * Enthält alle App-Default-Presets sowie – falls der Aufnahmewert einem eigenen
+ * Format entspricht – zusätzlich dieses Format.
+ */
+function renderDateFormatOptions(selectedRef, detectedRef) {
+  const presets = listDateFormatPresets();
+  const known = new Set(presets.map(preset => preset.id));
+  const rows = presets.map(preset => {
+    const selected = preset.id === selectedRef ? ' selected' : '';
+    return `<option value="${escapeHtml(preset.id)}"${selected}>${escapeHtml(preset.label)}</option>`;
+  });
+  if (detectedRef && !known.has(detectedRef)) {
+    const selected = detectedRef === selectedRef ? ' selected' : '';
+    rows.push(`<option value="${escapeHtml(detectedRef)}"${selected}>${escapeHtml(describeDateFormat(detectedRef))}</option>`);
+  }
+  return rows.join('');
+}
 
 const WIZARD_STEPS = [
   { num: 1, title: 'Requests', subtitle: 'Auswahl & Vorschau', icon: 'list-filter' },
@@ -91,17 +111,14 @@ export function renderRecordingFlowWizardTemplate(state) {
           ${WIZARD_STEPS.map(s => {
             const isActive = s.num === currentStep;
             const isDone = s.num < currentStep;
-            const cls = isActive
-              ? 'tone-primary-bg-strong tone-primary-fg border tone-primary-bd font-semibold'
-              : isDone
-                ? 'bg-[var(--bg-card)] text-[var(--text-main)] border border-[var(--border-color)] hover:bg-[var(--bg-hover)]'
-                : 'bg-[var(--bg-subtle)] text-[var(--text-muted)] border border-[var(--border-color)] hover:text-[var(--text-main)]';
+            const variant = isActive ? 'btn-primary' : 'btn-secondary';
+            const disabledCls = (!isActive && !isDone) ? 'opacity-50' : '';
             return `
-              <button class="wizard-step-btn px-2.5 py-1.5 rounded text-left transition flex items-center space-x-2 ${cls}" data-step="${escapeHtml(s.num)}">
-                <i data-lucide="${isDone ? 'check-circle-2' : escapeHtml(s.icon)}" class="w-3.5 h-3.5 shrink-0 ${isDone ? 'tone-success-fg' : isActive ? 'tone-primary-fg' : ''}"></i>
-                <div class="min-w-0">
-                  <div class="text-[11px] truncate">${escapeHtml(s.title)}</div>
-                  <div class="text-[9px] opacity-75 truncate">${escapeHtml(s.subtitle)}</div>
+              <button class="btn ${variant} wizard-step-btn px-3 py-2 rounded text-left flex items-center justify-start space-x-2 w-full ${disabledCls}" data-step="${escapeHtml(s.num)}">
+                <i data-lucide="${isDone ? 'check-circle-2' : escapeHtml(s.icon)}" class="w-4 h-4 shrink-0"></i>
+                <div class="min-w-0 text-left">
+                  <div class="text-xs font-medium truncate">${escapeHtml(s.title)}</div>
+                  <div class="text-[10px] opacity-75 truncate">${escapeHtml(s.subtitle)}</div>
                 </div>
               </button>
             `;
@@ -190,6 +207,7 @@ function renderStep1Recording(state) {
                 ${(Array.isArray(state.availableBrowsers) && state.availableBrowsers.length > 0
                   ? state.availableBrowsers
                   : [
+                      { id: 'luprunner-chromium', name: 'LuP Chromium (mitgeliefert)' },
                       { id: 'chrome', name: 'Google Chrome' },
                       { id: 'vivaldi', name: 'Vivaldi' },
                       { id: 'brave', name: 'Brave Browser' },
@@ -200,6 +218,7 @@ function renderStep1Recording(state) {
                   <option value="${escapeHtml(b.id)}" ${(state.selectedBrowserId || 'chrome') === b.id ? 'selected' : ''}>${escapeHtml(b.name)}</option>
                 `).join('')}
               </select>
+              ${state.browserDiscoveryError ? `<p class="compact-muted is-error">${escapeHtml(state.browserDiscoveryError)}</p>` : ''}
             </div>
             <div>
               <label class="block mb-1 font-semibold text-[var(--text-subtle)]">Aufnahme-Engine</label>
@@ -633,18 +652,87 @@ function renderRulesAndValidation(state) {
  * SCHRITT 3: automatisch ausgeführtes Event-Replay mit Regelabgleich.
  */
 function renderStep3ReplayEvents(state) {
+  const replayApproved = !!state.replayApproval &&
+    state.replayApproval.targetOrigin === state.replayTargetOrigin &&
+    state.replayApproval.allowedOrigins?.includes(state.replayTargetOrigin);
   const status = state.isRunningReplay
     ? 'Event-Replay läuft …'
     : state.replayAnalysis
-      ? 'Replay abgeschlossen'
-      : state.replayError || 'Replay wird beim Öffnen dieses Schritts automatisch gestartet.';
-  const tone = state.isRunningReplay ? 'badge-indigo' : state.replayAnalysis ? 'badge-emerald' : state.replayError ? 'badge-rose' : 'badge-slate';
+      ? state.replayActionFailures?.length
+        ? `Replay mit ${state.replayActionFailures.length} Aktionsfehler(n)`
+        : 'Replay abgeschlossen'
+      : state.replayError || (replayApproved
+        ? 'Replay wird automatisch gestartet.'
+        : 'Wartet auf Testziel-Freigabe');
+  const tone = state.isRunningReplay
+    ? 'badge-indigo'
+    : state.replayAnalysis
+      ? state.replayActionFailures?.length ? 'badge-amber' : 'badge-emerald'
+      : state.replayError ? 'badge-rose' : 'badge-slate';
   const activeCorrelations = (state.detectedCorrelations || []).filter(correlation =>
     state.approvedCorrelationIds?.has(correlation.id)
   ).length;
+  const replayHttpFailures = (state.replayAnalysis?.entries || []).filter(entry =>
+    Number(entry.status) >= 400
+  ).length;
+  const flowIntegrationFailures = (state.flowCorrelationValidation || []).filter(item => !item.valid).length;
+  const aiCandidates = (state.detectedCorrelations || []).filter(correlation =>
+    (correlation.is_dual_diff && correlation.verification_status === 'verified') ||
+    correlation.is_date_field
+  );
+  const allCorrelations = (state.detectedCorrelations || []).filter(correlation =>
+    !state.rejectedCorrelationIds?.has(correlation.id)
+  );
+  const replayCompleted = !!state.replayAnalysis && !state.isRunningReplay;
+  const assistantActive = aiCandidates.length > 0 || !!state.aiCorrelationMessage;
 
   return `
     <div class="content-wide compact-section-stack">
+      <section class="wizard-ai-companion ${assistantActive ? 'is-active' : ''}" aria-live="polite">
+        <div class="wizard-ai-avatar" aria-hidden="true">
+          <span class="wizard-ai-hair"></span>
+          <span class="wizard-ai-face">
+            <span class="wizard-ai-eyes"></span>
+            <span class="wizard-ai-moustache"></span>
+          </span>
+        </div>
+        <div class="wizard-ai-copy">
+          <div class="wizard-ai-title">Einstein beobachtet den Recording-Kontext</div>
+          <div class="wizard-ai-description">
+            Kein Mikrofonzugriff. ${aiCandidates.length
+              ? `${aiCandidates.length} dynamische Kandidaten aus Primär- und Schattenrecording sind prüfbar.`
+              : replayCompleted
+                ? 'Keine dynamischen Unterschiede zwischen Primär- und Replay-Lauf gefunden – keine Autokorrelation nötig.'
+                : 'Nach dem Replay prüfe ich Request-/Response-Unterschiede.'}
+          </div>
+          ${state.aiCorrelationMessage ? `<div class="wizard-ai-message">${escapeHtml(state.aiCorrelationMessage)}</div>` : ''}
+        </div>
+        ${aiCandidates.length ? `
+          <button id="btn-wiz-ai-correlate" class="btn btn-secondary btn-sm" ${state.isAiCorrelationAnalysisRunning ? 'disabled' : ''}>
+            ${state.isAiCorrelationAnalysisRunning ? 'Analysiere …' : 'KI-Vorschläge prüfen'}
+          </button>
+        ` : ''}
+      </section>
+      <section class="panel compact-panel-section" aria-label="Replay-Freigabe">
+        <div class="compact-panel-heading">
+          <span class="text-xs font-semibold">Testziel-Freigabe</span>
+          <span class="badge ${replayApproved ? 'badge-emerald' : 'badge-amber'}">${replayApproved ? 'Freigegeben' : 'Erforderlich'}</span>
+        </div>
+        <div class="compact-list-row"><span>Exakte Ziel-Origin</span><strong class="font-mono">${escapeHtml(state.replayTargetOrigin || 'Ungültige HTTP(S)-URL')}</strong></div>
+        ${replayApproved ? `
+          <div class="compact-muted">Zusätzlich erlaubt: ${escapeHtml((state.replayAllowedOrigins || []).filter(origin => origin !== state.replayTargetOrigin).join(', ') || 'keine')}</div>
+          <button id="btn-wiz-revoke-replay" class="btn btn-warning btn-sm" ${state.isRevokingReplay ? 'disabled' : ''}>
+            ${state.isRevokingReplay ? 'Replay wird abgebrochen …' : state.isRunningReplay ? 'Replay abbrechen und Freigabe widerrufen' : 'Freigabe widerrufen'}
+          </button>
+        ` : `
+          <label class="compact-field">
+            <span>Zusätzliche Origins (optional, komma-getrennt)</span>
+            <input id="wiz-replay-extra-origins" class="field" type="text" placeholder="https://auth.example.test, https://api.example.test" autocomplete="off">
+          </label>
+          <p class="compact-muted">Das Replay startet nach deiner Freigabe automatisch. Jede weitere Origin muss exakt mit Schema und optionalem Port eingetragen sein. Die Freigabe bleibt lokal gespeichert und kann hier widerrufen werden.</p>
+          <button id="btn-wiz-approve-replay" class="btn btn-primary btn-sm" ${!state.replayTargetOrigin || state.isRunningReplay ? 'disabled' : ''}>Testziel freigeben und Replay starten</button>
+        `}
+      </section>
       <section class="panel compact-panel-section">
         <div class="compact-panel-heading">
           <span class="compact-panel-title">
@@ -653,20 +741,257 @@ function renderStep3ReplayEvents(state) {
           </span>
           <span class="badge ${tone}">${escapeHtml(status)}</span>
         </div>
-        <p class="compact-muted">Das Replay läuft immer über die aufgezeichneten Browser-Events. Die Requests werden mit den Filtern aus Schritt 1 bereinigt und anschließend mit den ausgewählten Extraktionsregeln abgeglichen.</p>
+        <p class="compact-muted">Das Replay läuft über die aufgezeichneten Browser-Events. Requests werden mit den Filtern aus Schritt 1 bereinigt und mit den ausgewählten Extraktionsregeln abgeglichen.</p>
         ${state.replayAnalysis ? `
           <div class="compact-list">
             <div class="compact-list-row"><span>Replay-Requests</span><strong>${escapeHtml(state.replayAnalysis.entries?.length || 0)}</strong></div>
             <div class="compact-list-row"><span>Nach Filtern aktiv</span><strong>${escapeHtml(state.replaySelectedEntryIds.size)}</strong></div>
             <div class="compact-list-row"><span>Übernommene Extraktionsregeln</span><strong>${escapeHtml(activeCorrelations)}</strong></div>
+            <div class="compact-list-row"><span>HTTP-Fehlerantworten (4xx/5xx)</span><strong class="${replayHttpFailures ? 'is-error' : 'is-success'}">${replayHttpFailures}</strong></div>
+            <div class="compact-list-row"><span>Flow-Extraktion/Substitution nicht integriert</span><strong class="${flowIntegrationFailures ? 'is-error' : 'is-success'}">${flowIntegrationFailures}</strong></div>
           </div>
           ${state.replayError ? '<button id="btn-wiz-run-event-replay" class="btn btn-secondary btn-sm">Replay erneut ausführen</button>' : ''}
-        ` : state.replayError ? `
+        ` : state.replayError && replayApproved ? `
           <button id="btn-wiz-run-event-replay" class="btn btn-primary btn-sm">Replay erneut ausführen</button>
         ` : `
-          <div class="compact-muted">${escapeHtml((state.eventActions || []).length)} Browser-Aktionen werden ausgeführt.</div>
+          <div class="compact-muted">${escapeHtml((state.eventActions || []).length)} Browser-Aktionen warten auf die Ziel-Freigabe.</div>
         `}
+        ${state.replayActionFailures?.length ? `
+          <div class="compact-list" aria-label="Fehlgeschlagene Replay-Aktionen">
+            ${state.replayActionFailures.map(item => `
+              <div class="compact-list-row is-error">
+                <span>Schritt ${escapeHtml(item.step)} · ${escapeHtml(item.type)}</span>
+                <strong>${escapeHtml(item.detail || item.status)}</strong>
+              </div>
+            `).join('')}
+          </div>
+        ` : ''}
       </section>
+      ${state.replayAnalysis ? `
+        <section class="panel compact-panel-section" aria-label="Replay-Vergleich">
+          <div class="compact-panel-heading">
+            <span class="compact-panel-title">
+              <i data-lucide="git-compare" class="w-4 h-4 tone-primary-fg"></i>
+              <span class="text-xs font-semibold">Vergleich Primär- vs. Replay-Aufzeichnung</span>
+            </span>
+            <button id="btn-wiz-toggle-replay-diff" class="btn btn-secondary btn-sm">
+              <i data-lucide="${state.showReplayDiff ? 'chevron-up' : 'chevron-down'}" class="w-3.5 h-3.5"></i>
+              <span>${state.showReplayDiff ? 'Ausblenden' : 'Anzeigen'}</span>
+            </button>
+          </div>
+          ${state.showReplayDiff ? (() => {
+            const pairs = state.getReplayDiffPairs();
+            const matchedCount = pairs.filter(p => p.matched).length;
+            const unmatchedPrimary = pairs.filter(p => p.primary && !p.replay).length;
+            const unmatchedReplay = pairs.filter(p => !p.primary && p.replay).length;
+            const diffCount = pairs.filter(p => p.diffs.length > 0).length;
+            const mode = state.replayDiffViewMode === 'raw' ? 'raw' : 'pairings';
+            return `
+              <div class="compact-list">
+                <div class="compact-list-row"><span>Gepaarte Requests</span><strong>${matchedCount}</strong></div>
+                <div class="compact-list-row"><span>Nur in Primäraufnahme</span><strong class="${unmatchedPrimary ? 'is-warning' : ''}">${unmatchedPrimary}</strong></div>
+                <div class="compact-list-row"><span>Nur in Replayaufnahme</span><strong class="${unmatchedReplay ? 'is-warning' : ''}">${unmatchedReplay}</strong></div>
+                <div class="compact-list-row"><span>Requests mit Unterschieden</span><strong class="${diffCount ? 'is-error' : 'is-success'}">${diffCount}</strong></div>
+              </div>
+              <div class="wizard-diff-toolbar">
+                <div class="wizard-diff-modes" role="tablist" aria-label="Vergleichsmodus">
+                  <button type="button" class="wiz-replay-diff-mode ${mode === 'pairings' ? 'active' : ''}" data-mode="pairings" role="tab" aria-selected="${mode === 'pairings'}">
+                    <i data-lucide="list-filter" class="w-3.5 h-3.5"></i>
+                    <span>Gefilterte Pairings</span>
+                  </button>
+                  <button type="button" class="wiz-replay-diff-mode ${mode === 'raw' ? 'active' : ''}" data-mode="raw" role="tab" aria-selected="${mode === 'raw'}">
+                    <i data-lucide="braces" class="w-3.5 h-3.5"></i>
+                    <span>Ungefiltert (Raw HAR)</span>
+                  </button>
+                </div>
+                <span class="compact-muted">${mode === 'raw'
+                  ? 'Vollständige HAR-Dateien nebeneinander – ungefiltert.'
+                  : 'Nur gefilterte Requests werden verglichen (Assets, Skripte, 304 und ausgeschlossene Domänen sind ausgeblendet).'}</span>
+                <button id="btn-wiz-extract-selection" type="button" class="btn btn-secondary btn-sm" title="Markierten Wert als Korrelation extrahieren">
+                  <i data-lucide="pipette" class="w-3.5 h-3.5"></i>
+                  <span>Auswahl extrahieren</span>
+                </button>
+              </div>
+              <div id="wizard-replay-diff-host" class="wizard-replay-diff-host"></div>
+              ${state.manualExtraction ? (() => {
+                const me = state.manualExtraction;
+                const sug = me.suggestion;
+                const ext = sug?.extractor || {};
+                return `
+                  <section class="panel compact-panel-section" aria-label="Manuelle Extraktion">
+                    <div class="compact-panel-heading">
+                      <span class="compact-panel-title">
+                        <i data-lucide="wand-2" class="w-4 h-4 tone-primary-fg"></i>
+                        <span class="text-xs font-semibold">Manuelle Extraktion</span>
+                      </span>
+                      <span class="text-[10px] text-[var(--text-muted)]">${me.side === 'replay' ? 'aus Replay' : 'aus Primär'}</span>
+                    </div>
+                    ${me.error ? `<p class="compact-muted is-error">${escapeHtml(me.error)}</p>` : ''}
+                    <div class="compact-list">
+                      <div class="compact-list-row"><span>Ausgewählter Wert</span><strong class="font-mono">${escapeHtml(me.value?.slice(0, 80) || '')}</strong></div>
+                      <div class="compact-list-row"><span>Fundort</span><strong>${escapeHtml(me.consumerLocation || '-')}</strong></div>
+                      ${sug ? `
+                        <div class="compact-list-row"><span>Einstein-Vorschlag</span>
+                          <strong>${sug.is_date_field ? 'Dynamisches Datum' : ext.type || '-'}
+                            ${sug.valid ? '<span class="badge badge-emerald">gültig</span>' : '<span class="badge badge-amber">nicht bestätigt</span>'}
+                            ${sug.confidence ? `<span class="badge badge-indigo">${Math.round(sug.confidence * 100)}%</span>` : ''}
+                          </strong>
+                        </div>
+                        ${sug.producer_entry_id || sug.producer ? `<div class="compact-list-row"><span>Producer-Response</span><strong>${escapeHtml(sug.producer?.entry?.url?.split('?')[0] || sug.producer_entry_id || '-')}</strong></div>` : ''}
+                        ${sug.is_date_field ? `
+                          <div class="compact-list-row"><span>Format</span><strong class="font-mono">${escapeHtml(sug.date_format || '-')}</strong></div>
+                        ` : `
+                          ${ext.type === 'jsonpath' ? `<div class="compact-list-row"><span>JSONPath</span><strong class="font-mono">${escapeHtml(ext.path || '-')}</strong></div>` : ''}
+                          ${ext.type === 'header' ? `<div class="compact-list-row"><span>Response-Header</span><strong class="font-mono">${escapeHtml(ext.name || '-')}</strong></div>` : ''}
+                          ${ext.type === 'boundary' ? `<div class="compact-list-row"><span>Linke Grenze</span><strong class="font-mono">${escapeHtml(ext.left || '-')}</strong></div>` : ''}
+                          ${ext.type === 'boundary' ? `<div class="compact-list-row"><span>Rechte Grenze</span><strong class="font-mono">${escapeHtml(ext.right || '-')}</strong></div>` : ''}
+                        `}
+                        ${sug.reason ? `<div class="compact-list-row"><span>Begründung</span><span class="compact-muted">${escapeHtml(sug.reason)}</span></div>` : ''}
+                      ` : ''}
+                    </div>
+                    <div class="wizard-ai-correlation-actions">
+                      ${me.loading
+                        ? '<span class="badge badge-indigo">Einstein analysiert …</span>'
+                        : `<button id="btn-wiz-manual-ai" type="button" class="btn btn-secondary btn-sm">
+                             <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                             <span>${sug ? 'Mit Einstein prüfen' : 'Einstein fragen'}</span>
+                           </button>`}
+                      <button id="btn-wiz-manual-commit" type="button" class="btn btn-primary btn-sm" ${me.loading ? 'disabled' : ''}>
+                        <i data-lucide="check" class="w-3.5 h-3.5"></i>
+                        <span>Als Korrelation übernehmen</span>
+                      </button>
+                      <button id="btn-wiz-manual-cancel" type="button" class="btn btn-secondary btn-sm" ${me.loading ? 'disabled' : ''}>Abbrechen</button>
+                    </div>
+                  </section>
+                `;
+              })() : ''}
+            `;
+          })() : ''}
+        </section>
+      ` : ''}
+      ${allCorrelations.length ? `
+        <section class="panel compact-panel-section" aria-label="Korrelations-Editor">
+          <div class="compact-panel-heading">
+            <span class="compact-panel-title">
+              <i data-lucide="git-branch-plus" class="w-4 h-4 tone-primary-fg"></i>
+              <span class="text-xs font-semibold">Korrelations-Editor</span>
+              <span class="badge badge-indigo">${allCorrelations.length} Kandidaten</span>
+            </span>
+            <span class="text-[10px] text-[var(--text-muted)]">Annehmen / Ablehnen / Bearbeiten – nichts wird automatisch angewendet</span>
+          </div>
+          <p class="compact-muted">Alle erkannten Korrelationen an einer Stelle: Katalog-Regeln, manuelle Regeln, Dual-HAR-Diff und client-generierte Datumsfelder. Jede Entscheidung wird erst beim Speichern in den Flow übernommen. Bei deiner ausdrücklichen KI-Anfrage werden kurze Ausschnitte an den konfigurierten Ollama-Endpunkt (standardmäßig lokal) gesendet, nicht das HAR als Ganzes. Bekannte Korrelationswerte werden ersetzt und typische Geheimnisformate best-effort redigiert; unbekannte Geheimnisse oder personenbezogene Angaben können unerkannt bleiben.</p>
+          <div class="compact-list">
+            ${allCorrelations.map(correlation => {
+              const accepted = state.approvedCorrelationIds?.has(correlation.id);
+              const rejected = state.rejectedCorrelationIds?.has(correlation.id);
+              const decision = accepted ? 'Angenommen' : rejected ? 'Abgelehnt' : '';
+              const aiResult = state.aiCorrelationResults?.[correlation.id] || correlation.ai_suggestion;
+
+              // --- DATUM ---
+              if (correlation.is_date_field) {
+                const selectedFormat = state.dateFormatSelections?.[correlation.id]
+                  || aiResult?.date_format
+                  || correlation.date_format
+                  || 'iso';
+                return `
+                  <article class="wizard-ai-correlation">
+                    <div class="wizard-ai-correlation-heading">
+                      <strong class="font-mono">${escapeHtml(correlation.var_name || 'Dynamisches Datum')}</strong>
+                      <span class="badge badge-amber">Dynamisches Datum</span>
+                      ${correlation.is_default_format ? '' : '<span class="badge badge-slate">Eigenes Format</span>'}
+                      ${aiResult ? `<span class="badge ${aiResult.valid ? 'badge-indigo' : 'badge-amber'}">${aiResult.valid ? `KI ${Math.round((aiResult.confidence || 0) * 100)}%` : 'KI nicht bestätigt'}</span>` : ''}
+                      ${decision ? `<span class="badge ${accepted ? 'badge-emerald' : 'badge-slate'}">${decision}</span>` : ''}
+                    </div>
+                    <div class="wizard-ai-correlation-evidence">
+                      <span>Ziel: ${escapeHtml(correlation.target_url || 'Consumer-Request')}</span>
+                      <span>Feld: ${escapeHtml(correlation.locations?.[0] || 'dynamischer Wert')}</span>
+                      <span>Aufnahmewert: ${escapeHtml(correlation.exact_value || '')}</span>
+                    </div>
+                    <p class="compact-muted">Client-generierter Wert ohne Server-Quelle – wird im Flow durch einen dynamischen Ausdruck ersetzt. Einstein prüft, ob das Format geändert werden soll.</p>
+                    ${aiResult?.reason ? `<p class="compact-muted">${escapeHtml(aiResult.reason)}</p>` : ''}
+                    <div class="wizard-ai-edit-form">
+                      <label class="compact-field">
+                        <span>Dynamisches Format &ndash; {{ now(...) }}</span>
+                        <select class="field wiz-date-format" data-corr-id="${escapeHtml(correlation.id)}" ${decision ? 'disabled' : ''}>
+                          ${renderDateFormatOptions(selectedFormat, correlation.date_format)}
+                        </select>
+                      </label>
+                    </div>
+                    <div class="wizard-ai-correlation-actions">
+                      ${decision
+                        ? `<span class="badge ${accepted ? 'badge-emerald' : 'badge-slate'}">${decision}</span>`
+                        : `
+                          <button type="button" class="btn btn-primary btn-sm wiz-ai-correlation-feedback" data-corr-id="${escapeHtml(correlation.id)}" data-decision="accepted">Annehmen</button>
+                          <button type="button" class="btn btn-secondary btn-sm wiz-ai-correlation-feedback" data-corr-id="${escapeHtml(correlation.id)}" data-decision="rejected">Ablehnen</button>
+                        `}
+                    </div>
+                  </article>
+                `;
+              }
+
+              const flowValidation = state.flowCorrelationValidation?.find(item => item.id === correlation.id);
+              const editType = aiResult?.extractor?.type || correlation.extractor_type;
+              const editPath = aiResult?.extractor?.path || aiResult?.extractor?.name || correlation.extract_path || '';
+              const editLeft = aiResult?.extractor?.left || correlation.left_boundary || '';
+              const editRight = aiResult?.extractor?.right || correlation.right_boundary || '';
+              const isDual = correlation.is_dual_diff && correlation.verification_status === 'verified';
+              const typeBadge = isDual
+                ? '<span class="badge badge-emerald">Dual-HAR verifiziert</span>'
+                : correlation.manual
+                  ? '<span class="badge badge-slate">Manuell</span>'
+                  : `<span class="badge badge-slate">${escapeHtml(correlation.vendor || 'Katalog')}</span>`;
+              const canEdit = isDual; // Edit nur für Dual-HAR, Katalog/Manuell über Schritt 2 änderbar
+              return `
+                <article class="wizard-ai-correlation">
+                  <div class="wizard-ai-correlation-heading">
+                    <strong class="font-mono">${escapeHtml(correlation.var_name || correlation.token_name || 'Dynamischer Wert')}</strong>
+                    ${typeBadge}
+                    ${aiResult ? `<span class="badge ${aiResult.valid ? 'badge-indigo' : 'badge-amber'}">${aiResult.valid ? `KI ${Math.round((aiResult.confidence || 0) * 100)}%` : 'KI nicht bestätigt'}</span>` : ''}
+                    ${flowValidation ? `<span class="badge ${flowValidation.valid ? 'badge-emerald' : 'badge-rose'}">${flowValidation.valid ? 'Flow geprüft' : 'Flow nicht übernommen'}</span>` : ''}
+                    ${decision ? `<span class="badge ${accepted ? 'badge-emerald' : 'badge-slate'}">${decision}</span>` : ''}
+                  </div>
+                  <div class="wizard-ai-correlation-evidence">
+                    <span>Quelle: ${escapeHtml(correlation.source_url || 'Producer-Response')}</span>
+                    <span>Ziel: ${escapeHtml(correlation.target_url || 'Consumer-Request')}</span>
+                    <span>Feld: ${escapeHtml(correlation.locations?.[0] || 'dynamischer Wert')}</span>
+                    <span>Extraktion: ${escapeHtml(aiResult?.valid ? (aiResult.extractor?.type || correlation.extractor_type) : correlation.extractor_type)}</span>
+                  </div>
+                  ${flowValidation && !flowValidation.valid ? `<p class="compact-muted">${escapeHtml(flowValidation.reason)}</p>` : ''}
+                  ${aiResult?.reason ? `<p class="compact-muted">${escapeHtml(aiResult.reason)}</p>` : ''}
+                  ${canEdit && state.editingCorrelationId === correlation.id ? `
+                    <div class="wizard-ai-edit-form" data-corr-edit="${escapeHtml(correlation.id)}">
+                      <label class="compact-field">
+                        <span>Extraktor-Typ</span>
+                        <select class="field" name="extractor-type">
+                          <option value="jsonpath" ${['jsonpath', 'json_body'].includes(editType) ? 'selected' : ''}>JSONPath</option>
+                          <option value="header" ${editType === 'header' ? 'selected' : ''}>Response-Header</option>
+                          <option value="boundary" ${editType === 'boundary' ? 'selected' : ''}>Boundary</option>
+                        </select>
+                      </label>
+                      <label class="compact-field"><span>JSON-Pfad oder Headername</span><input class="field" name="extractor-path" value="${escapeHtml(editPath)}"></label>
+                      <label class="compact-field"><span>Linke Grenze</span><input class="field" name="extractor-left" value="${escapeHtml(editLeft)}"></label>
+                      <label class="compact-field"><span>Rechte Grenze</span><input class="field" name="extractor-right" value="${escapeHtml(editRight)}"></label>
+                      <div class="wizard-ai-correlation-actions">
+                        <button type="button" class="btn btn-primary btn-sm wiz-ai-correlation-save-edit" data-corr-id="${escapeHtml(correlation.id)}">Prüfen und übernehmen</button>
+                        <button type="button" class="btn btn-secondary btn-sm wiz-ai-correlation-cancel-edit">Abbrechen</button>
+                      </div>
+                    </div>
+                  ` : ''}
+                  <div class="wizard-ai-correlation-actions">
+                    ${decision
+                      ? `<span class="badge ${accepted ? 'badge-emerald' : 'badge-slate'}">${decision}</span>`
+                      : `
+                        <button type="button" class="btn btn-primary btn-sm wiz-ai-correlation-feedback" data-corr-id="${escapeHtml(correlation.id)}" data-decision="accepted">Annehmen</button>
+                        <button type="button" class="btn btn-secondary btn-sm wiz-ai-correlation-feedback" data-corr-id="${escapeHtml(correlation.id)}" data-decision="rejected">Ablehnen</button>
+                        ${canEdit ? `<button type="button" class="btn btn-secondary btn-sm wiz-ai-correlation-edit" data-corr-id="${escapeHtml(correlation.id)}">Bearbeiten</button>` : ''}
+                      `}
+                  </div>
+                </article>
+              `;
+            }).join('')}
+          </div>
+        </section>
+      ` : ''}
       <section class="panel compact-panel-section">
         <div class="compact-panel-heading"><span class="text-xs font-semibold">Angewandte Auswahl</span></div>
         <div class="compact-list-row"><span>Primär-Requests</span><strong>${escapeHtml(state.primarySelectedEntryIds?.size || 0)} aktiv</strong></div>

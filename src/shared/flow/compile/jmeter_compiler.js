@@ -241,6 +241,18 @@ function renderJMeterNode(node, push) {
           push('            <stringProp name="RegexExtractor.match_number">1</stringProp>');
           push('          </RegexExtractor>');
           push('          <hashTree/>');
+        } else if (ext.type === 'header') {
+          const prefix = ext.strip_prefix ? `(?:${escapeRegex(ext.strip_prefix)})?` : '';
+          const regex = `(?im)^${escapeRegex(ext.name || ext.header || 'Location')}:\\s*${prefix}([^\\r\\n]*)`;
+          push(`          <RegexExtractor guiclass="RegexExtractorGui" testclass="RegexExtractor" testname="Header - ${escapeXml(ext.var)}" enabled="true">`);
+          push('            <stringProp name="RegexExtractor.useHeaders">true</stringProp>');
+          push(`            <stringProp name="RegexExtractor.refname">${escapeXml(ext.var)}</stringProp>`);
+          push(`            <stringProp name="RegexExtractor.regex">${escapeXml(regex)}</stringProp>`);
+          push('            <stringProp name="RegexExtractor.template">$1$</stringProp>');
+          push('            <stringProp name="RegexExtractor.default">NOT_FOUND</stringProp>');
+          push('            <stringProp name="RegexExtractor.match_number">1</stringProp>');
+          push('          </RegexExtractor>');
+          push('          <hashTree/>');
         }
       }
     }

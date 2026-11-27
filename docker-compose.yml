@@ -107,8 +107,11 @@ services:
       - REDIS_MASTER_URL=redis://luprunner-redis-master:6379/0
       - LUP_ENV=dev
       - LUP_SERVE_FRONTEND=false
+      - LUP_HOST_AGENT_URL=http://host.docker.internal:9115
     ports:
       - "9100:9100"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       # Dev: Host-Workspaces und Repos fuer Workspace-/Git-Operationen einbinden.
       # (In Produktion entkoppelt: Workspace/Git laeuft lokal im Agenten/Electron.)

@@ -101,6 +101,8 @@ Wird ein Lasttest-Skript oder eine Datei per "Save As" neu angelegt:
 - Bei Änderungen an einer View die dort bearbeiteten Elemente auf diese Klassen umstellen. Keine großflächige Migration anderer Views ohne Auftrag.
 - Hilfe-Icons `(?)` direkt bei der Bezeichnung/dem Titel – nicht in Aktions-Button-Reihen.
 - Header-Buttons ohne Text (nur Icons mit Tooltip/`title`), sofern nicht anders gefordert.
+- **Immer Feedback liefern (Regel):** Jede Nutzeraktion (Speichern, Generieren, Übernehmen, Annehmen/Ablehnen, Löschen, Fehler) gibt **sofort sichtbares Feedback** – Erfolg **und** Fehler. Im Frontend über `appHeader.showMessage(text, type, durationMs)` (Toast); zusätzlich ggf. ein Status-Banner im Inhaltsbereich. Kein Vorgang darf lautlos verpuffen.
+- **Scroll-Position bei Re-Render erhalten (Regel):** Wird eine Ansicht per `container.innerHTML = ...` neu gerendert (z. B. nach Annehmen/Ablehnen/Bearbeiten), muss die **Scroll-Position des betroffenen Scroll-Containers** gemerkt (`scrollTop` vor dem Render lesen) und danach wiederhergestellt werden. Die Ansicht darf **nicht nach oben springen**.
 
 ---
 

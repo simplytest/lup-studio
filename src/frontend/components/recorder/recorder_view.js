@@ -5,6 +5,7 @@ import {
   renderRecentChips
 } from './recorder_view.template.js?v=20261109c';
 import { logService } from '../../services/log_service.js';
+import { fetchRecordingBrowsers, BUNDLED_RECORDING_BROWSER_ID } from '../../services/recording_browser_client.js';
 
 /**
  * Controller für die Recorder-View im Grafana k6 Studio Stil.
@@ -23,6 +24,8 @@ export class RecorderView {
     this.scriptName = '';
     this.browsers = [];
     this.selectedBrowserId = 'chrome';
+    this.hostAgentToken = null;
+    this.browserDiscoveryError = null;
     this.recordingEngine = 'cdp';
 
     this.isRecording = false;
@@ -100,14 +103,13 @@ export class RecorderView {
 
     // 1. Browser-Liste abrufen
     try {
-      const res = await fetch('/api/v1/recording/browsers');
-      if (res.ok) {
-        this.browsers = await res.json();
-      }
-    } catch (_) {
-      this.browsers = [
-        { id: 'chrome', name: 'Google Chrome', installed: true }
-      ];
+      const result = await fetchRecordingBrowsers();
+      this.browsers = result.browsers.filter(b => b.installed && b.is_chromium);
+      this.hostAgentToken = result.hostAgentToken;
+      this.browserDiscoveryError = null;
+    } catch (error) {
+      this.browsers = [];
+      this.browserDiscoveryError = error.message;
     }
     const installed = this.browsers.filter(b => b.installed);
     let pref = 'auto';
@@ -122,7 +124,10 @@ export class RecorderView {
     if (pref && pref !== 'auto' && installed.some(b => b.id === pref)) {
       this.selectedBrowserId = pref;
     } else {
-      this.selectedBrowserId = installed.length > 0 ? installed[0].id : 'chrome';
+      this.selectedBrowserId = installed.find(b => b.id === BUNDLED_RECORDING_BROWSER_ID)?.id
+        || installed.find(b => b.id === 'vivaldi')?.id
+        || installed[0]?.id
+        || (pref !== 'auto' ? pref : BUNDLED_RECORDING_BROWSER_ID);
     }
 
     // 2. Zuletzt genutzte URLs (LRU aus DB) laden
@@ -196,6 +201,7 @@ export class RecorderView {
       elapsedTime,
       transactions: this.transactions,
       events: this.events,
+      browserDiscoveryError: this.browserDiscoveryError,
       requestsCount: this.requestsCount,
       recordings,
       recentUrls: this.recentUrls,
@@ -483,7 +489,8 @@ export class RecorderView {
         capture_browser_events: this.captureBrowserEvents,
         script_name: this.scriptName,
         project_id: this.activeProject?.id || null,
-        folder_id: this.folderId
+        folder_id: this.folderId,
+        host_agent_token: this.hostAgentToken
       };
 
       const res = await fetch('/api/v1/recording/session/start', {

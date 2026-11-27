@@ -1,4 +1,5 @@
 import { renderRecorderModalTemplate, renderDomainChips } from './recorder_modal.template.js';
+import { fetchRecordingBrowsers, BUNDLED_RECORDING_BROWSER_ID } from '../../services/recording_browser_client.js';
 
 /**
  * Controller für den LuP Studio Recorder (User Flow Aufzeichnung).
@@ -16,6 +17,8 @@ export class RecorderModal {
     this.scriptName = 'user_flow.har';
     this.browsers = [];
     this.selectedBrowserId = 'chrome';
+    this.hostAgentToken = null;
+    this.browserDiscoveryError = null;
     this.recordingEngine = 'cdp';
     this.isRecording = false;
   }
@@ -27,15 +30,13 @@ export class RecorderModal {
 
     // Browser-Liste abrufen
     try {
-      const res = await fetch('/api/v1/recording/browsers');
-      if (res.ok) {
-        this.browsers = await res.json();
-      }
-    } catch (e) {
-      this.browsers = [
-        { id: 'chrome', name: 'Google Chrome', installed: true },
-        { id: 'safari', name: 'Apple Safari', installed: true }
-      ];
+      const result = await fetchRecordingBrowsers();
+      this.browsers = result.browsers;
+      this.hostAgentToken = result.hostAgentToken;
+      this.browserDiscoveryError = null;
+    } catch (error) {
+      this.browsers = [];
+      this.browserDiscoveryError = error.message;
     }
 
     const installed = this.browsers.filter(b => b.installed);
@@ -51,7 +52,10 @@ export class RecorderModal {
     if (pref && pref !== 'auto' && installed.some(b => b.id === pref)) {
       this.selectedBrowserId = pref;
     } else {
-      this.selectedBrowserId = installed.length > 0 ? installed[0].id : 'chrome';
+      this.selectedBrowserId = installed.find(b => b.id === BUNDLED_RECORDING_BROWSER_ID)?.id
+        || installed.find(b => b.id === 'vivaldi')?.id
+        || installed[0]?.id
+        || (pref !== 'auto' ? pref : BUNDLED_RECORDING_BROWSER_ID);
     }
 
     const modal = document.createElement('div');
@@ -79,6 +83,7 @@ export class RecorderModal {
       scriptName: this.scriptName,
       browsers: this.browsers,
       selectedBrowserId: this.selectedBrowserId,
+      browserDiscoveryError: this.browserDiscoveryError,
       isRecording: this.isRecording,
       capturedStats: { requests: 0, transactions: 0 }
     });
@@ -307,7 +312,8 @@ export class RecorderModal {
         capture_browser_events: this.captureBrowserEvents,
         script_name: this.scriptName || 'user_flow.har',
         project_id: this.projectId,
-        folder_id: targetFolderId
+        folder_id: targetFolderId,
+        host_agent_token: this.hostAgentToken
       };
 
       const res = await fetch('/api/v1/recording/session/start', {

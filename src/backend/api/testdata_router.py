@@ -35,7 +35,9 @@ from src.backend.models.testdata_dto import (
     UpdateLuaScriptRequest,
     TestLuaScriptRequest,
     TestLuaScriptResponse,
-    UpdateColumnGeneratorRequest
+    UpdateColumnGeneratorRequest,
+    RegisterDateFormatRequest,
+    DateFormatDTO
 )
 
 router = APIRouter(prefix="/api/v1/tdm", tags=["Test Data Management"])
@@ -646,4 +648,20 @@ def delete_lua_script(script_id: uuid.UUID, db: Session = Depends(get_db)):
 def test_lua_script(req: TestLuaScriptRequest, db: Session = Depends(get_db)):
     """Testet die Ausführung eines Lua-Skripts interaktiv direkt auf dem Redis Master."""
     return TestdataService.test_lua_script(db, req)
+
+
+@router.get("/date-formats", response_model=List[DateFormatDTO])
+def list_date_formats(db: Session = Depends(get_db)):
+    """Listet die im Master-Redis hinterlegten, nicht-standardisierten Datumsformate."""
+    return TestdataService.list_registered_date_formats(db)
+
+
+@router.post("/date-formats/register", response_model=DateFormatDTO, status_code=status.HTTP_201_CREATED)
+def register_date_format(req: RegisterDateFormatRequest, db: Session = Depends(get_db)):
+    """Hängt ein im Wizard verwendetes eigenes Datumsformat an den Master-Redis (Work-Excerpt) an."""
+    try:
+        return TestdataService.register_date_format(db, req)
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
 

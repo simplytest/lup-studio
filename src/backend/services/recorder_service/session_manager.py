@@ -9,11 +9,39 @@ import threading
 import time
 from pathlib import Path
 from typing import Dict, Any, List, Optional
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from src.backend.services.recorder_service.k6_generator import K6Generator
 from src.backend.services.recorder_service.har_builder import flows_to_har
 from src.backend.services.recorder_service.cdp_recorder import CDPRecorder
+from src.backend.services.host_browser_bridge import HostBrowserBridge
+
+
+class HostBrowserProcess:
+    def __init__(self, process_id: int, control_token: str):
+        self.pid = process_id
+        self.control_token = control_token
+
+    def poll(self):
+        try:
+            status = HostBrowserBridge.status(self.pid, self.control_token)
+            return None if status.get("running") else 0
+        except Exception:
+            return None
+
+    def terminate(self):
+        HostBrowserBridge.stop(self.pid, self.control_token)
+
+    def wait(self, timeout: Optional[float] = None):
+        deadline = time.time() + timeout if timeout is not None else None
+        while self.poll() is None:
+            if deadline is not None and time.time() >= deadline:
+                raise subprocess.TimeoutExpired("host-browser", timeout)
+            time.sleep(0.1)
+        return 0
+
+    def kill(self):
+        HostBrowserBridge.stop(self.pid, self.control_token, force=True)
 
 
 def get_free_port(start_port: int = 9880) -> int:
@@ -33,6 +61,51 @@ def wait_for_port(port: int, host: str = "127.0.0.1", timeout: float = 6.0) -> b
                 return True
         time.sleep(0.15)
     return False
+
+
+def _redact_replay_events(raw_events: Any) -> str:
+    try:
+        events = json.loads(raw_events) if isinstance(raw_events, str) else raw_events
+    except (TypeError, json.JSONDecodeError):
+        return "[]"
+
+    sensitive_name = ("authorization", "password", "passwd", "secret", "cookie", "session", "token", "api_key", "credential")
+
+    def redact(value: Any, event_type: str = "") -> Any:
+        if isinstance(value, list):
+            return [redact(item, event_type) for item in value]
+        if not isinstance(value, dict):
+            return value
+        current_type = str(value.get("type") or event_type).lower()
+        result = {}
+        for key, child in value.items():
+            key_lower = str(key).lower().replace("-", "_")
+            if any(name in key_lower for name in sensitive_name):
+                result[key] = "[REDACTED]"
+            elif current_type in {"dom_input", "fill", "input"} and key_lower in {"value", "text", "input_value"}:
+                result[key] = "[REDACTED]"
+            elif key_lower == "url" and isinstance(child, str):
+                try:
+                    parsed = urlparse(child)
+                    query = [
+                        (name, "[REDACTED]" if any(s in name.lower() for s in sensitive_name) else value)
+                        for name, value in parse_qsl(parsed.query, keep_blank_values=True)
+                    ]
+                    host = parsed.hostname or ""
+                    if ":" in host:
+                        host = f"[{host}]"
+                    safe_netloc = host + (f":{parsed.port}" if parsed.port else "")
+                    result[key] = urlunparse(parsed._replace(
+                        netloc=safe_netloc,
+                        query=urlencode(query)
+                    ))
+                except Exception:
+                    result[key] = "[REDACTED_URL]"
+            else:
+                result[key] = redact(child, current_type)
+        return result
+
+    return json.dumps(redact(events), ensure_ascii=False)
 
 
 class RecordingSessionManager:
@@ -102,7 +175,11 @@ class RecordingSessionManager:
         capture_browser_events: bool = True,
         script_name: str = "user_flow.js",
         project_id: Optional[str] = None,
-        folder_id: Optional[str] = None
+        folder_id: Optional[str] = None,
+        allowed_origins: Optional[List[str]] = None,
+        owner_id: Optional[str] = None,
+        is_replay: bool = False,
+        host_agent_token: Optional[str] = None
     ) -> Dict[str, Any]:
         """
         Startet eine LuP Studio Recording-Sitzung wahlweise über:
@@ -112,7 +189,14 @@ class RecordingSessionManager:
         if not url.startswith("http://") and not url.startswith("https://"):
             url = f"https://{url}"
 
-        # Vorherige Session sauber beenden
+        active_session = cls._active_session
+        if active_session and active_session.get("owner_id") != str(owner_id):
+            return {
+                "success": False,
+                "error": "Eine andere Benutzersitzung ist aktiv und kann nicht ersetzt werden."
+            }
+
+        # Vorherige eigene Session sauber beenden
         cls.stop_session()
         cls._last_stopped_result = None
         cls._last_stopped_time = 0.0
@@ -125,10 +209,21 @@ class RecordingSessionManager:
         current_dir = Path(__file__).parent
         hud_path = os.path.realpath(current_dir / "lup_hud.js")
 
-        # Chromium-kompatiblen Browser-Pfad ermitteln (Chrome, Vivaldi, Brave, Edge, Chromium)
-        chrome_bin = cls.resolve_chromium_binary(browser_id)
+        use_host_agent = HostBrowserBridge.is_enabled()
+        if use_host_agent and recording_engine.lower() != "cdp":
+            return {
+                "success": False,
+                "error": "Im Docker-Betrieb ist für Browser-Aufzeichnungen der CDP-Modus erforderlich."
+            }
+        if use_host_agent and not host_agent_token:
+            return {
+                "success": False,
+                "error": "Der lokale Browser-Agent fehlt. Starte luprunner in der Desktop-App erneut."
+            }
 
-        if not chrome_bin or not os.path.exists(chrome_bin):
+        # Im Docker-Betrieb kommt das Browser-Binary vom lokalen Host-Agenten.
+        chrome_bin = None if use_host_agent else cls.resolve_chromium_binary(browser_id)
+        if not use_host_agent and (not chrome_bin or not os.path.exists(chrome_bin)):
             return {
                 "success": False,
                 "error": "Kein Chromium-kompatibler Browser (Google Chrome, Vivaldi, Brave, Edge oder Chromium) auf dem System gefunden."
@@ -139,53 +234,93 @@ class RecordingSessionManager:
         # =============================================================
         if recording_engine.lower() == "cdp":
             temp_dir = tempfile.mkdtemp(prefix="lup_cdp_session_")
-            profile_dir = os.path.realpath(os.path.join(temp_dir, "profile"))
-            os.makedirs(profile_dir, exist_ok=True)
-
-            cdp_port = get_free_port(9222)
-
-            browser_args = [
-                chrome_bin,
-                f"--remote-debugging-port={cdp_port}",
-                f"--user-data-dir={profile_dir}",
-                "--remote-allow-origins=*",
-                "--no-first-run",
-                "--no-default-browser-check",
-                "--disable-popup-blocking",
-                "--test-type",
-                "--ignore-certificate-errors",
-                "--allow-insecure-localhost",
-                "--disable-features=PrivateNetworkAccessPermissionPrompt,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessRespectPreflightResults",
-                "about:blank"
-            ]
-
-            try:
-                chrome_proc = subprocess.Popen(browser_args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            except Exception as e:
-                return {
-                    "success": False,
-                    "error": f"Fehler beim Starten des ausgewählten Chromium-Browsers (CDP): {str(e)}"
-                }
-
-            # Warten bis Chrome auf dem CDP-Port bereit ist
-            if not wait_for_port(cdp_port, timeout=8.0):
+            remote_browser = None
+            if use_host_agent:
                 try:
-                    chrome_proc.terminate()
-                except Exception:
-                    pass
-                return {
-                    "success": False,
-                    "error": f"Der ausgewählte Chromium-Browser ({browser_id}) konnte auf CDP-Port {cdp_port} nicht gestartet werden."
-                }
+                    remote_browser = HostBrowserBridge.start_browser(browser_id, host_agent_token)
+                except Exception as exc:
+                    shutil.rmtree(temp_dir, ignore_errors=True)
+                    return {"success": False, "error": str(exc)}
+                chrome_proc = HostBrowserProcess(remote_browser["process_id"], host_agent_token)
+                cdp_port = remote_browser["cdp_port"]
+            else:
+                profile_dir = os.path.realpath(os.path.join(temp_dir, "profile"))
+                os.makedirs(profile_dir, exist_ok=True)
+                cdp_port = get_free_port(9222)
+                browser_args = [
+                    chrome_bin,
+                    f"--remote-debugging-port={cdp_port}",
+                    f"--user-data-dir={profile_dir}",
+                    "--remote-allow-origins=*",
+                    "--no-first-run",
+                    "--no-default-browser-check",
+                    "--disable-popup-blocking",
+                    "--test-type",
+                    "--ignore-certificate-errors",
+                    "--allow-insecure-localhost",
+                    "--disable-features=PrivateNetworkAccessPermissionPrompt,BlockInsecurePrivateNetworkRequests,PrivateNetworkAccessRespectPreflightResults",
+                    "about:blank"
+                ]
+                try:
+                    chrome_proc = subprocess.Popen(
+                        browser_args,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL
+                    )
+                except Exception as exc:
+                    shutil.rmtree(temp_dir, ignore_errors=True)
+                    return {
+                        "success": False,
+                        "error": f"Fehler beim Starten des ausgewählten Chromium-Browsers (CDP): {str(exc)}"
+                    }
+
+                if not wait_for_port(cdp_port, timeout=8.0):
+                    try:
+                        chrome_proc.terminate()
+                    except Exception:
+                        pass
+                    shutil.rmtree(temp_dir, ignore_errors=True)
+                    return {
+                        "success": False,
+                        "error": f"Der ausgewählte Chromium-Browser ({browser_id}) konnte auf CDP-Port {cdp_port} nicht gestartet werden."
+                    }
 
             cdp_recorder = CDPRecorder(
                 cdp_port=cdp_port,
                 target_url=url,
                 domain_filters=domain_filters or [],
                 hud_path=hud_path,
-                capture_events=capture_browser_events
+                capture_events=capture_browser_events,
+                allowed_origins=allowed_origins,
+                cdp_http_url=(
+                    HostBrowserBridge.cdp_http_url(remote_browser["process_id"])
+                    if remote_browser else None
+                ),
+                cdp_websocket_base_url=(
+                    HostBrowserBridge.cdp_websocket_base_url(remote_browser["process_id"])
+                    if remote_browser else None
+                ),
+                cdp_auth_token=host_agent_token if remote_browser else None
             )
-            cdp_recorder.start(wait_ready=True)
+            cdp_ready = cdp_recorder.start(wait_ready=True, timeout=45.0)
+            if not cdp_ready or not cdp_recorder._ws or (
+                allowed_origins and not cdp_recorder.replay_network_restriction_enabled
+            ):
+                cdp_recorder.stop()
+                try:
+                    chrome_proc.terminate()
+                except Exception:
+                    pass
+                shutil.rmtree(temp_dir, ignore_errors=True)
+                return {
+                    "success": False,
+                    "error": (
+                        "Replay wurde abgebrochen, weil die Origin-Beschränkung nicht aktiv ist."
+                        if allowed_origins else
+                        cdp_recorder.startup_error
+                        or "Der lokale Browser-Agent konnte den CDP-Start nicht abschließen."
+                    )
+                }
 
             cls._active_session = {
                 "engine": "cdp",
@@ -194,6 +329,8 @@ class RecordingSessionManager:
                 "script_name": script_name,
                 "project_id": project_id,
                 "folder_id": folder_id,
+                "owner_id": str(owner_id) if owner_id is not None else None,
+                "is_replay": is_replay,
                 "cdp_port": cdp_port,
                 "cdp_recorder": cdp_recorder,
                 "chrome_process": chrome_proc,
@@ -204,7 +341,8 @@ class RecordingSessionManager:
                 "assertions": []
             }
 
-            print(f"🚀 [LuP Recorder] CDP Engine gestartet auf Port {cdp_port} für Chrome ({chrome_proc.pid})!")
+            browser_name = remote_browser["browser"] if remote_browser else "Chromium"
+            print(f"[LuP Recorder] CDP Engine gestartet auf Port {cdp_port} für {browser_name} ({chrome_proc.pid}).")
 
             return {
                 "success": True,
@@ -212,8 +350,8 @@ class RecordingSessionManager:
                 "engine": "cdp",
                 "cdp_port": cdp_port,
                 "url": url,
-                "browser": "Google Chrome (CDP Mode)",
-                "message": "Chrome mit CDP (Chrome DevTools Protocol) und Floating HUD erfolgreich gestartet!"
+                "browser": f"{browser_name} (CDP Mode)",
+                "message": f"{browser_name} mit CDP und Floating HUD erfolgreich gestartet."
             }
 
         # =============================================================
@@ -320,6 +458,8 @@ class RecordingSessionManager:
             "script_name": script_name,
             "project_id": project_id,
             "folder_id": folder_id,
+            "owner_id": str(owner_id) if owner_id is not None else None,
+            "is_replay": is_replay,
             "proxy_port": proxy_port,
             "mitm_process": mitm_proc,
             "mitm_log_file": mitm_log_file,
@@ -658,14 +798,26 @@ class RecordingSessionManager:
         return result
 
     @classmethod
+    def stop_owned_session(cls, owner_id: Any) -> Optional[Dict[str, Any]]:
+        session = cls._active_session
+        if not session:
+            return None
+        if session.get("owner_id") != str(owner_id):
+            return {"success": False}
+        return cls.stop_session()
+
+    @classmethod
     def replay_events_with_recording(
         cls,
         url: str,
         events: List[Dict[str, Any]],
+        allowed_origins: Optional[List[str]] = None,
+        owner_id: Optional[str] = None,
         domain_filters: Optional[List[str]] = None,
         script_name: str = "replay_flow.har",
         step_delay_sec: float = 0.8,
-        browser_id: str = "chrome"
+        browser_id: str = "chrome",
+        host_agent_token: Optional[str] = None
     ) -> Dict[str, Any]:
         """
         Startet eine automatisierte Event-Driven Browser-Sitzung (CDP), spielt alle übergebenen
@@ -678,7 +830,11 @@ class RecordingSessionManager:
             recording_engine="cdp",
             domain_filters=domain_filters or [],
             capture_browser_events=True,
-            script_name=script_name
+            script_name=script_name,
+            allowed_origins=allowed_origins or [],
+            owner_id=owner_id,
+            is_replay=True,
+            host_agent_token=host_agent_token
         )
         if not start_res.get("success"):
             return start_res
@@ -695,4 +851,17 @@ class RecordingSessionManager:
         stopped = cls.stop_session() or {}
         stopped["success"] = True
         stopped["execution_log"] = execution_log
+        stopped["raw_events"] = _redact_replay_events(stopped.get("raw_events", []))
         return stopped
+
+    @classmethod
+    def cancel_replay(cls, owner_id: Any) -> Dict[str, Any]:
+        session = cls._active_session
+        if (
+            not session
+            or not session.get("is_replay")
+            or session.get("owner_id") != str(owner_id)
+        ):
+            return {"success": False}
+        cls.stop_session()
+        return {"success": True, "cancelled": True}

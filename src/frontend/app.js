@@ -16,12 +16,13 @@ import { LoadtestControllerView } from './components/controller/loadtest_control
 import { SearchView } from './components/search/search_view.js';
 import { GitSidebar } from './components/git/git_sidebar.js?v=20261030i';
 import { StandSidebar } from './components/stand/stand_sidebar.js?v=20261118b';
-import { SettingsView } from './components/settings/settings_view.js';
+import { SettingsView } from './components/settings/settings_view.js?v=20261126c';
 import { CalendarView } from './components/calendar/calendar_view.js?v=20261021b';
-import { FlowStudioView } from './components/flow_studio/flow_studio_view.js';
+import { PlanningView } from './components/planning/planning_view.js?v=20261127d';
+import { FlowStudioView } from './components/flow_studio/flow_studio_view.js?v=20261127e';
 import { RequestWorkbench } from './components/request_workbench/request_workbench.js';
-import { RecordingFlowWizard } from './components/wizard/recording_flow_wizard.js?v=20261110a';
-import { themeService } from './services/theme_service.js';
+import { RecordingFlowWizard } from './components/wizard/recording_flow_wizard.js?v=20261126b';
+import { themeService } from './services/theme_service.js?v=20261126c';
 import { logService } from './services/log_service.js';
 import { navigationHistoryService } from './services/navigation_history_service.js';
 import { CommandPalette } from './components/header/command_palette.js?v=20261030i';
@@ -47,6 +48,7 @@ class App {
     this.controllerContainer = document.getElementById('controller-mount');
     this.settingsContainer = document.getElementById('settings-mount');
     this.calendarContainer = document.getElementById('calendar-mount');
+    this.planungContainer = document.getElementById('planung-mount');
     this.flowStudioContainer = document.getElementById('flow-studio-mount');
     this.requestWorkbenchContainer = document.getElementById('request-workbench-mount');
     this.recordingWizardContainer = document.getElementById('recording-wizard-mount');
@@ -205,6 +207,10 @@ class App {
     this.datapoolsView = new DatapoolsView();
     this.loadtestControllerView = new LoadtestControllerView();
     this.calendarView = new CalendarView({
+      notifications: this.outputPanel || null,
+      currentUser: this.authModal?.currentUser
+    });
+    this.planningView = new PlanningView({
       notifications: this.outputPanel || null,
       currentUser: this.authModal?.currentUser
     });

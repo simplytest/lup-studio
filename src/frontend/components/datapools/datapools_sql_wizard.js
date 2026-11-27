@@ -67,7 +67,7 @@ export const datapoolsSqlWizardMixin = {
         this.sqlMonacoInstance = window.monaco.editor.create(sqlHost, {
           value: qVal,
           language: 'sql',
-          theme: isDark ? 'vs-dark' : 'vs',
+          theme: isDark ? 'vscode-dark-plus' : 'vscode-light-plus',
           automaticLayout: true,
           minimap: { enabled: false },
           fontSize: 13,

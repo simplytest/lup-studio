@@ -6,7 +6,7 @@
  */
 
 import { escapeHtml } from '../../../utils/html.js';
-import { renderHttpRequestInspector } from './http_inspector.template.js';
+import { renderHttpRequestInspector } from './http_inspector.template.js?v=20261127c';
 
 export function renderNodeInspectorForm({ node, testdataList = [], activePhaseTab = 'action', availableSlas = [] }) {
   if (!node) return '';

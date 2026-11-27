@@ -6,8 +6,8 @@
  */
 
 import { escapeHtml } from '../../utils/html.js';
-import { renderFlowIconTemplate } from './flow_canvas.template.js';
-import { renderNodeWorkbenchTemplate } from './node_workbench.template.js';
+import { renderFlowIconTemplate } from './flow_canvas.template.js?v=20261127d';
+import { renderNodeWorkbenchTemplate } from './node_workbench.template.js?v=20261127d';
 
 export function renderFlowStudioViewTemplate({
   flowName = 'Untitled_Flow',
@@ -28,6 +28,8 @@ export function renderFlowStudioViewTemplate({
   importRecordingModalOpen = false,
   projectRecordings = [],
   workbenchNode = null,
+  aiAnalysisCollapsed = false,
+  aiAnalysisHidden = false,
   responseViewMode = null,
   flow = null,
   activePhaseTab = 'action',
@@ -125,7 +127,16 @@ export function renderFlowStudioViewTemplate({
               </div>
             </div>
             <!-- n8n Node-Workbench (3-Spalten Overlay) -->
-            ${workbenchNode ? renderNodeWorkbenchTemplate({ node: workbenchNode, flow, activePhaseTab, responseViewMode, availableSlas, availableGoals }) : ''}
+            ${workbenchNode ? renderNodeWorkbenchTemplate({
+              node: workbenchNode,
+              flow,
+              activePhaseTab,
+              responseViewMode,
+              availableSlas,
+              availableGoals,
+              aiAnalysisCollapsed,
+              aiAnalysisHidden
+            }) : ''}
           ` : (activeTab === 'ir' ? `
             <div class="flex-1 flex flex-col overflow-hidden bg-[var(--vscode-editor-background)] select-text">
               <div class="h-9 px-4 border-b border-[var(--border-color)] bg-[var(--vscode-sidebar)] flex items-center justify-between shrink-0 text-xs">
@@ -527,4 +538,3 @@ export function renderImportRecordingModalTemplate(recordings = []) {
     </div>
   `;
 }
-

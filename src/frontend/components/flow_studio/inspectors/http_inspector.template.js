@@ -71,7 +71,7 @@ export function renderHttpRequestInspector(node) {
   const recorded = node.recordedResponse || node._baseExecution;
   const live = node._lastExecution?.response || (node._lastExecution?.statusCode ? node._lastExecution : null);
   const resp = live || recorded;
-  const respStatusCode = resp ? (resp.statusCode || resp.status_code || 200) : null;
+  const respStatusCode = resp ? (resp.statusCode ?? resp.status_code ?? 'N/A') : null;
 
   let methodInfo = '';
   if (method === 'GET') {
@@ -696,9 +696,10 @@ export function renderResponsePane(node) {
     `;
   }
 
-  const statusCode = res.statusCode || res.status_code || 200;
+  const statusCode = res.statusCode ?? res.status_code ?? 'N/A';
   const statusText = res.statusText || res.status_text || 'OK';
-  const isOk = statusCode >= 200 && statusCode < 400;
+  const numericStatusCode = Number(statusCode);
+  const isOk = Number.isFinite(numericStatusCode) && numericStatusCode >= 200 && numericStatusCode < 400;
   const durationMs = res.durationMs || res.duration_ms || 0;
   const mimeType = res.mimeType || res.mime || (res.headers?.['content-type'] || res.headers?.['Content-Type'] || '');
   const bodyText = typeof res.body === 'object' ? JSON.stringify(res.body, null, 2) : String(res.body || '');
@@ -727,14 +728,14 @@ export function renderResponsePane(node) {
                     data-action="switch-response-view" 
                     data-view="recorded" 
                     data-node-id="${escapeHtml(node.id)}">
-              Aufzeichnung ${recorded ? `(${recorded.statusCode || 200})` : ''}
+              Aufzeichnung ${recorded ? `(${recorded.statusCode ?? recorded.status_code ?? 'N/A'})` : ''}
             </button>
             <button type="button" 
                     class="px-2 py-0.5 text-[11px] rounded font-medium transition cursor-pointer ${viewMode === 'live' ? 'bg-sky-500/20 text-sky-300 font-semibold shadow-xs' : 'text-[var(--text-muted)] hover:text-[var(--text-main)]'} ${!live ? 'opacity-40 pointer-events-none' : ''}" 
                     data-action="switch-response-view" 
                     data-view="live" 
                     data-node-id="${escapeHtml(node.id)}">
-              Live-Test ${live ? `(${live.statusCode || live.status_code || 200})` : ''}
+              Live-Test ${live ? `(${live.statusCode ?? live.status_code ?? 'N/A'})` : ''}
             </button>
           </div>
           <span class="text-[10px] text-[var(--text-muted)] uppercase font-semibold pl-1">

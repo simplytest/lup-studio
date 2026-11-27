@@ -222,7 +222,7 @@ return prefix .. tostring(t[1])`;
         this.luaMonacoInstance = window.monaco.editor.create(host, {
           value: codeVal,
           language: 'lua',
-          theme: isDark ? 'vs-dark' : 'vs',
+          theme: isDark ? 'vscode-dark-plus' : 'vscode-light-plus',
           automaticLayout: true,
           minimap: { enabled: false },
           fontSize: 13,

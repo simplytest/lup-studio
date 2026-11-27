@@ -285,3 +285,19 @@ class UpdateColumnGeneratorRequest(BaseModel):
     generator_type: Optional[str] = "custom_lua"
     generator_config: Optional[Dict[str, Any]] = Field(default_factory=dict)
 
+
+class RegisterDateFormatRequest(BaseModel):
+    format_id: str = Field(..., description="Preset-ID oder custom:<strftime>-Muster")
+    pattern: Optional[str] = None
+    label: Optional[str] = None
+    sample_value: Optional[str] = None
+
+
+class DateFormatDTO(BaseModel):
+    id: str
+    pattern: Optional[str] = None
+    label: Optional[str] = None
+    sample_value: Optional[str] = None
+    source: Optional[str] = None
+
+

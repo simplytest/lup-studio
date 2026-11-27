@@ -15,6 +15,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
+const { randomBytes } = require('crypto');
 
 const HEALTH_TIMEOUT_MS = 1500;
 const START_TIMEOUT_MS = 30000;
@@ -24,6 +25,7 @@ const POLL_INTERVAL_MS = 500;
 let child = null;
 /** @type {Promise<object>|null} */
 let starting = null;
+let controlToken = null;
 
 function repoRoot() {
   return path.resolve(__dirname, '..');
@@ -73,7 +75,12 @@ async function ensureStarted(options = {}) {
 
   // Läuft bereits etwas auf dem Port? Nichts weiter tun.
   if (await checkHealth(port)) {
-    return { started: false, alreadyRunning: true, port };
+    if (!controlToken) {
+      throw new Error(
+        'Der lokale Agent läuft bereits ohne Sitzungstoken. Beende den manuell gestarteten Agenten und starte luprunner erneut.'
+      );
+    }
+    return { started: false, alreadyRunning: true, port, controlToken };
   }
 
   // Parallele Startaufrufe zusammenfassen.
@@ -82,6 +89,7 @@ async function ensureStarted(options = {}) {
   starting = (async () => {
     const pythonBin = resolvePythonBin();
     const root = repoRoot();
+    controlToken = randomBytes(32).toString('hex');
     // Projekt-lokale Engines (bin/k6, bin/jmeter) zuerst in den PATH legen,
     // damit der Agent sie per shutil.which() findet.
     const binDir = path.join(root, 'bin');
@@ -94,6 +102,7 @@ async function ensureStarted(options = {}) {
         PATH: `${binDir}${path.delimiter}${process.env.PATH || ''}`,
         LUP_AGENT_PORT: String(port),
         LUP_AGENT_BASE_DIR: baseDir,
+        LUP_AGENT_CONTROL_TOKEN: controlToken,
         LUP_LOG_DIR: path.join(os.homedir(), '.luprunner', 'logs'),
         LUP_CONTROLLER_URL: process.env.LUP_CONTROLLER_URL || 'http://127.0.0.1:9100',
       },
@@ -102,16 +111,20 @@ async function ensureStarted(options = {}) {
 
     child.stdout.on('data', (d) => process.stdout.write(`[agent] ${d}`));
     child.stderr.on('data', (d) => process.stderr.write(`[agent] ${d}`));
-    child.on('exit', (code) => {
-      if (child) console.log(`[agent] Prozess beendet (Exit ${code}).`);
-      child = null;
+    const startedChild = child;
+    startedChild.on('exit', (code) => {
+      if (child === startedChild) {
+        console.log(`[agent] Prozess beendet (Exit ${code}).`);
+        child = null;
+        controlToken = null;
+      }
     });
 
     // Auf Bereitschaft warten.
     const deadline = Date.now() + START_TIMEOUT_MS;
     while (Date.now() < deadline) {
       if (await checkHealth(port)) {
-        return { started: true, alreadyRunning: false, port };
+        return { started: true, alreadyRunning: false, port, controlToken };
       }
       if (!child) break; // Prozess ist vorzeitig beendet worden
       await sleep(POLL_INTERVAL_MS);
@@ -135,6 +148,7 @@ function stop() {
     /* bereits beendet */
   }
   child = null;
+  controlToken = null;
   return { stopped: true };
 }
 

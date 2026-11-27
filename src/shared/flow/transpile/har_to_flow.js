@@ -357,6 +357,7 @@ export function harToFlowIR(harData, options = {}) {
         id: generateId('n_http_'),
         type: 'http.request',
         name: nodeTitle,
+        _sourceHarEntryId: entry._id || entry.id,
         config: {
           method: req.method,
           url: reqUrl,
@@ -430,4 +431,3 @@ export function harToFlowIR(harData, options = {}) {
 
   return flow;
 }
-

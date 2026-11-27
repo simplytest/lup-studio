@@ -37,8 +37,9 @@ export function renderRecordingInspectorTemplate({
           <div class="h-3.5 w-px bg-[var(--border-color)]"></div>
           <div class="flex items-center space-x-2 min-w-0">
             <span class="text-sm font-bold text-[var(--text-main)] truncate" title="${safeName}">${safeName}</span>
-            <button id="btn-inspector-edit-recording" class="btn btn-icon btn-sm text-[var(--text-muted)] hover:text-[var(--text-main)]" aria-label="HAR bearbeiten" title="Regeln und Filter im Wizard bearbeiten">
-              <i data-lucide="edit-2" class="w-3.5 h-3.5"></i>
+            <button id="btn-inspector-edit-recording" class="btn btn-primary btn-sm flex items-center gap-1.5" aria-label="HAR im Wizard bearbeiten" title="Regeln und Filter im Wizard bearbeiten">
+              <span>Bearbeiten</span>
+              <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
             </button>
           </div>
         </div>

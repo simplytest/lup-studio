@@ -7,6 +7,11 @@
 import { APP_CONFIG } from '../config.js';
 
 const AGENT_BASE = APP_CONFIG.agentUrl;
+let localAgentControlToken = null;
+
+export function getLocalAgentControlToken() {
+  return localAgentControlToken;
+}
 
 /**
  * Prüft, ob der lokale Agent erreichbar ist.
@@ -32,16 +37,18 @@ export async function agentHealth() {
  * @returns {Promise<{ok: boolean, started?: boolean, error?: string, needsManualStart?: boolean}>}
  */
 export async function ensureLocalAgent() {
-  const health = await agentHealth();
-  if (health.ok) return { ok: true, started: false };
-
   const bridge = typeof window !== 'undefined' ? window.luprunnerAgent : null;
   if (bridge?.ensureStarted) {
     const res = await bridge.ensureStarted();
-    if (res?.ok) return { ok: true, started: true };
+    if (res?.ok) {
+      localAgentControlToken = res.controlToken || null;
+      return { ok: true, started: !!res.started, controlToken: localAgentControlToken };
+    }
     return { ok: false, error: res?.error || 'Lokaler Agent konnte nicht gestartet werden.' };
   }
 
+  const health = await agentHealth();
+  if (health.ok) return { ok: true, started: false, controlToken: null };
   return { ok: false, error: health.error, needsManualStart: true };
 }
 

@@ -5,8 +5,8 @@
  * Modularisiert via Mixins (Cards, DnD, Demo).
  */
 
-import { renderFlowStudioViewTemplate } from './flow_studio_view.template.js';
-import { renderFlowCanvasLanesTemplate, renderNodeContextMenuTemplate, renderQuickAddPickerTemplate, renderFlowIconTemplate } from './flow_canvas.template.js';
+import { renderFlowStudioViewTemplate } from './flow_studio_view.template.js?v=20261127d';
+import { renderFlowCanvasLanesTemplate, renderNodeContextMenuTemplate, renderQuickAddPickerTemplate, renderFlowIconTemplate } from './flow_canvas.template.js?v=20261127d';
 import { pluginRegistry } from '@shared/flow/plugins/plugin_registry.js';
 import { registerBuiltinPlugins } from '@shared/flow/plugins/index.js';
 import { removeNode, findNodeById, insertNode, setFlowVariable, removeFlowVariable, getFlowVariables, setFlowBaseUrl, setFlowVariableMapping, removeFlowVariableMapping, getFlowVariableMappings, replaceValueInSubsequentNodes, undoNthReplacement, undoAllReplacementsForField } from '@shared/flow/ir/ir_model.js';
@@ -14,11 +14,12 @@ import { validateFlow } from '@shared/flow/ir/ir_validate.js';
 import { compileFlowToK6 } from '@shared/flow/compile/k6_compiler.js';
 import { compileFlowToJMeter } from '@shared/flow/compile/jmeter_compiler.js';
 import { harToFlowIR } from '@shared/flow/transpile/har_to_flow.js';
-import { checkOllamaStatus, queryOllama } from '@shared/flow/correlate/ollama_client.js';
+import { checkLlmStatus, queryLlm } from '@shared/flow/correlate/llm_client.js';
 import { detectFlowCorrelations, applyCorrelationsToFlow, diffDualRunHar } from '@shared/flow/correlate/autocorrelate_engine.js';
 import { executeFlowUpToNode, compareWithBaseline, analyzeDiffWithLLM } from '@shared/flow/runtime/flow_step_runner.js';
 
 import { ensureLocalAgent } from '../../services/agent_client.js';
+import { logService } from '../../services/log_service.js';
 import { bindRequestEditorColumn } from '../request_editor/request_editor.js';
 import { draftFromNodeConfig, applyDraftToNodeConfig } from '../request_editor/request_editor.template.js';
 import { flowStudioCardsMixin } from './flow_studio_cards_mixin.js';
@@ -41,6 +42,10 @@ export class FlowStudioView {
     this.selectedNodeId = null;
     this.selectedNodeIds = new Set();
     this.workbenchNodeId = null;
+    this.runningNodeId = null;
+    this.isFlowRunning = false;
+    this.collapsedAiAnalysisNodeIds = new Set();
+    this.hiddenAiAnalysisNodeIds = new Set();
     this.openNoteNodeId = null;
     this.editingNoteNodeId = null;
     this.openAiNodeId = null;
@@ -99,6 +104,10 @@ export class FlowStudioView {
   open(project, script = null, container = null, flowData = null) {
     this.project = project || window.app?.activeProject;
     this.activeScript = script;
+    this.runningNodeId = null;
+    this.isFlowRunning = false;
+    this.collapsedAiAnalysisNodeIds.clear();
+    this.hiddenAiAnalysisNodeIds.clear();
     if (flowData) {
       this.flow = flowData;
     } else if (script?.content) {
@@ -168,6 +177,8 @@ export class FlowStudioView {
       importRecordingModalOpen: this.importRecordingModalOpen,
       projectRecordings: this._getProjectRecordings(),
       workbenchNode: this.workbenchNodeId ? this._findNodeByIdInAllSections(this.workbenchNodeId) : null,
+      aiAnalysisCollapsed: this.collapsedAiAnalysisNodeIds.has(this.workbenchNodeId),
+      aiAnalysisHidden: this.hiddenAiAnalysisNodeIds.has(this.workbenchNodeId),
       flow: this.flow,
       activePhaseTab: this.activePhaseTab,
       autocorrelateState: {
@@ -203,6 +214,7 @@ export class FlowStudioView {
       openNoteNodeId: this.openNoteNodeId,
       editingNoteNodeId: this.editingNoteNodeId,
       openAiNodeId: this.openAiNodeId,
+      runningNodeId: this.runningNodeId,
       activePhaseTab: this.activePhaseTab,
       testdataList: this.flow.testdata || [],
       editorWidth: this.editorWidth,
@@ -1552,7 +1564,7 @@ export class FlowStudioView {
       btnAutocorr.addEventListener('click', async () => {
         this.autocorrelateOpen = !this.autocorrelateOpen;
         if (this.autocorrelateOpen && !this.ollamaStatus) {
-          this.ollamaStatus = await checkOllamaStatus();
+          this.ollamaStatus = await checkLlmStatus();
         }
         this.render(this.container);
       });
@@ -1858,6 +1870,13 @@ export class FlowStudioView {
    * Führt den Flow bis zum angegebenen Zielknoten (oder komplett bei null) in einem 1-VU Debug-Lauf aus
    */
   async runFlowUpTo(targetNodeId = null) {
+    if (this.isFlowRunning) {
+      if (window.app?.appHeader) {
+        window.app.appHeader.showMessage('Ein Flow-Lauf ist bereits aktiv.', 'info');
+      }
+      return;
+    }
+
     const nodes = this.flow?.sections?.[this.activePhaseTab] || [];
     if (nodes.length === 0) {
       if (window.app?.appHeader) {
@@ -1870,10 +1889,20 @@ export class FlowStudioView {
     const targetTitle = targetNodeId 
       ? (targetNode?.name || targetNode?.type || targetNodeId)
       : `Gesamter Ablauf (${nodes.length} Schritte)`;
+    const runId = `flow-${Date.now()}`;
+    this.isFlowRunning = true;
+    this.runningNodeId = null;
 
     if (window.app?.appHeader) {
       window.app.appHeader.showMessage(`Führe Flow aus: "${targetTitle}" (1 VU Test)...`, 'info');
     }
+    logService.info(`Flow-Lauf gestartet: ${targetTitle}`, 'Flow Studio', {
+      runId,
+      phase: this.activePhaseTab,
+      stepCount: targetNodeId ? nodes.findIndex(node => node.id === targetNodeId) + 1 : nodes.length
+    }, false);
+    window.openLogsPanel?.();
+    this.render(this.container);
 
     try {
       const agent = await ensureLocalAgent();
@@ -1882,12 +1911,52 @@ export class FlowStudioView {
           ? 'Lokaler Agent ist nicht erreichbar. Bitte den Agenten starten.'
           : (agent.error || 'Lokaler Agent ist nicht erreichbar.'));
       }
-      const vars = { ...(this.flow.variables || {}) };
+      const vars = {};
       const res = await executeFlowUpToNode(
         this.flow,
         targetNodeId,
         this.activePhaseTab,
-        vars
+        vars,
+        (node, index, total, event = {}) => {
+          if (event.status === 'running') {
+            this.runningNodeId = node.id;
+            logService.info(`Schritt ${index + 1}/${total} gestartet: ${node.name || node.type}`, 'Flow Studio', {
+              runId,
+              nodeId: node.id,
+              nodeType: node.type,
+              method: node.config?.method || null,
+              url: node.config?.url || null
+            }, false);
+          } else if (event.status === 'completed') {
+            this.runningNodeId = null;
+            const execution = event.execution || node._lastExecution;
+            const response = execution?.response || {};
+            const succeeded = event.success !== false;
+            const message = `Schritt ${index + 1}/${total} ${succeeded ? 'abgeschlossen' : 'fehlgeschlagen'}: ${node.name || node.type}`;
+            const details = {
+              runId,
+              nodeId: node.id,
+              nodeType: node.type,
+              method: execution?.request?.method || node.config?.method || null,
+              url: execution?.request?.url || node.config?.url || null,
+              statusCode: response.status_code ?? null,
+              statusText: response.status_text || null,
+              durationMs: execution?.durationMs ?? null,
+              error: response.error || null,
+              responseBody: response.error ? response.body || null : null
+            };
+            if (succeeded) logService.success(message, 'Flow Studio', details, false);
+            else logService.error(message, 'Flow Studio', details, false);
+          } else {
+            this.runningNodeId = null;
+            logService.info(`Schritt ${index + 1}/${total} übersprungen: ${node.name || node.type}`, 'Flow Studio', {
+              runId,
+              nodeId: node.id,
+              nodeType: node.type
+            }, false);
+          }
+          this.render(this.container);
+        }
       );
 
       // Falls Target-Knoten ausgeführt wurde, Tab auf 'live' setzen
@@ -1901,6 +1970,19 @@ export class FlowStudioView {
       const executedCount = res?.executedCount || 0;
       const allOk = res?.success;
       const lastExecution = targetNode?._lastExecution || res?.lastNode?._lastExecution;
+
+      if (allOk) {
+        logService.success(`Flow-Lauf abgeschlossen: ${executedCount} Schritte ausgeführt.`, 'Flow Studio', {
+          runId,
+          phase: this.activePhaseTab,
+          durationMs: lastExecution?.durationMs ?? null
+        }, false);
+      } else {
+        logService.warn(`Flow-Lauf mit Fehlern beendet: ${executedCount} Schritte ausgeführt.`, 'Flow Studio', {
+          runId,
+          phase: this.activePhaseTab
+        }, false);
+      }
 
       if (window.app?.appHeader) {
         if (allOk) {
@@ -1921,9 +2003,18 @@ export class FlowStudioView {
       this.render(this.container);
     } catch (err) {
       console.error('runFlowUpTo Fehler:', err);
+      logService.error(`Flow-Lauf fehlgeschlagen: ${err.message}`, 'Flow Studio', {
+        runId,
+        phase: this.activePhaseTab,
+        nodeId: this.runningNodeId
+      }, false);
       if (window.app?.appHeader) {
         window.app.appHeader.showMessage(`Fehler beim Debug-Lauf: ${err.message}`, 'error');
       }
+    } finally {
+      this.isFlowRunning = false;
+      this.runningNodeId = null;
+      this.render(this.container);
     }
   }
 
@@ -1981,9 +2072,17 @@ export class FlowStudioView {
       node._aiAnalysis = result;
       node._aiAnalyzing = false;
       this.openAiNodeId = nodeId;
+      this.hiddenAiAnalysisNodeIds.delete(nodeId);
+      const persisted = await this._persistAiAnalysis(node);
 
       if (window.app?.appHeader) {
-        window.app.appHeader.showMessage(`KI-Analyse abgeschlossen (${result.source})`, 'success', 3000);
+        window.app.appHeader.showMessage(
+          persisted
+            ? `KI-Analyse abgeschlossen und im Flow gespeichert (${result.source}).`
+            : `KI-Analyse abgeschlossen, aber nicht im Workspace gespeichert (${result.source}).`,
+          persisted ? 'success' : 'warning',
+          3500
+        );
       }
 
       this.render(this.container);
@@ -1996,11 +2095,30 @@ export class FlowStudioView {
         source: 'Fehler'
       };
       this.openAiNodeId = nodeId;
+      const persisted = await this._persistAiAnalysis(node);
       this.render(this.container);
       if (window.app?.appHeader) {
-        window.app.appHeader.showMessage(`KI-Analyse fehlgeschlagen: ${err.message}`, 'error', 3500);
+        const persistenceMessage = persisted ? '' : ' Die Ausgabe konnte außerdem nicht im Workspace gespeichert werden.';
+        window.app.appHeader.showMessage(`KI-Analyse fehlgeschlagen: ${err.message}.${persistenceMessage}`, 'error', 4500);
       }
     }
+  }
+
+  async _persistAiAnalysis(node) {
+    const saved = await this.saveFlow(false, { autoSave: true, silent: true });
+    if (saved) {
+      logService.success(`Letzte KI-Ausgabe für "${node.name || node.type}" im Flow gespeichert.`, 'Flow Studio', {
+        nodeId: node.id,
+        flowName: this.flow.meta?.name
+      }, false);
+      return true;
+    }
+
+    logService.error(`KI-Ausgabe für "${node.name || node.type}" konnte nicht im Workspace gespeichert werden.`, 'Flow Studio', {
+      nodeId: node.id,
+      flowName: this.flow.meta?.name
+    }, false);
+    return false;
   }
 
   /**
@@ -2024,13 +2142,13 @@ BITTE PRÜFE:
 Antworte kurz, präzise und strukturiert in maximal 4 Sätzen auf Deutsch.`;
 
     try {
-      const res = await queryOllama(prompt, ollamaConfig);
+      const res = await queryLlm(prompt, ollamaConfig);
       return {
         success: true,
         explanation: res.text,
         analysis: res.text,
-        source: `Ollama (${ollamaConfig.model || 'qwen2.5-coder:7b'})`,
-        model: ollamaConfig.model || 'qwen2.5-coder:7b',
+        source: `${res.providerLabel || 'LLM'} (${res.model || 'Standard'})`,
+        model: res.model || '',
         diff: { hasBaseline: false }
       };
     } catch (err) {
@@ -2048,7 +2166,7 @@ Antworte kurz, präzise und strukturiert in maximal 4 Sätzen auf Deutsch.`;
     }
   }
 
-  async saveFlow(saveAs = false) {
+  async saveFlow(saveAs = false, { autoSave = false, silent = false } = {}) {
     // Falls der IR-Code-Tab aktiv ist, ungesicherte Änderungen im Textbereich prüfen & übernehmen
     if (this.activeTab === 'ir' && this.container) {
       const irEditor = this.container.querySelector('#flow-ir-code-editor');
@@ -2066,12 +2184,12 @@ Antworte kurz, präzise und strukturiert in maximal 4 Sätzen auf Deutsch.`;
 
     const project = this.project || window.app?.activeProject;
     if (!project) {
-      if (window.app?.appHeader) {
+      if (!silent && window.app?.appHeader) {
         window.app.appHeader.showMessage('Bitte wähle zuerst ein aktives Projekt im Workspace aus.', 'warning');
-      } else {
+      } else if (!silent) {
         this._showError('Kein aktives Projekt ausgewählt. Bitte wähle zuerst ein Projekt aus.');
       }
-      return;
+      return false;
     }
 
     const token = localStorage.getItem('luprunner_token');
@@ -2082,15 +2200,19 @@ Antworte kurz, präzise und strukturiert in maximal 4 Sätzen auf Deutsch.`;
 
     let targetName = this.activeScript?.name;
     if (saveAs || !this.activeScript) {
-      const inputName = await this._inlinePrompt({
-        message: 'Flow-Dateiname im Workspace speichern unter (.flow.json):',
-        defaultValue: defaultFileName,
-        placeholder: 'z. B. mein_flow.flow.json'
-      });
-      if (!inputName || !inputName.trim()) return;
-      targetName = inputName.trim();
-      if (!targetName.toLowerCase().endsWith('.flow.json') && !targetName.toLowerCase().endsWith('.flow')) {
-        targetName += '.flow.json';
+      if (autoSave && !saveAs) {
+        targetName = defaultFileName;
+      } else {
+        const inputName = await this._inlinePrompt({
+          message: 'Flow-Dateiname im Workspace speichern unter (.flow.json):',
+          defaultValue: defaultFileName,
+          placeholder: 'z. B. mein_flow.flow.json'
+        });
+        if (!inputName || !inputName.trim()) return false;
+        targetName = inputName.trim();
+        if (!targetName.toLowerCase().endsWith('.flow.json') && !targetName.toLowerCase().endsWith('.flow')) {
+          targetName += '.flow.json';
+        }
       }
     }
 
@@ -2167,7 +2289,7 @@ Antworte kurz, präzise und strukturiert in maximal 4 Sätzen auf Deutsch.`;
         }
       }
 
-      if (window.app?.appHeader) {
+      if (!silent && window.app?.appHeader) {
         window.app.appHeader.showMessage(`Flow '${targetName}' erfolgreich im Workspace gesichert!`, 'success');
       }
 
@@ -2177,9 +2299,11 @@ Antworte kurz, präzise und strukturiert in maximal 4 Sätzen auf Deutsch.`;
       }
 
       this.render(this.container);
+      return true;
     } catch (e) {
       console.error('saveFlow Fehler:', e);
-      this._showError(`Fehler beim Speichern des Flows: ${e.message}`);
+      if (!silent) this._showError(`Fehler beim Speichern des Flows: ${e.message}`);
+      return false;
     }
   }
 
@@ -2428,6 +2552,24 @@ Antworte kurz, präzise und strukturiert in maximal 4 Sätzen auf Deutsch.`;
         this.workbenchNodeId = null;
         this.render(this.container);
       });
+    });
+
+    wb.querySelector('[data-action="toggle-ai-analysis"]')?.addEventListener('click', () => {
+      if (this.collapsedAiAnalysisNodeIds.has(nodeId)) {
+        this.collapsedAiAnalysisNodeIds.delete(nodeId);
+      } else {
+        this.collapsedAiAnalysisNodeIds.add(nodeId);
+      }
+      this.render(this.container);
+    });
+    wb.querySelector('[data-action="hide-ai-analysis"]')?.addEventListener('click', () => {
+      this.hiddenAiAnalysisNodeIds.add(nodeId);
+      this.render(this.container);
+    });
+    wb.querySelector('[data-action="show-ai-analysis"]')?.addEventListener('click', () => {
+      this.hiddenAiAnalysisNodeIds.delete(nodeId);
+      this.collapsedAiAnalysisNodeIds.delete(nodeId);
+      this.render(this.container);
     });
 
     // Titel

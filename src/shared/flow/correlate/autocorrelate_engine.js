@@ -9,7 +9,7 @@
  * 4. Flow-Patching: Schreibt Extraktoren in Quellknoten und ersetzt Werte in Zielknoten durch {{ vars.<name> }}.
  */
 
-import { queryOllamaForExtractor } from './ollama_client.js';
+import { queryLlmForExtractor } from './llm_client.js';
 import { getActiveCorrelationRules, extractValueWithCatalogRule } from './correlation_rules_catalog.js';
 import { pushReplacement } from '../ir/ir_model.js';
 
@@ -281,12 +281,10 @@ export async function detectFlowCorrelations(flow, options = {}) {
         // C) Optional: Ollama LLM zur Veredelung hinzuziehen, falls konfiguriert
         if (options.useOllama && options.ollamaModel) {
           try {
-            const llmExtractor = await queryOllamaForExtractor({
+            const llmExtractor = await queryLlmForExtractor({
               responseBody: respText,
               targetValue: val,
-              tokenName: meta.name,
-              model: options.ollamaModel,
-              host: options.ollamaHost
+              tokenName: meta.name
             });
             if (llmExtractor) {
               extractorConfig = llmExtractor;

@@ -1,5 +1,6 @@
 import io
 import csv
+import json
 import time
 import uuid
 import random
@@ -40,7 +41,9 @@ from src.backend.models.testdata_dto import (
     CreateLuaScriptRequest,
     UpdateLuaScriptRequest,
     TestLuaScriptRequest,
-    TestLuaScriptResponse
+    TestLuaScriptResponse,
+    RegisterDateFormatRequest,
+    DateFormatDTO
 )
 
 logger = logging.getLogger("luprunner.tdm")
@@ -49,6 +52,8 @@ logger = logging.getLogger("luprunner.tdm")
 class TestdataService:
     DEFAULT_MASTER_URL = "redis://localhost:6382/0"
     DEFAULT_PROD_URL = "redis://localhost:6380/0"
+    # Hash-Namespace im Master-Redis für im Wizard verwendete, nicht-standardisierte Datumsformate.
+    DATE_FORMAT_KEY = "master:date_formats"
     DEFAULT_DOCKER_PROD_URL = "redis://luprunner-redis:6379/0"
 
     # ==========================================
@@ -2417,3 +2422,60 @@ return items[idx]"""
                 execution_time_ms=elapsed_ms,
                 error=str(e)
             )
+
+    # ==========================================
+    # 8. DYN. DATUMSFORMATE (MASTER-REDIS WORK-EXCERPT)
+    # ==========================================
+
+    @classmethod
+    def list_registered_date_formats(
+        cls, db: Session, instance_id: Optional[uuid.UUID] = None
+    ) -> List[DateFormatDTO]:
+        """Liefert alle im Master-Redis hinterlegten, nicht-standardisierten Datumsformate."""
+        r_master, _ = cls.get_redis_clients(db, instance_id)
+        try:
+            raw = r_master.hgetall(cls.DATE_FORMAT_KEY)
+        except Exception as exc:
+            logger.warning("Datumsformate konnten nicht aus dem Master-Redis gelesen werden: %s", exc)
+            return []
+
+        result: List[DateFormatDTO] = []
+        for fmt_id, payload in (raw or {}).items():
+            try:
+                data = json.loads(payload)
+            except (ValueError, TypeError):
+                data = {}
+            data.setdefault("id", fmt_id)
+            result.append(DateFormatDTO(**data))
+        return result
+
+    @classmethod
+    def register_date_format(
+        cls,
+        db: Session,
+        req: RegisterDateFormatRequest,
+        instance_id: Optional[uuid.UUID] = None
+    ) -> DateFormatDTO:
+        """Hängt ein im Wizard verwendetes, nicht-standardisiertes Datumsformat an den Master-Redis an."""
+        fmt_id = (req.format_id or "").strip()
+        if not fmt_id:
+            raise ValueError("Format-Bezeichner fehlt.")
+        if not fmt_id.startswith("custom:"):
+            raise ValueError("Nur eigene Formate (custom:<strftime>) werden als Work-Excerpt registriert.")
+
+        pattern = req.pattern or fmt_id[len("custom:"):]
+        entry = {
+            "id": fmt_id,
+            "pattern": pattern,
+            "label": req.label or f"Eigenes Format ({pattern})",
+            "sample_value": req.sample_value,
+            "source": "wizard",
+        }
+
+        r_master, _ = cls.get_redis_clients(db, instance_id)
+        try:
+            r_master.hset(cls.DATE_FORMAT_KEY, fmt_id, json.dumps(entry))
+        except Exception as exc:
+            raise ValueError(f"Datumsformat konnte nicht im Master-Redis gespeichert werden: {exc}") from exc
+        return DateFormatDTO(**entry)
+

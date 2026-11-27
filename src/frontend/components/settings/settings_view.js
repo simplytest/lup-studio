@@ -11,13 +11,14 @@ import {
   renderSettingsInspectorTemplate,
   renderSettingsLayoutTemplate
 } from './settings_view.template.js';
-import { checkOllamaStatus } from '@shared/flow/correlate/ollama_client.js';
+import { testLlmProvider } from '@shared/flow/correlate/llm_client.js';
 import {
   getAllCorrelationRules,
   loadCorrelationRulesConfig,
   saveCorrelationRulesConfig,
   testCorrelationRuleOnSample
 } from '@shared/flow/correlate/correlation_rules_catalog.js';
+import { fetchRecordingBrowsers } from '../../services/recording_browser_client.js';
 
 export class SettingsView {
   constructor(options = {}) {
@@ -28,7 +29,7 @@ export class SettingsView {
     this.themeService = options.themeService || null;
 
     // View & Navigation State
-    this.activeCategory = 'users'; // 'users' | 'profile' | 'sessions' | 'appearance' | 'engines' | 'recording' | 'infrastructure' | 'ollama' | 'har_filters'
+    this.activeCategory = 'users'; // 'users' | 'profile' | 'sessions' | 'appearance' | 'engines' | 'recording' | 'infrastructure' | 'llm' | 'har_filters'
     this.collapsedCategories = {
       security: false,
       system: false,
@@ -81,15 +82,22 @@ export class SettingsView {
       preferredBrowserId: 'auto'
     };
     this.availableBrowsers = [];
+    this.browserDiscoveryError = null;
 
-    // KI & LLM (Ollama) Einstellungen
-    this.ollamaSettings = {
-      endpoint: 'http://localhost:11434',
-      model: 'qwen2.5-coder:7b',
+    // KI & LLM (Multi-Provider) Einstellungen
+    this.llmSettings = {
+      provider: 'ollama',
       temperature: 0.2,
-      timeoutSeconds: 30
+      timeoutSeconds: 180,
+      providers: {
+        ollama: { endpoint: 'http://localhost:11434', model: 'qwen2.5-coder:7b' },
+        gemini: { apiKey: '', model: 'gemini-2.0-flash' },
+        openai: { apiKey: '', model: 'gpt-4o-mini', baseUrl: '' },
+        anthropic: { apiKey: '', model: 'claude-3-5-sonnet-latest' }
+      }
     };
-    this.ollamaStatus = null;
+    this.llmStatus = null;
+    this.llmModels = {}; // provider -> string[] (gecachte Modellliste je Anbieter)
 
     // HAR Auto-Filter & Cleaning Einstellungen
     this.harFilterSettings = {
@@ -229,12 +237,15 @@ export class SettingsView {
 
   async loadAvailableBrowsers() {
     try {
-      const res = await fetch('/api/v1/recording/browsers');
-      if (res.ok) {
-        this.availableBrowsers = await res.json();
-      }
+      const result = await fetchRecordingBrowsers();
+      this.availableBrowsers = result.browsers;
+      this.browserDiscoveryError = null;
+      return true;
     } catch (e) {
+      this.availableBrowsers = [];
+      this.browserDiscoveryError = e.message || 'Browser-Erkennung fehlgeschlagen.';
       console.warn('[SettingsView] loadAvailableBrowsers failed:', e);
+      return false;
     }
   }
 
@@ -259,7 +270,18 @@ export class SettingsView {
         if (s.cdpPort) this.recordingSettings.cdpPort = s.cdpPort;
         if (s.preferredBrowserId) this.recordingSettings.preferredBrowserId = s.preferredBrowserId;
 
-        if (s.ollamaSettings) this.ollamaSettings = { ...this.ollamaSettings, ...s.ollamaSettings };
+        if (s.llmSettings) {
+          this.llmSettings = this.mergeLlmSettings(s.llmSettings);
+        } else if (s.ollamaSettings) {
+          // Legacy-Fallback: alte Ollama-Einstellungen übernehmen
+          this.llmSettings.temperature = s.ollamaSettings.temperature ?? this.llmSettings.temperature;
+          this.llmSettings.timeoutSeconds = s.ollamaSettings.timeoutSeconds ?? this.llmSettings.timeoutSeconds;
+          this.llmSettings.providers.ollama = {
+            ...this.llmSettings.providers.ollama,
+            endpoint: s.ollamaSettings.endpoint || this.llmSettings.providers.ollama.endpoint,
+            model: s.ollamaSettings.model || this.llmSettings.providers.ollama.model
+          };
+        }
         if (s.harFilterSettings) this.harFilterSettings = { ...this.harFilterSettings, ...s.harFilterSettings };
         if (s.followInTree !== undefined) this.followInTree = !!s.followInTree;
         else if (s.follow_in_tree !== undefined) this.followInTree = !!s.follow_in_tree;
@@ -280,8 +302,8 @@ export class SettingsView {
         const rawLocal = localStorage.getItem('luprunner_settings');
         if (rawLocal) {
           const parsedLocal = JSON.parse(rawLocal);
-          if (parsedLocal.ollama_endpoint) this.ollamaSettings.endpoint = parsedLocal.ollama_endpoint;
-          if (parsedLocal.ollama_model) this.ollamaSettings.model = parsedLocal.ollama_model;
+          if (parsedLocal.ollama_endpoint) this.llmSettings.providers.ollama.endpoint = parsedLocal.ollama_endpoint;
+          if (parsedLocal.ollama_model) this.llmSettings.providers.ollama.model = parsedLocal.ollama_model;
           if (parsedLocal.harFilterSettings) this.harFilterSettings = { ...this.harFilterSettings, ...parsedLocal.harFilterSettings };
           if (parsedLocal.preferredBrowserId) this.recordingSettings.preferredBrowserId = parsedLocal.preferredBrowserId;
           if (parsedLocal.followInTree !== undefined) this.followInTree = !!parsedLocal.followInTree;
@@ -293,6 +315,26 @@ export class SettingsView {
     } catch (e) {
       console.warn('[SettingsView] loadUserSettings failed:', e);
     }
+  }
+
+  /**
+   * Führt eingehende LLM-Einstellungen mit den Standardwerten zusammen (Deep-Merge je Provider).
+   */
+  mergeLlmSettings(incoming) {
+    const base = this.llmSettings;
+    const inc = incoming || {};
+    const mergeProvider = (key) => ({ ...base.providers[key], ...((inc.providers || {})[key] || {}) });
+    return {
+      provider: inc.provider || base.provider,
+      temperature: inc.temperature ?? base.temperature,
+      timeoutSeconds: inc.timeoutSeconds ?? base.timeoutSeconds,
+      providers: {
+        ollama: mergeProvider('ollama'),
+        gemini: mergeProvider('gemini'),
+        openai: mergeProvider('openai'),
+        anthropic: mergeProvider('anthropic')
+      }
+    };
   }
 
   render() {
@@ -459,8 +501,8 @@ export class SettingsView {
       this.attachRecordingEvents();
     } else if (this.activeCategory === 'infrastructure') {
       this.attachInfraEvents();
-    } else if (this.activeCategory === 'ollama') {
-      this.attachOllamaEvents();
+    } else if (this.activeCategory === 'llm') {
+      this.attachLlmEvents();
     } else if (this.activeCategory === 'har_filters') {
       this.attachHarFilterEvents();
     } else if (this.activeCategory === 'correlation_rules') {
@@ -953,9 +995,13 @@ export class SettingsView {
     const refBrowsersBtn = this.mainContainer.querySelector('#btn-refresh-recording-browsers');
     if (refBrowsersBtn) {
       refBrowsersBtn.onclick = async () => {
-        await this.loadAvailableBrowsers();
-        this.showNotification('Installierte Chromium-Browser wurden neu erkannt.');
-        this.renderMain();
+        const loaded = await this.loadAvailableBrowsers();
+        if (loaded) {
+          this.showNotification('Installierte Chromium-Browser wurden neu erkannt.');
+        } else {
+          this.notification = null;
+          this.renderMain();
+        }
       };
     }
 
@@ -1029,36 +1075,46 @@ export class SettingsView {
   }
 
   /**
-   * Events für KI & LLM (Ollama)
+   * Events für KI & LLM (Multi-Provider)
    */
-  attachOllamaEvents() {
-    // 1. Verbindung testen
-    const testBtn = this.mainContainer.querySelector('#btn-test-ollama-conn');
+  attachLlmEvents() {
+    // 1. Provider-Wechsel: zugehöriges Konfigurationsfeld einblenden + Modelle abfragen
+    const providerSelect = this.mainContainer.querySelector('#input-llm-provider');
+    if (providerSelect) {
+      providerSelect.onchange = () => {
+        const active = providerSelect.value;
+        this.mainContainer.querySelectorAll('[data-llm-panel]').forEach(panel => {
+          panel.classList.toggle('hidden', panel.getAttribute('data-llm-panel') !== active);
+        });
+        // Modelle automatisch laden, wenn ein Key/Endpoint hinterlegt ist.
+        if (this.hasProviderKey(active)) {
+          this.fetchLlmModels(active, { silent: true });
+        }
+      };
+    }
+
+    // 2. Verbindung testen
+    const testBtn = this.mainContainer.querySelector('#btn-test-llm-conn');
     if (testBtn) {
       testBtn.onclick = async () => {
-        const urlInp = this.mainContainer.querySelector('#input-ollama-url');
-        const endpoint = urlInp?.value?.trim() || this.ollamaSettings.endpoint || 'http://localhost:11434';
+        const provider = this.mainContainer.querySelector('#input-llm-provider')?.value || 'ollama';
+        const config = this.collectLlmProviderConfig(provider);
         testBtn.disabled = true;
         testBtn.innerHTML = '<i data-lucide="loader" class="w-3.5 h-3.5 animate-spin"></i><span>Prüfe Verbindung...</span>';
         if (window.lucide) window.lucide.createIcons();
 
         try {
-          const status = await checkOllamaStatus(endpoint);
-          this.ollamaStatus = status;
-          if (status.online || status.available) {
+          const status = await testLlmProvider(provider, config);
+          this.llmStatus = { ...status, online: !!status.ok, available: !!status.ok };
+          if (status.ok) {
             const count = status.models?.length || 0;
             const modelNames = status.models?.slice(0, 3).join(', ') || 'keine';
-            this.showNotification(`Ollama verbunden! ${count} Modell${count === 1 ? '' : 'e'} gefunden (${modelNames}).`, 'success');
-            // Modell automatisch vorausfüllen falls Input leer ist
-            const modelInp = this.mainContainer.querySelector('#input-ollama-model');
-            if (modelInp && !modelInp.value.trim() && status.selectedModel) {
-              modelInp.value = status.selectedModel;
-            }
+            this.showNotification(`${status.label || provider} verbunden! ${count} Modell${count === 1 ? '' : 'e'} gefunden (${modelNames}).`, 'success');
           } else {
-            this.showNotification(`Ollama nicht erreichbar unter ${endpoint}: ${status.error || 'Verbindung abgelehnt'}`, 'error');
+            this.showNotification(`${status.label || provider} nicht erreichbar: ${status.message || 'Verbindung abgelehnt'}`, 'error');
           }
         } catch (e) {
-          this.ollamaStatus = { available: false, online: false, error: e.message };
+          this.llmStatus = { ok: false, online: false, available: false, error: e.message };
           this.showNotification(`Fehler beim Verbindungstest: ${e.message}`, 'error');
         } finally {
           this.renderMain();
@@ -1066,36 +1122,111 @@ export class SettingsView {
       };
     }
 
-    // 2. Einstellungen speichern
-    const saveBtn = this.mainContainer.querySelector('#btn-save-ollama-settings');
+    // 3. Einstellungen speichern
+    const saveBtn = this.mainContainer.querySelector('#btn-save-llm-settings');
     if (saveBtn) {
       saveBtn.onclick = async () => {
-        const endpoint = this.mainContainer.querySelector('#input-ollama-url')?.value?.trim() || 'http://localhost:11434';
-        const model = this.mainContainer.querySelector('#input-ollama-model')?.value?.trim() || 'qwen2.5-coder:7b';
-        const temperature = parseFloat(this.mainContainer.querySelector('#input-ollama-temp')?.value || '0.2');
-        const timeoutSeconds = parseInt(this.mainContainer.querySelector('#input-ollama-timeout')?.value || '30', 10);
+        const provider = this.mainContainer.querySelector('#input-llm-provider')?.value || 'ollama';
+        const temperature = parseFloat(this.mainContainer.querySelector('#input-llm-temp')?.value || '0.2');
+        const timeoutSeconds = parseInt(this.mainContainer.querySelector('#input-llm-timeout')?.value || '180', 10);
 
-        this.ollamaSettings = { endpoint, model, temperature, timeoutSeconds };
+        const providers = { ...this.llmSettings.providers };
+        for (const key of ['ollama', 'gemini', 'openai', 'anthropic']) {
+          providers[key] = { ...providers[key], ...this.collectLlmProviderConfig(key) };
+        }
 
-        // Im LocalStorage für Flow Studio & Autokorrelation hinterlegen
+        this.llmSettings = { provider, temperature, timeoutSeconds, providers };
+
+        // Legacy-Schlüssel im LocalStorage für ältere Flow-Studio-Instanzen pflegen
         try {
           let cur = {};
           const raw = localStorage.getItem('luprunner_settings');
           if (raw) cur = JSON.parse(raw);
-          cur.ollama_endpoint = endpoint;
-          cur.ollama_model = model;
+          cur.ollama_endpoint = providers.ollama.endpoint;
+          cur.ollama_model = providers.ollama.model;
           cur.ollama_temperature = temperature;
           cur.ollama_timeout = timeoutSeconds;
           localStorage.setItem('luprunner_settings', JSON.stringify(cur));
         } catch (e) {}
 
-        await this.persistSettings({
-          ollamaSettings: this.ollamaSettings
-        });
-
-        this.showNotification('Ollama-Einstellungen erfolgreich gespeichert.');
+        await this.persistSettings({ llmSettings: this.llmSettings });
+        this.showNotification('KI- & LLM-Einstellungen erfolgreich gespeichert.');
       };
     }
+
+    // 4. Beim Öffnen der LLM-Settings Modelle für den aktiven Provider automatisch laden
+    const activeProvider = this.mainContainer.querySelector('#input-llm-provider')?.value || 'ollama';
+    if (this.hasProviderKey(activeProvider) && !this.llmModels[activeProvider]) {
+      this.fetchLlmModels(activeProvider, { silent: true });
+    }
+  }
+
+  /**
+   * Prüft, ob für einen Provider die nötigen Zugangsdaten vorhanden sind.
+   * Ollama benötigt keinen Key (nur Endpoint); Cloud-Provider einen API-Key.
+   */
+  hasProviderKey(provider) {
+    const config = this.collectLlmProviderConfig(provider);
+    if (provider === 'ollama') return !!config.endpoint;
+    return !!config.apiKey;
+  }
+
+  /**
+   * Aktualisiert die <datalist> eines Providers direkt im DOM (ohne Re-Render,
+   * damit Eingabefelder nicht ihren Fokus/Inhalt verlieren).
+   */
+  updateModelDatalist(provider, models) {
+    const datalist = this.mainContainer.querySelector(`#llm-${provider}-models`);
+    if (!datalist) return;
+    datalist.innerHTML = (models || []).map(m => `<option value="${m}"></option>`).join('');
+  }
+
+  /**
+   * Fragt die verfügbaren Modelle eines Providers ab und aktualisiert die Datalist.
+   * Bei silent=true keine Benachrichtigung (nur Status-Badge).
+   */
+  async fetchLlmModels(provider, options = {}) {
+    const silent = !!options.silent;
+    try {
+      const config = this.collectLlmProviderConfig(provider);
+      const status = await testLlmProvider(provider, config, 12000);
+      if (status.ok) {
+        this.llmModels[provider] = status.models || [];
+        this.updateModelDatalist(provider, status.models);
+        this.llmStatus = { ...status, online: true, available: true };
+        if (!silent) {
+          const count = status.models?.length || 0;
+          this.showNotification(`${status.label || provider}: ${count} Modell${count === 1 ? '' : 'e'} verfügbar.`, 'success');
+        }
+      } else if (!silent) {
+        this.llmStatus = { ...status, online: false, available: false };
+        this.showNotification(`${status.label || provider} nicht erreichbar: ${status.message || 'Verbindung abgelehnt'}`, 'error');
+      }
+    } catch (e) {
+      if (!silent) {
+        this.showNotification(`Fehler beim Abruf der Modelle: ${e.message}`, 'error');
+      }
+    }
+  }
+
+  /**
+   * Liest die Formularwerte eines Providers aus dem aktuellen DOM.
+   */
+  collectLlmProviderConfig(provider) {
+    const val = (selector) => this.mainContainer.querySelector(selector)?.value?.trim() || '';
+    if (provider === 'ollama') {
+      return { endpoint: val('#input-llm-ollama-endpoint'), model: val('#input-llm-ollama-model') };
+    }
+    if (provider === 'gemini') {
+      return { apiKey: val('#input-llm-gemini-apikey'), model: val('#input-llm-gemini-model') };
+    }
+    if (provider === 'openai') {
+      return { apiKey: val('#input-llm-openai-apikey'), model: val('#input-llm-openai-model'), baseUrl: val('#input-llm-openai-baseurl') };
+    }
+    if (provider === 'anthropic') {
+      return { apiKey: val('#input-llm-anthropic-apikey'), model: val('#input-llm-anthropic-model') };
+    }
+    return {};
   }
 
   /**

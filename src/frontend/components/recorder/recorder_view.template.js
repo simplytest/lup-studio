@@ -12,6 +12,7 @@ export function renderRecorderViewTemplate({
   recordingEngine = 'cdp',
   browsers = [],
   selectedBrowserId = 'chrome',
+  browserDiscoveryError = null,
   isRecording = false,
   elapsedTime = '00:00',
   transactions = [],
@@ -114,7 +115,8 @@ export function renderRecorderViewTemplate({
             captureBrowserEvents,
             recordingEngine,
             browsers,
-            selectedBrowserId
+            selectedBrowserId,
+            browserDiscoveryError
           })}
         </div>
       </div>
@@ -150,11 +152,12 @@ export function renderRecordingsList(recordings = [], searchQuery = '') {
           <i data-lucide="folder" class="w-3.5 h-3.5 tone-warning-fg shrink-0 tone-warning-fill"></i>
           <span class="truncate text-[12px] text-[var(--text-main)] font-mono">${escapeHtml(displayName)}</span>
         </div>
-        <button class="rec-btn-edit opacity-0 group-hover:opacity-100 p-1 hover:text-[var(--text-main)] text-[var(--text-muted)] hover:bg-[var(--bg-hover)] rounded transition ml-1 shrink-0"
+        <button class="rec-btn-edit btn btn-sm btn-secondary opacity-0 group-hover:opacity-100 ml-1 shrink-0"
                 data-script-id="${escapeHtml(s.id)}" 
-                aria-label="Recording bearbeiten"
-                title="HAR-Regeln und Filter bearbeiten">
-          <i data-lucide="pencil" class="w-3 h-3"></i>
+                aria-label="Aufnahme in HAR Studio bearbeiten"
+                title="Aufnahme in HAR Studio bearbeiten">
+          <i data-lucide="sliders" class="w-3 h-3"></i>
+          <span>HAR Studio</span>
         </button>
       </div>
     `;
@@ -226,7 +229,8 @@ function renderHeroForm({
   captureBrowserEvents,
   recordingEngine = 'cdp',
   browsers,
-  selectedBrowserId
+  selectedBrowserId,
+  browserDiscoveryError
 }) {
   return `
     <div class="max-w-[580px] w-full space-y-5">
@@ -342,6 +346,7 @@ function renderHeroForm({
           `).join('')}
         </select>
       </div>
+      ${browserDiscoveryError ? `<p class="compact-muted is-error">${escapeHtml(browserDiscoveryError)}</p>` : ''}
 
     </div>
   `;

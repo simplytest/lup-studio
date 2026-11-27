@@ -1,3 +1,4 @@
+import time
 import uuid
 from datetime import datetime, timezone
 from sqlalchemy import Column, String, Integer, Text, DateTime, ForeignKey, Index, Boolean
@@ -8,6 +9,16 @@ from src.backend.db.connection import Base
 
 def utc_now():
     return datetime.now(timezone.utc)
+
+
+def new_uuid7():
+    """Erzeugt eine zeit-sortierbare UUIDv7 fuer neu angelegte Datensaetze."""
+    millis = int(time.time() * 1000) & ((1 << 48) - 1)
+    rand_a = uuid.uuid4().int & ((1 << 12) - 1)
+    rand_b = uuid.uuid4().int & ((1 << 62) - 1)
+    value = (millis << 80) | (0x7 << 76) | (rand_a << 64) | (0x2 << 62) | rand_b
+    return uuid.UUID(int=value)
+
 
 class User(Base):
     __tablename__ = "users"
@@ -461,4 +472,113 @@ class ResourceReservation(Base):
 
     __table_args__ = (
         Index("idx_res_reservation_times", "start_time", "end_time", "status"),
+    )
+
+
+class RequirementDocument(Base):
+    """Hochgeladenes Anforderungsdokument des Planungs-Assistenten.
+
+    Der Originalinhalt liegt als Datei unter `<local_disk_path>/requirements/`,
+    die Datenbank haelt nur Metadaten (Pfad, Hash, Groesse) als Referenz.
+    """
+    __tablename__ = "requirement_documents"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    filename = Column(String(512), nullable=False)
+    kind = Column(String(32), nullable=False)  # text, pdf, docx, openapi, har
+    rel_path = Column(String(1024), nullable=False)
+    sha256 = Column(String(64), nullable=False)
+    size = Column(Integer, default=0, nullable=False)
+    version = Column(Integer, default=1, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+
+    project = relationship("Project")
+
+
+class PlanningTask(Base):
+    """Planungs-Task (Backlog-Eintrag) des Planungs-Assistenten."""
+    __tablename__ = "planning_tasks"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True)
+    scenario_id = Column(UUID(as_uuid=True), ForeignKey("loadtest_scenarios.id", ondelete="SET NULL"), nullable=True, index=True)
+    title = Column(String(512), nullable=False)
+    description = Column(Text, nullable=True)
+    type = Column(String(32), default="scenario", nullable=False)
+    priority = Column(String(16), default="medium", nullable=False)
+    status = Column(String(16), default="draft", nullable=False)  # draft, validated
+    source_ref = Column(String(512), nullable=True)
+    order_index = Column(Integer, default=0, nullable=False)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+
+    project = relationship("Project")
+    scenario = relationship("LoadtestScenario")
+
+
+class PlanningAssessment(Base):
+    """Persistierte Einschaetzung des Planungs-Assistenten (Fragen + Antworten).
+
+    Eine Zeile pro Projekt (Upsert). Speichert Modus, offene Fragen und die
+    vom Nutzer gegebenen Antworten, damit die Generierung spaeter erfolgen kann.
+    """
+    __tablename__ = "planning_assessments"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    project_id = Column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, unique=True, index=True)
+    mode = Column(String(32), nullable=False, default="standard")
+    questions = Column(JSONB, nullable=False, default=list)
+    answers = Column(JSONB, nullable=False, default=dict)
+    created_at = Column(DateTime(timezone=True), default=utc_now)
+    updated_at = Column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
+
+    project = relationship("Project")
+
+
+class PlanningActivityEvent(Base):
+    """Unveraenderlicher Projektverlauf fuer Planung, Analyse und Generierung."""
+    __tablename__ = "planning_activity_events"
+
+    id = Column(UUID(as_uuid=True), primary_key=True, default=new_uuid7)
+    project_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("projects.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    actor_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    created_by = Column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    updated_by = Column(
+        UUID(as_uuid=True),
+        ForeignKey("users.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+    event_type = Column(String(64), nullable=False, index=True)
+    summary = Column(Text, nullable=False)
+    details = Column(JSONB, nullable=False, default=dict)
+    at = Column(DateTime(timezone=True), nullable=False, default=utc_now, index=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=utc_now,
+        onupdate=utc_now,
+    )
+
+    project = relationship("Project")
+    actor = relationship("User", foreign_keys=[actor_id])
+
+    __table_args__ = (
+        Index("idx_planning_activity_project_at", "project_id", "at"),
     )

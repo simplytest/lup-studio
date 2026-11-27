@@ -1,10 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field
 from typing import List, Dict, Any, Optional
 
 from src.backend.services.browser_service import BrowserService
+from src.backend.services.host_browser_bridge import HostBrowserBridge, HostBrowserBridgeError
 from src.backend.services.recorder_service.session_manager import RecordingSessionManager
 from src.backend.api.auth_router import get_current_user, security
 from src.backend.db.connection import get_db
@@ -40,6 +41,7 @@ class RecordingSessionStartRequest(BaseModel):
     script_name: str = Field(default="user_flow.js")
     project_id: Optional[str] = None
     folder_id: Optional[str] = None
+    host_agent_token: Optional[str] = None
 
 
 class RecordingEventRequest(BaseModel):
@@ -49,11 +51,64 @@ class RecordingEventRequest(BaseModel):
 
 class ReplayEventsWithRecordingRequest(BaseModel):
     url: str = Field(default="https://test.k6.io")
+    target_origin: str = Field(default="")
+    allowed_origins: List[str] = Field(default_factory=list)
     browser_id: str = Field(default="chrome")
     events: List[Dict[str, Any]] = Field(default_factory=list)
     domain_filters: Optional[List[str]] = None
     script_name: str = Field(default="replay_flow.har")
     step_delay_sec: float = Field(default=0.8)
+    host_agent_token: Optional[str] = None
+
+
+def _http_origin(value: str) -> str:
+    from urllib.parse import urlparse
+
+    parsed = urlparse(value or "")
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+        raise ValueError("Nur vollständige HTTP(S)-Origins sind zulässig.")
+    if parsed.username or parsed.password:
+        raise ValueError("Credentials in Replay-URLs sind nicht zulässig.")
+    try:
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("Ungültiger Port in Replay-Origin.") from exc
+    host = parsed.hostname.lower()
+    if ":" in host:
+        host = f"[{host}]"
+    default_port = 80 if parsed.scheme == "http" else 443
+    return f"{parsed.scheme}://{host}" + (f":{port}" if port and port != default_port else "")
+
+
+def _validate_replay_origins(req: ReplayEventsWithRecordingRequest) -> List[str]:
+    try:
+        target_origin = _http_origin(req.target_origin)
+        if target_origin != req.target_origin.rstrip("/"):
+            raise ValueError("Ziel-Origin muss kanonisch ohne Pfad oder Query angegeben werden.")
+        start_origin = _http_origin(req.url)
+        if start_origin != target_origin:
+            raise ValueError("Die Start-URL stimmt nicht mit der freigegebenen Ziel-Origin überein.")
+
+        allowed_origins = []
+        for value in req.allowed_origins:
+            normalized = _http_origin(value)
+            if normalized != value.rstrip("/"):
+                raise ValueError("Erlaubte Origins müssen kanonisch ohne Pfad oder Query angegeben werden.")
+            allowed_origins.append(normalized)
+        allowed_origins = list(dict.fromkeys(allowed_origins))
+        if target_origin not in allowed_origins:
+            raise ValueError("Die Ziel-Origin fehlt in der Replay-Freigabe.")
+
+        for event in req.events:
+            if (event.get("type") or "").lower() not in {"navigate", "navigation"}:
+                continue
+            payload = event.get("payload") if isinstance(event.get("payload"), dict) else event
+            navigation_url = payload.get("url") or event.get("url")
+            if navigation_url and _http_origin(navigation_url) not in allowed_origins:
+                raise ValueError("Eine aufgezeichnete Navigation liegt außerhalb der freigegebenen Origins.")
+        return allowed_origins
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
 
 class RecentUrlRequest(BaseModel):
@@ -102,10 +157,17 @@ def remove_recent_recording_url(
 
 
 @router.get("/browsers", response_model=List[Dict[str, Any]])
-def list_browsers():
+def list_browsers(
+    x_lup_agent_control_token: Optional[str] = Header(default=None)
+):
     """
     Ermittelt alle auf dem System installierten Webbrowser für die Aufzeichnung.
     """
+    if HostBrowserBridge.is_enabled():
+        try:
+            return HostBrowserBridge.list_browsers(x_lup_agent_control_token)
+        except HostBrowserBridgeError as exc:
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
     return BrowserService.get_available_browsers()
 
 
@@ -132,7 +194,7 @@ def launch_browser(
 @router.post("/session/start")
 def start_recording_session(
     req: RecordingSessionStartRequest,
-    current_user: Optional[UserResponse] = Depends(get_optional_current_user),
+    current_user: UserResponse = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
     """
@@ -155,7 +217,9 @@ def start_recording_session(
             capture_browser_events=req.capture_browser_events,
             script_name=req.script_name,
             project_id=req.project_id,
-            folder_id=req.folder_id
+            folder_id=req.folder_id,
+            owner_id=current_user.id,
+            host_agent_token=req.host_agent_token
         )
         if not result.get("success"):
             raise HTTPException(
@@ -176,12 +240,17 @@ def start_recording_session(
 
 @router.post("/session/stop")
 def stop_recording_session(
-    current_user: Optional[UserResponse] = Depends(get_optional_current_user)
+    current_user: UserResponse = Depends(get_current_user)
 ):
     """
     Beendet die aktive Recording Session.
     """
-    result = RecordingSessionManager.stop_session()
+    result = RecordingSessionManager.stop_owned_session(current_user.id)
+    if result and result.get("success") is False:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Keine eigene aktive Recording-Sitzung gefunden."
+        )
     return result or {"status": "no_active_session"}
 
 
@@ -205,23 +274,41 @@ def receive_recording_event(req: RecordingEventRequest):
 @router.post("/session/replay-events")
 def replay_events_with_auto_recording(
     req: ReplayEventsWithRecordingRequest,
-    current_user: Optional[UserResponse] = Depends(get_optional_current_user)
+    current_user: UserResponse = Depends(get_current_user)
 ):
     """
     Führt ein aufgezeichnetes Event-Driven Browser-Skript (DOM-Events / Aktionen)
     automatisiert über Chrome CDP aus und zeichnet dabei parallel ein zweites HAR (Replay-HAR) auf.
     """
+    allowed_origins = _validate_replay_origins(req)
     result = RecordingSessionManager.replay_events_with_recording(
         url=req.url,
         events=req.events,
+        allowed_origins=allowed_origins,
         domain_filters=req.domain_filters,
         script_name=req.script_name,
         step_delay_sec=req.step_delay_sec,
-        browser_id=req.browser_id
+        browser_id=req.browser_id,
+        owner_id=current_user.id,
+        host_agent_token=req.host_agent_token
     )
     if not result.get("success"):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=result.get("error", "Automatisches Replay-Recording konnte nicht ausgeführt werden.")
+        )
+    return result
+
+
+@router.post("/session/replay/cancel")
+def cancel_replay_session(
+    current_user: UserResponse = Depends(get_current_user)
+):
+    """Bricht ein laufendes Replay ab, das dem angemeldeten Benutzer gehört."""
+    result = RecordingSessionManager.cancel_replay(current_user.id)
+    if not result.get("success"):
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Keine eigene aktive Replay-Sitzung gefunden."
         )
     return result

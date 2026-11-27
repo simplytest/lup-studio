@@ -10,9 +10,9 @@
 
 import { escapeHtml } from '../../utils/html.js';
 import { pluginRegistry } from '@shared/flow/plugins/plugin_registry.js';
-import { renderNodeInspectorForm } from './inspectors/flow_inspectors.template.js';
+import { renderNodeInspectorForm } from './inspectors/flow_inspectors.template.js?v=20261127c';
 import { getAvailableVariablesForNode, getFlowVariables, getFlowBaseUrl, getFlowTestdataColumns, getFlowVariableMappings } from '@shared/flow/ir/ir_model.js';
-import { renderRequestEditorColumn, renderRequestEditorHeader, draftFromNodeConfig } from '../request_editor/request_editor.template.js';
+import { renderRequestEditorColumn, renderRequestEditorHeader, draftFromNodeConfig } from '../request_editor/request_editor.template.js?v=20261127d';
 
 /**
  * Rendert die ganzheitliche Node-Workbench als Full-Height Overlay über dem Canvas
@@ -24,7 +24,9 @@ export function renderNodeWorkbenchTemplate({
   workbenchTab = 'all',
   responseViewMode = null,
   availableSlas = [],
-  availableGoals = []
+  availableGoals = [],
+  aiAnalysisCollapsed = false,
+  aiAnalysisHidden = false
 }) {
   if (!node) return '';
 
@@ -61,9 +63,10 @@ export function renderNodeWorkbenchTemplate({
     : (viewMode === 'secondary' && secondary ? secondary : (recorded || secondary || live));
 
   // Status & Timing
-  const statusCode = currentResponse ? (currentResponse.statusCode || currentResponse.status_code || 200) : null;
+  const statusCode = currentResponse ? (currentResponse.statusCode ?? currentResponse.status_code ?? 'N/A') : null;
   const statusText = currentResponse ? (currentResponse.statusText || currentResponse.status_text || 'OK') : '';
-  const isOk = statusCode ? (statusCode >= 200 && statusCode < 400) : true;
+  const numericStatusCode = Number(statusCode);
+  const isOk = Number.isFinite(numericStatusCode) && numericStatusCode >= 200 && numericStatusCode < 400;
   const durationMs = currentResponse ? (currentResponse.durationMs || currentResponse.duration_ms || 0) : 0;
   const mimeType = currentResponse ? (currentResponse.mimeType || currentResponse.headers?.['content-type'] || currentResponse.headers?.['Content-Type'] || '') : '';
   const bodyText = currentResponse ? (typeof currentResponse.body === 'object' ? JSON.stringify(currentResponse.body, null, 2) : String(currentResponse.body || '')) : '';
@@ -123,24 +126,24 @@ export function renderNodeWorkbenchTemplate({
         <!-- Schnell-Aktionen rechts -->
         <div class="flex items-center space-x-2 shrink-0">
           <!-- 1-VU Protokoll-Debug-Lauf für diesen Einzelschritt -->
-          <button class="flow-workbench-btn-action tone-success-solid font-medium text-white shadow-xs cursor-pointer" data-action="workbench-run-node" data-node-id="${escapeHtml(node.id)}" title="Diesen Schritt isoliert im 1-VU Protokoll-Test ausführen">
+          <button class="btn btn-primary btn-sm flow-workbench-btn-action" data-action="workbench-run-node" data-node-id="${escapeHtml(node.id)}" title="Diesen Schritt isoliert im 1-VU Protokoll-Test ausführen">
             <i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i>
             <span>Schritt testen (1-VU)</span>
           </button>
 
-          <button class="flow-workbench-btn-action bg-[var(--vscode-sidebar)] hover:bg-[var(--bg-hover)] text-[var(--text-main)] border border-[var(--border-color)] cursor-pointer" data-action="workbench-set-baseline" data-node-id="${escapeHtml(node.id)}" title="Aktuelle Ausführung als Baseline-Sollzustand sichern">
+          <button class="btn btn-secondary btn-sm flow-workbench-btn-action" data-action="workbench-set-baseline" data-node-id="${escapeHtml(node.id)}" title="Aktuelle Ausführung als Baseline-Sollzustand sichern">
             <i data-lucide="bookmark" class="w-3.5 h-3.5 text-amber-400"></i>
             <span>Als Baseline</span>
           </button>
 
-          <button class="flow-workbench-btn-action bg-purple-500/20 text-purple-300 border border-purple-500/30 hover:bg-purple-500/30 cursor-pointer" data-action="workbench-analyze-ai" data-node-id="${escapeHtml(node.id)}" title="Untersucht Abweichungen & Fehler per lokalem Ollama LLM">
+          <button class="btn btn-secondary btn-sm flow-workbench-btn-action" data-action="workbench-analyze-ai" data-node-id="${escapeHtml(node.id)}" title="Untersucht Abweichungen & Fehler per lokalem Ollama LLM">
             <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
             <span>KI-Analyse</span>
           </button>
 
           <div class="h-4 w-px bg-[var(--border-color)] mx-1"></div>
 
-          <button class="flow-workbench-btn-close cursor-pointer" data-action="close-workbench" title="Workbench schließen (Esc)">
+          <button class="btn btn-icon btn-sm" data-action="close-workbench" title="Workbench schließen (Esc)" aria-label="Workbench schließen">
             <i data-lucide="x" class="w-4 h-4"></i>
           </button>
         </div>
@@ -363,18 +366,37 @@ export function renderNodeWorkbenchTemplate({
           <div class="flow-workbench-col-content space-y-3">
             <!-- KI-Analyse Banner (falls vorhanden) -->
             ${node._aiAnalysis ? `
-              <div class="p-3 rounded-lg border border-purple-500/40 bg-purple-950/30 space-y-1.5 shadow-sm">
-                <div class="flex items-center justify-between text-xs font-semibold text-purple-300">
-                  <span class="flex items-center gap-1.5">
-                    <i data-lucide="sparkles" class="w-3.5 h-3.5 text-purple-400"></i>
-                    <span>KI-Analyse (${escapeHtml(node._aiAnalysis.source || 'Ollama')})</span>
-                  </span>
-                  <span class="text-[10px] text-purple-400 font-mono">${escapeHtml(node._aiAnalysis.model || '')}</span>
+              ${aiAnalysisHidden ? `
+                <div class="flow-ai-analysis-minimized">
+                  <span>Letzte KI-Ausgabe gespeichert</span>
+                  <button type="button" class="btn btn-icon btn-sm" data-action="show-ai-analysis" aria-label="KI-Ausgabe anzeigen" title="KI-Ausgabe anzeigen">
+                    <i data-lucide="eye" aria-hidden="true"></i>
+                  </button>
                 </div>
-                <div class="text-[11px] text-purple-100 leading-relaxed whitespace-pre-wrap select-text">
-                  ${escapeHtml(node._aiAnalysis.explanation || node._aiAnalysis.analysis || '')}
-                </div>
-              </div>
+              ` : `
+                <section class="flow-ai-analysis" aria-label="KI-Analyse">
+                  <div class="flow-ai-analysis-heading">
+                    <span class="flow-ai-analysis-title">
+                      <i data-lucide="sparkles" aria-hidden="true"></i>
+                      <span>KI-Analyse (${escapeHtml(node._aiAnalysis.source || 'LLM')})</span>
+                    </span>
+                    <div class="flow-ai-analysis-actions">
+                      <span class="flow-ai-analysis-model">${escapeHtml(node._aiAnalysis.model || '')}</span>
+                      <button type="button" class="btn btn-icon btn-sm" data-action="toggle-ai-analysis" aria-label="${aiAnalysisCollapsed ? 'KI-Ausgabe erweitern' : 'KI-Ausgabe minimieren'}" aria-expanded="${!aiAnalysisCollapsed}" title="${aiAnalysisCollapsed ? 'KI-Ausgabe erweitern' : 'KI-Ausgabe minimieren'}">
+                        <i data-lucide="${aiAnalysisCollapsed ? 'chevron-down' : 'chevron-up'}" aria-hidden="true"></i>
+                      </button>
+                      <button type="button" class="btn btn-icon btn-sm" data-action="hide-ai-analysis" aria-label="KI-Ausgabe ausblenden" title="KI-Ausgabe ausblenden">
+                        <i data-lucide="x" aria-hidden="true"></i>
+                      </button>
+                    </div>
+                  </div>
+                  ${aiAnalysisCollapsed ? '' : `
+                    <div class="flow-ai-analysis-text">
+                      ${escapeHtml(node._aiAnalysis.explanation || node._aiAnalysis.analysis || '')}
+                    </div>
+                  `}
+                </section>
+              `}
             ` : ''}
 
             ${currentResponse ? `

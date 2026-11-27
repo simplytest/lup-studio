@@ -13,6 +13,7 @@ export function renderRecorderModalTemplate({
   scriptName,
   browsers,
   selectedBrowserId,
+  browserDiscoveryError = null,
   isRecording,
   capturedStats
 }) {
@@ -173,6 +174,7 @@ export function renderRecorderModalTemplate({
                 </option>
               `).join('')}
             </select>
+            ${browserDiscoveryError ? `<p class="compact-muted is-error">${escapeHtml(browserDiscoveryError)}</p>` : ''}
           </div>
 
           <div>

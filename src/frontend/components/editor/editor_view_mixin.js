@@ -285,7 +285,7 @@ export const editorViewMixin = {
     this.monacoInstance = window.monaco.editor.create(el, {
       value: this.currentCode,
       language: this.detectLanguage(this.currentFilename),
-      theme: isLight ? 'vs' : 'vs-dark',
+      theme: isLight ? 'vscode-light-plus' : 'vscode-dark-plus',
       automaticLayout: true,
       fontSize: 13,
       fontFamily: "Menlo, Monaco, 'Courier New', monospace",
@@ -298,7 +298,7 @@ export const editorViewMixin = {
 
     window.addEventListener('theme-changed', (e) => {
       if (this.monacoInstance && window.monaco) {
-        window.monaco.editor.setTheme(e.detail.theme === 'light' ? 'vs' : 'vs-dark');
+        window.monaco.editor.setTheme(e.detail.theme === 'light' ? 'vscode-light-plus' : 'vscode-dark-plus');
       }
     });
 
@@ -456,7 +456,7 @@ export const editorViewMixin = {
     if (!this.diffEditorInstance && window.monaco) {
       const isLight = document.documentElement.classList.contains('light');
       this.diffEditorInstance = window.monaco.editor.createDiffEditor(diffHost, {
-        theme: isLight ? 'vs' : 'vs-dark',
+        theme: isLight ? 'vscode-light-plus' : 'vscode-dark-plus',
         automaticLayout: true,
         fontSize: 13,
         fontFamily: "Menlo, Monaco, 'Courier New', monospace",
@@ -467,7 +467,7 @@ export const editorViewMixin = {
 
       window.addEventListener('theme-changed', (e) => {
         if (this.diffEditorInstance && window.monaco) {
-          window.monaco.editor.setTheme(e.detail.theme === 'light' ? 'vs' : 'vs-dark');
+          window.monaco.editor.setTheme(e.detail.theme === 'light' ? 'vscode-light-plus' : 'vscode-dark-plus');
         }
       });
     }

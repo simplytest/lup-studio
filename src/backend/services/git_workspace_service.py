@@ -96,6 +96,7 @@ STANDARD_WORKSPACE_FOLDERS = (
     "flows",
     "scripts",
     "requests",
+    "requirements",
     "testdata_local",
     "runs_local",
     "runs",

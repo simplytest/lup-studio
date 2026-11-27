@@ -193,13 +193,13 @@ function renderKvList(rows, role, { placeholderKey, placeholderValue, showEnable
 function renderSlaBlock(draft, availableSlas) {
   return `
     <div class="flow-workbench-sla">
-      <div class="flex items-center justify-between">
-        <span class="text-[10px] font-bold uppercase tracking-wider text-purple-300 flex items-center space-x-1.5">
-          <i data-lucide="shield" class="w-3.5 h-3.5 text-purple-400"></i>
+      <div class="flow-workbench-sla-heading">
+        <span class="flow-workbench-sla-title">
+          <i data-lucide="shield" class="flow-workbench-sla-icon"></i>
           <span>SLA &amp; Performance-Ziele (Goals)</span>
         </span>
         <button type="button"
-                class="text-[10px] text-purple-300 hover:text-purple-200 hover:underline flex items-center space-x-1 cursor-pointer"
+                class="btn btn-secondary btn-sm flow-workbench-sla-link"
                 data-action="wb-open-backlog-slas"
                 title="Öffnet die globale SLA- und Testziele-Verwaltung im Backlog">
           <span>Backlog öffnen</span>
@@ -209,7 +209,7 @@ function renderSlaBlock(draft, availableSlas) {
       <div class="space-y-1 pt-2">
         <div class="flex items-center justify-between">
           <label class="text-[10px] font-semibold text-[var(--text-muted)] uppercase">SLA-Klasse (Projekt)</label>
-          <span class="text-[9px] text-purple-300/80 font-mono">${(availableSlas || []).length} verfügbar</span>
+          <span class="flow-workbench-sla-count">${(availableSlas || []).length} verfügbar</span>
         </div>
         <select data-role="sla-class" class="flow-workbench-select w-full text-xs font-semibold">
           <option value="">– Keine SLA-Klasse zugewiesen –</option>
@@ -227,25 +227,25 @@ function renderSlaBlock(draft, availableSlas) {
         </div>
         <div class="flex items-center space-x-1.5">
           <div class="relative flex-1">
-            <input type="number" data-role="sla-ms" class="flow-workbench-input w-full font-mono text-xs pr-8 text-purple-200"
+            <input type="number" data-role="sla-ms" class="flow-workbench-input w-full font-mono text-xs pr-8"
                    value="${draft.slaMs != null ? escapeHtml(draft.slaMs) : ''}" placeholder="z. B. 1500" />
             <span class="absolute right-2 top-1.5 text-[10px] text-[var(--text-muted)] font-mono">ms</span>
           </div>
           <div class="flex items-center space-x-1 shrink-0">
             ${[500, 1000, 1500, 2500].map((ms) => `
-              <button type="button" class="flow-workbench-sla-preset" data-role="sla-preset" data-ms="${ms}">
+              <button type="button" class="btn btn-secondary btn-sm flow-workbench-sla-preset" data-role="sla-preset" data-ms="${ms}">
                 ${ms >= 1000 ? `${(ms / 1000).toFixed(1)}s` : `${ms}ms`}
               </button>
             `).join('')}
           </div>
         </div>
       </div>
-      <div class="pt-2 text-[10px] text-[var(--text-muted)] flex items-center justify-between border-t border-purple-500/20">
-        <span class="font-mono text-purple-300/90 truncate">
+      <div class="flow-workbench-sla-footer">
+        <span class="flow-workbench-sla-value">
           ${draft.slaClass ? `k6 Tag: { sla_class: '${escapeHtml(draft.slaClass)}' }` : (draft.slaMs ? `Ziel: max. ${escapeHtml(draft.slaMs)}ms` : 'Kein Schwellenwert')}
         </span>
         <button type="button" data-role="sla-sync-check"
-                class="text-teal-400 hover:text-teal-300 hover:underline font-semibold cursor-pointer shrink-0"
+                class="btn btn-ghost btn-sm font-semibold shrink-0"
                 title="Überträgt diesen Schwellenwert als Latenz-Check in Spalte 3">
           + Als Check übernehmen
         </button>

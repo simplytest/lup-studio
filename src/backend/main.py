@@ -79,6 +79,8 @@ from src.backend.api.reservation_router import router as reservation_router
 from src.backend.api.workspace_router import router as workspace_router
 from src.backend.api.portable_router import router as portable_router
 from src.backend.api.runs_router import router as runs_router
+from src.backend.api.planning_router import router as planning_router
+from src.backend.api.llm_router import router as llm_router
 app.include_router(auth_router)
 app.include_router(project_router)
 app.include_router(settings_router)
@@ -101,13 +103,17 @@ app.include_router(reservation_router)
 app.include_router(workspace_router)
 app.include_router(portable_router)
 app.include_router(runs_router)
+app.include_router(planning_router)
+app.include_router(llm_router)
 
 # Neue Tabellen und Spalten automatisch anlegen
 try:
     from sqlalchemy import text
     from src.backend.db.connection import Base
+    from src.backend.db.planning_activity_migration import apply_planning_activity_migration
     import src.backend.db.models
     Base.metadata.create_all(bind=engine)
+    apply_planning_activity_migration(engine)
     with engine.connect() as conn:
         conn.execute(text("ALTER TABLE data_pools ADD COLUMN IF NOT EXISTS metadata_json JSONB DEFAULT '{}'"))
         conn.execute(text("ALTER TABLE projects ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ"))

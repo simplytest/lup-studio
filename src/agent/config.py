@@ -17,6 +17,7 @@ class AgentConfig:
     AGENT_PORT: int = int(os.getenv("LUP_AGENT_PORT", "9115"))
     AGENT_IP: str = os.getenv("LUP_AGENT_IP", "127.0.0.1")
     AGENT_TYPE: str = os.getenv("LUP_AGENT_TYPE", "docker_linux")  # docker_linux, linux_vm, windows
+    CONTROL_TOKEN: str = os.getenv("LUP_AGENT_CONTROL_TOKEN", "")
 
     # Intervalle & Timeouts
     HEARTBEAT_INTERVAL_SECONDS: int = int(os.getenv("LUP_HEARTBEAT_INTERVAL", "5"))

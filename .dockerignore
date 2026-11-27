@@ -1,0 +1,6 @@
+# Build-Kontext schlank halten: mitgelieferte Executor-Pakete und venv werden
+# nie ins Image kopiert (Dockerfiles kopieren nur src/, config/, requirements.txt).
+# Ohne diese Ausnahmen wandert der komplette Chromium-Cache (~1 GB) bei jedem
+# Build zum Docker-Daemon.
+bin/
+.venv/

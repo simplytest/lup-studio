@@ -48,6 +48,13 @@ export const explorerContextMenuMixin = {
         action: () => this.openHarStudioForScript(target.script)
       },
       {
+        label: 'Im Editor öffnen',
+        icon: 'code',
+        shortcut: 'Alt+Enter',
+        disabled: disabledUnless(isFile),
+        action: () => this.openScript(target.script.id, true)
+      },
+      {
         label: 'Speichern',
         icon: 'save',
         shortcut: 'Cmd+S',

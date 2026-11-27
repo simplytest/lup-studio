@@ -19,18 +19,22 @@ globalThis.localStorage = {
   removeItem: () => {},
 };
 
-let captured = null;
+let runtimeSpec = {};
+const capturedRequests = [];
+const callbackEvents = [];
 
 globalThis.fetch = async (url, opts) => {
-  captured = { url, payload: JSON.parse(opts.body) };
+  const requestIndex = capturedRequests.length;
+  capturedRequests.push({ url, payload: JSON.parse(opts.body) });
+  const response = runtimeSpec.responses?.[requestIndex] || {};
   return {
     ok: true,
     status: 200,
     json: async () => ({
-      status_code: 200,
-      status_text: 'OK',
+      status_code: response.status_code ?? 200,
+      status_text: response.status_text ?? 'OK',
       headers: { 'content-type': 'application/json' },
-      body: '{"ok":true}',
+      body: response.body ?? '{"ok":true}',
       duration_ms: 12,
       url,
       error: null,
@@ -47,15 +51,37 @@ async function readStdin() {
 readStdin()
   .then(async (raw) => {
     const spec = raw.trim() ? JSON.parse(raw) : {};
+    runtimeSpec = spec;
     const result = await executeFlowUpToNode(
       spec.flow,
       spec.targetNodeId ?? null,
       'action',
-      spec.vars || {}
+      spec.vars || {},
+      (node, index, total, event = {}) => {
+        callbackEvents.push({
+          nodeId: node.id,
+          index,
+          total,
+          status: event.status,
+          success: event.success ?? null,
+          executionStatusCode: event.execution?.response?.status_code ?? null,
+        });
+      }
     );
-    process.stdout.write(JSON.stringify({ ok: true, captured, executed_count: result.executedCount }));
+    process.stdout.write(JSON.stringify({
+      ok: true,
+      captured: capturedRequests.at(-1) ?? null,
+      captured_requests: capturedRequests,
+      executed_count: result.executedCount,
+      callback_events: callbackEvents,
+    }));
   })
   .catch((err) => {
     const message = err && err.message ? err.message : String(err);
-    process.stdout.write(JSON.stringify({ ok: false, error: message, captured }));
+    process.stdout.write(JSON.stringify({
+      ok: false,
+      error: message,
+      captured: capturedRequests.at(-1) ?? null,
+      captured_requests: capturedRequests,
+    }));
   });
