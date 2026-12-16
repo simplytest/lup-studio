@@ -9,6 +9,7 @@
  *   - Minimalismus & hoher barrierefreier Kontrast
  */
 
+import { apiFetch } from '../../services/api_client.js';
 import {
   renderDatapoolsSidebarTemplate,
   renderDatapoolsMainTemplate
@@ -110,10 +111,10 @@ export class DatapoolsView {
     try {
       // 1. Instanzen, Pools, Rezepte (Historie) & Lua-Skripte laden
       const [instRes, poolsRes, luaRes, recipesRes] = await Promise.all([
-        fetch('/api/v1/tdm/instances'),
-        fetch('/api/v1/tdm/pools'),
-        fetch('/api/v1/tdm/lua-scripts'),
-        fetch('/api/v1/tdm/recipes')
+        apiFetch('/api/v1/tdm/instances'),
+        apiFetch('/api/v1/tdm/pools'),
+        apiFetch('/api/v1/tdm/lua-scripts'),
+        apiFetch('/api/v1/tdm/recipes')
       ]);
 
       if (instRes.ok) this.instances = await instRes.json();
@@ -149,7 +150,7 @@ export class DatapoolsView {
     }
 
     try {
-      const res = await fetch(`/api/v1/tdm/pools/${this.selectedPoolId}/grid?page=${this.page}&page_size=${this.pageSize}`);
+      const res = await apiFetch(`/api/v1/tdm/pools/${this.selectedPoolId}/grid?page=${this.page}&page_size=${this.pageSize}`);
       if (res.ok) {
         this.gridData = await res.json();
         const cols = this.gridData.columns || [];

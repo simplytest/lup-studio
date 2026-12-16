@@ -1,3 +1,4 @@
+import { apiFetch } from '../../services/api_client.js';
 import {
   renderDatapoolsSqlWizardTemplate
 } from './datapools_view.template.js';
@@ -106,7 +107,7 @@ export const datapoolsSqlWizardMixin = {
     this.renderSqlWizard(pool);
 
     try {
-      const res = await fetch('/api/v1/tdm/connections/schema', {
+      const res = await apiFetch('/api/v1/tdm/connections/schema', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ connection_id: connectionId })
@@ -382,7 +383,7 @@ LIMIT 1000;`;
         this.renderSqlWizard(currentPool);
 
         try {
-          const res = await fetch('/api/v1/tdm/sql/preview', {
+          const res = await apiFetch('/api/v1/tdm/sql/preview', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ connection_id: activeConnId, sql_query: query.trim(), limit: 50 })
@@ -446,7 +447,7 @@ LIMIT 1000;`;
             payload.pool_id = currentPool.id;
           }
 
-          const res = await fetch('/api/v1/tdm/sql/import', {
+          const res = await apiFetch('/api/v1/tdm/sql/import', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)

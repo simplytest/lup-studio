@@ -1,11 +1,87 @@
+import { apiFetch } from '../../services/api_client.js';
 import {
   renderRecipeStepDetailModalTemplate
 } from './datapools_view.template.js';
 
+/**
+ * Sanitizes a candidate download filename to a single safe basename without path traversal or control chars.
+ */
+function sanitizeDownloadFilename(candidate, fallbackFilename) {
+  const cleaned = String(candidate || '')
+    .split(/[\\/]/)
+    .pop()
+    .replace(/[\u0000-\u001F\u007F<>:"/\\|?*]/g, '')
+    .trim();
+  if (!cleaned || cleaned === '.' || cleaned === '..') {
+    return fallbackFilename;
+  }
+  return cleaned;
+}
+
+/**
+ * Extracts a safe download filename from a Content-Disposition header if present.
+ */
+function extractDownloadFilename(contentDisposition, fallbackFilename) {
+  if (!contentDisposition) return fallbackFilename;
+  const utf8Match = contentDisposition.match(/filename\*\s*=\s*UTF-8''([^;\n]+)/i);
+  if (utf8Match && utf8Match[1]) {
+    try {
+      return sanitizeDownloadFilename(decodeURIComponent(utf8Match[1].trim()), fallbackFilename);
+    } catch (_) {
+      return sanitizeDownloadFilename(utf8Match[1].trim(), fallbackFilename);
+    }
+  }
+  const standardMatch = contentDisposition.match(/filename\s*=\s*(?:"([^"]+)"|([^;\n]+))/i);
+  if (standardMatch) {
+    const candidate = (standardMatch[1] || standardMatch[2] || '').trim();
+    if (candidate) return sanitizeDownloadFilename(candidate, fallbackFilename);
+  }
+  return fallbackFilename;
+}
+
+/**
+ * Downloads a file from an authenticated API endpoint via Blob URL so the
+ * Authorization Bearer token is included in both Web and Electron modes.
+ */
+async function downloadAuthenticatedFile(path, fallbackFilename) {
+  try {
+    const res = await apiFetch(path);
+    if (!res.ok) {
+      let detail = `HTTP ${res.status}`;
+      const bodyText = await res.text().catch(() => '');
+      if (bodyText) {
+        try {
+          const err = JSON.parse(bodyText);
+          detail = err.detail || bodyText;
+        } catch (_) {
+          detail = bodyText;
+        }
+      }
+      throw new Error(detail);
+    }
+
+    const filename = extractDownloadFilename(
+      res.headers.get('Content-Disposition'),
+      fallbackFilename
+    );
+    const blob = await res.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = objectUrl;
+    anchor.download = filename;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  } catch (err) {
+    alert(`Download fehlgeschlagen: ${err.message}`);
+  }
+}
+
 export const datapoolsDataActionsMixin = {
   async insertColumnValue(poolId, colName, index, val) {
     try {
-      const res = await fetch(`/api/v1/tdm/pools/${poolId}/columns/${encodeURIComponent(colName)}/insert`, {
+      const res = await apiFetch(`/api/v1/tdm/pools/${poolId}/columns/${encodeURIComponent(colName)}/insert`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ index: index, value: val })
@@ -22,7 +98,7 @@ export const datapoolsDataActionsMixin = {
   },
   async appendColumnValue(poolId, colName, val) {
     try {
-      const res = await fetch(`/api/v1/tdm/pools/${poolId}/columns/${encodeURIComponent(colName)}/value`, {
+      const res = await apiFetch(`/api/v1/tdm/pools/${poolId}/columns/${encodeURIComponent(colName)}/value`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ value: val })
@@ -39,7 +115,7 @@ export const datapoolsDataActionsMixin = {
   },
   async deleteColumnValue(poolId, colName, index) {
     try {
-      const res = await fetch(`/api/v1/tdm/pools/${poolId}/columns/${encodeURIComponent(colName)}/value/${index}`, {
+      const res = await apiFetch(`/api/v1/tdm/pools/${poolId}/columns/${encodeURIComponent(colName)}/value/${index}`, {
         method: 'DELETE'
       });
       if (res.ok) {
@@ -54,7 +130,7 @@ export const datapoolsDataActionsMixin = {
   },
   async updateCellValue(poolId, colName, index, val) {
     try {
-      const res = await fetch(`/api/v1/tdm/pools/${poolId}/columns/${encodeURIComponent(colName)}/value/${index}`, {
+      const res = await apiFetch(`/api/v1/tdm/pools/${poolId}/columns/${encodeURIComponent(colName)}/value/${index}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ value: val })
@@ -77,7 +153,7 @@ export const datapoolsDataActionsMixin = {
   },
   async createColumn(poolId, payload) {
     try {
-      const res = await fetch(`/api/v1/tdm/pools/${poolId}/columns`, {
+      const res = await apiFetch(`/api/v1/tdm/pools/${poolId}/columns`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -97,7 +173,7 @@ export const datapoolsDataActionsMixin = {
       return;
     }
     try {
-      const res = await fetch(`/api/v1/tdm/pools/${this.selectedPoolId}/columns/${encodeURIComponent(colName)}`, {
+      const res = await apiFetch(`/api/v1/tdm/pools/${this.selectedPoolId}/columns/${encodeURIComponent(colName)}`, {
         method: 'DELETE'
       });
       if (res.ok) {
@@ -115,7 +191,7 @@ export const datapoolsDataActionsMixin = {
     this.isLoading = true;
     this.renderMain();
     try {
-      const res = await fetch(`/api/v1/tdm/pools/${poolId}/replicate-prod`, {
+      const res = await apiFetch(`/api/v1/tdm/pools/${poolId}/replicate-prod`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ purge_prod_first: true })
@@ -142,7 +218,7 @@ export const datapoolsDataActionsMixin = {
       return;
     }
     try {
-      const res = await fetch(`/api/v1/tdm/pools/${poolId}`, { method: 'DELETE' });
+      const res = await apiFetch(`/api/v1/tdm/pools/${poolId}`, { method: 'DELETE' });
       if (res.ok) {
         if (String(this.selectedPoolId) === String(poolId)) {
           this.selectedPoolId = null;
@@ -165,7 +241,7 @@ export const datapoolsDataActionsMixin = {
     this.isLoading = true;
     this.renderMain();
     try {
-      const res = await fetch(`/api/v1/tdm/pools/${poolId}/rebuild`, { method: 'POST' });
+      const res = await apiFetch(`/api/v1/tdm/pools/${poolId}/rebuild`, { method: 'POST' });
       if (!res.ok) {
         const err = await res.json();
         throw new Error(err.detail || 'Rebuild fehlgeschlagen');
@@ -181,7 +257,7 @@ export const datapoolsDataActionsMixin = {
   },
   async runRecipeStep(poolId, stepId) {
     try {
-      const res = await fetch(`/api/v1/tdm/pools/${poolId}/steps/${stepId}/run`, { method: 'POST' });
+      const res = await apiFetch(`/api/v1/tdm/pools/${poolId}/steps/${stepId}/run`, { method: 'POST' });
       if (!res.ok) {
         const err = await res.json();
         throw new Error(err.detail || 'Ausführung fehlgeschlagen');
@@ -200,7 +276,7 @@ export const datapoolsDataActionsMixin = {
       return;
     }
     try {
-      const res = await fetch(`/api/v1/tdm/recipes/${poolId}`, { method: 'DELETE' });
+      const res = await apiFetch(`/api/v1/tdm/recipes/${poolId}`, { method: 'DELETE' });
       if (res.ok) {
         await this.loadData();
       } else {
@@ -216,7 +292,7 @@ export const datapoolsDataActionsMixin = {
       return;
     }
     try {
-      const res = await fetch('/api/v1/tdm/recipes', { method: 'DELETE' });
+      const res = await apiFetch('/api/v1/tdm/recipes', { method: 'DELETE' });
       if (res.ok) {
         await this.loadData();
       } else {
@@ -278,10 +354,12 @@ export const datapoolsDataActionsMixin = {
       });
     }
   },
-  downloadPoolCsv(poolId) {
-    window.open(`/api/v1/tdm/pools/${poolId}/export/csv`, '_blank');
+  async downloadPoolCsv(poolId) {
+    const pool = (this.pools || []).find(p => String(p.id) === String(poolId));
+    const safeName = (pool?.name || `pool_${poolId}`).replace(/[^a-zA-Z0-9_-]/g, '_');
+    await downloadAuthenticatedFile(`/api/v1/tdm/pools/${poolId}/export/csv`, `${safeName}.csv`);
   },
-  downloadFullBackup() {
-    window.open('/api/v1/tdm/backup/full', '_blank');
+  async downloadFullBackup() {
+    await downloadAuthenticatedFile('/api/v1/tdm/backup/full', 'tdm_full_backup.json');
   }
 };

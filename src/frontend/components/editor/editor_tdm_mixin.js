@@ -2,6 +2,7 @@
  * editor_tdm_mixin.js
  * Mixin für Editor (TDM/Testdaten). Reines Code-Refactoring.
  */
+import { apiFetch } from '../../services/api_client.js';
 import { renderReplaceWithTestdataModalTemplate } from './editor.template.js';
 
 export const editorTdmMixin = {
@@ -11,7 +12,7 @@ export const editorTdmMixin = {
   async openReplaceWithTestdataModal(selectedText, selection) {
     let pools = [];
     try {
-      const res = await fetch('/api/v1/tdm/pools');
+      const res = await apiFetch('/api/v1/tdm/pools');
       if (res.ok) {
         pools = await res.json();
       }
@@ -192,12 +193,10 @@ export const editorTdmMixin = {
         currentOpts.tdm_pools = pools;
         this.activeScript.script_options_json = currentOpts;
 
-        const token = localStorage.getItem('luprunner_token');
-        await fetch(`/api/v1/projects/${this.project.id}/scripts/${this.activeScript.id}`, {
+        await apiFetch(`/api/v1/projects/${this.project.id}/scripts/${this.activeScript.id}`, {
           method: 'PUT',
           headers: {
-            'Content-Type': 'application/json',
-            ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+            'Content-Type': 'application/json'
           },
           body: JSON.stringify({
             content: this.getValue(),

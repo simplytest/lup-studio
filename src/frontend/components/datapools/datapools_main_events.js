@@ -1,3 +1,6 @@
+import { apiFetch } from '../../services/api_client.js';
+import { renderIconLabelButtonTemplate } from './datapools_view.template.js';
+
 export const datapoolsMainEventsMixin = {
   _bindMainEvents(currentPool = null) {
     if (!this.mainContainer) return;
@@ -380,7 +383,7 @@ export const datapoolsMainEventsMixin = {
         const colName = btn.getAttribute('data-column-name');
         btn.disabled = true;
         try {
-          const res = await fetch(`/api/v1/tdm/pools/${poolId}/columns/${encodeURIComponent(colName)}/next`, {
+          const res = await apiFetch(`/api/v1/tdm/pools/${poolId}/columns/${encodeURIComponent(colName)}/next`, {
             method: 'POST'
           });
           if (res.ok) {
@@ -484,7 +487,7 @@ export const datapoolsMainEventsMixin = {
         if (text && navigator.clipboard) {
           navigator.clipboard.writeText(text).then(() => {
             const orig = btn.innerHTML;
-            btn.innerHTML = '<i data-lucide="check" class="w-2.5 h-2.5 tone-success-fg"></i><span>Kopiert!</span>';
+            btn.innerHTML = renderIconLabelButtonTemplate({ icon: 'check', iconClass: 'w-2.5 h-2.5 tone-success-fg', label: 'Kopiert!' });
             this.refreshIcons();
             setTimeout(() => {
               btn.innerHTML = orig;

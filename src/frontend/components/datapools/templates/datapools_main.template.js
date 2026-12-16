@@ -173,7 +173,7 @@ export function renderDatapoolsMainTemplate({
         <!-- Dynamischer Inspector Splitter (User Rule 4) -->
         ${isInspectorOpen ? `
           <div id="datapools-inspector-splitter" class="w-1.5 h-full cursor-col-resize hover-tone-success-bg-strong bg-[var(--border-color)] transition-colors shrink-0 z-10" title="Inspector-Breite anpassen"></div>
-          <div id="datapools-inspector-container" class="h-full bg-[var(--bg-surface)] border-l border-[var(--border-color)] flex flex-col overflow-hidden shrink-0" style="width: ${inspectorWidth}px; min-width: 250px; max-width: 600px;">
+          <div id="datapools-inspector-container" class="datapools-inspector-pane h-full bg-[var(--bg-surface)] border-l border-[var(--border-color)] flex flex-col overflow-hidden shrink-0" style="width: ${inspectorWidth}px;">
             ${renderDatapoolsInspectorTemplate({ pool, cols, activeColumnName, luaScripts })}
           </div>
         ` : ''}

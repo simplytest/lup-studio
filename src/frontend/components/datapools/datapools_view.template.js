@@ -27,7 +27,8 @@ export {
   renderSqlPreviewTable,
   renderDbConnTestButtonLabelTemplate,
   renderDbConnTestResultBoxTemplate,
-  renderDbConnTestStatusPillTemplate
+  renderDbConnTestStatusPillTemplate,
+  renderIconLabelButtonTemplate
 } from './templates/datapools_conn_modals.template.js';
 export { renderDatapoolsSqlWizardTemplate } from './templates/datapools_sql_wizard.template.js';
 export {

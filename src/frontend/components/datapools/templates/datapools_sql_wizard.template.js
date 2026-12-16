@@ -1,5 +1,5 @@
 import { escapeHtml } from '../../../utils/html.js';
-import { renderSqlPreviewTable } from './datapools_conn_modals.template.js';
+import { maskConnectionUrl, renderSqlPreviewTable } from './datapools_conn_modals.template.js';
 /**
  * 13. IN-PLACE SQL QUERY STUDIO (SQuirreL SQL / DBeaver Style)
  */
@@ -24,6 +24,7 @@ export function renderDatapoolsSqlWizardTemplate({
 }) {
   const activeConn = connections.find(c => String(c.id) === String(selectedConnectionId)) || connections[0] || null;
   const activeConnId = activeConn ? activeConn.id : '';
+  const maskedActiveConnUrl = activeConn?.connection_url ? maskConnectionUrl(activeConn.connection_url) : '';
   const tables = schema?.tables || [];
   const views = schema?.views || [];
   const tableColumns = schema?.table_columns || {};
@@ -147,9 +148,9 @@ LIMIT 1000;`;
               `).join('')}
             </select>
             
-            ${activeConn && activeConn.connection_url ? `
-              <div class="text-[10px] font-mono text-[var(--text-muted)] truncate px-1" title="${escapeHtml(activeConn.connection_url)}">
-                ${escapeHtml(activeConn.connection_url.replace(/:[^:@]+@/, ':****@'))}
+            ${maskedActiveConnUrl ? `
+              <div class="text-[10px] font-mono text-[var(--text-muted)] truncate px-1" title="${escapeHtml(maskedActiveConnUrl)}">
+                ${escapeHtml(maskedActiveConnUrl)}
               </div>
             ` : ''}
           </div>

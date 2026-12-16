@@ -1,13 +1,15 @@
+import { apiFetch } from '../../services/api_client.js';
 import {
   renderLuaLibraryViewTemplate,
   renderLuaTestResultTemplate,
+  renderIconLabelButtonTemplate,
   LUA_BOILERPLATES
 } from './datapools_view.template.js';
 
 export const datapoolsLuaMixin = {
   async loadLuaScripts() {
     try {
-      const res = await fetch('/api/v1/tdm/lua-scripts');
+      const res = await apiFetch('/api/v1/tdm/lua-scripts');
       if (res.ok) {
         this.luaScripts = await res.json();
       }
@@ -338,11 +340,11 @@ return prefix .. tostring(t[1])`;
         const pool = currentPool || this.pools.find(p => String(p.id) === String(this.selectedPoolId));
 
         runTestBtn.disabled = true;
-        runTestBtn.innerHTML = '<i data-lucide="refresh-cw" class="w-3.5 h-3.5 animate-spin"></i><span>Wird ausgeführt...</span>';
+        runTestBtn.innerHTML = renderIconLabelButtonTemplate({ icon: 'refresh-cw', iconClass: 'w-3.5 h-3.5 animate-spin', label: 'Wird ausgeführt...' });
         this.refreshIcons();
 
         try {
-          const res = await fetch('/api/v1/tdm/lua-scripts/test', {
+          const res = await apiFetch('/api/v1/tdm/lua-scripts/test', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -366,7 +368,7 @@ return prefix .. tostring(t[1])`;
             resBox.innerHTML = renderLuaTestResultTemplate(this.luaTestResult);
           }
           runTestBtn.disabled = false;
-          runTestBtn.innerHTML = '<i data-lucide="play" class="w-3.5 h-3.5"></i><span>Skript in Redis ausführen</span>';
+          runTestBtn.innerHTML = renderIconLabelButtonTemplate({ icon: 'play', iconClass: 'w-3.5 h-3.5', label: 'Skript in Redis ausführen' });
           this.refreshIcons();
         }
       });
@@ -408,13 +410,13 @@ return prefix .. tostring(t[1])`;
           let res;
           const isRealCustom = activeScript && !String(activeScript.id).startsWith('custom_') && !String(activeScript.id).startsWith('gen_');
           if (this.isNewLuaScript || !isRealCustom) {
-            res = await fetch('/api/v1/tdm/lua-scripts', {
+            res = await apiFetch('/api/v1/tdm/lua-scripts', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(payload)
             });
           } else {
-            res = await fetch(`/api/v1/tdm/lua-scripts/${activeScript.id}`, {
+            res = await apiFetch(`/api/v1/tdm/lua-scripts/${activeScript.id}`, {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify(payload)
@@ -431,7 +433,7 @@ return prefix .. tostring(t[1])`;
           // Wenn das Skript zu einer Spalte eines Datenpools gehört, auch direkt den Spaltengenerator aktualisieren
           if (activeScript && activeScript.pool_id && activeScript.column_name) {
             try {
-              await fetch(`/api/v1/tdm/pools/${activeScript.pool_id}/columns/${activeScript.column_name}/generator`, {
+              await apiFetch(`/api/v1/tdm/pools/${activeScript.pool_id}/columns/${activeScript.column_name}/generator`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -486,7 +488,7 @@ return prefix .. tostring(t[1])`;
           return;
         }
         try {
-          const res = await fetch(`/api/v1/tdm/lua-scripts/${activeScript.id}`, {
+          const res = await apiFetch(`/api/v1/tdm/lua-scripts/${activeScript.id}`, {
             method: 'DELETE'
           });
           if (!res.ok) {

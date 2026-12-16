@@ -1,6 +1,16 @@
 import { escapeHtml } from '../../../utils/html.js';
+
 /**
- * 11. MODAL: DATENBANK-VERBINDUNGEN (Connect Strings)
+ * Masks plaintext credentials inside a database connection URL for safe UI rendering.
+ */
+export function maskConnectionUrl(url) {
+  return String(url ?? '')
+    .replace(/:\/\/([^:@/\s]*):([^\s/]+)@/, '://$1:****@')
+    .replace(/\b(password|pwd)=([^&\s;'"`]+)/gi, '$1=****');
+}
+
+/**
+ * 11. Database connections modal (connect strings).
  */
 export function renderDbConnectionsModalTemplate({ connections = [], testResult = null }) {
   return `
@@ -38,10 +48,10 @@ export function renderDbConnectionsModalTemplate({ connections = [], testResult 
                         <span class="font-bold text-[var(--text-main)]">${escapeHtml(c.name)}</span>
                         <span class="px-1.5 py-0.2 rounded tone-primary-bg tone-primary-fg border tone-primary-bd text-[9px] font-mono uppercase">${escapeHtml(c.db_type)}</span>
                       </div>
-                      <div class="font-mono text-[10px] text-[var(--text-muted)] truncate">${escapeHtml(c.connection_url)}</div>
+                      <div class="font-mono text-[10px] text-[var(--text-muted)] truncate">${escapeHtml(maskConnectionUrl(c.connection_url))}</div>
                     </div>
                     <div class="flex items-center space-x-1.5 shrink-0">
-                      <button class="btn-test-conn-item px-2 py-1 rounded bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] tone-success-fg border tone-success-bd text-[11px] flex items-center space-x-1 transition-colors" data-url="${escapeHtml(c.connection_url)}" title="Verbindung testen">
+                      <button class="btn-test-conn-item px-2 py-1 rounded bg-[var(--bg-surface)] hover:bg-[var(--bg-hover)] tone-success-fg border tone-success-bd text-[11px] flex items-center space-x-1 transition-colors" data-conn-id="${escapeHtml(c.id)}" title="Verbindung testen">
                         <i data-lucide="zap" class="w-3 h-3"></i>
                         <span>Testen</span>
                       </button>
@@ -89,7 +99,7 @@ export function renderDbConnectionsModalTemplate({ connections = [], testResult 
                 <span>Connection String / URL</span>
                 <span class="text-[10px] text-[var(--text-subtle)] font-mono">postgresql://user:pass@host:5432/db</span>
               </label>
-              <input id="input-new-conn-url" type="text" placeholder="postgresql://user:secret@localhost:5432/shopdb" class="w-full bg-[var(--bg-surface)] border border-[var(--border-color)] rounded px-2.5 py-1.5 text-xs text-[var(--text-main)] focus:outline-none focus-tone-primary-bd font-mono" />
+              <input id="input-new-conn-url" type="password" autocomplete="new-password" placeholder="postgresql://user:secret@localhost:5432/shopdb" class="w-full bg-[var(--bg-surface)] border border-[var(--border-color)] rounded px-2.5 py-1.5 text-xs text-[var(--text-main)] focus:outline-none focus-tone-primary-bd font-mono" />
             </div>
 
             <div class="flex items-center justify-between pt-1">
@@ -132,7 +142,21 @@ export function renderSqlQueryModalTemplate({
     ? pool.metadata_json.sql_query
     : 'SELECT id, username, email, created_at FROM users LIMIT 1000;');
 
-  const activeUrl = connectionUrl || (connections[0] ? connections[0].connection_url : '');
+  const resolvedConnectionId = selectedConnectionId === 'custom'
+    ? 'custom'
+    : (selectedConnectionId ?? (connections[0] ? connections[0].id : 'custom'));
+  const selectedConnection = resolvedConnectionId !== 'custom'
+    ? (connections.find(c => String(c.id) === String(resolvedConnectionId)) || null)
+    : null;
+  const isSavedProfile = Boolean(selectedConnection);
+  const displayUrl = isSavedProfile
+    ? maskConnectionUrl(selectedConnection.connection_url)
+    : '';
+  const inputType = isSavedProfile ? 'text' : 'password';
+  const inputStateAttrs = isSavedProfile
+    ? 'readonly aria-readonly="true"'
+    : 'autocomplete="new-password"';
+  const inputStateClasses = isSavedProfile ? ' opacity-75 cursor-not-allowed' : '';
 
   return `
     <div class="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4">
@@ -154,17 +178,17 @@ export function renderSqlQueryModalTemplate({
         </div>
 
         <div class="p-5 overflow-y-auto space-y-4 text-xs flex-1">
-          <!-- 1. Verbindungsauswahl & Connectstring -->
+          <!-- 1. Connection selection and connect string -->
           <div class="grid grid-cols-1 md:grid-cols-3 gap-3 p-3.5 rounded-lg border border-[var(--border-color)] bg-[var(--bg-elevated)]">
             <div class="space-y-1">
               <label class="text-[11px] font-bold text-[var(--text-muted)]">DB-Verbindungsprofil</label>
               <select id="select-sql-connection" class="w-full bg-[var(--bg-surface)] border border-[var(--border-color)] rounded px-2.5 py-1.5 text-xs text-[var(--text-main)] focus:outline-none focus-tone-warning-bd font-mono">
                 ${connections.map(c => `
-                  <option value="${escapeHtml(c.id)}" data-url="${escapeHtml(c.connection_url)}" ${String(c.id) === String(selectedConnectionId) ? 'selected' : ''}>
+                  <option value="${escapeHtml(c.id)}" ${String(c.id) === String(resolvedConnectionId) ? 'selected' : ''}>
                     ${escapeHtml(c.name)} (${escapeHtml(c.db_type)})
                   </option>
                 `).join('')}
-                <option value="custom" ${!connections.length ? 'selected' : ''}>-- Eigener Connection-String --</option>
+                <option value="custom" ${!isSavedProfile ? 'selected' : ''}>-- Eigener Connection-String --</option>
               </select>
             </div>
 
@@ -178,10 +202,11 @@ export function renderSqlQueryModalTemplate({
               </label>
               <input 
                 id="input-sql-connection-url" 
-                type="text" 
-                value="${escapeHtml(activeUrl)}" 
+                type="${inputType}" 
+                value="${escapeHtml(displayUrl)}" 
+                ${inputStateAttrs}
                 placeholder="postgresql://user:pass@host:5432/dbname" 
-                class="w-full bg-[var(--bg-surface)] border border-[var(--border-color)] rounded px-2.5 py-1.5 text-xs text-[var(--text-main)] focus:outline-none focus-tone-warning-bd font-mono"
+                class="w-full bg-[var(--bg-surface)] border border-[var(--border-color)] rounded px-2.5 py-1.5 text-xs text-[var(--text-main)] focus:outline-none focus-tone-warning-bd font-mono${inputStateClasses}"
               />
             </div>
             <div id="sql-conn-status-pill" class="hidden md:col-span-3 text-[11px]"></div>
@@ -387,5 +412,22 @@ export function renderDbConnTestStatusPillTemplate({ connected = false, message 
   }
   return `<i data-lucide="alert-circle" class="w-3.5 h-3.5 mt-0.5 shrink-0"></i><span class="break-all">${msg}</span>`;
 }
+
+/**
+ * Renders a reusable Lucide icon and escaped label fragment for datapool action buttons.
+ */
+export function renderIconLabelButtonTemplate({
+  icon = 'info',
+  label = '',
+  iconClass = 'w-3.5 h-3.5',
+  labelClass = ''
+} = {}) {
+  const safeIcon = escapeHtml(icon);
+  const safeIconClass = escapeHtml(iconClass);
+  const safeLabel = escapeHtml(label);
+  const labelClassAttr = labelClass ? ` class="${escapeHtml(labelClass)}"` : '';
+  return `<i data-lucide="${safeIcon}" class="${safeIconClass}"></i><span${labelClassAttr}>${safeLabel}</span>`;
+}
+
 
 

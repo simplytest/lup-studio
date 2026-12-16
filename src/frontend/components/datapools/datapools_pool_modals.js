@@ -1,3 +1,4 @@
+import { apiFetch } from '../../services/api_client.js';
 import {
   renderCreatePoolModalTemplate,
   renderInsertAdjacentColumnModalTemplate,
@@ -5,7 +6,8 @@ import {
   renderImportCsvModalTemplate,
   renderTestLogicalRowModalTemplate,
   renderCodeSnippetModalTemplate,
-  renderRenamePoolModalTemplate
+  renderRenamePoolModalTemplate,
+  renderIconLabelButtonTemplate
 } from './datapools_view.template.js';
 
 export const datapoolsPoolModalsMixin = {
@@ -41,7 +43,7 @@ export const datapoolsPoolModalsMixin = {
       };
 
       try {
-        const res = await fetch('/api/v1/tdm/pools', {
+        const res = await apiFetch('/api/v1/tdm/pools', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
@@ -83,7 +85,7 @@ export const datapoolsPoolModalsMixin = {
       };
 
       try {
-        const res = await fetch(`/api/v1/tdm/pools/${this.selectedPoolId}/columns/adjacent`, {
+        const res = await apiFetch(`/api/v1/tdm/pools/${this.selectedPoolId}/columns/adjacent`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
@@ -117,7 +119,7 @@ export const datapoolsPoolModalsMixin = {
       const newName = fd.get('new_column_name');
 
       try {
-        const res = await fetch(`/api/v1/tdm/pools/${this.selectedPoolId}/columns/${encodeURIComponent(currentName)}/rename`, {
+        const res = await apiFetch(`/api/v1/tdm/pools/${this.selectedPoolId}/columns/${encodeURIComponent(currentName)}/rename`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ new_column_name: newName })
@@ -277,7 +279,7 @@ export const datapoolsPoolModalsMixin = {
       try {
         if (targetChoice === 'existing' && pool) {
           // In bestehenden Pool importieren
-          const res = await fetch(`/api/v1/tdm/pools/${pool.id}/import/csv`, {
+          const res = await apiFetch(`/api/v1/tdm/pools/${pool.id}/import/csv`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -307,7 +309,7 @@ export const datapoolsPoolModalsMixin = {
             return;
           }
 
-          const res = await fetch('/api/v1/tdm/import/csv', {
+          const res = await apiFetch('/api/v1/tdm/import/csv', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -364,7 +366,7 @@ export const datapoolsPoolModalsMixin = {
 
         executeBtn.disabled = true;
         try {
-          const res = await fetch(`/api/v1/tdm/pools/${pool.id}/feed`, {
+          const res = await apiFetch(`/api/v1/tdm/pools/${pool.id}/feed`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -417,10 +419,10 @@ export const datapoolsPoolModalsMixin = {
       copyBtn.addEventListener('click', async () => {
         try {
           await navigator.clipboard.writeText(preCode.textContent);
-          copyBtn.innerHTML = '<i data-lucide="check" class="w-3 h-3"></i><span>Kopiert!</span>';
+          copyBtn.innerHTML = renderIconLabelButtonTemplate({ icon: 'check', iconClass: 'w-3 h-3', label: 'Kopiert!' });
           this.refreshIcons();
           setTimeout(() => {
-            copyBtn.innerHTML = '<i data-lucide="copy" class="w-3 h-3"></i><span>Code kopieren</span>';
+            copyBtn.innerHTML = renderIconLabelButtonTemplate({ icon: 'copy', iconClass: 'w-3 h-3', label: 'Code kopieren' });
             this.refreshIcons();
           }, 2000);
         } catch (e) {
@@ -475,7 +477,7 @@ export const datapoolsPoolModalsMixin = {
     }
 
     try {
-      const res = await fetch(`/api/v1/tdm/pools/${poolId}`, {
+      const res = await apiFetch(`/api/v1/tdm/pools/${poolId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: cleanName })
@@ -499,7 +501,7 @@ export const datapoolsPoolModalsMixin = {
     }
 
     try {
-      const res = await fetch(`/api/v1/tdm/pools/${poolId}`, {
+      const res = await apiFetch(`/api/v1/tdm/pools/${poolId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name: cleanName })

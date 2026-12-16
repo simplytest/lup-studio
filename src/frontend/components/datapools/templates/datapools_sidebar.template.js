@@ -27,7 +27,7 @@ export function renderDatapoolsSidebarTemplate({
   });
 
   return `
-    <div id="datapools-sidebar-root" class="h-full flex flex-col bg-[var(--bg-surface)] border-r border-[var(--border-color)] select-none text-[var(--text-main)] relative" style="width: ${sidebarWidth}px; min-width: 240px; max-width: 500px;">
+    <div id="datapools-sidebar-root" class="datapools-sidebar-pane h-full flex flex-col bg-[var(--bg-surface)] border-r border-[var(--border-color)] select-none text-[var(--text-main)] relative" style="width: ${sidebarWidth}px;">
       <!-- Header: Titel & Instanz-Auswahl -->
       <div class="p-3 border-b border-[var(--border-color)] space-y-2 shrink-0">
         <div class="flex items-center justify-between">

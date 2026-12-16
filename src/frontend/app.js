@@ -16,12 +16,12 @@ import { LoadtestControllerView } from './components/controller/loadtest_control
 import { SearchView } from './components/search/search_view.js';
 import { GitSidebar } from './components/git/git_sidebar.js?v=20261030i';
 import { StandSidebar } from './components/stand/stand_sidebar.js?v=20261118b';
-import { SettingsView } from './components/settings/settings_view.js?v=20261126c';
+import { SettingsView } from './components/settings/settings_view.js?v=20261216b';
 import { CalendarView } from './components/calendar/calendar_view.js?v=20261021b';
-import { PlanningView } from './components/planning/planning_view.js?v=20261127d';
-import { FlowStudioView } from './components/flow_studio/flow_studio_view.js?v=20261127e';
+import { PlanningView } from './components/planning/planning_view.js?v=20261216b';
+import { FlowStudioView } from './components/flow_studio/flow_studio_view.js?v=20261216b';
 import { RequestWorkbench } from './components/request_workbench/request_workbench.js';
-import { RecordingFlowWizard } from './components/wizard/recording_flow_wizard.js?v=20261126b';
+import { RecordingFlowWizard } from './components/wizard/recording_flow_wizard.js?v=20261216b';
 import { themeService } from './services/theme_service.js?v=20261126c';
 import { logService } from './services/log_service.js';
 import { navigationHistoryService } from './services/navigation_history_service.js';

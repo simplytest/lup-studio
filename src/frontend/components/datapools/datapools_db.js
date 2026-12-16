@@ -1,15 +1,19 @@
+import { apiFetch } from '../../services/api_client.js';
 import {
   renderDbConnectionsModalTemplate,
   renderSqlQueryModalTemplate,
+  renderSqlPreviewTable,
   renderDbConnTestButtonLabelTemplate,
   renderDbConnTestResultBoxTemplate,
-  renderDbConnTestStatusPillTemplate
+  renderDbConnTestStatusPillTemplate,
+  renderIconLabelButtonTemplate
 } from './datapools_view.template.js';
+import { maskConnectionUrl } from './templates/datapools_conn_modals.template.js';
 
 export const datapoolsDbMixin = {
   async loadDbConnections() {
     try {
-      const res = await fetch('/api/v1/tdm/connections');
+      const res = await apiFetch('/api/v1/tdm/connections');
       if (res.ok) {
         this.dbConnections = await res.json();
       }
@@ -24,15 +28,16 @@ export const datapoolsDbMixin = {
     });
     this.refreshIcons();
 
-    // Verbindung testen (aus Liste)
+    // Test saved connection from list via connection ID
     this.modalContainer.querySelectorAll('.btn-test-conn-item').forEach(btn => {
       btn.addEventListener('click', async () => {
-        const url = btn.getAttribute('data-url');
+        const connId = btn.getAttribute('data-conn-id');
+        if (!connId) return;
         btn.disabled = true;
-        btn.innerHTML = '<i data-lucide="refresh-cw" class="w-3 h-3 animate-spin"></i><span>Prüfe...</span>';
+        btn.innerHTML = renderIconLabelButtonTemplate({ icon: 'refresh-cw', iconClass: 'w-3 h-3 animate-spin', label: 'Prüfe...' });
         this.refreshIcons();
 
-        const testRes = await this.testDbConnection(url);
+        const testRes = await this.testDbConnection(null, connId);
         btn.disabled = false;
         if (testRes.status === 'CONNECTED') {
           btn.className = 'btn-test-conn-item px-2 py-1 rounded tone-success-bg-strong tone-success-fg border tone-success-bd text-[11px] flex items-center space-x-1';
@@ -70,12 +75,12 @@ export const datapoolsDbMixin = {
           return;
         }
         testNewBtn.disabled = true;
-        testNewBtn.innerHTML = '<i data-lucide="refresh-cw" class="w-3.5 h-3.5 animate-spin"></i><span>Prüfe...</span>';
+        testNewBtn.innerHTML = renderIconLabelButtonTemplate({ icon: 'refresh-cw', iconClass: 'w-3.5 h-3.5 animate-spin', label: 'Prüfe...' });
         this.refreshIcons();
 
         const testRes = await this.testDbConnection(url);
         testNewBtn.disabled = false;
-        testNewBtn.innerHTML = '<i data-lucide="zap" class="w-3.5 h-3.5"></i><span>Verbindung testen</span>';
+        testNewBtn.innerHTML = renderIconLabelButtonTemplate({ icon: 'zap', iconClass: 'w-3.5 h-3.5', label: 'Verbindung testen' });
         resultBox.classList.remove('hidden');
 
         if (testRes.status === 'CONNECTED') {
@@ -108,7 +113,7 @@ export const datapoolsDbMixin = {
         }
 
         try {
-          const res = await fetch('/api/v1/tdm/connections', {
+          const res = await apiFetch('/api/v1/tdm/connections', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ name, connection_url: url, db_type: dbType, description: desc })
@@ -126,12 +131,15 @@ export const datapoolsDbMixin = {
 
     this._bindModalCloseEvents();
   },
-  async testDbConnection(url) {
+  async testDbConnection(url, connectionId = null) {
     try {
-      const res = await fetch('/api/v1/tdm/connections/test', {
+      const payload = connectionId
+        ? { connection_id: connectionId }
+        : { connection_url: url };
+      const res = await apiFetch('/api/v1/tdm/connections/test', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ connection_url: url })
+        body: JSON.stringify(payload)
       });
       return await res.json();
     } catch (err) {
@@ -140,7 +148,7 @@ export const datapoolsDbMixin = {
   },
   async deleteDbConnection(connId) {
     try {
-      await fetch(`/api/v1/tdm/connections/${connId}`, { method: 'DELETE' });
+      await apiFetch(`/api/v1/tdm/connections/${connId}`, { method: 'DELETE' });
     } catch (err) {
       alert(`Fehler beim Löschen: ${err.message}`);
     }
@@ -153,13 +161,14 @@ export const datapoolsDbMixin = {
 
     this.sqlPreviewData = null;
 
+    const initialConnectionId = this.dbConnections[0] ? this.dbConnections[0].id : 'custom';
+
     this.modalContainer.innerHTML = renderSqlQueryModalTemplate({
       pool: targetPool,
       pools: this.pools,
       connections: this.dbConnections,
       previewData: this.sqlPreviewData,
-      selectedConnectionId: this.dbConnections[0] ? this.dbConnections[0].id : null,
-      connectionUrl: this.dbConnections[0] ? this.dbConnections[0].connection_url : '',
+      selectedConnectionId: initialConnectionId,
       sqlQuery: targetPool?.metadata_json?.sql_query || ''
     });
     this.refreshIcons();
@@ -173,33 +182,51 @@ export const datapoolsDbMixin = {
     const previewContainer = this.modalContainer.querySelector('#sql-preview-container');
     const executeBtn = this.modalContainer.querySelector('#btn-sql-import-execute');
 
-    // Connection Dropdown Änderung
+    const getSelectedSavedConnectionId = () => {
+      if (!connSelect || !connSelect.value || connSelect.value === 'custom') {
+        return null;
+      }
+      return connSelect.value;
+    };
+
+    // Update URL field mode when switching between saved profile and custom input
     if (connSelect && inputUrl) {
       connSelect.addEventListener('change', () => {
-        const opt = connSelect.options[connSelect.selectedIndex];
-        const url = opt.getAttribute('data-url');
-        if (url) {
-          inputUrl.value = url;
-        } else if (connSelect.value === 'custom') {
+        const selectedConnId = getSelectedSavedConnectionId();
+        if (selectedConnId) {
+          const conn = this.dbConnections.find(c => String(c.id) === String(selectedConnId));
+          inputUrl.value = conn ? maskConnectionUrl(conn.connection_url) : '';
+          inputUrl.type = 'text';
+          inputUrl.readOnly = true;
+          inputUrl.setAttribute('aria-readonly', 'true');
+          inputUrl.removeAttribute('autocomplete');
+          inputUrl.classList.add('opacity-75', 'cursor-not-allowed');
+        } else {
+          inputUrl.type = 'password';
           inputUrl.value = '';
+          inputUrl.readOnly = false;
+          inputUrl.removeAttribute('aria-readonly');
+          inputUrl.setAttribute('autocomplete', 'new-password');
+          inputUrl.classList.remove('opacity-75', 'cursor-not-allowed');
           inputUrl.focus();
         }
       });
     }
 
-    // Verbindung testen
+    // Test selected connection profile or custom connect string
     if (testBtn && inputUrl && statusPill) {
       testBtn.addEventListener('click', async () => {
-        const url = inputUrl.value.trim();
-        if (!url) {
+        const selectedConnId = getSelectedSavedConnectionId();
+        const url = selectedConnId ? null : inputUrl.value.trim();
+        if (!selectedConnId && !url) {
           alert('Bitte geben Sie einen Connect String an.');
           return;
         }
-        testBtn.innerHTML = '<i data-lucide="refresh-cw" class="w-3 h-3 animate-spin"></i><span>Prüfe...</span>';
+        testBtn.innerHTML = renderIconLabelButtonTemplate({ icon: 'refresh-cw', iconClass: 'w-3 h-3 animate-spin', label: 'Prüfe...' });
         this.refreshIcons();
 
-        const testRes = await this.testDbConnection(url);
-        testBtn.innerHTML = '<i data-lucide="zap" class="w-3 h-3"></i><span>Verbindung testen</span>';
+        const testRes = await this.testDbConnection(url, selectedConnId);
+        testBtn.innerHTML = renderIconLabelButtonTemplate({ icon: 'zap', iconClass: 'w-3 h-3', label: 'Verbindung testen' });
         statusPill.classList.remove('hidden');
 
         if (testRes.status === 'CONNECTED') {
@@ -213,25 +240,29 @@ export const datapoolsDbMixin = {
       });
     }
 
-    // Vorschau ausführen
+    // Execute SQL preview query
     if (previewBtn && queryTextarea && inputUrl) {
       previewBtn.addEventListener('click', async () => {
         const query = queryTextarea.value.trim();
-        const url = inputUrl.value.trim();
-        if (!url || !query) {
+        const selectedConnId = getSelectedSavedConnectionId();
+        const url = selectedConnId ? null : inputUrl.value.trim();
+        if ((!selectedConnId && !url) || !query) {
           alert('Bitte Connect String und SQL-Abfrage angeben.');
           return;
         }
 
         previewBtn.disabled = true;
-        previewBtn.innerHTML = '<i data-lucide="refresh-cw" class="w-3.5 h-3.5 animate-spin"></i><span>Lade Vorschau...</span>';
+        previewBtn.innerHTML = renderIconLabelButtonTemplate({ icon: 'refresh-cw', iconClass: 'w-3.5 h-3.5 animate-spin', label: 'Lade Vorschau...' });
         this.refreshIcons();
 
         try {
-          const res = await fetch('/api/v1/tdm/sql/preview', {
+          const previewPayload = selectedConnId
+            ? { connection_id: selectedConnId, sql_query: query, limit: 20 }
+            : { connection_url: url, sql_query: query, limit: 20 };
+          const res = await apiFetch('/api/v1/tdm/sql/preview', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ connection_url: url, sql_query: query, limit: 20 })
+            body: JSON.stringify(previewPayload)
           });
           if (!res.ok) {
             const err = await res.json();
@@ -239,37 +270,26 @@ export const datapoolsDbMixin = {
           }
           this.sqlPreviewData = await res.json();
 
-          // Vorschau neu rendern
-          const tempDiv = document.createElement('div');
-          tempDiv.innerHTML = renderSqlQueryModalTemplate({
-            pool: targetPool,
-            pools: this.pools,
-            connections: this.dbConnections,
-            previewData: this.sqlPreviewData,
-            selectedConnectionId: connSelect ? connSelect.value : null,
-            connectionUrl: url,
-            sqlQuery: query
-          });
-          const newPreview = tempDiv.querySelector('#sql-preview-container');
-          if (newPreview && previewContainer) {
-            previewContainer.innerHTML = newPreview.innerHTML;
+          if (previewContainer) {
+            previewContainer.innerHTML = renderSqlPreviewTable(this.sqlPreviewData);
           }
         } catch (err) {
           alert(`SQL-Fehler: ${err.message}`);
         } finally {
           previewBtn.disabled = false;
-          previewBtn.innerHTML = '<i data-lucide="play" class="w-3.5 h-3.5"></i><span>▶ Vorschau ausführen (20 Zeilen)</span>';
+          previewBtn.innerHTML = renderIconLabelButtonTemplate({ icon: 'play', iconClass: 'w-3.5 h-3.5', label: '▶ Vorschau ausführen (20 Zeilen)' });
           this.refreshIcons();
         }
       });
     }
 
-    // Importieren & Query in Metadaten sichern
+    // Import SQL result rows and persist query metadata
     if (executeBtn && queryTextarea && inputUrl) {
       executeBtn.addEventListener('click', async () => {
         const query = queryTextarea.value.trim();
-        const url = inputUrl.value.trim();
-        if (!url || !query) {
+        const selectedConnId = getSelectedSavedConnectionId();
+        const url = selectedConnId ? null : inputUrl.value.trim();
+        if ((!selectedConnId && !url) || !query) {
           alert('Bitte Connect String und SQL-Abfrage angeben.');
           return;
         }
@@ -285,20 +305,25 @@ export const datapoolsDbMixin = {
         }
 
         const connOpt = connSelect ? connSelect.options[connSelect.selectedIndex] : null;
-        const connName = connOpt && connSelect.value !== 'custom' ? connOpt.text : 'Direkter Connect-String';
+        const connName = connOpt && selectedConnId ? connOpt.text : 'Direkter Connect-String';
 
         executeBtn.disabled = true;
-        executeBtn.innerHTML = '<i data-lucide="refresh-cw" class="w-3.5 h-3.5 animate-spin"></i><span>Importiere & sichere in Redis...</span>';
+        executeBtn.innerHTML = renderIconLabelButtonTemplate({ icon: 'refresh-cw', iconClass: 'w-3.5 h-3.5 animate-spin', label: 'Importiere & sichere in Redis...' });
         this.refreshIcons();
 
         try {
           const payload = {
-            db_connection_url: url,
             connection_name: connName,
             sql_query: query,
             mode: writeMode,
             max_rows: 50000
           };
+
+          if (selectedConnId) {
+            payload.connection_id = selectedConnId;
+          } else {
+            payload.db_connection_url = url;
+          }
 
           if (targetMode === 'new') {
             payload.new_pool_name = newPoolName;
@@ -306,7 +331,7 @@ export const datapoolsDbMixin = {
             payload.pool_id = targetPool.id;
           }
 
-          const res = await fetch('/api/v1/tdm/sql/import', {
+          const res = await apiFetch('/api/v1/tdm/sql/import', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload)
@@ -325,7 +350,7 @@ export const datapoolsDbMixin = {
         } catch (err) {
           alert(`Import fehlgeschlagen: ${err.message}`);
           executeBtn.disabled = false;
-          executeBtn.innerHTML = '<i data-lucide="check-circle" class="w-3.5 h-3.5"></i><span>💾 Query sichern & in Redis übernehmen</span>';
+          executeBtn.innerHTML = renderIconLabelButtonTemplate({ icon: 'check-circle', iconClass: 'w-3.5 h-3.5', label: '💾 Query sichern & in Redis übernehmen' });
           this.refreshIcons();
         }
       });
@@ -349,18 +374,23 @@ export const datapoolsDbMixin = {
     this.renderMain();
 
     try {
-      const res = await fetch('/api/v1/tdm/sql/import', {
+      const payload = {
+        pool_id: pool.id,
+        connection_name: meta.connection_name,
+        sql_query: meta.sql_query,
+        mode: 'drop',
+        max_rows: 50000
+      };
+      if (meta.connection_id) {
+        payload.connection_id = meta.connection_id;
+      } else if (meta.connection_url) {
+        payload.db_connection_url = meta.connection_url;
+      }
+
+      const res = await apiFetch('/api/v1/tdm/sql/import', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          pool_id: pool.id,
-          db_connection_url: meta.connection_url,
-          connection_id: meta.connection_id,
-          connection_name: meta.connection_name,
-          sql_query: meta.sql_query,
-          mode: 'drop', // Frische Daten übernehmen
-          max_rows: 50000
-        })
+        body: JSON.stringify(payload)
       });
       if (!res.ok) {
         const err = await res.json();
