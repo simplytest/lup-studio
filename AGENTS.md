@@ -85,3 +85,28 @@ Für alle Ansichten, Komponenten und Layout-Entwicklungen in luprunner gelten ve
    - **Verzicht auf unnötige modale Dialoge:** Wo immer möglich, Eingaben und Zuweisungen direkt im Kontext der Arbeitsfläche vornehmen, anstatt den Arbeitsfluss durch Modale zu blockieren.
    - **Kompakte Darstellung ("Dense Layout"):** Schlanke Zeilenhöhen, minimiertes Padding und platzsparende Badges, damit auch bei vielen Elementen maximale Übersicht ohne ständiges Scrollen herrscht.
    - **Inline-Editoren & Zeilen-Aktionen:** Eigenschaften (wie Gruppen, Netzanbindung, Notizen, Backlog-Tasks) direkt inline in Tabellenzeilen/Listen editierbar machen (z. B. Inline-Dropdowns, Click-to-Edit, Aktions-Dropdown). Dadurch kann der rechte Detail-Inspector standardmäßig geschlossen bleiben und die gesamte Bildschirmbreite steht zur Verfügung.
+
+---
+
+## 5. SPOC-Projektprofil & Agenten-Setup
+
+- **Typ / Komplexität:** Stufe 3 – Komplex / Multi-Stack / Client-Server (`Electron`, Vanilla JS Studio, Shared Flow IR/Compiler, FastAPI/PostgreSQL/Redis/InfluxDB, Local Agent + k6/JMeter/Chromium CDP)
+- **Lokales Git:** Aktiv (`.git` + `.gitignore`, kein automatischer Push)
+- **Festgelegte Projekt-Agenten (intern über SPOC, disjunkte Dateibereiche):**
+
+| Rolle | Verantwortlichkeit / Scope | Modell | Rechte |
+| :--- | :--- | :--- | :--- |
+| `codebase-scout` | Codebase-Analyse, Call-Flows & Dateisuche | `flash` | Read-only |
+| `frontend-studio` | UI-Komponenten, Templates & CSS (`src/frontend/**`) | `inherit` | Write |
+| `flow-compiler` | Flow IR, Transpiler, Autokorrelation, k6/JMeter-Compiler (`src/shared/**`) | `inherit` | Write |
+| `backend-core` | FastAPI-API, DB/Services, Git-Workspace, Planung & LLM (`src/backend/**`) | `inherit` | Write |
+| `desktop-agent` | Electron-Shell/IPC, Agent, Executors & CDP (`electron/**`, `src/agent/**`) | `inherit` | Write |
+| `security-auditor` | Schwachstellen-Analyse & exakte Lokalisierung (Web & Client/Server) | `inherit`/`pro` | Read-only |
+| `test-spezialist` | `pytest-bdd` / `.mjs`-Tests (auf Zuruf; Testlauf nur nach Freigabe) | `inherit` | Write (`tests/**`) |
+| `sphinx-dokumenter` | Sphinx-`.rst`-Hilfe in `docs/` (auf Zuruf, DE/EN) | `inherit` | Write (`docs/**`) |
+
+- **Handoffs & Standards:**
+  - **Test-Queue:** `tests/.test-handoff.md` | **Befehl:** `.venv/bin/python3 -m pytest tests/`
+  - **Sphinx-Queue:** `docs/.sphinx-handoff.md` | **Format:** `.rst` (`docs/`)
+  - **Code-Qualität:** Code, Bezeichner, kurze Zweck-Kommentare und Tests konsequent auf **Englisch** (UI-Texte nach Projekt/i18n); DRY, kein Dead Code, kleine fokussierte Dateien (keine Monolithen), geringe zyklomatische Komplexität, hohe Testabdeckung.
+  - **Security-Gate:** Nach Änderungen an Web-/Client/Server-Schichten prüft der Read-only-`security-auditor`.
