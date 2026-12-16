@@ -168,7 +168,8 @@ class CreateDatabaseConnectionRequest(BaseModel):
 
 
 class TestDatabaseConnectionRequest(BaseModel):
-    connection_url: str
+    connection_url: Optional[str] = None
+    connection_id: Optional[uuid.UUID] = None
 
 
 class TestDatabaseConnectionResponse(BaseModel):
