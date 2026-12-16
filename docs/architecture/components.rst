@@ -323,6 +323,65 @@ Routen, Import-Pfade und Schnittstellenverträge bleiben dadurch stabil.
        ``flow_ir_builder.py`` (Flow-IR-Generierung),
        ``prompt_parser.py`` (Prompt- & JSON-Schema-Parsing)
 
+Observability-Stack (InfluxDB + Loki + Grafana)
+-----------------------------------------------
+
+Für die durchgängige Korrelation von Lasttest-Metriken und Anwendungs-Logs
+bündelt ``docker-compose.yml`` drei abgestimmte Observability-Dienste:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 24 14 62
+
+   * - Dienst (Container)
+     - Port
+     - Konfiguration & Aufgabe
+   * - ``luprunner-influxdb``
+     - ``:8086``
+     - InfluxDB 2.7 (Org ``luprunner``, Bucket ``k6_metrics``) für
+       Zeitreihen-Metriken aus k6-/JMeter-Läufen
+   * - ``luprunner-loki``
+     - ``:3100``
+     - Grafana Loki 3.1 mit TSDB-Schema ``v13`` und 10 Tagen Retention
+       (``240h``, ``docker/loki/loki-config.yml``) für strukturierte JSON-Logs
+   * - ``luprunner-grafana``
+     - ``:3001``
+     - Vorprovisioniertes Grafana (``docker/grafana/provisioning/``) mit den
+       Datasources ``InfluxDB`` (``luprunner-influxdb``) und ``Loki``
+       (``luprunner-loki``) sowie dem Korrelations-Dashboard
+       ``luprunner-correlation`` (*luprunner - Loadtest Metrics & Log Correlation*)
+
+Nicht-blockierendes Loki-Log-Shipping (4 Schichten)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Alle vier Laufzeitschichten versenden strukturierte JSON-Logs asynchron und
+fail-silent an ``/loki/api/v1/push`` (Low-Cardinality-Labels ``app=luprunner``,
+``component``, ``level``, ``env`` sowie ggf. ``agent_id``):
+
+1. **Backend** (``component=backend``) – ``LokiBatchHandler`` in
+   ``src/loki_handler.py`` (Python-Standardbibliothek, Queue 2000, Batch 50,
+   1 s Flush-Intervall).
+2. **Frontend-UI** (``component=frontend``) – Im Web-Modus über
+   ``POST /api/v1/system/ui-log`` mit Weitergabe von ``source`` und ``run_id``
+   (im Desktop-Modus über Electron-IPC).
+3. **Agent & Executoren** (``component=agent`` / ``component=executor``) –
+   Run-Lifecycle-Events und gedrosselte Fehler-/Warn-/Threshold-Zeilen via
+   ``ExecutorLogForwarder`` in ``src/agent/streaming.py`` mit
+   ``run_id``-Korrelation und Flood-Schutz (max. 20 Zeilen / 5 s, max. 200
+   Zeilen pro Run, max. 512 Zeichen pro Zeile; Ausblendung von
+   ``--http-debug``-Dumps).
+4. **Electron-Desktop** (``component=desktop`` / ``component=frontend``) –
+   Nicht-blockierender HTTP-Batch-Versand in ``electron/log-manager.js``
+   (Puffer 500, Batch 50, 1 s Flush-Intervall).
+
+**Steuerung über Umgebungsvariablen:**
+
+- ``LUP_LOKI_URL`` – Basis-URL der Loki-Instanz (Default ``http://127.0.0.1:3100``,
+  im Docker-Netz ``http://luprunner-loki:3100``).
+- ``LUP_LOKI_DISABLED`` – Deaktiviert das Loki-Shipping bei ``1`` / ``true`` /
+  ``yes`` (unter ``pytest`` automatisch deaktiviert, sofern
+  ``LUP_LOKI_ENABLE_IN_TESTS`` nicht explizit gesetzt ist).
+
 Styling
 -------
 

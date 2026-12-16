@@ -69,6 +69,7 @@
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="#konfiguration">Konfiguration</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#observability-executor-log-forwarding">Observability &amp; Executor-Log-Forwarding</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#lebenszyklus">Lebenszyklus</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#tests">Tests</a></li>
 </ul>
@@ -228,8 +229,32 @@ und nach dem Run wieder beendet.</p></li>
 <td><p><code class="docutils literal notranslate"><span class="pre">true</span></code></p></td>
 <td><p>Ob das Backend das Frontend ausliefert</p></td>
 </tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">LUP_LOKI_URL</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">http://127.0.0.1:3100</span></code></p></td>
+<td><p>Ziel-URL für nicht-blockierendes Loki-Log-Shipping (im Docker-Netz <code class="docutils literal notranslate"><span class="pre">http://luprunner-loki:3100</span></code>)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">LUP_LOKI_DISABLED</span></code></p></td>
+<td><p><em>(nicht gesetzt)</em></p></td>
+<td><p>Deaktiviert das Loki-Log-Shipping bei <code class="docutils literal notranslate"><span class="pre">1</span></code> / <code class="docutils literal notranslate"><span class="pre">true</span></code> / <code class="docutils literal notranslate"><span class="pre">yes</span></code></p></td>
+</tr>
 </tbody>
 </table>
+</section>
+<section id="observability-executor-log-forwarding">
+<h2>Observability &amp; Executor-Log-Forwarding<a class="headerlink" href="#observability-executor-log-forwarding" title="Link to this heading"></a></h2>
+<p>Der Agent versendet seine eigenen Laufzeit-Logs (<code class="docutils literal notranslate"><span class="pre">component=agent</span></code>) sowie
+ausgewählte Executor-Ereignisse (<code class="docutils literal notranslate"><span class="pre">component=executor</span></code>) nicht-blockierend und
+fail-silent über <code class="docutils literal notranslate"><span class="pre">src/loki_handler.py</span></code> an Grafana Loki (siehe auch
+<a class="reference internal" href="../architecture/components.html"><span class="doc">Komponenten</span></a>).</p>
+<p>In <code class="docutils literal notranslate"><span class="pre">src/agent/streaming.py</span></code> korreliert <code class="docutils literal notranslate"><span class="pre">ExecutorLogForwarder</span></code> relevante
+k6-/JMeter-Fehler-, Warn- und Threshold-Zeilen sowie Start-/Abschluss-Events
+über <code class="docutils literal notranslate"><span class="pre">run_id</span></code> und schützt Loki vor High-VU-Log-Fluten:</p>
+<ul class="simple">
+<li><p><strong>Filterung:</strong> Ausführliche <code class="docutils literal notranslate"><span class="pre">--http-debug</span></code>-Request-/Response-Dumps werden
+nicht an Loki weitergereicht.</p></li>
+<li><p><strong>Flood-Schutz:</strong> Maximal <code class="docutils literal notranslate"><span class="pre">20</span></code> Zeilen pro <code class="docutils literal notranslate"><span class="pre">5</span></code>-Sekunden-Fenster,
+maximal <code class="docutils literal notranslate"><span class="pre">200</span></code> Zeilen pro Run und Begrenzung auf <code class="docutils literal notranslate"><span class="pre">512</span></code> Zeichen pro Zeile.</p></li>
+</ul>
 </section>
 <section id="lebenszyklus">
 <h2>Lebenszyklus<a class="headerlink" href="#lebenszyklus" title="Link to this heading"></a></h2>

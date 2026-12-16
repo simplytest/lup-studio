@@ -13,9 +13,176 @@ import re
 import json
 import time
 import asyncio
+import logging
+import threading
+import collections
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import AsyncGenerator, Dict, Any, Optional
+
+from src.logging_setup import get_component_logger
+
+# Rate-limiting defaults protecting Loki from high-VU executor error floods.
+EXECUTOR_LOG_WINDOW_SECONDS = 5.0
+EXECUTOR_LOG_MAX_PER_WINDOW = 20
+EXECUTOR_LOG_MAX_PER_RUN = 200
+EXECUTOR_LOG_MAX_LINE_LENGTH = 512
+
+_EXECUTOR_ERROR_RE = re.compile(
+    r"(?:"
+    r"level=error\b|"
+    r"\bERRO\[|"
+    r"\b(?:ERROR|FATAL)\b|"
+    r"\b(?:GoError|TypeError|ReferenceError|SyntaxError|OutOfMemoryError)\b|"
+    r"\b(?:Exception|Traceback|panic:)|"
+    r"some thresholds have failed|"
+    r"thresholds? on metrics? .*?(?:crossed|failed)|"
+    r"Error in NonGUIDriver|"
+    r"Assertion failure|"
+    r"Err:\s+[1-9]\d*|"
+    r"✗"
+    r")",
+    re.IGNORECASE,
+)
+
+_EXECUTOR_WARN_RE = re.compile(
+    r"(?:"
+    r"level=warning\b|"
+    r"\bWARN\[|"
+    r"\bWARN(?:ING)?\b|"
+    r"\b(?:threshold|i/o timeout|connection refused|dial tcp|context deadline exceeded)\b"
+    r")",
+    re.IGNORECASE,
+)
+
+_completed_runs_lock = threading.Lock()
+_completed_run_ids: collections.deque[str] = collections.deque(maxlen=256)
+
+
+def _get_executor_logger() -> logging.Logger:
+    """Returns the shared executor component logger (file + Loki when enabled)."""
+    return get_component_logger("executor", "executor.log")
+
+
+def reset_run_completion_marker(run_id: str) -> None:
+    """Clears a prior completion marker so a restarted run_id logs completion again."""
+    with _completed_runs_lock:
+        try:
+            _completed_run_ids.remove(run_id)
+        except ValueError:
+            pass
+
+
+def log_run_lifecycle(level: int, message: str, run_id: str, engine: str = "k6") -> None:
+    """Logs a run lifecycle event correlated by run_id and engine; fails silently."""
+    try:
+        _get_executor_logger().log(
+            level,
+            message,
+            extra={"run_id": str(run_id), "source": str(engine or "k6").lower()},
+        )
+    except Exception:
+        pass
+
+
+def log_run_completed_once(
+    run_id: str,
+    engine: str,
+    exit_code: int,
+    total_calls: Optional[int] = None,
+    script_name: Optional[str] = None,
+) -> None:
+    """Logs run completion with exit code once per run_id across stream and status polling."""
+    if not run_id:
+        return
+    with _completed_runs_lock:
+        if run_id in _completed_run_ids:
+            return
+        _completed_run_ids.append(run_id)
+
+    details = [f"exit_code={exit_code}"]
+    if script_name:
+        details.append(f"script={script_name}")
+    if total_calls is not None:
+        details.append(f"total_calls={total_calls}")
+    level = logging.INFO if exit_code == 0 else logging.ERROR
+    log_run_lifecycle(level, f"Run completed ({', '.join(details)})", run_id=run_id, engine=engine)
+
+
+def classify_executor_line(line: str) -> Optional[int]:
+    """Classifies important k6/JMeter error, warning, or threshold lines for Loki shipping."""
+    stripped = line.strip()
+    if not stripped:
+        return None
+    # Skip high-volume HTTP debug request/response dumps.
+    if 'source=http-debug' in stripped or 'msg="Request:\\n' in stripped or 'msg="Response:\\n' in stripped:
+        return None
+    if _EXECUTOR_ERROR_RE.search(stripped):
+        return logging.ERROR
+    if _EXECUTOR_WARN_RE.search(stripped):
+        return logging.WARNING
+    return None
+
+
+class ExecutorLogForwarder:
+    """Throttled, bounded forwarder shipping key executor stderr/error/threshold lines to Loki."""
+
+    def __init__(
+        self,
+        run_id: str,
+        engine: str = "k6",
+        max_per_window: int = EXECUTOR_LOG_MAX_PER_WINDOW,
+        window_seconds: float = EXECUTOR_LOG_WINDOW_SECONDS,
+        max_total: int = EXECUTOR_LOG_MAX_PER_RUN,
+        max_line_length: int = EXECUTOR_LOG_MAX_LINE_LENGTH,
+    ) -> None:
+        self.run_id = str(run_id)
+        self.engine = str(engine or "k6").lower()
+        self.max_per_window = max_per_window
+        self.window_seconds = window_seconds
+        self.max_total = max_total
+        self.max_line_length = max_line_length
+        self._window_start = time.monotonic()
+        self._window_count = 0
+        self.forwarded_count = 0
+        self.suppressed_count = 0
+
+    def inspect_line(self, line: str) -> bool:
+        """Inspects one executor output line and forwards it if important and within bounds."""
+        level = classify_executor_line(line)
+        if level is None:
+            return False
+
+        now = time.monotonic()
+        if now - self._window_start >= self.window_seconds:
+            self._window_start = now
+            self._window_count = 0
+
+        if self.forwarded_count >= self.max_total or self._window_count >= self.max_per_window:
+            self.suppressed_count += 1
+            return False
+
+        compact = line.strip()
+        if len(compact) > self.max_line_length:
+            compact = compact[: self.max_line_length - 3] + "..."
+
+        self._window_count += 1
+        self.forwarded_count += 1
+        log_run_lifecycle(level, compact, run_id=self.run_id, engine=self.engine)
+        return True
+
+    def flush_suppressed(self) -> None:
+        """Emits a single summary notice if excess error/warning lines were throttled."""
+        if self.suppressed_count <= 0:
+            return
+        suppressed = self.suppressed_count
+        self.suppressed_count = 0
+        log_run_lifecycle(
+            logging.WARNING,
+            f"Throttled {suppressed} additional executor error/warning lines for this run",
+            run_id=self.run_id,
+            engine=self.engine,
+        )
 
 
 def parse_http_debug_line(line: str) -> Optional[Dict[str, Any]]:
@@ -111,7 +278,9 @@ async def stream_run(
     run_dir: Path,
     script_name: str,
     is_running_cb,
-    poll_interval: float = 0.3
+    poll_interval: float = 0.3,
+    run_id: Optional[str] = None,
+    engine: str = "k6",
 ) -> AsyncGenerator[str, None]:
     """
     Tailed die executor.log eines Laufs und emitiert SSE-Events.
@@ -119,6 +288,8 @@ async def stream_run(
     """
     log_file = run_dir / "logs" / "executor.log"
     summary_file = run_dir / "results" / "summary.json"
+    effective_run_id = str(run_id or run_dir.name)
+    forwarder = ExecutorLogForwarder(run_id=effective_run_id, engine=engine)
 
     pending_requests: Dict[str, Dict[str, Any]] = {}
     call_counter = 0
@@ -139,6 +310,9 @@ async def stream_run(
                 offset = f.tell()
 
             for line in new_lines:
+                # Forward important error/warning/threshold lines with run_id correlation.
+                forwarder.inspect_line(line)
+
                 # Log-Event (Konsolen-Ausgabe)
                 display_text = line if len(line) <= 8000 else (line[:4000] + "\n... [Großer Body für Konsolen-Stream gekürzt] ...\n")
                 yield f"data: {json.dumps({'type': 'log', 'text': display_text, 'is_stderr': False})}\n\n"
@@ -198,6 +372,7 @@ async def stream_run(
                     f.seek(offset)
                     remaining = f.readlines()
                 for line in remaining:
+                    forwarder.inspect_line(line)
                     display_text = line if len(line) <= 8000 else (line[:4000] + "\n... [gekürzt] ...\n")
                     yield f"data: {json.dumps({'type': 'log', 'text': display_text, 'is_stderr': False})}\n\n"
             break
@@ -205,8 +380,24 @@ async def stream_run(
         await asyncio.sleep(poll_interval)
         waited += poll_interval
         if waited > max_wait:
+            forwarder.flush_suppressed()
+            log_run_lifecycle(
+                logging.WARNING,
+                "Executor stream timed out after 10 minutes",
+                run_id=effective_run_id,
+                engine=engine,
+            )
             yield f"data: {json.dumps({'type': 'error', 'message': 'Stream-Timeout (10min)'})}\n\n"
             return
+
+    forwarder.flush_suppressed()
+    log_run_completed_once(
+        run_id=effective_run_id,
+        engine=engine,
+        exit_code=exit_code,
+        total_calls=len(completed_calls),
+        script_name=script_name,
+    )
 
     # Summary laden & done-Event
     summary = None

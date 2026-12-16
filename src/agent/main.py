@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import logging
 import collections
@@ -6,6 +7,7 @@ import time
 import asyncio
 from pathlib import Path
 from typing import Dict, Any, Optional
+from urllib.parse import urlsplit
 from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -21,7 +23,12 @@ from src.agent.executors.k6_executor import K6Executor
 from src.agent.executors.jmeter_executor import JMeterExecutor
 from src.agent.executors.base_executor import BaseExecutor
 from src.agent.browser_host_manager import BrowserHostManager
-from src.agent.streaming import stream_run
+from src.agent.streaming import (
+    log_run_completed_once,
+    log_run_lifecycle,
+    reset_run_completion_marker,
+    stream_run,
+)
 from src.logging_setup import configure_file_logging
 
 class InMemoryLogHandler(logging.Handler):
@@ -45,6 +52,48 @@ logging.getLogger().addHandler(agent_log_handler)
 configure_file_logging("agent", "agent.log")
 logger = logging.getLogger("luprunner.agent")
 
+_SAFE_RUN_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+
+
+def validate_run_id(run_id: str) -> str:
+    """Validates run_id as a safe path segment and rejects traversal with HTTP 400."""
+    if not isinstance(run_id, str) or not _SAFE_RUN_ID_RE.fullmatch(run_id):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid run_id format.",
+        )
+    return run_id
+
+
+def _resolve_run_dir(run_id: str) -> Path:
+    """Validates run_id and verifies the resolved run directory stays under RUNS_DIR."""
+    safe_id = validate_run_id(run_id)
+    runs_root = AgentConfig.RUNS_DIR.resolve()
+    resolved = (runs_root / safe_id).resolve()
+    if runs_root not in resolved.parents:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid run_id path.",
+        )
+    return AgentConfig.RUNS_DIR / safe_id
+
+
+def _sanitize_url_for_log(raw_url: Any) -> str:
+    """Strips query parameters, fragments, and userinfo so secrets never leak into logs."""
+    text = str(raw_url or "")
+    try:
+        parts = urlsplit(text)
+        if not parts.scheme or not parts.hostname:
+            return text.split("?", 1)[0].split("#", 1)[0]
+        host = parts.hostname
+        if ":" in host and not host.startswith("["):
+            host = f"[{host}]"
+        port = f":{parts.port}" if parts.port else ""
+        path = parts.path or "/"
+        return f"{parts.scheme}://{host}{port}{path}"
+    except Exception:
+        return text.split("?", 1)[0].split("#", 1)[0]
+
 # Aktiver Ausführungsstatus
 active_run_id: Optional[str] = None
 active_executor: Optional[BaseExecutor] = None
@@ -63,6 +112,13 @@ def get_current_agent_status() -> Dict[str, Any]:
                 "active_vus": active_run_params.get("vus", 1)
             }
         else:
+            if active_run_id:
+                log_run_completed_once(
+                    run_id=active_run_id,
+                    engine=active_run_params.get("engine", "k6"),
+                    exit_code=exit_code,
+                    script_name=active_run_params.get("script_name"),
+                )
             return {
                 "status": "COMPLETING",
                 "active_run_id": active_run_id,
@@ -117,7 +173,14 @@ async def lifespan(app: FastAPI):
     if heartbeat_worker:
         heartbeat_worker.stop()
     if active_executor:
-        active_executor.stop()
+        stopped = active_executor.stop()
+        if stopped and active_run_id:
+            log_run_lifecycle(
+                logging.WARNING,
+                "Run stopped due to agent shutdown",
+                run_id=active_run_id,
+                engine=active_run_params.get("engine", "k6"),
+            )
     BrowserHostManager.stop_all()
 
 
@@ -241,7 +304,7 @@ def install_executor(req: Dict[str, str]):
 @app.post("/api/v1/agent/runs/{run_id}/deploy")
 def deploy_run(run_id: str, req: DeployRunRequest):
     """Bereitet den isolierten Run-Ordner und das Skript auf dem Agenten vor."""
-    run_dir = AgentConfig.RUNS_DIR / run_id
+    run_dir = _resolve_run_dir(run_id)
     run_dir.mkdir(parents=True, exist_ok=True)
     workspace_dir = run_dir / "workspace"
     data_dir = run_dir / "data"
@@ -274,13 +337,13 @@ def deploy_run(run_id: str, req: DeployRunRequest):
 def start_run(run_id: str, req: StartRunRequest):
     """Startet die Ausführung mit k6 oder JMeter."""
     global active_run_id, active_executor, active_run_params
+    run_dir = _resolve_run_dir(run_id)
     if active_executor and active_executor.is_running and active_executor.poll() is None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=f"Auf diesem Agenten läuft bereits der Test '{active_run_id}'!"
         )
 
-    run_dir = AgentConfig.RUNS_DIR / run_id
     workspace_dir = run_dir / "workspace"
     script_path = workspace_dir / req.script_name
     if not script_path.exists():
@@ -296,6 +359,7 @@ def start_run(run_id: str, req: StartRunRequest):
         active_executor = K6Executor(run_id=run_id, run_dir=run_dir)
 
     params = req.model_dump()
+    params["engine"] = engine
     params["agent_id"] = AgentConfig.AGENT_ID
     if not params.get("redis_url"):
         params["redis_url"] = AgentConfig.MASTER_REDIS_URL
@@ -304,10 +368,23 @@ def start_run(run_id: str, req: StartRunRequest):
 
     success = active_executor.start(script_path, params)
     if not success:
+        log_run_lifecycle(
+            logging.ERROR,
+            f"Executor failed to start (script={req.script_name}, vus={req.vus}, duration={req.duration})",
+            run_id=run_id,
+            engine=engine,
+        )
         raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Executor konnte nicht gestartet werden.")
 
     active_run_id = run_id
     active_run_params = params
+    reset_run_completion_marker(run_id)
+    log_run_lifecycle(
+        logging.INFO,
+        f"Run started (script={req.script_name}, vus={req.vus}, duration={req.duration}, iterations={req.iterations})",
+        run_id=run_id,
+        engine=engine,
+    )
 
     return {
         "status": "started",
@@ -322,10 +399,18 @@ def start_run(run_id: str, req: StartRunRequest):
 def stop_run(run_id: str):
     """Bricht den aktiven Testlauf ab."""
     global active_run_id, active_executor
+    validate_run_id(run_id)
     if not active_executor or not active_executor.is_running:
         return {"status": "no_active_run", "message": "Kein laufender Prozess gefunden."}
 
+    engine = active_run_params.get("engine", "k6")
     stopped = active_executor.stop()
+    log_run_lifecycle(
+        logging.WARNING if stopped else logging.ERROR,
+        "Run stopped by request" if stopped else "Failed to stop active run",
+        run_id=run_id,
+        engine=engine,
+    )
     return {"status": "stopped" if stopped else "error", "run_id": run_id}
 
 
@@ -358,7 +443,7 @@ def list_run_logs() -> Dict[str, Any]:
 @app.get("/api/v1/agent/runs/{run_id}/logs")
 def get_run_logs(run_id: str, lines: int = 100):
     """Liefert die neuesten Ausgaben des Testlaufs (inkl. rotierter Dateien)."""
-    log_dir = AgentConfig.RUNS_DIR / run_id / "logs"
+    log_dir = _resolve_run_dir(run_id) / "logs"
     if not log_dir.exists():
         return {"run_id": run_id, "logs": "Noch keine Logs vorhanden."}
 
@@ -388,7 +473,7 @@ async def stream_run_endpoint(run_id: str):
     """
     from fastapi.responses import StreamingResponse
 
-    run_dir = AgentConfig.RUNS_DIR / run_id
+    run_dir = _resolve_run_dir(run_id)
     if not run_dir.exists():
         raise HTTPException(status_code=404, detail=f"Run '{run_id}' nicht gefunden.")
 
@@ -402,8 +487,10 @@ async def stream_run_endpoint(run_id: str):
             return code  # beendet
         return 0  # kein Prozess (sollte nicht vorkommen)
 
+    engine = active_run_params.get("engine", "k6") if active_run_id == run_id else "k6"
+
     return StreamingResponse(
-        stream_run(run_dir, run_id, is_running_cb),
+        stream_run(run_dir, run_id, is_running_cb, run_id=run_id, engine=engine),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
@@ -497,7 +584,8 @@ async def execute_http_request(req: HttpRequestPayload):
 
     data = req.body.encode("utf-8") if req.body is not None else None
     start_time = time.time()
-    logger.info(f"HTTP-Request outbound {req.method.upper()} {req.url}")
+    safe_req_url = _sanitize_url_for_log(req.url)
+    logger.info(f"HTTP-Request outbound {req.method.upper()} {safe_req_url}")
     try:
         async with httpx.AsyncClient(
             timeout=max(1.0, req.timeout_ms / 1000.0),
@@ -512,7 +600,9 @@ async def execute_http_request(req: HttpRequestPayload):
             )
         duration_ms = int((time.time() - start_time) * 1000)
         log_response = logger.warning if res.status_code >= 400 else logger.info
-        log_response(f"HTTP-Request response status={res.status_code} duration_ms={duration_ms} url={res.url}")
+        log_response(
+            f"HTTP-Request response status={res.status_code} duration_ms={duration_ms} url={_sanitize_url_for_log(res.url)}"
+        )
         return {
             "status_code": res.status_code,
             "status_text": res.reason_phrase,
@@ -524,7 +614,8 @@ async def execute_http_request(req: HttpRequestPayload):
         }
     except Exception as e:
         duration_ms = int((time.time() - start_time) * 1000)
-        logger.error(f"HTTP-Request fehlgeschlagen {req.method.upper()} {req.url}: {e}")
+        safe_err = str(e).replace(req.url, safe_req_url)
+        logger.error(f"HTTP-Request fehlgeschlagen {req.method.upper()} {safe_req_url}: {safe_err}")
         return {
             "status_code": 0,
             "status_text": "Request Error",

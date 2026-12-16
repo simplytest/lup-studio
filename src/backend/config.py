@@ -83,6 +83,7 @@ _ENV_OVERRIDES = {
     "influx.token": "INFLUXDB_TOKEN",
     "influx.org": "INFLUXDB_ORG",
     "influx.bucket": "INFLUXDB_BUCKET",
+    "loki.url": "LUP_LOKI_URL",
     "auth.jwt_secret": "JWT_SECRET",
     "ci.api_key": "LUPRUNNER_CI_API_KEY",
     "workspace.default_dir": "DEFAULT_WORKSPACE_DIR",
@@ -199,6 +200,11 @@ class Config:
     @property
     def influx(self) -> Dict[str, Any]:
         return dict(self.get("influx", {}))
+
+    @property
+    def loki_url(self) -> str:
+        """Base URL for Grafana Loki log ingestion and readiness probes."""
+        return str(self.get("loki.url", "http://127.0.0.1:3100"))
 
     @property
     def git(self) -> Dict[str, Any]:

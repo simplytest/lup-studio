@@ -18,9 +18,12 @@
       },
       "influx": {
         "url": "http://localhost:8086",
-        "org": "luprunner_org",
-        "bucket": "luprunner_metrics",
-        "token": "${LUP_INFLUX_TOKEN:-luprunner_influx_super_token}"
+        "org": "luprunner",
+        "bucket": "k6_metrics",
+        "token": "${INFLUXDB_TOKEN:-luprunner_super_secret_influx_token}"
+      },
+      "loki": {
+        "url": "http://127.0.0.1:3100"
       },
       "auth": {
         "jwt_secret": "${LUP_JWT_SECRET:-luprunner_super_secret_jwt_key_2026}",
@@ -67,6 +70,9 @@
         "org": "${LUP_INFLUX_ORG}",
         "bucket": "${LUP_INFLUX_BUCKET}",
         "token": "${LUP_INFLUX_TOKEN}"
+      },
+      "loki": {
+        "url": "${LUP_LOKI_URL}"
       },
       "auth": {
         "jwt_secret": "${LUP_JWT_SECRET}",

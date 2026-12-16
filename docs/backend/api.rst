@@ -104,6 +104,12 @@ Endpunkt-Übersicht
    * - ``/backlog``
      - GET/POST
      - Backlog-Tasks
+   * - ``/system/infrastructure-status``
+     - GET
+     - Health-Checks für PostgreSQL, Redis, InfluxDB, Loki & Engines
+   * - ``/system/ui-log``
+     - GET/POST
+     - UI-/Frontend-Logs (inkl. ``source``/``run_id`` für Loki-Korrelation)
 
 Run- & Report-Historie
 ----------------------
@@ -352,6 +358,37 @@ Read-only-Ausführung:
    ``SET TRANSACTION READ ONLY``; SQLite: ``PRAGMA query_only = ON``) und
    beendet jede Abfrage mit einem expliziten ``rollback()``.
 
+System & Observability
+----------------------
+
+Die System-API (``src/backend/api/system_router.py``) stellt Status-Probes für
+die gesamte Infrastruktur sowie den Web-Fallback-Kanal für Frontend-Logs
+bereit.
+
+``GET /api/v1/system/infrastructure-status``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Prüft Erreichbarkeit und Antwortlatenz (1 s Timeout) der angebundenen Dienste
+und liefert normalisierte Statusobjekte (``connected``, ``latency_ms``,
+``target``, ``url``, ``error``) für:
+
+- ``postgres`` – Datenbankverbindung (``SELECT 1``)
+- ``redis`` / ``redis_master`` / ``redis_prod`` – TDM-Redis-Instanzen
+- ``influxdb`` – HTTP-Health-Check gegen ``GET <INFLUXDB_URL>/health``
+- ``loki`` – HTTP-Readiness-Check gegen ``GET <LUP_LOKI_URL>/ready``
+  (erwartet ``"ready"`` im Response-Body)
+- ``k6`` & ``jmeter`` – Lokaler Installationsstatus der Lasttest-Engines
+
+``POST /api/v1/system/ui-log``
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Nimmt einzelne UI-Log-Einträge oder Batches (``{"entries": [...]}``) entgegen,
+persistiert sie in ``frontend/ui.log`` und leitet sie über den
+``LokiBatchHandler`` (``component=frontend``) nicht-blockierend an Loki weiter.
+Die Felder ``source`` sowie ``run_id`` (bzw. ``runId``) werden dabei gezielt
+als strukturierte Metadaten für die Korrelation mit InfluxDB-Metriken im
+Grafana-Dashboard ``luprunner-correlation`` weitergereicht.
+
 Sicherheit
 ----------
 
@@ -402,3 +439,5 @@ Domänenpakete gegliedert (Details siehe :doc:`../architecture/components`):
   ``ScenarioGenerationService`` → Paket ``src/backend/services/scenario_generation/``)
 - ``git_router.py`` & ``workspace_router.py`` – Git- & Workspace-Betrieb
   (delegieren an ``GitWorkspaceService`` → Paket ``src/backend/services/git_workspace/``)
+- ``system_router.py`` – Infrastruktur-Health-Checks (inkl. InfluxDB & Loki),
+  Engine-Status, Frontend-Bundles & UI-Log-Endpoint (``/api/v1/system/*``)

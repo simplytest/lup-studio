@@ -83,6 +83,11 @@
 </li>
 </ul>
 </li>
+<li class="toctree-l2"><a class="reference internal" href="#system-observability">System &amp; Observability</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#get-api-v1-system-infrastructure-status"><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/v1/system/infrastructure-status</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#post-api-v1-system-ui-log"><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/v1/system/ui-log</span></code></a></li>
+</ul>
+</li>
 <li class="toctree-l2"><a class="reference internal" href="#sicherheit">Sicherheit</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#router-domanenpaket-struktur">Router- &amp; Domänenpaket-Struktur</a></li>
 </ul>
@@ -263,6 +268,14 @@ verwendet. Siehe <code class="docutils literal notranslate"><span class="pre">sr
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/backlog</span></code></p></td>
 <td><p>GET/POST</p></td>
 <td><p>Backlog-Tasks</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/system/infrastructure-status</span></code></p></td>
+<td><p>GET</p></td>
+<td><p>Health-Checks für PostgreSQL, Redis, InfluxDB, Loki &amp; Engines</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/system/ui-log</span></code></p></td>
+<td><p>GET/POST</p></td>
+<td><p>UI-/Frontend-Logs (inkl. <code class="docutils literal notranslate"><span class="pre">source</span></code>/<code class="docutils literal notranslate"><span class="pre">run_id</span></code> für Loki-Korrelation)</p></td>
 </tr>
 </tbody>
 </table>
@@ -513,6 +526,35 @@ beendet jede Abfrage mit einem expliziten <code class="docutils literal notransl
 </section>
 </section>
 </section>
+<section id="system-observability">
+<h2>System &amp; Observability<a class="headerlink" href="#system-observability" title="Link to this heading"></a></h2>
+<p>Die System-API (<code class="docutils literal notranslate"><span class="pre">src/backend/api/system_router.py</span></code>) stellt Status-Probes für
+die gesamte Infrastruktur sowie den Web-Fallback-Kanal für Frontend-Logs
+bereit.</p>
+<section id="get-api-v1-system-infrastructure-status">
+<h3><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/v1/system/infrastructure-status</span></code><a class="headerlink" href="#get-api-v1-system-infrastructure-status" title="Link to this heading"></a></h3>
+<p>Prüft Erreichbarkeit und Antwortlatenz (1 s Timeout) der angebundenen Dienste
+und liefert normalisierte Statusobjekte (<code class="docutils literal notranslate"><span class="pre">connected</span></code>, <code class="docutils literal notranslate"><span class="pre">latency_ms</span></code>,
+<code class="docutils literal notranslate"><span class="pre">target</span></code>, <code class="docutils literal notranslate"><span class="pre">url</span></code>, <code class="docutils literal notranslate"><span class="pre">error</span></code>) für:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">postgres</span></code> – Datenbankverbindung (<code class="docutils literal notranslate"><span class="pre">SELECT</span> <span class="pre">1</span></code>)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">redis</span></code> / <code class="docutils literal notranslate"><span class="pre">redis_master</span></code> / <code class="docutils literal notranslate"><span class="pre">redis_prod</span></code> – TDM-Redis-Instanzen</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">influxdb</span></code> – HTTP-Health-Check gegen <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">&lt;INFLUXDB_URL&gt;/health</span></code></p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">loki</span></code> – HTTP-Readiness-Check gegen <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">&lt;LUP_LOKI_URL&gt;/ready</span></code>
+(erwartet <code class="docutils literal notranslate"><span class="pre">&quot;ready&quot;</span></code> im Response-Body)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">k6</span></code> &amp; <code class="docutils literal notranslate"><span class="pre">jmeter</span></code> – Lokaler Installationsstatus der Lasttest-Engines</p></li>
+</ul>
+</section>
+<section id="post-api-v1-system-ui-log">
+<h3><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/v1/system/ui-log</span></code><a class="headerlink" href="#post-api-v1-system-ui-log" title="Link to this heading"></a></h3>
+<p>Nimmt einzelne UI-Log-Einträge oder Batches (<code class="docutils literal notranslate"><span class="pre">{&quot;entries&quot;:</span> <span class="pre">[...]}</span></code>) entgegen,
+persistiert sie in <code class="docutils literal notranslate"><span class="pre">frontend/ui.log</span></code> und leitet sie über den
+<code class="docutils literal notranslate"><span class="pre">LokiBatchHandler</span></code> (<code class="docutils literal notranslate"><span class="pre">component=frontend</span></code>) nicht-blockierend an Loki weiter.
+Die Felder <code class="docutils literal notranslate"><span class="pre">source</span></code> sowie <code class="docutils literal notranslate"><span class="pre">run_id</span></code> (bzw. <code class="docutils literal notranslate"><span class="pre">runId</span></code>) werden dabei gezielt
+als strukturierte Metadaten für die Korrelation mit InfluxDB-Metriken im
+Grafana-Dashboard <code class="docutils literal notranslate"><span class="pre">luprunner-correlation</span></code> weitergereicht.</p>
+</section>
+</section>
 <section id="sicherheit">
 <h2>Sicherheit<a class="headerlink" href="#sicherheit" title="Link to this heading"></a></h2>
 <ul class="simple">
@@ -562,6 +604,8 @@ Domänenpakete gegliedert (Details siehe <a class="reference internal" href="../
 <code class="docutils literal notranslate"><span class="pre">ScenarioGenerationService</span></code> → Paket <code class="docutils literal notranslate"><span class="pre">src/backend/services/scenario_generation/</span></code>)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">git_router.py</span></code> &amp; <code class="docutils literal notranslate"><span class="pre">workspace_router.py</span></code> – Git- &amp; Workspace-Betrieb
 (delegieren an <code class="docutils literal notranslate"><span class="pre">GitWorkspaceService</span></code> → Paket <code class="docutils literal notranslate"><span class="pre">src/backend/services/git_workspace/</span></code>)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">system_router.py</span></code> – Infrastruktur-Health-Checks (inkl. InfluxDB &amp; Loki),
+Engine-Status, Frontend-Bundles &amp; UI-Log-Endpoint (<code class="docutils literal notranslate"><span class="pre">/api/v1/system/*</span></code>)</p></li>
 </ul>
 </section>
 </section>

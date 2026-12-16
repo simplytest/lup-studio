@@ -130,6 +130,29 @@ Der Agent liest folgende Umgebungsvariablen:
    * - ``LUP_SERVE_FRONTEND``
      - ``true``
      - Ob das Backend das Frontend ausliefert
+   * - ``LUP_LOKI_URL``
+     - ``http://127.0.0.1:3100``
+     - Ziel-URL für nicht-blockierendes Loki-Log-Shipping (im Docker-Netz ``http://luprunner-loki:3100``)
+   * - ``LUP_LOKI_DISABLED``
+     - *(nicht gesetzt)*
+     - Deaktiviert das Loki-Log-Shipping bei ``1`` / ``true`` / ``yes``
+
+Observability & Executor-Log-Forwarding
+---------------------------------------
+
+Der Agent versendet seine eigenen Laufzeit-Logs (``component=agent``) sowie
+ausgewählte Executor-Ereignisse (``component=executor``) nicht-blockierend und
+fail-silent über ``src/loki_handler.py`` an Grafana Loki (siehe auch
+:doc:`../architecture/components`).
+
+In ``src/agent/streaming.py`` korreliert ``ExecutorLogForwarder`` relevante
+k6-/JMeter-Fehler-, Warn- und Threshold-Zeilen sowie Start-/Abschluss-Events
+über ``run_id`` und schützt Loki vor High-VU-Log-Fluten:
+
+- **Filterung:** Ausführliche ``--http-debug``-Request-/Response-Dumps werden
+  nicht an Loki weitergereicht.
+- **Flood-Schutz:** Maximal ``20`` Zeilen pro ``5``-Sekunden-Fenster,
+  maximal ``200`` Zeilen pro Run und Begrenzung auf ``512`` Zeichen pro Zeile.
 
 Lebenszyklus
 ------------

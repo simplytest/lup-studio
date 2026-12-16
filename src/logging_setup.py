@@ -19,6 +19,8 @@ import os
 from logging.handlers import TimedRotatingFileHandler
 from pathlib import Path
 
+from src.loki_handler import attach_loki_handler
+
 LOG_FORMAT = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
 
 # Lesbares Format für UI-Logs (frontend/ui.log) – identisch zum Electron-Writer:
@@ -59,26 +61,29 @@ def resolve_component_log_dir(component: str) -> Path:
 
 
 def configure_file_logging(component: str, filename: str = "app.log", level: int = logging.INFO) -> Path:
-    """Hängt einen rotierenden Datei-Handler an den Root-Logger.
+    """Attach a rotating file handler (and optional Loki shipper) to the root logger.
 
-    Idempotent: Ein erneuter Aufruf für dieselbe Datei legt keinen zweiten
-    Handler an. Gibt den vollständigen Pfad der Log-Datei zurück.
+    Idempotent: repeated calls for the same file do not add duplicate handlers.
+    Returns the full path to the component log file.
     """
     log_path = resolve_component_log_dir(component) / filename
 
     root = logging.getLogger()
-    for handler in root.handlers:
-        if isinstance(handler, TimedRotatingFileHandler) and Path(handler.baseFilename) == log_path:
-            return log_path
-
-    handler = TimedRotatingFileHandler(
-        log_path,
-        when="midnight",
-        backupCount=LOG_RETENTION_DAYS,
-        encoding="utf-8",
+    has_file_handler = any(
+        isinstance(handler, TimedRotatingFileHandler) and Path(handler.baseFilename) == log_path
+        for handler in root.handlers
     )
-    handler.setFormatter(logging.Formatter(LOG_FORMAT))
-    root.addHandler(handler)
+    if not has_file_handler:
+        handler = TimedRotatingFileHandler(
+            log_path,
+            when="midnight",
+            backupCount=LOG_RETENTION_DAYS,
+            encoding="utf-8",
+        )
+        handler.setFormatter(logging.Formatter(LOG_FORMAT))
+        root.addHandler(handler)
+
+    attach_loki_handler(root, component)
     if root.level == logging.NOTSET or root.level > level:
         root.setLevel(level)
     return log_path
@@ -90,15 +95,15 @@ def get_component_logger(
     level: int = logging.INFO,
     formatter: logging.Formatter | None = None,
 ) -> logging.Logger:
-    """Dedizierter Logger mit eigener rotierender Datei (nicht am Root-Logger).
+    """Return a dedicated component logger with rotating file and optional Loki shipping.
 
-    Nützlich für Komponenten, deren Meldungen in eine separate Log-Datei sollen
-    (z. B. UI-/Frontend-Logs im Web-Fallback), ohne den Root-Logger zu verändern.
-    Ohne ``formatter`` wird das Standardformat (LOG_FORMAT) verwendet.
+    Useful for components whose messages belong in a separate log file
+    (e.g. frontend UI logs in web fallback) without modifying the root logger.
     """
     name = f"luprunner.filelog.{component}.{filename}"
     logger = logging.getLogger(name)
     if logger.handlers:
+        attach_loki_handler(logger, component)
         return logger
 
     logger.propagate = False
@@ -111,6 +116,7 @@ def get_component_logger(
     )
     handler.setFormatter(formatter or logging.Formatter(LOG_FORMAT))
     logger.addHandler(handler)
+    attach_loki_handler(logger, component)
     return logger
 
 
