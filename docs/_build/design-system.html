@@ -20,6 +20,7 @@
     <script src="_static/js/theme.js"></script>
     <link rel="index" title="Stichwortverzeichnis" href="genindex.html" />
     <link rel="search" title="Suche" href="search.html" />
+    <link rel="next" title="Glossar" href="glossar.html" />
     <link rel="prev" title="BDD-Tests (pytest-bdd)" href="testing/bdd.html" /> 
 </head>
 
@@ -68,6 +69,7 @@
 <li class="toctree-l1"><a class="reference internal" href="testing/bdd.html">BDD-Tests (pytest-bdd)</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Design-System</a><ul>
 <li class="toctree-l2"><a class="reference internal" href="#grundsatze">Grundsätze</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#css-modulstruktur-styles-partials">CSS-Modulstruktur (<code class="docutils literal notranslate"><span class="pre">styles/partials/</span></code>)</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#layout">Layout</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#splitter">Splitter</a></li>
 </ul>
@@ -84,6 +86,10 @@
 <li class="toctree-l2"><a class="reference internal" href="#workflow-regeln">Workflow-Regeln</a></li>
 </ul>
 </li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Referenz</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="glossar.html">Glossar</a></li>
 </ul>
 
         </div>
@@ -112,13 +118,16 @@
              
   <section id="design-system">
 <h1>Design-System<a class="headerlink" href="#design-system" title="Link to this heading"></a></h1>
-<p>luprunner folgt einem zentralen Design-System in <code class="docutils literal notranslate"><span class="pre">src/frontend/styles/main.css</span></code>.
-Alle Styling-Entscheidungen werden dort getroffen – es gibt keine Inline-Styles
-und keine Ad-hoc-Formatierung in Templates oder Controllern.</p>
+<p>luprunner folgt einem zentralen Design-System mit <code class="docutils literal notranslate"><span class="pre">src/frontend/styles/main.css</span></code>
+als Einstiegspunkt und 12 in strikter Kaskaden-Reihenfolge geladenen Partials
+unter <code class="docutils literal notranslate"><span class="pre">src/frontend/styles/partials/</span></code>. Alle Styling-Entscheidungen werden dort
+getroffen – es gibt keine Inline-Styles und keine Ad-hoc-Formatierung in
+Templates oder Controllern.</p>
 <section id="grundsatze">
 <h2>Grundsätze<a class="headerlink" href="#grundsatze" title="Link to this heading"></a></h2>
 <ol class="arabic simple">
-<li><p><strong>Zentrales CSS</strong> – Alle Styles liegen in <code class="docutils literal notranslate"><span class="pre">main.css</span></code>. Keine
+<li><p><strong>Zentrales, modularisiertes CSS</strong> – Alle Styles liegen in <code class="docutils literal notranslate"><span class="pre">main.css</span></code> bzw.
+den zugehörigen Partials unter <code class="docutils literal notranslate"><span class="pre">src/frontend/styles/partials/</span></code>. Keine
 Inline-Styles (<code class="docutils literal notranslate"><span class="pre">style=&quot;...&quot;</span></code>), keine Ad-hoc-Farben in Templates.</p></li>
 <li><p><strong>Keine neuen Utility-Klassen</strong> – Statt neue Farb-/Hintergrund-Klassen
 zu erfinden, bestehende Klassen wiederverwenden (z. B.
@@ -129,6 +138,62 @@ Theme-Umschalter in allen Komponenten greift.</p></li>
 ins Auge springen.</p></li>
 <li><p><strong>Barrierefreiheit</strong> – Hohe Kontraste bei Text, Icons und Badges.</p></li>
 </ol>
+</section>
+<section id="css-modulstruktur-styles-partials">
+<h2>CSS-Modulstruktur (<code class="docutils literal notranslate"><span class="pre">styles/partials/</span></code>)<a class="headerlink" href="#css-modulstruktur-styles-partials" title="Link to this heading"></a></h2>
+<p><code class="docutils literal notranslate"><span class="pre">src/frontend/styles/main.css</span></code> lädt 12 nummerierte Partials per relativem
+<code class="docutils literal notranslate"><span class="pre">&#64;import</span> <span class="pre">url(&quot;./partials/...&quot;)</span></code> in verbindlicher Kaskaden-Reihenfolge. Die
+Struktur funktioniert identisch über FastAPI-Static-Serving und das
+Electron-<code class="docutils literal notranslate"><span class="pre">app://</span></code>-Protokoll.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 35.0%" />
+<col style="width: 65.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Partial</p></th>
+<th class="head"><p>Verantwortung</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">01-tokens.css</span></code></p></td>
+<td><p>Theme-Tokens und CSS-Variablen (Dark- &amp; Light-Mode)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">02-base-components.css</span></code></p></td>
+<td><p>Basis-Typografie, Reset und wiederverwendbare Grundkomponenten</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">03-app-chrome.css</span></code></p></td>
+<td><p>Workspace- &amp; App-Chrome (Activity Bar, Explorer, Editor, Splitter)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">04-workbench-wizard.css</span></code></p></td>
+<td><p>Kompakte Workbench- und Wizard-Layouts</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">05-explorer-overlays.css</span></code></p></td>
+<td><p>Explorer-Baum-Elemente, Overlays und Kontextmenüs</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">06-layout-theme-utils.css</span></code></p></td>
+<td><p>App-Layout-Integration (Header, Sidebar, Panel, Statusleiste, Theme-Utils)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">07-flow-studio-core.css</span></code></p></td>
+<td><p>Flow-Studio-Kernstyles (Splitter, Lanes, Kontraste)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">08-flow-studio-groups-workbench.css</span></code></p></td>
+<td><p>Optische Canvas-Gruppierung und Node-Workbench-Layouts</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">09-flow-studio-popovers-notes.css</span></code></p></td>
+<td><p>Kompakte Squircle-Nodes, Popovers und Sticky Notes</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">10-stand-and-workbench.css</span></code></p></td>
+<td><p>Stände- &amp; Team-Ansicht sowie dedizierte Workbench-Klassen</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">11-wizard-ai-and-planning.css</span></code></p></td>
+<td><p>Wizard-KI-Begleiter und Test-Planungs-Assistent</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">12-flow-overrides-and-utilities.css</span></code></p></td>
+<td><p>Flow-Studio-Lesbarkeits-Overrides und abschließende Hilfsklassen</p></td>
+</tr>
+</tbody>
+</table>
 </section>
 <section id="layout">
 <h2>Layout<a class="headerlink" href="#layout" title="Link to this heading"></a></h2>
@@ -284,6 +349,40 @@ Styling-Klassen</p></li>
 </section>
 <section id="farbschema-css-variablen">
 <h2>Farbschema (CSS-Variablen)<a class="headerlink" href="#farbschema-css-variablen" title="Link to this heading"></a></h2>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 35.0%" />
+<col style="width: 65.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Variable</p></th>
+<th class="head"><p>Bedeutung</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--vscode-bg</span></code></p></td>
+<td><p>Arbeitsbereich-Hintergrund</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--vscode-sidebar</span></code></p></td>
+<td><p>Explorer-Hintergrund</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--vscode-panel-bg</span></code></p></td>
+<td><p>Output-Panel-Hintergrund</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--vscode-border</span></code></p></td>
+<td><p>Trennlinien</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--vscode-activitybar</span></code></p></td>
+<td><p>Aktivitätsleiste</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--text-main</span></code></p></td>
+<td><p>Haupttext</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--text-muted</span></code></p></td>
+<td><p>Sekundärer Text</p></td>
+</tr>
+</tbody>
+</table>
 <section id="zustands-farben-tones">
 <h3>Zustands-Farben (Tones)<a class="headerlink" href="#zustands-farben-tones" title="Link to this heading"></a></h3>
 <ul class="simple">
@@ -301,8 +400,10 @@ Rand (<code class="docutils literal notranslate"><span class="pre">-bd</span></c
 <section id="workflow-regeln">
 <h2>Workflow-Regeln<a class="headerlink" href="#workflow-regeln" title="Link to this heading"></a></h2>
 <ol class="arabic simple">
-<li><p>Vor dem Hinzufügen einer CSS-Klasse zuerst <code class="docutils literal notranslate"><span class="pre">main.css</span></code> nach einer
-passenden bestehenden Komponente durchsuchen und diese wiederverwenden.</p></li>
+<li><p>Vor dem Hinzufügen einer CSS-Klasse zuerst <code class="docutils literal notranslate"><span class="pre">src/frontend/styles/partials/</span></code>
+nach einer passenden bestehenden Komponente durchsuchen und diese
+wiederverwenden. Neue Styles ausschließlich im fachlich passenden Partial
+ergänzen, ohne die Kaskaden-Reihenfolge in <code class="docutils literal notranslate"><span class="pre">main.css</span></code> zu brechen.</p></li>
 <li><p>Keine aktions-, view- oder dateityp-spezifischen CSS-Klassen anlegen;
 Unterschiede über Inhalt, Attribute und gemeinsamen Zustand ausdrücken.</p></li>
 <li><p>Eine gemeinsame Komponente nur dann erweitern, wenn sich Layout oder
@@ -320,6 +421,7 @@ nicht anders gefordert.</p></li>
           </div>
           <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
         <a href="testing/bdd.html" class="btn btn-neutral float-left" title="BDD-Tests (pytest-bdd)" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Zurück</a>
+        <a href="glossar.html" class="btn btn-neutral float-right" title="Glossar" accesskey="n" rel="next">Weiter <span class="fa fa-arrow-circle-right" aria-hidden="true"></span></a>
     </div>
 
   <hr/>

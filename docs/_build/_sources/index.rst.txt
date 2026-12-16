@@ -57,3 +57,9 @@ Diese Dokumentation richtet sich an:
 
    testing/bdd
    design-system
+
+.. toctree::
+   :maxdepth: 2
+   :caption: Referenz
+
+   glossar

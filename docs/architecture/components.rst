@@ -2,7 +2,8 @@ Komponenten
 ===========
 
 Diese Seite beschreibt die interne Komponenten-Architektur des Frontends
-und die Clean-Code-Trennung, die für alle Komponenten gilt.
+(Clean-Code-Trennung und Prototype-Mixins) sowie die modulare
+Domänenpaket-Struktur zentraler Backend-Module.
 
 Clean-Code-Trennung (HTML vs. JS)
 ---------------------------------
@@ -103,12 +104,19 @@ kompiliert.
 
 Dateien:
 
-- ``flow_studio_view.js`` – Haupt-Controller
+- ``flow_studio_view.js`` – Schlanker Haupt-Controller (State, Lifecycle, Mixin-Komposition)
 - ``flow_studio_view.template.js`` – Gesamt-Template
 - ``flow_canvas.template.js`` – Canvas mit Phasen (Init/Run/Teardown)
 - ``node_workbench.template.js`` – Node-Bearbeitung
+- ``flow_studio_canvas_mixin.js`` – Lanes, Marquee-Auswahl, Zoom & Popovers
+- ``flow_studio_cards_mixin.js`` – Inline-Formulare für Flow-Karten
+- ``flow_studio_cards_events_mixin.js`` – Karten-Events, Gruppen & Auto-Layout
 - ``flow_studio_dnd_mixin.js`` – Drag-&-Drop
-- ``flow_studio_cards_mixin.js`` – Node-Karten
+- ``flow_studio_satellites_mixin.js`` – Satelliten-Nodes & Sticky Notes
+- ``flow_studio_toolbar_mixin.js`` – Toolbar, Shortcuts, Autokorrelation & Palette
+- ``flow_studio_actions_mixin.js`` – Debug-Run, KI-Analyse, Speichern & HAR-Import
+- ``flow_studio_workbench_mixin.js`` – 3-Spalten-Node-Workbench-Events
+- ``flow_studio_menus_mixin.js`` – Kontextmenüs & Quick-Add
 - ``flow_studio_demo_mixin.js`` – Demo-Flows
 - ``inspectors/`` – Inspector-Templates für Node-Typen
 
@@ -130,8 +138,8 @@ Dateien:
 - ``har_http_generator.js`` – k6/JMeter-Code-Generierung
 - ``har_script_generation.js`` – Skript-Generierungslogik
 - ``har_save.js`` – Speichern mit Rezept
-- ``har_rule_modal.js`` – Regel-Editor
-- ``har_inspector.js`` – Request-Detail-Inspector
+- ``har_rule_modal.js`` / ``har_rule_modal.template.js`` – Regel-Editor
+- ``har_inspector.js`` / ``har_inspector.template.js`` – Request-Detail-Inspector (reine Render-Templates)
 
 Editor (``editor/``)
 ~~~~~~~~~~~~~~~~~~~~~
@@ -250,18 +258,78 @@ Weitere Komponenten
 
 - ``auth/`` – Anmelde- und Registrierungsdialog
 - ``git/`` – Git-Integration (Sidebar mit Commit-Log)
+- ``planning/`` – Test-Planungs-Assistent (``planning_view.js`` mit 4 ES-Modul-Mixins:
+  ``planning_events_mixin.js``, ``planning_preview_mixin.js``,
+  ``planning_data_mixin.js``, ``planning_review_mixin.js``)
 - ``recorder/`` – Browser-Aufzeichnung
 - ``search/`` – Projektweite Suche
-- ``settings/`` – Globale Einstellungen
+- ``settings/`` – Globale Einstellungen (``settings_view.js`` mit 4 ES-Modul-Mixins:
+  ``settings_shell_mixin.js``, ``settings_account_mixin.js``,
+  ``settings_llm_har_mixin.js``, ``settings_correlation_rules_mixin.js``)
 - ``stand/`` – Teststands-Verwaltung
-- ``wizard/`` – Recording → Flow Wizard
+- ``wizard/`` – Recording → Flow Wizard (``recording_flow_wizard.js`` mit 6 ES-Modul-Mixins:
+  ``wizard_har_pipeline_mixin.js``, ``wizard_diff_extraction_mixin.js``,
+  ``wizard_ai_correlation_mixin.js``, ``wizard_recording_step_mixin.js``,
+  ``wizard_replay_step_mixin.js``, ``wizard_output_mixin.js``)
+
+Backend-Domänenpakete (Fassaden-Architektur)
+--------------------------------------------
+
+Große Backend-Domänen sind in kohäsive Python-Pakete zerlegt und werden nach
+außen über dünne, abwärtskompatible Fassaden (< 65 LOC) exponiert. Externe
+Routen, Import-Pfade und Schnittstellenverträge bleiben dadurch stabil.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 28 24 48
+
+   * - Fassade
+     - Domänenpaket
+     - Module & Verantwortung
+   * - ``src/backend/api/project_router.py``
+     - ``src/backend/api/project_routes/``
+     - ``crud_router.py`` (Projekt-/Ordner-CRUD & Papierkorb),
+       ``scripts_router.py`` (Skript-CRUD & Bulk-Delete),
+       ``scripts_saveas_router.py`` (Save As inkl. HAR-Rezept),
+       ``tools_router.py`` (HAR-Konvertierung & Explorer-Tools),
+       ``search_router.py`` & ``search_service.py`` (projektweite Suche),
+       ``helpers.py`` (Pfadsicherheit, Ownership- & Companion-Helfer)
+   * - ``src/backend/services/testdata_service.py``
+       (``TestdataService``)
+     - ``src/backend/services/testdata/``
+     - ``redis_instances.py`` (Master/Prod-Redis & URL-Maskierung),
+       ``pool_service.py`` (Pool-CRUD),
+       ``recipe_service.py`` (Rezepte & Rebuild),
+       ``column_grid_service.py`` (Spalten & Grid-Paging),
+       ``csv_transfer_service.py`` (CSV-Import/Export & Backup),
+       ``sql_query_service.py`` (DB-Verbindungen, Read-only SQL-Vorschau/-Import),
+       ``replication_feed_service.py`` (Prod-Replikation & VU-Feed),
+       ``lua_date_service.py`` (Lua-Bibliothek & Datumsformate),
+       ``connection_security.py`` (Passwort-Maskierung & Metadaten-Sanitizing)
+   * - ``src/backend/services/git_workspace_service.py``
+       (``GitWorkspaceService``)
+     - ``src/backend/services/git_workspace/``
+     - ``git_utils.py`` (Git-Aufrufe, ``resolve_contained_path``, ``validate_safe_segment``, Hashing),
+       ``trash.py`` (reversibler ``.trash/``-Papierkorb),
+       ``lifecycle.py`` (Workspace-Init, Buckets, Git-Status),
+       ``manifest_bridge.py`` (Datei-Persistenz & ``workspace.json``),
+       ``file_ops.py`` (Umbenennen, Verschieben & Begleitdateien),
+       ``sync.py`` (bidirektionale Disk-/PostgreSQL-Synchronisation)
+   * - ``src/backend/services/scenario_generation_service.py``
+       (``ScenarioGenerationService``)
+     - ``src/backend/services/scenario_generation/``
+     - ``orchestrator.py`` (LLM-Orchestrierung & Dokumenten-Aufbereitung),
+       ``openapi_parser.py`` (OpenAPI-Extraktion),
+       ``flow_ir_builder.py`` (Flow-IR-Generierung),
+       ``prompt_parser.py`` (Prompt- & JSON-Schema-Parsing)
 
 Styling
 -------
 
 Das gesamte Layout läuft über zentrale CSS-Klassen in
-``src/frontend/styles/main.css``. Keine Inline-Styles, keine Ad-hoc-
-Formatierung. Siehe auch :doc:`../design-system`.
+``src/frontend/styles/main.css`` und die 12 geordneten Partials unter
+``src/frontend/styles/partials/01..12-*.css``. Keine Inline-Styles, keine
+Ad-hoc-Formatierung. Siehe auch :doc:`../design-system`.
 
 Kommunikation
 -------------

@@ -59,7 +59,10 @@
 <li class="toctree-l1"><a class="reference internal" href="../backend/api.html">Backend API</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../agent/local-agent.html">Lokaler Agent</a></li>
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Frontend-Komponenten</a><ul>
-<li class="toctree-l2"><a class="reference internal" href="#komponenten-architektur">Komponenten-Architektur</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#komponenten-architektur">Komponenten-Architektur</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#prototype-mixin-architektur-komplexe-views">Prototype-Mixin-Architektur (komplexe Views)</a></li>
+</ul>
+</li>
 <li class="toctree-l2"><a class="reference internal" href="#wichtige-services">Wichtige Services</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#styling">Styling</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#kommunikation">Kommunikation</a></li>
@@ -75,6 +78,10 @@
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../testing/bdd.html">BDD-Tests (pytest-bdd)</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../design-system.html">Design-System</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Referenz</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../glossar.html">Glossar</a></li>
 </ul>
 
         </div>
@@ -128,9 +135,61 @@ Konzepte.</p>
 - Ruft bei Bedarf die API auf
 - Rendert durch Zuweisung an <code class="docutils literal notranslate"><span class="pre">container.innerHTML</span></code></p></li>
 </ol>
-<p>Komponenten mit vielen Sub-Ansichten nutzen <strong>Mixins</strong> (z. B.
-<code class="docutils literal notranslate"><span class="pre">output_panel_runs_mixin.js</span></code>), um den Code modular zu halten. Mixins
-werden per <code class="docutils literal notranslate"><span class="pre">Object.assign(Component.prototype,</span> <span class="pre">mixin)</span></code> eingebunden.</p>
+<p>Die Striktheit dieser Trennung gilt durchgängig für alle Controller (u. a.
+mit dediziertem <code class="docutils literal notranslate"><span class="pre">src/frontend/components/har_studio/har_inspector.template.js</span></code>
+für den HAR-Request-Detail-Inspector). Statische Template-Styles werden als
+zentrale CSS-Klassen in <code class="docutils literal notranslate"><span class="pre">src/frontend/styles/partials/</span></code> gepflegt, und
+dynamische Inhalte in Flow-, SVG-, HAR- und Traffic-Templates konsequent per
+<code class="docutils literal notranslate"><span class="pre">escapeHtml</span></code> gegen XSS und CSS-Breakout abgesichert.</p>
+<section id="prototype-mixin-architektur-komplexe-views">
+<h3>Prototype-Mixin-Architektur (komplexe Views)<a class="headerlink" href="#prototype-mixin-architektur-komplexe-views" title="Link to this heading"></a></h3>
+<p>Komplexe Ansichten mit vielen Sub-Flows und Interaktionen lagern fachlich
+zusammengehörige Methoden in fokussierte native ES-Modul-Mixins aus. Der
+Haupt-Controller hält Initialzustand, Lebenszyklus (<code class="docutils literal notranslate"><span class="pre">open</span></code>/<code class="docutils literal notranslate"><span class="pre">render</span></code>) und
+bindet die Mixins über <code class="docutils literal notranslate"><span class="pre">Object.assign(ViewClass.prototype,</span> <span class="pre">...)</span></code> ein. Alle
+öffentlichen Klassen-APIs, DOM-IDs und Templates bleiben dabei unverändert.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 22.0%" />
+<col style="width: 25.0%" />
+<col style="width: 53.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Ansicht</p></th>
+<th class="head"><p>Haupt-Controller</p></th>
+<th class="head"><p>Eingebundene ES-Modul-Mixins</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><strong>Flow Studio</strong></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">flow_studio/flow_studio_view.js</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">flow_studio_cards_mixin.js</span></code>, <code class="docutils literal notranslate"><span class="pre">flow_studio_dnd_mixin.js</span></code>,
+<code class="docutils literal notranslate"><span class="pre">flow_studio_demo_mixin.js</span></code>, <code class="docutils literal notranslate"><span class="pre">flow_studio_canvas_mixin.js</span></code>,
+<code class="docutils literal notranslate"><span class="pre">flow_studio_cards_events_mixin.js</span></code>, <code class="docutils literal notranslate"><span class="pre">flow_studio_satellites_mixin.js</span></code>,
+<code class="docutils literal notranslate"><span class="pre">flow_studio_toolbar_mixin.js</span></code>, <code class="docutils literal notranslate"><span class="pre">flow_studio_actions_mixin.js</span></code>,
+<code class="docutils literal notranslate"><span class="pre">flow_studio_workbench_mixin.js</span></code>, <code class="docutils literal notranslate"><span class="pre">flow_studio_menus_mixin.js</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Recording → Flow Wizard</strong></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">wizard/recording_flow_wizard.js</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">wizard_har_pipeline_mixin.js</span></code>, <code class="docutils literal notranslate"><span class="pre">wizard_diff_extraction_mixin.js</span></code>,
+<code class="docutils literal notranslate"><span class="pre">wizard_ai_correlation_mixin.js</span></code>, <code class="docutils literal notranslate"><span class="pre">wizard_recording_step_mixin.js</span></code>,
+<code class="docutils literal notranslate"><span class="pre">wizard_replay_step_mixin.js</span></code>, <code class="docutils literal notranslate"><span class="pre">wizard_output_mixin.js</span></code></p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Settings</strong></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">settings/settings_view.js</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">settings_shell_mixin.js</span></code>, <code class="docutils literal notranslate"><span class="pre">settings_account_mixin.js</span></code>,
+<code class="docutils literal notranslate"><span class="pre">settings_llm_har_mixin.js</span></code>, <code class="docutils literal notranslate"><span class="pre">settings_correlation_rules_mixin.js</span></code></p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Planning Assistant</strong></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">planning/planning_view.js</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">planning_events_mixin.js</span></code>, <code class="docutils literal notranslate"><span class="pre">planning_preview_mixin.js</span></code>,
+<code class="docutils literal notranslate"><span class="pre">planning_data_mixin.js</span></code>, <code class="docutils literal notranslate"><span class="pre">planning_review_mixin.js</span></code></p></td>
+</tr>
+</tbody>
+</table>
+<p>Auch <code class="docutils literal notranslate"><span class="pre">editor/</span></code> und <code class="docutils literal notranslate"><span class="pre">output_panel/</span></code> nutzen dasselbe Mixin-Muster
+(z. B. <code class="docutils literal notranslate"><span class="pre">output_panel_runs_mixin.js</span></code>).</p>
+</section>
 </section>
 <section id="wichtige-services">
 <h2>Wichtige Services<a class="headerlink" href="#wichtige-services" title="Link to this heading"></a></h2>
@@ -147,8 +206,9 @@ werden per <code class="docutils literal notranslate"><span class="pre">Object.a
 <section id="styling">
 <h2>Styling<a class="headerlink" href="#styling" title="Link to this heading"></a></h2>
 <p>Das gesamte Layout läuft über zentrale CSS-Klassen in
-<code class="docutils literal notranslate"><span class="pre">src/frontend/styles/main.css</span></code>. Keine Inline-Styles, keine Ad-hoc-
-Formatierung. Siehe auch <a class="reference internal" href="../design-system.html"><span class="doc">Design-System</span></a>.</p>
+<code class="docutils literal notranslate"><span class="pre">src/frontend/styles/main.css</span></code> und den 12 kaskadierten Partials unter
+<code class="docutils literal notranslate"><span class="pre">src/frontend/styles/partials/01..12-*.css</span></code>. Keine Inline-Styles, keine
+Ad-hoc-Formatierung. Siehe auch <a class="reference internal" href="../design-system.html"><span class="doc">Design-System</span></a>.</p>
 <p><strong>Buttons:</strong> <code class="docutils literal notranslate"><span class="pre">btn-primary</span></code>, <code class="docutils literal notranslate"><span class="pre">btn-secondary</span></code>, <code class="docutils literal notranslate"><span class="pre">btn-danger</span></code>,
 <code class="docutils literal notranslate"><span class="pre">btn-warning</span></code>, <code class="docutils literal notranslate"><span class="pre">btn-icon</span></code>. Größen: <code class="docutils literal notranslate"><span class="pre">btn-sm</span></code>, <code class="docutils literal notranslate"><span class="pre">btn-md</span></code>.</p>
 <p><strong>Badges:</strong> <code class="docutils literal notranslate"><span class="pre">badge-indigo</span></code>, <code class="docutils literal notranslate"><span class="pre">badge-emerald</span></code>, <code class="docutils literal notranslate"><span class="pre">badge-rose</span></code>,
@@ -160,10 +220,20 @@ Formatierung. Siehe auch <a class="reference internal" href="../design-system.ht
 <h2>Kommunikation<a class="headerlink" href="#kommunikation" title="Link to this heading"></a></h2>
 <p>Das Frontend kommuniziert über drei Kanäle:</p>
 <ol class="arabic simple">
-<li><p><strong>REST</strong> (<code class="docutils literal notranslate"><span class="pre">services/api_client.js</span></code>) – mit dem Backend</p></li>
+<li><p><strong>REST</strong> (<code class="docutils literal notranslate"><span class="pre">services/api_client.js</span></code>) – mit dem Backend (inkl. automatischem
+JWT-<code class="docutils literal notranslate"><span class="pre">Authorization</span></code>-Header über <code class="docutils literal notranslate"><span class="pre">apiFetch</span></code>)</p></li>
 <li><p><strong>SSE</strong> (<code class="docutils literal notranslate"><span class="pre">services/agent_client.js</span></code>) – für Live-Log-Streams</p></li>
 <li><p><strong>Electron IPC</strong> – für lokale Aktionen (Git, Shell, lokaler Agent)</p></li>
 </ol>
+<div class="admonition note">
+<p class="admonition-title">Bemerkung</p>
+<p>Sämtliche Studio-TDM-Anfragen (inkl. <code class="docutils literal notranslate"><span class="pre">datapools/</span></code>) laufen über
+<code class="docutils literal notranslate"><span class="pre">apiFetch</span></code> in <code class="docutils literal notranslate"><span class="pre">src/frontend/services/api_client.js</span></code>. Auch Dateidownloads
+für den CSV-Export (<code class="docutils literal notranslate"><span class="pre">/api/v1/tdm/pools/{id}/export/csv</span></code>) und das
+Voll-Backup (<code class="docutils literal notranslate"><span class="pre">/api/v1/tdm/backup/full</span></code>) erfolgen als authentifizierte
+Blob-Downloads über <code class="docutils literal notranslate"><span class="pre">apiFetch</span></code> (siehe
+<code class="docutils literal notranslate"><span class="pre">src/frontend/components/datapools/datapools_data_actions.js</span></code>).</p>
+</div>
 </section>
 <section id="routing">
 <h2>Routing<a class="headerlink" href="#routing" title="Link to this heading"></a></h2>

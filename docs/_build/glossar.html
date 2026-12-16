@@ -1,0 +1,518 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="de" data-content_root="./">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Glossar &mdash; luprunner 2.0.0 Dokumentation</title>
+      <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
+      <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+
+  
+      <script src="_static/jquery.js?v=5d32c60e"></script>
+      <script src="_static/_sphinx_javascript_frameworks_compat.js?v=2cd50e6c"></script>
+      <script src="_static/documentation_options.js?v=2cc8abb9"></script>
+      <script src="_static/doctools.js?v=fd6eb6e6"></script>
+      <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
+      <script src="_static/translations.js?v=9bf55d28"></script>
+    <script src="_static/js/theme.js"></script>
+    <link rel="index" title="Stichwortverzeichnis" href="genindex.html" />
+    <link rel="search" title="Suche" href="search.html" />
+    <link rel="prev" title="Design-System" href="design-system.html" /> 
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search" >
+
+          
+          
+          <a href="index.html" class="icon icon-home">
+            luprunner
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="search.html" method="get">
+    <input type="text" name="q" placeholder="Dokumentation durchsuchen" aria-label="Dokumentation durchsuchen" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Für Endanwender</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="user-guide/index.html">Benutzeranleitung</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Architektur</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="architecture/overview.html">Architekturübersicht</a></li>
+<li class="toctree-l1"><a class="reference internal" href="architecture/components.html">Komponenten</a></li>
+<li class="toctree-l1"><a class="reference internal" href="architecture/protocols.html">Protokolle &amp; Kommunikation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="architecture/data-model.html">Datenmodell</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Komponenten</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="backend/api.html">Backend API</a></li>
+<li class="toctree-l1"><a class="reference internal" href="agent/local-agent.html">Lokaler Agent</a></li>
+<li class="toctree-l1"><a class="reference internal" href="frontend/components.html">Frontend-Komponenten</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Plugin-Entwicklung</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="plugins/development.html">Plugin-Entwicklung</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Entwicklung &amp; Betrieb</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="testing/bdd.html">BDD-Tests (pytest-bdd)</a></li>
+<li class="toctree-l1"><a class="reference internal" href="design-system.html">Design-System</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Referenz</span></p>
+<ul class="current">
+<li class="toctree-l1 current"><a class="current reference internal" href="#">Glossar</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#artefakte-testobjekt">Artefakte &amp; Testobjekt</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#lasttest-modell">Lasttest-Modell</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#ausfuhrung-infrastruktur">Ausführung &amp; Infrastruktur</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#daten-metriken">Daten &amp; Metriken</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#plattform-zugriff">Plattform &amp; Zugriff</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#workspace-architektur-overlay-gesetzt">Workspace-Architektur (Overlay, gesetzt)</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#umsetzungsstand-abweichungen">Umsetzungsstand &amp; Abweichungen</a></li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="index.html">luprunner</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="index.html" class="icon icon-home" aria-label="Home"></a></li>
+      <li class="breadcrumb-item active">Glossar</li>
+      <li class="wy-breadcrumbs-aside">
+            <a href="_sources/glossar.rst.txt" rel="nofollow"> Quelltext anzeigen</a>
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+           <div itemprop="articleBody">
+             
+  <section id="glossar">
+<h1>Glossar<a class="headerlink" href="#glossar" title="Link to this heading"></a></h1>
+<p>Einheitliche Begriffe über alle Architektur- und Spezifikationsdokumente
+hinweg. Das Glossar ist als <strong>Soll/Zielbild</strong> eingeführt: Es legt die
+verbindliche Terminologie fest. Wo ein Begriff vom aktuellen
+Umsetzungsstand abweicht, ist das ausdrücklich vermerkt (siehe
+<a class="reference internal" href="#umsetzungsstand-abweichungen">Umsetzungsstand &amp; Abweichungen</a>).</p>
+<section id="artefakte-testobjekt">
+<h2>Artefakte &amp; Testobjekt<a class="headerlink" href="#artefakte-testobjekt" title="Link to this heading"></a></h2>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 22.0%" />
+<col style="width: 78.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Begriff</p></th>
+<th class="head"><p>Erläuterung</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><strong>SUT</strong></p></td>
+<td><p><em>System Under Test</em> – das zu testende System (Backend-owned, mit
+Basis-URLs/Versionen).</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Recording</strong></p></td>
+<td><p>Browser-Aufzeichnung im Electron-Frontend; zeichnet <strong>immer Events</strong>
+mit auf (Basis der Autokorrelation). Eigener Ordner.</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>HAR</strong></p></td>
+<td><p><em>HTTP Archive</em> – führendes Artefakt eines Recordings.
+Fragmente/Metadaten sind regenerierbare Ableitungen.</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Flow</strong></p></td>
+<td><p>Ablaufbeschreibung; kann aus HAR oder eigenständig entstehen.</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Skript</strong></p></td>
+<td><p>Ausführbares Lasttest-Skript, engine-spezifisch (<strong>k6</strong> oder
+<strong>JMeter</strong>).</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Rezept</strong></p></td>
+<td><p><strong>Angewandte Filter auf eine HAR</strong> (Filter-Schicht zwischen HAR und
+Flow); eigenständig &amp; wiederverwendbar.</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Szenario</strong></p></td>
+<td><p>Kombination von Skript(en) + Konfiguration (Lastprofil,
+Transaktions-Scope, Antwortzeitklassen); wird mit einer Reservierung
+verknüpft.</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Testdaten</strong></p></td>
+<td><p>Datensätze für parametrisierte Requests; zentrale <strong>Master-Pools</strong>.</p></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Artefakt-Kette:</strong> <code class="docutils literal notranslate"><span class="pre">Recording</span> <span class="pre">→</span> <span class="pre">HAR</span> <span class="pre">→</span> <span class="pre">Flow</span> <span class="pre">→</span> <span class="pre">Skript</span> <span class="pre">→</span> <span class="pre">Szenario</span></code>
+(jede Stufe eigenständig).</p>
+</section>
+<section id="lasttest-modell">
+<h2>Lasttest-Modell<a class="headerlink" href="#lasttest-modell" title="Link to this heading"></a></h2>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 22.0%" />
+<col style="width: 78.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Begriff</p></th>
+<th class="head"><p>Erläuterung</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><strong>Request</strong></p></td>
+<td><p>Einzelner Aufruf der SUT (Methode + URL + Response); kleinste
+Mess-Einheit.</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Transaktion</strong></p></td>
+<td><p>Fachliche Klammer über <strong>1..n Requests</strong> (z. B. „Checkout“);
+Bezugspunkt für Klassen und SLAs.</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Antwortzeitklasse</strong></p></td>
+<td><p>Pro Transaktion definierte Schwellen <code class="docutils literal notranslate"><span class="pre">T</span></code> / <code class="docutils literal notranslate"><span class="pre">4T</span></code>: <em>Satisfied</em>
+(<code class="docutils literal notranslate"><span class="pre">≤</span> <span class="pre">T</span></code>), <em>Tolerating</em> (<code class="docutils literal notranslate"><span class="pre">T..4T</span></code>), <em>Frustrated</em> (<code class="docutils literal notranslate"><span class="pre">&gt;</span> <span class="pre">4T</span></code> oder
+Fehler).</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>APDEX</strong></p></td>
+<td><p>Score <code class="docutils literal notranslate"><span class="pre">(Satisfied</span> <span class="pre">+</span> <span class="pre">Tolerating/2)</span> <span class="pre">/</span> <span class="pre">Total</span></code> (0..1);
+Klassenverhältnis fix <strong>4 : 1</strong> (<code class="docutils literal notranslate"><span class="pre">F</span> <span class="pre">=</span> <span class="pre">4T</span></code>).</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>SLA</strong></p></td>
+<td><p><em>Service Level Agreement</em> – Menge <strong>messbarer Leistungsziele</strong>
+(Perzentil/Durchschnitt/Apdex/Fehlerrate/Durchsatz) je Transaktion.</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>VU</strong></p></td>
+<td><p><em>Virtual User</em> – simulierter Nutzer; Basis der Kapazitätsrechnung.</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Pre-Flight</strong></p></td>
+<td><p>Gate vor dem Run: alle Szenario-Skripte müssen für ihre aktuelle
+Revision positiv lokal getestet sein.</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>``tested_hash``</strong></p></td>
+<td><p>Content-Hash der zuletzt positiv getesteten Skript-Fassung (bindet
+den Teststatus an die Revision).</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="ausfuhrung-infrastruktur">
+<h2>Ausführung &amp; Infrastruktur<a class="headerlink" href="#ausfuhrung-infrastruktur" title="Link to this heading"></a></h2>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 22.0%" />
+<col style="width: 78.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Begriff</p></th>
+<th class="head"><p>Erläuterung</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><strong>Agent</strong></p></td>
+<td><p>Ein Daemon pro Maschine (Server-Knoten <strong>oder</strong> lokaler Sidecar);
+registriert sich mit <strong>Capabilities</strong>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Executor</strong></p></td>
+<td><p>Vom Agent gestartete Engine-Instanz (k6/JMeter) in eigenem,
+isoliertem Ordner.</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Capabilities</strong></p></td>
+<td><p>Vom Agent gemeldete Hardware-/Engine-Fähigkeiten (CPU, RAM,
+installierte Engines).</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Clearinghouse</strong></p></td>
+<td><p>Mehrstufiges Aufräumen alter Run-Ordner: <code class="docutils literal notranslate"><span class="pre">T1</span></code> gzip → <code class="docutils literal notranslate"><span class="pre">T2</span></code>
+löschen (nach erfolgreichem Transfer).</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Run</strong></p></td>
+<td><p>Ein konkreter Testlauf.</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Run-Snapshot</strong></p></td>
+<td><p>Immutable Ausführungs-Kopie des exakten Revisionsstands
+(Copy-on-Run).</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>``commit_sha`` / ``artifact_hash``</strong></p></td>
+<td><p>Verheiratung des Snapshots mit dem Git-Stand (Reproduzierbarkeit).</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Kapazität</strong></p></td>
+<td><p>Berechneter Bedarf an VUs → Executoren → Agenten (Frontend
+kalkuliert, Backend reserviert).</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Reservierung</strong></p></td>
+<td><p>Pflicht vor jedem Run: SUTs + Agenten + <strong>≥ 1 Person</strong>; liefert
+<code class="docutils literal notranslate"><span class="pre">reservation_id</span></code>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>``reservation_id``</strong></p></td>
+<td><p>Backend-vergebene ID der Reservierung; verknüpft Szenario ↔ Run
+(Hard Gate).</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="daten-metriken">
+<h2>Daten &amp; Metriken<a class="headerlink" href="#daten-metriken" title="Link to this heading"></a></h2>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 22.0%" />
+<col style="width: 78.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Begriff</p></th>
+<th class="head"><p>Erläuterung</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><strong>``live_agg``</strong></p></td>
+<td><p>Aggregierte Sekundenmetriken (live, zentral) – <strong>nur</strong> für die
+Live-Ansicht.</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>``final_raw``</strong></p></td>
+<td><p>Rohdaten (final) – <strong>einzige</strong> Quelle für Reports &amp; SLA-Bewertung.
+Retention 360 Tage.</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Retention</strong></p></td>
+<td><p>Aufbewahrungsdauer: <code class="docutils literal notranslate"><span class="pre">live_agg</span></code> transient · <code class="docutils literal notranslate"><span class="pre">final_raw</span></code> <strong>360
+Tage</strong> · PostgreSQL-Run-/Report-Metadaten <strong>360 Tage</strong>.</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Master-Pool</strong></p></td>
+<td><p>Zentrale Testdaten-Vorräte (Owner: <strong>Redis</strong>); zugehörige
+Schemata/Regeln in PostgreSQL.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="plattform-zugriff">
+<h2>Plattform &amp; Zugriff<a class="headerlink" href="#plattform-zugriff" title="Link to this heading"></a></h2>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 22.0%" />
+<col style="width: 78.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Begriff</p></th>
+<th class="head"><p>Erläuterung</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><strong>Workspace</strong></p></td>
+<td><p><strong>Virtuelle Overlay-Schicht</strong> über dem Dateisystem: lokale Dateien
+(Eigentümer <strong>Git</strong>) und Remote-DB-Entitäten (Eigentümer <strong>DB</strong>)
+erscheinen transparent in <strong>einem</strong> Baum. <code class="docutils literal notranslate"><span class="pre">workspace.json</span></code> = schlanker
+Index (<strong>nur</strong> technische Felder + <code class="docutils literal notranslate"><span class="pre">display_name</span></code>, <strong>keine</strong> Rohdaten,
+<strong>keine</strong> fachlichen Properties inline).</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Physischer Dateiname</strong></p></td>
+<td><p>Stabiler Dateiname/Pfad als Referenzanker im Index; <strong>separat</strong> von der
+<strong>UUIDv7</strong>-<code class="docutils literal notranslate"><span class="pre">id</span></code> und <strong>nie</strong> in der Anzeige sichtbar.</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Anzeigename</strong> (<code class="docutils literal notranslate"><span class="pre">display_name</span></code>)</p></td>
+<td><p>Lesbares Label im Workspace; reine Anzeige, ändert nie den Pfad
+(Dateiname ≠ Anzeigename). <strong>Keine</strong> GUIDs in der Anzeige.</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>RBAC</strong></p></td>
+<td><p>Feingranulares Rechtemodell <code class="docutils literal notranslate"><span class="pre">Domäne:Aktion</span></code> → Rollen → Nutzer;
+Default-Deny.</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Session</strong></p></td>
+<td><p>Revozierbares Server-Session-Token (opak, in PostgreSQL).</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Bootstrap</strong></p></td>
+<td><p>Erst-Registrierung des Administrators; Endpoint schließt sich nach
+Anlage des ersten Admins.</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Audit-Log</strong></p></td>
+<td><p>Vollständiges, append-only Änderungsprotokoll
+(<code class="docutils literal notranslate"><span class="pre">audit_events</span></code>, Backend-owned in PostgreSQL): wer/wann/was
+geändert.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="workspace-architektur-overlay-gesetzt">
+<h2>Workspace-Architektur (Overlay, gesetzt)<a class="headerlink" href="#workspace-architektur-overlay-gesetzt" title="Link to this heading"></a></h2>
+<p>Fachliche Festlegungen aus <code class="docutils literal notranslate"><span class="pre">architecture/RULES_AND_SPECIFICATIONS.md</span></code> §11
+(gesetzt/verbindlich).</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 26.0%" />
+<col style="width: 74.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Begriff</p></th>
+<th class="head"><p>Erläuterung</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><strong>Overlay</strong></p></td>
+<td><p>Leitbild des Workspace: lokale Dateien und Remote-Entitäten in <strong>einem</strong>
+Baum; Remote-Knoten werden nur <strong>referenziert</strong> (<code class="docutils literal notranslate"><span class="pre">{type,</span> <span class="pre">ref_id}</span></code>),
+niemals kopiert.</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Single Writer</strong></p></td>
+<td><p>Pro Knoten/Store genau <strong>ein</strong> schreibender Eigentümer: <strong>Git</strong> =
+Workspace-Dateien, <strong>PostgreSQL</strong> = Team-Metadaten/Status/Referenzen/
+zentrale Entitäten, <strong>Redis</strong> = Pools, <strong>InfluxDB</strong> = Metriken.</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Index</strong> (<code class="docutils literal notranslate"><span class="pre">workspace.json</span></code>)</p></td>
+<td><p>Zentraler, schlanker Index im Workspace-Root; nur technische Felder +
+<code class="docutils literal notranslate"><span class="pre">display_name</span></code>: <code class="docutils literal notranslate"><span class="pre">type</span></code>, <code class="docutils literal notranslate"><span class="pre">id</span></code> (<strong>UUIDv7</strong>), <strong>SHA-256</strong> je Artefakt,
+Dateiname/Pfad, <code class="docutils literal notranslate"><span class="pre">folder_id</span></code>, Git-Stand, DB-Verweise, <code class="docutils literal notranslate"><span class="pre">portable</span></code>.
+<strong>Keine</strong> Rohdaten, <strong>keine</strong> fachlichen Properties inline (Rezepte/
+Parameter = lokale Git-Dateien, fachliche Metadaten = DB).</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>``$schema_version``</strong></p></td>
+<td><p>Version des Index-Schemas; Zielbild <strong>``4.0``</strong>. Beim Lesen werden ältere
+Stände <strong>automatisch und idempotent</strong> migriert (<code class="docutils literal notranslate"><span class="pre">3.1</span></code> → <code class="docutils literal notranslate"><span class="pre">4.0</span></code>).</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>``portable``</strong></p></td>
+<td><p>Flag je Workspace (<strong>Default aus</strong>; geführt im Manifest + DB-Spiegel).
+Zielbild: Nutzer-Branch <code class="docutils literal notranslate"><span class="pre">homeoffice/&lt;user&gt;/&lt;workspace&gt;</span></code> zur Nutzung
+auf mehreren Rechnern. Ist-Stand: Die Mehrrechner-Sync-Aktion ruft den
+Branch ab (Fast-Forward, kein Auto-Merge); lokale Änderungen werden
+über diese Aktion derzeit nicht in den Branch gepusht. Eine konfigurierte
+serverbasierte Team-Stand-Quelle ist Voraussetzung.</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>``.trash/``</strong></p></td>
+<td><p>Papierkorb im Workspace: Löschen verschiebt Artefakt samt
+Begleitdateien dorthin (<strong>reversibel</strong>, <strong>keine TTL</strong>); per
+<code class="docutils literal notranslate"><span class="pre">.gitignore</span></code> ausgenommen und vom Reconcile ignoriert.</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Team-Stand</strong></p></td>
+<td><p>Fachliche Quelle für Workspace-Dateien. Sie kann lokal oder
+serverbasiert konfiguriert sein. Ein Remote-Austausch erfolgt nur beim
+serverbasierten Modus; „Änderungen veröffentlichen“ erstellt lokal einen
+Commit und pusht nur in diesem Modus.</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Teststand</strong></p></td>
+<td><p>Fachlich benannter Arbeits- oder Referenzstand der Workspace-Dateien.
+Im aktuellen Workspace wird ein Arbeitsstand intern als Git-Branch
+geführt; Fixieren ergänzt eine Referenz für reproduzierbare Vergleiche.
+Ein <strong>Run</strong> entsteht daraus als <strong>immutable Snapshot</strong> (Copy-on-Run)
+mit <code class="docutils literal notranslate"><span class="pre">tested_hash</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Referenzstand</strong></p></td>
+<td><p>Fixierter Teststand, der als stabile Vergleichsbasis für Regressionen
+dient.</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Arbeitskopie</strong></p></td>
+<td><p>Separater Workspace-Ordner mit eigener Identität und frischem Git-
+Repository. Beim Anlegen werden Dateien kopiert, die bisherige
+Commit-Historie jedoch nicht übernommen.</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Ungesicherte Änderungen</strong> (Stände-Ansicht)</p></td>
+<td><p>Änderungen, die <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">status</span> <span class="pre">--porcelain</span></code> im Workspace meldet. Das
+Badge sagt nichts über ungespeicherte Inhalte eines einzelnen
+Editor-Tabs aus.</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Remote-Knoten</strong></p></td>
+<td><p>Read-only Knoten im selben Baum (Badge <strong>„remote“</strong> / <strong>„geerbt“</strong>);
+zentrale Admin-Entitäten sind sichtbar, aber <strong>nicht editierbar</strong>.</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Konflikt (hash-basiert)</strong></p></td>
+<td><p>Abweichung zwischen lokalem Stand und Backend wird <strong>gemeldet und inline
+entschieden</strong> – <strong>kein</strong> stilles Überschreiben.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="umsetzungsstand-abweichungen">
+<h2>Umsetzungsstand &amp; Abweichungen<a class="headerlink" href="#umsetzungsstand-abweichungen" title="Link to this heading"></a></h2>
+<p>Das Glossar beschreibt die <strong>Zielterminologie</strong>. Die folgenden Punkte
+weichen vom aktuellen Ist-Stand ab und sind <strong>noch nicht implementiert</strong>:</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 35.0%" />
+<col style="width: 35.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Begriff</p></th>
+<th class="head"><p>Zielbild</p></th>
+<th class="head"><p>Ist-Stand (Abweichung)</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><strong>„IR“</strong> (Intermediate Representation)</p></td>
+<td><p>Ersetzt durch die Kette <code class="docutils literal notranslate"><span class="pre">HAR</span> <span class="pre">→</span> <span class="pre">Flow</span> <span class="pre">→</span> <span class="pre">Skript</span></code> + <strong>Rezept</strong> als
+Filter-Schicht.</p></td>
+<td><p>IR ist derzeit noch aktiv im Code (<code class="docutils literal notranslate"><span class="pre">src/shared/flow/ir/</span></code>);
+Ablösung offen.</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>JWT</strong></p></td>
+<td><p><strong>Nicht</strong> verwendet – revozierbare Server-Sessions.</p></td>
+<td><p>Derzeit JWT (HS256) + bcrypt im Backend.</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Agent</strong></p></td>
+<td><p>Ein Daemon pro Maschine, Auto-Registration + Capabilities.</p></td>
+<td><p>Umsetzungsstand offen (kein eigener Agent-Dienst vorhanden).</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>``workspace.json``-Schema</strong></p></td>
+<td><p>Zielbild <code class="docutils literal notranslate"><span class="pre">$schema_version</span></code> = <code class="docutils literal notranslate"><span class="pre">4.0</span></code>: <strong>UUIDv7</strong>-<code class="docutils literal notranslate"><span class="pre">id</span></code>, <strong>SHA-256</strong> je
+Artefakt, <strong>keine</strong> fachlichen Properties inline.</p></td>
+<td><p>Derzeit <code class="docutils literal notranslate"><span class="pre">3.1</span></code> (<code class="docutils literal notranslate"><span class="pre">workspace_manifest_service.py</span></code>); fachliche
+<code class="docutils literal notranslate"><span class="pre">properties</span></code> (description/tags/references/har_recipe) noch <strong>inline</strong>
+im Manifest; Migration auf <code class="docutils literal notranslate"><span class="pre">4.0</span></code> offen.</p></td>
+</tr>
+<tr class="row-even"><td><p><strong>Overlay-Knoten &amp; ``.trash/``</strong></p></td>
+<td><p>Zielbild: Remote-DB-Entitäten <strong>read-only</strong> im selben Baum (Badge
+„remote“/„geerbt“).</p></td>
+<td><p>Remote-Knoten sind in der Workspace-Ansicht noch nicht umgesetzt.
+<code class="docutils literal notranslate"><span class="pre">.trash/</span></code> und das <code class="docutils literal notranslate"><span class="pre">portable</span></code>-Flag sind davon unabhängige Funktionen.</p></td>
+</tr>
+<tr class="row-odd"><td><p><strong>Portable-Veröffentlichung</strong></p></td>
+<td><p>Änderungen einer Portable-Arbeitskopie werden in den Nutzer-Branch
+gepusht; der Mehrrechner-Abgleich ist bidirektional.</p></td>
+<td><p>Die UI-Sync-Aktion führt derzeit nur Fetch/Fast-Forward-Pull aus. Ein
+Aufruf zum Push in den Nutzer-Branch ist nicht an die UI/API angebunden.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+</section>
+
+
+           </div>
+          </div>
+          <footer><div class="rst-footer-buttons" role="navigation" aria-label="Footer">
+        <a href="design-system.html" class="btn btn-neutral float-left" title="Design-System" accesskey="p" rel="prev"><span class="fa fa-arrow-circle-left" aria-hidden="true"></span> Zurück</a>
+    </div>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2026, luprunner Team.</p>
+  </div>
+
+  Erstellt mit <a href="https://www.sphinx-doc.org/">Sphinx</a> mit einem
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    bereitgestellt von <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

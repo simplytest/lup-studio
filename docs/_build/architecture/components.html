@@ -69,6 +69,7 @@
 <li class="toctree-l3"><a class="reference internal" href="#weitere-komponenten">Weitere Komponenten</a></li>
 </ul>
 </li>
+<li class="toctree-l2"><a class="reference internal" href="#backend-domanenpakete-fassaden-architektur">Backend-Domänenpakete (Fassaden-Architektur)</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#styling">Styling</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#kommunikation">Kommunikation</a></li>
 </ul>
@@ -90,6 +91,10 @@
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../testing/bdd.html">BDD-Tests (pytest-bdd)</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../design-system.html">Design-System</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Referenz</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../glossar.html">Glossar</a></li>
 </ul>
 
         </div>
@@ -119,7 +124,8 @@
   <section id="komponenten">
 <h1>Komponenten<a class="headerlink" href="#komponenten" title="Link to this heading"></a></h1>
 <p>Diese Seite beschreibt die interne Komponenten-Architektur des Frontends
-und die Clean-Code-Trennung, die für alle Komponenten gilt.</p>
+(Clean-Code-Trennung und Prototype-Mixins) sowie die modulare
+Domänenpaket-Struktur zentraler Backend-Module.</p>
 <section id="clean-code-trennung-html-vs-js">
 <h2>Clean-Code-Trennung (HTML vs. JS)<a class="headerlink" href="#clean-code-trennung-html-vs-js" title="Link to this heading"></a></h2>
 <p>Jede Frontend-Komponente besteht aus zwei Dateien:</p>
@@ -212,12 +218,19 @@ einer Palette gezogen und verbunden. Der Flow wird zu k6 oder JMeter
 kompiliert.</p>
 <p>Dateien:</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">flow_studio_view.js</span></code> – Haupt-Controller</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">flow_studio_view.js</span></code> – Schlanker Haupt-Controller (State, Lifecycle, Mixin-Komposition)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">flow_studio_view.template.js</span></code> – Gesamt-Template</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">flow_canvas.template.js</span></code> – Canvas mit Phasen (Init/Run/Teardown)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">node_workbench.template.js</span></code> – Node-Bearbeitung</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">flow_studio_canvas_mixin.js</span></code> – Lanes, Marquee-Auswahl, Zoom &amp; Popovers</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">flow_studio_cards_mixin.js</span></code> – Inline-Formulare für Flow-Karten</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">flow_studio_cards_events_mixin.js</span></code> – Karten-Events, Gruppen &amp; Auto-Layout</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">flow_studio_dnd_mixin.js</span></code> – Drag-&amp;-Drop</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">flow_studio_cards_mixin.js</span></code> – Node-Karten</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">flow_studio_satellites_mixin.js</span></code> – Satelliten-Nodes &amp; Sticky Notes</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">flow_studio_toolbar_mixin.js</span></code> – Toolbar, Shortcuts, Autokorrelation &amp; Palette</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">flow_studio_actions_mixin.js</span></code> – Debug-Run, KI-Analyse, Speichern &amp; HAR-Import</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">flow_studio_workbench_mixin.js</span></code> – 3-Spalten-Node-Workbench-Events</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">flow_studio_menus_mixin.js</span></code> – Kontextmenüs &amp; Quick-Add</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">flow_studio_demo_mixin.js</span></code> – Demo-Flows</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">inspectors/</span></code> – Inspector-Templates für Node-Typen</p></li>
 </ul>
@@ -238,8 +251,8 @@ k6/JMeter-Skripte.</p>
 <li><p><code class="docutils literal notranslate"><span class="pre">har_http_generator.js</span></code> – k6/JMeter-Code-Generierung</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">har_script_generation.js</span></code> – Skript-Generierungslogik</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">har_save.js</span></code> – Speichern mit Rezept</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">har_rule_modal.js</span></code> – Regel-Editor</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">har_inspector.js</span></code> – Request-Detail-Inspector</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">har_rule_modal.js</span></code> / <code class="docutils literal notranslate"><span class="pre">har_rule_modal.template.js</span></code> – Regel-Editor</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">har_inspector.js</span></code> / <code class="docutils literal notranslate"><span class="pre">har_inspector.template.js</span></code> – Request-Detail-Inspector (reine Render-Templates)</p></li>
 </ul>
 </section>
 <section id="editor-editor">
@@ -349,19 +362,89 @@ Hilfe. Toast-Meldungen erscheinen hier.</p>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">auth/</span></code> – Anmelde- und Registrierungsdialog</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">git/</span></code> – Git-Integration (Sidebar mit Commit-Log)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">planning/</span></code> – Test-Planungs-Assistent (<code class="docutils literal notranslate"><span class="pre">planning_view.js</span></code> mit 4 ES-Modul-Mixins:
+<code class="docutils literal notranslate"><span class="pre">planning_events_mixin.js</span></code>, <code class="docutils literal notranslate"><span class="pre">planning_preview_mixin.js</span></code>,
+<code class="docutils literal notranslate"><span class="pre">planning_data_mixin.js</span></code>, <code class="docutils literal notranslate"><span class="pre">planning_review_mixin.js</span></code>)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">recorder/</span></code> – Browser-Aufzeichnung</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">search/</span></code> – Projektweite Suche</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">settings/</span></code> – Globale Einstellungen</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">settings/</span></code> – Globale Einstellungen (<code class="docutils literal notranslate"><span class="pre">settings_view.js</span></code> mit 4 ES-Modul-Mixins:
+<code class="docutils literal notranslate"><span class="pre">settings_shell_mixin.js</span></code>, <code class="docutils literal notranslate"><span class="pre">settings_account_mixin.js</span></code>,
+<code class="docutils literal notranslate"><span class="pre">settings_llm_har_mixin.js</span></code>, <code class="docutils literal notranslate"><span class="pre">settings_correlation_rules_mixin.js</span></code>)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">stand/</span></code> – Teststands-Verwaltung</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">wizard/</span></code> – Recording → Flow Wizard</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">wizard/</span></code> – Recording → Flow Wizard (<code class="docutils literal notranslate"><span class="pre">recording_flow_wizard.js</span></code> mit 6 ES-Modul-Mixins:
+<code class="docutils literal notranslate"><span class="pre">wizard_har_pipeline_mixin.js</span></code>, <code class="docutils literal notranslate"><span class="pre">wizard_diff_extraction_mixin.js</span></code>,
+<code class="docutils literal notranslate"><span class="pre">wizard_ai_correlation_mixin.js</span></code>, <code class="docutils literal notranslate"><span class="pre">wizard_recording_step_mixin.js</span></code>,
+<code class="docutils literal notranslate"><span class="pre">wizard_replay_step_mixin.js</span></code>, <code class="docutils literal notranslate"><span class="pre">wizard_output_mixin.js</span></code>)</p></li>
 </ul>
 </section>
+</section>
+<section id="backend-domanenpakete-fassaden-architektur">
+<h2>Backend-Domänenpakete (Fassaden-Architektur)<a class="headerlink" href="#backend-domanenpakete-fassaden-architektur" title="Link to this heading"></a></h2>
+<p>Große Backend-Domänen sind in kohäsive Python-Pakete zerlegt und werden nach
+außen über dünne, abwärtskompatible Fassaden (&lt; 65 LOC) exponiert. Externe
+Routen, Import-Pfade und Schnittstellenverträge bleiben dadurch stabil.</p>
+<table class="docutils align-default">
+<colgroup>
+<col style="width: 28.0%" />
+<col style="width: 24.0%" />
+<col style="width: 48.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Fassade</p></th>
+<th class="head"><p>Domänenpaket</p></th>
+<th class="head"><p>Module &amp; Verantwortung</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/backend/api/project_router.py</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">src/backend/api/project_routes/</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">crud_router.py</span></code> (Projekt-/Ordner-CRUD &amp; Papierkorb),
+<code class="docutils literal notranslate"><span class="pre">scripts_router.py</span></code> (Skript-CRUD &amp; Bulk-Delete),
+<code class="docutils literal notranslate"><span class="pre">scripts_saveas_router.py</span></code> (Save As inkl. HAR-Rezept),
+<code class="docutils literal notranslate"><span class="pre">tools_router.py</span></code> (HAR-Konvertierung &amp; Explorer-Tools),
+<code class="docutils literal notranslate"><span class="pre">search_router.py</span></code> &amp; <code class="docutils literal notranslate"><span class="pre">search_service.py</span></code> (projektweite Suche),
+<code class="docutils literal notranslate"><span class="pre">helpers.py</span></code> (Pfadsicherheit, Ownership- &amp; Companion-Helfer)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/backend/services/testdata_service.py</span></code>
+(<code class="docutils literal notranslate"><span class="pre">TestdataService</span></code>)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">src/backend/services/testdata/</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">redis_instances.py</span></code> (Master/Prod-Redis &amp; URL-Maskierung),
+<code class="docutils literal notranslate"><span class="pre">pool_service.py</span></code> (Pool-CRUD),
+<code class="docutils literal notranslate"><span class="pre">recipe_service.py</span></code> (Rezepte &amp; Rebuild),
+<code class="docutils literal notranslate"><span class="pre">column_grid_service.py</span></code> (Spalten &amp; Grid-Paging),
+<code class="docutils literal notranslate"><span class="pre">csv_transfer_service.py</span></code> (CSV-Import/Export &amp; Backup),
+<code class="docutils literal notranslate"><span class="pre">sql_query_service.py</span></code> (DB-Verbindungen, Read-only SQL-Vorschau/-Import),
+<code class="docutils literal notranslate"><span class="pre">replication_feed_service.py</span></code> (Prod-Replikation &amp; VU-Feed),
+<code class="docutils literal notranslate"><span class="pre">lua_date_service.py</span></code> (Lua-Bibliothek &amp; Datumsformate),
+<code class="docutils literal notranslate"><span class="pre">connection_security.py</span></code> (Passwort-Maskierung &amp; Metadaten-Sanitizing)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">src/backend/services/git_workspace_service.py</span></code>
+(<code class="docutils literal notranslate"><span class="pre">GitWorkspaceService</span></code>)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">src/backend/services/git_workspace/</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">git_utils.py</span></code> (Git-Aufrufe, <code class="docutils literal notranslate"><span class="pre">resolve_contained_path</span></code>, <code class="docutils literal notranslate"><span class="pre">validate_safe_segment</span></code>, Hashing),
+<code class="docutils literal notranslate"><span class="pre">trash.py</span></code> (reversibler <code class="docutils literal notranslate"><span class="pre">.trash/</span></code>-Papierkorb),
+<code class="docutils literal notranslate"><span class="pre">lifecycle.py</span></code> (Workspace-Init, Buckets, Git-Status),
+<code class="docutils literal notranslate"><span class="pre">manifest_bridge.py</span></code> (Datei-Persistenz &amp; <code class="docutils literal notranslate"><span class="pre">workspace.json</span></code>),
+<code class="docutils literal notranslate"><span class="pre">file_ops.py</span></code> (Umbenennen, Verschieben &amp; Begleitdateien),
+<code class="docutils literal notranslate"><span class="pre">sync.py</span></code> (bidirektionale Disk-/PostgreSQL-Synchronisation)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">src/backend/services/scenario_generation_service.py</span></code>
+(<code class="docutils literal notranslate"><span class="pre">ScenarioGenerationService</span></code>)</p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">src/backend/services/scenario_generation/</span></code></p></td>
+<td><p><code class="docutils literal notranslate"><span class="pre">orchestrator.py</span></code> (LLM-Orchestrierung &amp; Dokumenten-Aufbereitung),
+<code class="docutils literal notranslate"><span class="pre">openapi_parser.py</span></code> (OpenAPI-Extraktion),
+<code class="docutils literal notranslate"><span class="pre">flow_ir_builder.py</span></code> (Flow-IR-Generierung),
+<code class="docutils literal notranslate"><span class="pre">prompt_parser.py</span></code> (Prompt- &amp; JSON-Schema-Parsing)</p></td>
+</tr>
+</tbody>
+</table>
 </section>
 <section id="styling">
 <h2>Styling<a class="headerlink" href="#styling" title="Link to this heading"></a></h2>
 <p>Das gesamte Layout läuft über zentrale CSS-Klassen in
-<code class="docutils literal notranslate"><span class="pre">src/frontend/styles/main.css</span></code>. Keine Inline-Styles, keine Ad-hoc-
-Formatierung. Siehe auch <a class="reference internal" href="../design-system.html"><span class="doc">Design-System</span></a>.</p>
+<code class="docutils literal notranslate"><span class="pre">src/frontend/styles/main.css</span></code> und die 12 geordneten Partials unter
+<code class="docutils literal notranslate"><span class="pre">src/frontend/styles/partials/01..12-*.css</span></code>. Keine Inline-Styles, keine
+Ad-hoc-Formatierung. Siehe auch <a class="reference internal" href="../design-system.html"><span class="doc">Design-System</span></a>.</p>
 </section>
 <section id="kommunikation">
 <h2>Kommunikation<a class="headerlink" href="#kommunikation" title="Link to this heading"></a></h2>

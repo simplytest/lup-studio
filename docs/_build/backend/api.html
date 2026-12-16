@@ -66,16 +66,25 @@
 <li class="toctree-l3"><a class="reference internal" href="#testrunresponse-modell">TestRunResponse-Modell</a></li>
 </ul>
 </li>
+<li class="toctree-l2"><a class="reference internal" href="#projektweite-suche">Projektweite Suche</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#post-api-v1-projects-project-id-search"><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/v1/projects/{project_id}/search</span></code></a></li>
+</ul>
+</li>
 <li class="toctree-l2"><a class="reference internal" href="#testdaten-management-tdm">Testdaten-Management (TDM)</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#get-api-v1-tdm-pools"><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/v1/tdm/pools</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#post-api-v1-tdm-pools"><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/v1/tdm/pools</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#get-api-v1-tdm-pools-pool-id"><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/v1/tdm/pools/{pool_id}</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#delete-api-v1-tdm-pools-pool-id"><code class="docutils literal notranslate"><span class="pre">DELETE</span> <span class="pre">/api/v1/tdm/pools/{pool_id}</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="#post-api-v1-tdm-feed-pool-name-batch"><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/v1/tdm/feed/{pool_name}/batch</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#post-api-v1-tdm-feed-pool-name-batch-get-api-v1-tdm-feed-pool-name-row"><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/v1/tdm/feed/{pool_name}/batch</span></code> &amp; <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/v1/tdm/feed/{pool_name}/row</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#db-verbindungen-credential-maskierung-read-only-sql">DB-Verbindungen, Credential-Maskierung &amp; Read-only SQL</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="#post-api-v1-tdm-connections-test"><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/v1/tdm/connections/test</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="#post-api-v1-tdm-sql-preview-post-api-v1-tdm-sql-import"><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/v1/tdm/sql/preview</span></code> &amp; <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/v1/tdm/sql/import</span></code></a></li>
+</ul>
+</li>
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="#sicherheit">Sicherheit</a><ul>
-<li class="toctree-l3"><a class="reference internal" href="#router-struktur">Router-Struktur</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#router-domanenpaket-struktur">Router- &amp; Domänenpaket-Struktur</a></li>
 </ul>
 </li>
 </ul>
@@ -91,6 +100,10 @@
 <ul>
 <li class="toctree-l1"><a class="reference internal" href="../testing/bdd.html">BDD-Tests (pytest-bdd)</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../design-system.html">Design-System</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Referenz</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../glossar.html">Glossar</a></li>
 </ul>
 
         </div>
@@ -175,37 +188,61 @@ verwendet. Siehe <code class="docutils literal notranslate"><span class="pre">sr
 <td><p>GET/POST</p></td>
 <td><p>Skripte eines Projekts</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/projects/{id}/releases</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/projects/{project_id}/search</span></code></p></td>
+<td><p>POST</p></td>
+<td><p>Projektweite Suche (authentifiziert, inkl. URL-Maskierung)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/projects/{id}/releases</span></code></p></td>
 <td><p>GET/POST</p></td>
 <td><p>Releases</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/projects/{id}/runs</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/projects/{id}/runs</span></code></p></td>
 <td><p>GET</p></td>
 <td><p>Run-Historie pro Projekt</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/runs</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/runs</span></code></p></td>
 <td><p>GET</p></td>
 <td><p>Runs projektübergreifend (nur eigene)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/projects/{id}/runs/{run_id}</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/projects/{id}/runs/{run_id}</span></code></p></td>
 <td><p>GET</p></td>
 <td><p>Run-Details mit Metriken</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/tdm/pools</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/tdm/pools</span></code></p></td>
 <td><p>GET/POST</p></td>
 <td><p>Testdaten-Pools</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/tdm/pools/{id}</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/tdm/pools/{id}</span></code></p></td>
 <td><p>GET/DELETE</p></td>
 <td><p>Pool-Details / Löschen</p></td>
 </tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/tdm/instances</span></code></p></td>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/tdm/instances</span></code></p></td>
 <td><p>GET/POST</p></td>
-<td><p>Redis-Instanzen</p></td>
+<td><p>Redis-Instanzen (URLs mit maskierten Passwörtern)</p></td>
 </tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/tdm/feed/{pool}/batch</span></code></p></td>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/tdm/connections</span></code></p></td>
+<td><p>GET/POST</p></td>
+<td><p>Gespeicherte DB-Verbindungsprofile (Passwörter maskiert)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/tdm/connections/test</span></code></p></td>
 <td><p>POST</p></td>
-<td><p>Testdaten-Batch abrufen</p></td>
+<td><p>DB-Verbindungstest per <code class="docutils literal notranslate"><span class="pre">connection_id</span></code> oder Ad-hoc-URL</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/tdm/sql/preview</span></code></p></td>
+<td><p>POST</p></td>
+<td><p>Read-only SQL-Vorschau (nur <code class="docutils literal notranslate"><span class="pre">SELECT</span></code>/<code class="docutils literal notranslate"><span class="pre">WITH</span></code>)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/tdm/sql/import</span></code></p></td>
+<td><p>POST</p></td>
+<td><p>Read-only SQL-Import in Datenpools (nur <code class="docutils literal notranslate"><span class="pre">SELECT</span></code>/<code class="docutils literal notranslate"><span class="pre">WITH</span></code>)</p></td>
+</tr>
+<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/tdm/feed/{pool}/batch</span></code></p></td>
+<td><p>POST</p></td>
+<td><p>Runtime-Testdaten-Batch für k6/JMeter (optional <code class="docutils literal notranslate"><span class="pre">LUP_TDM_FEED_TOKEN</span></code>)</p></td>
+</tr>
+<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">/tdm/feed/{pool}/row</span></code></p></td>
+<td><p>GET</p></td>
+<td><p>Einzelne Runtime-Testdatenzeile (optional <code class="docutils literal notranslate"><span class="pre">LUP_TDM_FEED_TOKEN</span></code>)</p></td>
 </tr>
 <tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">/agents</span></code></p></td>
 <td><p>GET/POST</p></td>
@@ -324,9 +361,44 @@ verwendet. Siehe <code class="docutils literal notranslate"><span class="pre">sr
 </table>
 </section>
 </section>
+<section id="projektweite-suche">
+<h2>Projektweite Suche<a class="headerlink" href="#projektweite-suche" title="Link to this heading"></a></h2>
+<section id="post-api-v1-projects-project-id-search">
+<h3><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/v1/projects/{project_id}/search</span></code><a class="headerlink" href="#post-api-v1-projects-project-id-search" title="Link to this heading"></a></h3>
+<p>Durchsucht projektbezogene Artefakte (Skripte, Testdaten, Lasttest-Szenarien,
+SLAs und Backlog-Einträge) via <code class="docutils literal notranslate"><span class="pre">src/backend/api/project_routes/search_router.py</span></code>
+und <code class="docutils literal notranslate"><span class="pre">search_service.py</span></code>.</p>
+<ul class="simple">
+<li><p><strong>Authentifizierung &amp; Ownership:</strong> Erfordert zwingend einen authentifizierten
+Nutzer (<code class="docutils literal notranslate"><span class="pre">Depends(get_current_user)</span></code>) und prüft über
+<code class="docutils literal notranslate"><span class="pre">get_owned_project_or_404</span></code> den Projektbesitz. Fremde oder nicht vorhandene
+Projekte liefern <code class="docutils literal notranslate"><span class="pre">404</span> <span class="pre">Not</span> <span class="pre">Found</span></code>.</p></li>
+<li><p><strong>Zugangsdaten-Maskierung:</strong> In Suchtreffern aus Testdaten- und
+Verbindungs-Metadaten (<code class="docutils literal notranslate"><span class="pre">connection_url</span></code>, <code class="docutils literal notranslate"><span class="pre">db_connection_url</span></code>) werden
+eingebettete Passwörter automatisch über <code class="docutils literal notranslate"><span class="pre">_mask_connection_url</span></code> maskiert.</p></li>
+</ul>
+</section>
+</section>
 <section id="testdaten-management-tdm">
 <h2>Testdaten-Management (TDM)<a class="headerlink" href="#testdaten-management-tdm" title="Link to this heading"></a></h2>
-<p>Die TDM-API verwaltet Datenpools für realistische Lasttests.</p>
+<p>Die TDM-API (<code class="docutils literal notranslate"><span class="pre">src/backend/api/testdata_router.py</span></code>) verwaltet Datenpools für
+realistische Lasttests und trennt strikt zwischen authentifizierten
+Studio-Verwaltungsendpunkten (<code class="docutils literal notranslate"><span class="pre">studio_router</span></code>) und den zwei
+Runtime-Feed-Endpunkten für Lasttest-Runner (<code class="docutils literal notranslate"><span class="pre">feed_router</span></code>):</p>
+<ul class="simple">
+<li><p><strong>Studio-Endpunkte (46 Routen unter ``/api/v1/tdm/*``):</strong> Alle Verwaltungs-,
+Import-/Export-, Verbindungs-, Rezept-, Lua- und Datumsformat-Routen
+(<code class="docutils literal notranslate"><span class="pre">/instances</span></code>, <code class="docutils literal notranslate"><span class="pre">/pools</span></code>, Spalten, <code class="docutils literal notranslate"><span class="pre">/recipes</span></code>, CSV-/SQL-Import/-Export,
+<code class="docutils literal notranslate"><span class="pre">/connections</span></code>, <code class="docutils literal notranslate"><span class="pre">/lua-scripts</span></code>, <code class="docutils literal notranslate"><span class="pre">/date-formats</span></code>,
+<code class="docutils literal notranslate"><span class="pre">/pools/{pool_id}/feed</span></code>, <code class="docutils literal notranslate"><span class="pre">/pools/{pool_id}/columns/{column_name}/next</span></code>)
+erfordern eine JWT-Authentifizierung über <code class="docutils literal notranslate"><span class="pre">Depends(get_current_user)</span></code>.</p></li>
+<li><p><strong>Runtime-Feed-Endpunkte (2 Routen):</strong> <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/v1/tdm/feed/{pool_name}/batch</span></code>
+und <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/v1/tdm/feed/{pool_name}/row</span></code> bleiben für k6-/JMeter-Runner
+JWT-frei und unterstützen einen optionalen Schutz über die Umgebungsvariable
+<code class="docutils literal notranslate"><span class="pre">LUP_TDM_FEED_TOKEN</span></code> (Header <code class="docutils literal notranslate"><span class="pre">X-TDM-Token:</span> <span class="pre">&lt;token&gt;</span></code> oder
+<code class="docutils literal notranslate"><span class="pre">Authorization:</span> <span class="pre">Bearer</span> <span class="pre">&lt;token&gt;</span></code>; fehlendes oder abweichendes Token liefert
+<code class="docutils literal notranslate"><span class="pre">401</span> <span class="pre">Unauthorized</span></code>).</p></li>
+</ul>
 <section id="get-api-v1-tdm-pools">
 <h3><code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/v1/tdm/pools</span></code><a class="headerlink" href="#get-api-v1-tdm-pools" title="Link to this heading"></a></h3>
 <p>Listet alle Datenpools.</p>
@@ -359,10 +431,15 @@ verwendet. Siehe <code class="docutils literal notranslate"><span class="pre">sr
 <h3><code class="docutils literal notranslate"><span class="pre">DELETE</span> <span class="pre">/api/v1/tdm/pools/{pool_id}</span></code><a class="headerlink" href="#delete-api-v1-tdm-pools-pool-id" title="Link to this heading"></a></h3>
 <p>Löscht einen Pool (archiviert das Rezept).</p>
 </section>
-<section id="post-api-v1-tdm-feed-pool-name-batch">
-<h3><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/v1/tdm/feed/{pool_name}/batch</span></code><a class="headerlink" href="#post-api-v1-tdm-feed-pool-name-batch" title="Link to this heading"></a></h3>
-<p>Gibt eine Batch von Testdaten zurück (für den Einsatz in Tests).</p>
-<p><strong>Body:</strong></p>
+<section id="post-api-v1-tdm-feed-pool-name-batch-get-api-v1-tdm-feed-pool-name-row">
+<h3><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/v1/tdm/feed/{pool_name}/batch</span></code> &amp; <code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/v1/tdm/feed/{pool_name}/row</span></code><a class="headerlink" href="#post-api-v1-tdm-feed-pool-name-batch-get-api-v1-tdm-feed-pool-name-row" title="Link to this heading"></a></h3>
+<p>Die beiden Runtime-Feed-Endpunkte liefern Testdaten-Batches bzw. einzelne
+Zeilen für k6-/JMeter-Runner ohne Nutzer-JWT. Ist die Umgebungsvariable
+<code class="docutils literal notranslate"><span class="pre">LUP_TDM_FEED_TOKEN</span></code> gesetzt, validiert <code class="docutils literal notranslate"><span class="pre">_verify_tdm_feed_access</span></code> per
+<code class="docutils literal notranslate"><span class="pre">hmac.compare_digest</span></code> den Header <code class="docutils literal notranslate"><span class="pre">X-TDM-Token:</span> <span class="pre">&lt;token&gt;</span></code> oder
+<code class="docutils literal notranslate"><span class="pre">Authorization:</span> <span class="pre">Bearer</span> <span class="pre">&lt;token&gt;</span></code> und weist ungültige Anfragen mit
+<code class="docutils literal notranslate"><span class="pre">401</span> <span class="pre">Unauthorized</span></code> ab.</p>
+<p><strong>Body (``POST /api/v1/tdm/feed/{pool_name}/batch``):</strong></p>
 <div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
 <span class="w">  </span><span class="nt">"columns"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"email"</span><span class="p">,</span><span class="w"> </span><span class="s2">"password"</span><span class="p">],</span>
 <span class="w">  </span><span class="nt">"count"</span><span class="p">:</span><span class="w"> </span><span class="mi">10</span>
@@ -383,26 +460,108 @@ verwendet. Siehe <code class="docutils literal notranslate"><span class="pre">sr
 </pre></div>
 </div>
 </section>
+<section id="db-verbindungen-credential-maskierung-read-only-sql">
+<h3>DB-Verbindungen, Credential-Maskierung &amp; Read-only SQL<a class="headerlink" href="#db-verbindungen-credential-maskierung-read-only-sql" title="Link to this heading"></a></h3>
+<section id="post-api-v1-tdm-connections-test">
+<h4><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/v1/tdm/connections/test</span></code><a class="headerlink" href="#post-api-v1-tdm-connections-test" title="Link to this heading"></a></h4>
+<p>Testet die Erreichbarkeit einer externen Datenbank. Der Request-Body
+(<code class="docutils literal notranslate"><span class="pre">TestDatabaseConnectionRequest</span></code>) unterstützt zwei Modi:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">connection_id</span></code> <em>(UUID, empfohlen für gespeicherte Profile)</em> – Löst das
+gespeicherte Verbindungsprofil serverseitig auf, sodass Klartext-Passwörter
+niemals in den Browser-DOM gelangen.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">connection_url</span></code> <em>(String, optional)</em> – Für Ad-hoc-Tests neuer bzw.
+benutzerdefinierter Connection-Strings (im UI als Passwortfeld maskiert).</p></li>
+</ul>
+<p><strong>Body (gespeichertes Profil):</strong></p>
+<div class="highlight-json notranslate"><div class="highlight"><pre><span></span><span class="p">{</span>
+<span class="w">  </span><span class="nt">"connection_id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"00000000-0000-0000-0000-000000000000"</span>
+<span class="p">}</span>
+</pre></div>
+</div>
+<div class="admonition note">
+<p class="admonition-title">Bemerkung</p>
+<p><strong>Durchgängige Credential-Maskierung:</strong> Alle Antworten von
+<code class="docutils literal notranslate"><span class="pre">GET/POST</span> <span class="pre">/api/v1/tdm/connections</span></code>, <code class="docutils literal notranslate"><span class="pre">GET/POST</span> <span class="pre">/api/v1/tdm/instances</span></code>
+(<code class="docutils literal notranslate"><span class="pre">master_url</span></code>, <code class="docutils literal notranslate"><span class="pre">prod_url</span></code>, <code class="docutils literal notranslate"><span class="pre">docker_prod_url</span></code>), Pool- und
+Rezept-Metadaten (<code class="docutils literal notranslate"><span class="pre">_sanitize_pool_metadata</span></code>, <code class="docutils literal notranslate"><span class="pre">_sanitize_recipe_steps</span></code>)
+sowie Fehlermeldungen von Verbindungs-, Schema-, SQL- und Rebuild-Endpunkten
+maskieren eingebettete Passwörter konsistent via <code class="docutils literal notranslate"><span class="pre">_mask_connection_url</span></code>.</p>
+</div>
+</section>
+<section id="post-api-v1-tdm-sql-preview-post-api-v1-tdm-sql-import">
+<h4><code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/v1/tdm/sql/preview</span></code> &amp; <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/v1/tdm/sql/import</span></code><a class="headerlink" href="#post-api-v1-tdm-sql-preview-post-api-v1-tdm-sql-import" title="Link to this heading"></a></h4>
+<p>Die SQL-Vorschau (<code class="docutils literal notranslate"><span class="pre">/api/v1/tdm/sql/preview</span></code>) sowie der SQL-Import
+(<code class="docutils literal notranslate"><span class="pre">/api/v1/tdm/sql/import</span></code> und <code class="docutils literal notranslate"><span class="pre">/api/v1/tdm/pools/{pool_id}/import/sql</span></code>)
+akzeptieren <code class="docutils literal notranslate"><span class="pre">connection_id</span></code> oder eine Ad-hoc-URL und erzwingen strikte
+Read-only-Ausführung:</p>
+<ol class="arabic simple">
+<li><p><strong>Query-Validierung (``_validate_read_only_sql``):</strong> Es ist ausschließlich
+ein einzelnes lesendes <code class="docutils literal notranslate"><span class="pre">SELECT</span></code>- oder <code class="docutils literal notranslate"><span class="pre">WITH</span></code>-Statement zulässig.
+Mehrfach-Statements, schreibende/administrative Schlüsselwörter
+(u. a. <code class="docutils literal notranslate"><span class="pre">INSERT</span></code>, <code class="docutils literal notranslate"><span class="pre">UPDATE</span></code>, <code class="docutils literal notranslate"><span class="pre">DELETE</span></code>, <code class="docutils literal notranslate"><span class="pre">DROP</span></code>, <code class="docutils literal notranslate"><span class="pre">ALTER</span></code>,
+<code class="docutils literal notranslate"><span class="pre">TRUNCATE</span></code>, <code class="docutils literal notranslate"><span class="pre">CREATE</span></code>, <code class="docutils literal notranslate"><span class="pre">GRANT</span></code>, <code class="docutils literal notranslate"><span class="pre">REVOKE</span></code>, <code class="docutils literal notranslate"><span class="pre">SET</span></code>, <code class="docutils literal notranslate"><span class="pre">EXEC</span></code>,
+<code class="docutils literal notranslate"><span class="pre">CALL</span></code>, <code class="docutils literal notranslate"><span class="pre">PRAGMA</span></code>, <code class="docutils literal notranslate"><span class="pre">INTO</span></code>), MySQL-<code class="docutils literal notranslate"><span class="pre">#</span></code>-Kommentare sowie
+PostgreSQL-Dollar-Quotes werden mit <code class="docutils literal notranslate"><span class="pre">400</span> <span class="pre">Bad</span> <span class="pre">Request</span></code> abgelehnt.</p></li>
+<li><p><strong>Transaktions-Härtung:</strong> Vor der Ausführung aktiviert der Service
+dialektabhängige Read-only-Guards (PostgreSQL:
+<code class="docutils literal notranslate"><span class="pre">SET</span> <span class="pre">SESSION</span> <span class="pre">CHARACTERISTICS</span> <span class="pre">AS</span> <span class="pre">TRANSACTION</span> <span class="pre">READ</span> <span class="pre">ONLY</span></code> +
+<code class="docutils literal notranslate"><span class="pre">SET</span> <span class="pre">TRANSACTION</span> <span class="pre">READ</span> <span class="pre">ONLY</span></code>; MySQL/MariaDB/Oracle:
+<code class="docutils literal notranslate"><span class="pre">SET</span> <span class="pre">TRANSACTION</span> <span class="pre">READ</span> <span class="pre">ONLY</span></code>; SQLite: <code class="docutils literal notranslate"><span class="pre">PRAGMA</span> <span class="pre">query_only</span> <span class="pre">=</span> <span class="pre">ON</span></code>) und
+beendet jede Abfrage mit einem expliziten <code class="docutils literal notranslate"><span class="pre">rollback()</span></code>.</p></li>
+</ol>
+</section>
+</section>
 </section>
 <section id="sicherheit">
 <h2>Sicherheit<a class="headerlink" href="#sicherheit" title="Link to this heading"></a></h2>
-<p>Jeder Run-Endpunkt prüft, ob das Projekt dem aktuellen Nutzer gehört.
-Fremde Projekte liefern <code class="docutils literal notranslate"><span class="pre">404</span> <span class="pre">Not</span> <span class="pre">Found</span></code>.</p>
-<p>TDM-Endpunkte sind aktuell ohne Auth-Layer (nur <code class="docutils literal notranslate"><span class="pre">Depends(get_db)</span></code>) –
-dies ist für den lokalen Betrieb gedacht. In einer Produktionsumgebung
-sollte Auth hinzugefügt werden.</p>
-<section id="router-struktur">
-<h3>Router-Struktur<a class="headerlink" href="#router-struktur" title="Link to this heading"></a></h3>
-<p>Jede Domäne hat einen eigenen Router unter <code class="docutils literal notranslate"><span class="pre">src/backend/api/</span></code>:</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">auth_router.py</span></code> – Authentifizierung</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">projects_router.py</span></code> – Projekte &amp; Skripte</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">runs_router.py</span></code> – Run-Historie</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">testdata_router.py</span></code> – TDM</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">agents_router.py</span></code> – Agenten</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">goals_router.py</span></code> – SLA-Klassen</p></li>
+<li><p><strong>Mandanten-/Ownership-Schutz:</strong> Projekt-, Run- und Such-Endpunkte
+(einschließlich <code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/v1/projects/{project_id}/search</span></code>) prüfen, ob das
+Projekt dem authentifizierten Nutzer gehört. Fremde Projekte liefern
+<code class="docutils literal notranslate"><span class="pre">404</span> <span class="pre">Not</span> <span class="pre">Found</span></code>.</p></li>
+<li><p><strong>Workspace-Pfadsicherheit:</strong> Datei- und Ordneroperationen in
+<code class="docutils literal notranslate"><span class="pre">src/backend/api/project_routes/</span></code> und
+<code class="docutils literal notranslate"><span class="pre">src/backend/services/git_workspace/</span></code> erzwingen striktes Containment
+innerhalb des Projekt-Workspaces über <code class="docutils literal notranslate"><span class="pre">resolve_contained_path</span></code>,
+<code class="docutils literal notranslate"><span class="pre">validate_safe_segment</span></code> und <code class="docutils literal notranslate"><span class="pre">validate_safe_single_filename</span></code> (Abwehr von
+<code class="docutils literal notranslate"><span class="pre">..</span></code>-Traversal, NUL-Bytes, absoluten Pfaden, <code class="docutils literal notranslate"><span class="pre">.git</span></code>-Zugriffen sowie
+führenden <code class="docutils literal notranslate"><span class="pre">-</span></code>-Flags; Git-Staging nutzt <code class="docutils literal notranslate"><span class="pre">git</span> <span class="pre">add</span> <span class="pre">--</span></code>).</p></li>
+<li><p><strong>Geschützte Projekt-Konfigurationsfelder:</strong> Serververwaltete Pfade
+(<code class="docutils literal notranslate"><span class="pre">local_disk_path</span></code>, <code class="docutils literal notranslate"><span class="pre">local_path</span></code>) werden bei Projekt-Updates aus
+clientseitigen <code class="docutils literal notranslate"><span class="pre">config_json</span></code>-Payloads herausgefiltert
+(<code class="docutils literal notranslate"><span class="pre">_strip_protected_config_keys</span></code>).</p></li>
+<li><p><strong>TDM-Authentifizierung &amp; Härtung:</strong> Alle 46 Studio-TDM-Endpunkte unter
+<code class="docutils literal notranslate"><span class="pre">/api/v1/tdm/*</span></code> (<code class="docutils literal notranslate"><span class="pre">studio_router</span></code>) sind über <code class="docutils literal notranslate"><span class="pre">Depends(get_current_user)</span></code>
+per JWT geschützt. Die 2 Runtime-Runner-Feed-Endpunkte
+(<code class="docutils literal notranslate"><span class="pre">POST</span> <span class="pre">/api/v1/tdm/feed/{pool_name}/batch</span></code> und
+<code class="docutils literal notranslate"><span class="pre">GET</span> <span class="pre">/api/v1/tdm/feed/{pool_name}/row</span></code> auf <code class="docutils literal notranslate"><span class="pre">feed_router</span></code>) bleiben für
+k6-/JMeter-Agenten JWT-frei und lassen sich optional über
+<code class="docutils literal notranslate"><span class="pre">LUP_TDM_FEED_TOKEN</span></code> (<code class="docutils literal notranslate"><span class="pre">X-TDM-Token</span></code> oder <code class="docutils literal notranslate"><span class="pre">Authorization:</span> <span class="pre">Bearer</span></code>;
+<code class="docutils literal notranslate"><span class="pre">401</span> <span class="pre">Unauthorized</span></code> bei Abweichung) absichern. Ergänzend gelten durchgängige
+DB-/Redis-URL-Maskierung, <code class="docutils literal notranslate"><span class="pre">connection_id</span></code>-Tests und Read-only-SQL-Guards.</p></li>
+</ul>
+<section id="router-domanenpaket-struktur">
+<h3>Router- &amp; Domänenpaket-Struktur<a class="headerlink" href="#router-domanenpaket-struktur" title="Link to this heading"></a></h3>
+<p>Jede Domäne hat einen eigenen Router unter <code class="docutils literal notranslate"><span class="pre">src/backend/api/</span></code>; große
+Backend-Domänen sind zusätzlich hinter dünnen Fassaden in kohäsive
+Domänenpakete gegliedert (Details siehe <a class="reference internal" href="../architecture/components.html"><span class="doc">Komponenten</span></a>):</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">auth_router.py</span></code> – Authentifizierung (JWT + Session)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">project_router.py</span></code> – Dünne Fassade für das Paket <code class="docutils literal notranslate"><span class="pre">src/backend/api/project_routes/</span></code>
+(<code class="docutils literal notranslate"><span class="pre">crud_router.py</span></code>, <code class="docutils literal notranslate"><span class="pre">scripts_router.py</span></code>, <code class="docutils literal notranslate"><span class="pre">scripts_saveas_router.py</span></code>,
+<code class="docutils literal notranslate"><span class="pre">tools_router.py</span></code>, <code class="docutils literal notranslate"><span class="pre">search_router.py</span></code>, <code class="docutils literal notranslate"><span class="pre">search_service.py</span></code>, <code class="docutils literal notranslate"><span class="pre">helpers.py</span></code>)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">runs_router.py</span></code> – Run- &amp; Report-Historie</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">testdata_router.py</span></code> – TDM-API (delegiert an <code class="docutils literal notranslate"><span class="pre">TestdataService</span></code> → Paket
+<code class="docutils literal notranslate"><span class="pre">src/backend/services/testdata/</span></code>)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">agent_cluster_router.py</span></code> – Remote-Agenten &amp; Cluster-Status</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">sla_router.py</span></code> – SLA-Klassen &amp; Ziele</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">reservation_router.py</span></code> – Kalender/Reservierungen</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">backlog_router.py</span></code> – Backlog-Tasks</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">test_criterion_router.py</span></code> – Backlog-Tasks &amp; Testkriterien</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">planning_router.py</span></code> – KI-Testplanung (delegiert an
+<code class="docutils literal notranslate"><span class="pre">ScenarioGenerationService</span></code> → Paket <code class="docutils literal notranslate"><span class="pre">src/backend/services/scenario_generation/</span></code>)</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">git_router.py</span></code> &amp; <code class="docutils literal notranslate"><span class="pre">workspace_router.py</span></code> – Git- &amp; Workspace-Betrieb
+(delegieren an <code class="docutils literal notranslate"><span class="pre">GitWorkspaceService</span></code> → Paket <code class="docutils literal notranslate"><span class="pre">src/backend/services/git_workspace/</span></code>)</p></li>
 </ul>
 </section>
 </section>

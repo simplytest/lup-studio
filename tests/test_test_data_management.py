@@ -7,7 +7,10 @@ damit die Tests ohne laufenden Redis-Dienst deterministisch bleiben.
 
 import uuid
 
+import pytest
 from pytest_bdd import given, when, then, scenarios, parsers
+
+pytestmark = pytest.mark.usefixtures("current_user")
 
 scenarios("features/test_data_management.feature")
 

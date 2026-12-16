@@ -1,14 +1,17 @@
 Design-System
 =============
 
-luprunner folgt einem zentralen Design-System in ``src/frontend/styles/main.css``.
-Alle Styling-Entscheidungen werden dort getroffen – es gibt keine Inline-Styles
-und keine Ad-hoc-Formatierung in Templates oder Controllern.
+luprunner folgt einem zentralen Design-System mit ``src/frontend/styles/main.css``
+als Einstiegspunkt und 12 in strikter Kaskaden-Reihenfolge geladenen Partials
+unter ``src/frontend/styles/partials/``. Alle Styling-Entscheidungen werden dort
+getroffen – es gibt keine Inline-Styles und keine Ad-hoc-Formatierung in
+Templates oder Controllern.
 
 Grundsätze
 ----------
 
-#. **Zentrales CSS** – Alle Styles liegen in ``main.css``. Keine
+#. **Zentrales, modularisiertes CSS** – Alle Styles liegen in ``main.css`` bzw.
+   den zugehörigen Partials unter ``src/frontend/styles/partials/``. Keine
    Inline-Styles (``style="..."``), keine Ad-hoc-Farben in Templates.
 #. **Keine neuen Utility-Klassen** – Statt neue Farb-/Hintergrund-Klassen
    zu erfinden, bestehende Klassen wiederverwenden (z. B.
@@ -18,6 +21,45 @@ Grundsätze
 #. **Minimalismus** – "Weniger ist mehr". Kerninformationen müssen sofort
    ins Auge springen.
 #. **Barrierefreiheit** – Hohe Kontraste bei Text, Icons und Badges.
+
+CSS-Modulstruktur (``styles/partials/``)
+----------------------------------------
+
+``src/frontend/styles/main.css`` lädt 12 nummerierte Partials per relativem
+``@import url("./partials/...")`` in verbindlicher Kaskaden-Reihenfolge. Die
+Struktur funktioniert identisch über FastAPI-Static-Serving und das
+Electron-``app://``-Protokoll.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 35 65
+
+   * - Partial
+     - Verantwortung
+   * - ``01-tokens.css``
+     - Theme-Tokens und CSS-Variablen (Dark- & Light-Mode)
+   * - ``02-base-components.css``
+     - Basis-Typografie, Reset und wiederverwendbare Grundkomponenten
+   * - ``03-app-chrome.css``
+     - Workspace- & App-Chrome (Activity Bar, Explorer, Editor, Splitter)
+   * - ``04-workbench-wizard.css``
+     - Kompakte Workbench- und Wizard-Layouts
+   * - ``05-explorer-overlays.css``
+     - Explorer-Baum-Elemente, Overlays und Kontextmenüs
+   * - ``06-layout-theme-utils.css``
+     - App-Layout-Integration (Header, Sidebar, Panel, Statusleiste, Theme-Utils)
+   * - ``07-flow-studio-core.css``
+     - Flow-Studio-Kernstyles (Splitter, Lanes, Kontraste)
+   * - ``08-flow-studio-groups-workbench.css``
+     - Optische Canvas-Gruppierung und Node-Workbench-Layouts
+   * - ``09-flow-studio-popovers-notes.css``
+     - Kompakte Squircle-Nodes, Popovers und Sticky Notes
+   * - ``10-stand-and-workbench.css``
+     - Stände- & Team-Ansicht sowie dedizierte Workbench-Klassen
+   * - ``11-wizard-ai-and-planning.css``
+     - Wizard-KI-Begleiter und Test-Planungs-Assistent
+   * - ``12-flow-overrides-and-utilities.css``
+     - Flow-Studio-Lesbarkeits-Overrides und abschließende Hilfsklassen
 
 Layout
 ------
@@ -142,23 +184,26 @@ Weitere Pflichtklassen
 Farbschema (CSS-Variablen)
 --------------------------
 
-+------------------------+------------------------------------------+
-| Variable               | Bedeutung                                |
-+========================+==========================================+
-| ``--vscode-bg``        | Arbeitsbereich-Hintergrund              |
-+------------------------+------------------------------------------+
-| ``--vscode-sidebar``   | Explorer-Hintergrund                    |
-+------------------------+------------------------------------------+
-| ``--vscode-panel-bg``  | Output-Panel-Hintergrund                |
-+------------------------+------------------------------------------+
-| ``--vscode-border``    | Trennlinien                              |
-+------------------------+------------------------------------------+
-| ``--vscode-activitybar`` | Aktivitätsleiste                       |
-+------------------------+------------------------------------------+
-| ``--text-main``        | Haupttext                                |
-+------------------------+------------------------------------------+
-| ``--text-muted``       | Sekundärer Text                          |
-+------------------------+------------------------------------------+
+.. list-table::
+   :header-rows: 1
+   :widths: 35 65
+
+   * - Variable
+     - Bedeutung
+   * - ``--vscode-bg``
+     - Arbeitsbereich-Hintergrund
+   * - ``--vscode-sidebar``
+     - Explorer-Hintergrund
+   * - ``--vscode-panel-bg``
+     - Output-Panel-Hintergrund
+   * - ``--vscode-border``
+     - Trennlinien
+   * - ``--vscode-activitybar``
+     - Aktivitätsleiste
+   * - ``--text-main``
+     - Haupttext
+   * - ``--text-muted``
+     - Sekundärer Text
 
 Zustands-Farben (Tones)
 ~~~~~~~~~~~~~~~~~~~~~~~~
@@ -176,8 +221,10 @@ Rand (``-bd``) und solid (``-solid``).
 Workflow-Regeln
 ---------------
 
-#. Vor dem Hinzufügen einer CSS-Klasse zuerst ``main.css`` nach einer
-   passenden bestehenden Komponente durchsuchen und diese wiederverwenden.
+#. Vor dem Hinzufügen einer CSS-Klasse zuerst ``src/frontend/styles/partials/``
+   nach einer passenden bestehenden Komponente durchsuchen und diese
+   wiederverwenden. Neue Styles ausschließlich im fachlich passenden Partial
+   ergänzen, ohne die Kaskaden-Reihenfolge in ``main.css`` zu brechen.
 #. Keine aktions-, view- oder dateityp-spezifischen CSS-Klassen anlegen;
    Unterschiede über Inhalt, Attribute und gemeinsamen Zustand ausdrücken.
 #. Eine gemeinsame Komponente nur dann erweitern, wenn sich Layout oder
