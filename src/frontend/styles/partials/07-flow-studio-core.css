@@ -1,0 +1,1255 @@
+/* ==========================================================================
+   FLOW STUDIO STYLES (Splitter, Lanes, Layouts, Kontraste)
+   ========================================================================== */
+#flow-palette-splitter {
+  background-color: var(--border-color);
+  transition: background-color 0.15s ease;
+  z-index: 10;
+  flex-shrink: 0;
+}
+#flow-palette-splitter:hover, #flow-palette-splitter.is-dragging {
+  background-color: var(--view-accent-color, #14b8a6) !important;
+}
+
+/* Tab-Buttons mit hohem Kontrast in Dark & Light Mode */
+.flow-tabs {
+  flex-shrink: 0;
+}
+.flow-tab-btn {
+  color: var(--text-muted);
+  background-color: transparent;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.flow-tab-btn:hover {
+  color: var(--text-main);
+  background-color: var(--bg-hover, rgba(255,255,255,0.06));
+}
+.flow-tab-btn.is-active {
+  background-color: var(--accent-color, #6366f1) !important;
+  color: #ffffff !important;
+  font-weight: 600;
+}
+
+/* Kollabierte Bereiche */
+.flow-lane--collapsed .flow-lane-body {
+  display: none !important;
+}
+.flow-sidebar--collapsed {
+  width: 36px !important;
+  min-width: 36px !important;
+}
+.flow-sidebar--collapsed .flow-sidebar-content {
+  display: none !important;
+}
+
+/* ==========================================================================
+   NODE-RED AESTHETIC: PASTEL PILLS, ICONS, PORTS & BEZIER WIRES
+   ========================================================================== */
+
+/* Dark Mode (Default) Pastel Farbpaletten pro Node-Kategorie */
+[data-node-category="request"] {
+  --pill-bg: #143522;
+  --pill-border: #22543d;
+  --pill-border-hover: #38a169;
+  --pill-icon-bg: #1c4a30;
+  --pill-text: #e6f9ed;
+  --pill-badge-bg: #0d2919;
+  --pill-badge-text: #86efac;
+}
+[data-node-category="timing"] {
+  --pill-bg: #0c334d;
+  --pill-border: #0369a1;
+  --pill-border-hover: #38bdf8;
+  --pill-icon-bg: #0e4366;
+  --pill-text: #e0f2fe;
+  --pill-badge-bg: #07263b;
+  --pill-badge-text: #7dd3fc;
+}
+[data-node-category="data"] {
+  --pill-bg: #3d1c06;
+  --pill-border: #9a3412;
+  --pill-border-hover: #fb923c;
+  --pill-icon-bg: #522508;
+  --pill-text: #ffedd5;
+  --pill-badge-bg: #2d1404;
+  --pill-badge-text: #fdba74;
+}
+[data-node-category="flow"] {
+  --pill-bg: #362907;
+  --pill-border: #854d0e;
+  --pill-border-hover: #facc15;
+  --pill-icon-bg: #4a3809;
+  --pill-text: #fef9c3;
+  --pill-badge-bg: #281e05;
+  --pill-badge-text: #fde047;
+}
+[data-node-category="check"] {
+  --pill-bg: #401018;
+  --pill-border: #9f1239;
+  --pill-border-hover: #fb7185;
+  --pill-icon-bg: #561621;
+  --pill-text: #ffe4e6;
+  --pill-badge-bg: #2f0b12;
+  --pill-badge-text: #fda4af;
+}
+[data-node-category="code"] {
+  --pill-bg: #2e1065;
+  --pill-border: #6b21a8;
+  --pill-border-hover: #c084fc;
+  --pill-icon-bg: #3b1482;
+  --pill-text: #f3e8ff;
+  --pill-badge-bg: #210b48;
+  --pill-badge-text: #d8b4fe;
+}
+
+/* Light Mode Farbpaletten pro Node-Kategorie */
+html.light [data-node-category="request"] {
+  --pill-bg: #dcfce7;
+  --pill-border: #86efac;
+  --pill-border-hover: #22c55e;
+  --pill-icon-bg: #bbf7d0;
+  --pill-text: #14532d;
+  --pill-badge-bg: #bbf7d0;
+  --pill-badge-text: #14532d;
+}
+html.light [data-node-category="timing"] {
+  --pill-bg: #e0f2fe;
+  --pill-border: #7dd3fc;
+  --pill-border-hover: #0284c7;
+  --pill-icon-bg: #bae6fd;
+  --pill-text: #0369a1;
+  --pill-badge-bg: #bae6fd;
+  --pill-badge-text: #0369a1;
+}
+html.light [data-node-category="data"] {
+  --pill-bg: #ffedd5;
+  --pill-border: #fdba74;
+  --pill-border-hover: #ea580c;
+  --pill-icon-bg: #fed7aa;
+  --pill-text: #9a3412;
+  --pill-badge-bg: #fed7aa;
+  --pill-badge-text: #9a3412;
+}
+html.light [data-node-category="flow"] {
+  --pill-bg: #fef9c3;
+  --pill-border: #fde047;
+  --pill-border-hover: #ca8a04;
+  --pill-icon-bg: #fef08a;
+  --pill-text: #854d0e;
+  --pill-badge-bg: #fef08a;
+  --pill-badge-text: #854d0e;
+}
+html.light [data-node-category="check"] {
+  --pill-bg: #ffe4e6;
+  --pill-border: #fda4af;
+  --pill-border-hover: #e11d48;
+  --pill-icon-bg: #fecdd3;
+  --pill-text: #9f1239;
+  --pill-badge-bg: #fecdd3;
+  --pill-badge-text: #9f1239;
+}
+html.light [data-node-category="code"] {
+  --pill-bg: #f3e8ff;
+  --pill-border: #d8b4fe;
+  --pill-border-hover: #9333ea;
+  --pill-icon-bg: #e9d5ff;
+  --pill-text: #6b21a8;
+  --pill-badge-bg: #e9d5ff;
+  --pill-badge-text: #6b21a8;
+}
+
+/* Die Node-RED Pill auf dem Canvas */
+.flow-node-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 32px;
+  width: auto;
+  min-width: 110px;
+  max-width: 200px;
+  position: relative;
+  border-radius: 5px;
+  border: 1px solid var(--pill-border);
+  background-color: var(--pill-bg);
+  color: var(--pill-text);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+  user-select: none;
+  transition: transform 0.1s ease, box-shadow 0.15s ease, border-color 0.15s ease;
+  flex-shrink: 0;
+}
+.flow-node-pill:hover {
+  border-color: var(--pill-border-hover);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  transform: translateY(-1px);
+}
+.flow-node-pill.is-selected {
+  border-color: var(--view-accent-color, #14b8a6) !important;
+  box-shadow: 0 0 0 2px rgba(20, 184, 166, 0.45), 0 3px 8px rgba(0, 0, 0, 0.4) !important;
+}
+
+/* Quadratisches linkes Icon-Badge der Pill */
+.flow-node-icon-box {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-top-left-radius: 4px;
+  border-bottom-left-radius: 4px;
+  background-color: var(--pill-icon-bg);
+  border-right: 1px solid var(--pill-border);
+  color: var(--pill-text);
+}
+
+/* Inhalt der Pill */
+.flow-node-content {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+.flow-node-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: -0.01em;
+}
+
+/* HTTP Methode Badge (z. B. GET, POST) */
+.flow-pill-method {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background-color: var(--pill-badge-bg);
+  color: var(--pill-badge-text);
+  border: 1px solid var(--pill-border);
+  font-family: monospace;
+}
+
+/* Details Tag (z. B. 2500ms, 2x check) */
+.flow-pill-tag {
+  font-size: 9.5px;
+  font-weight: 600;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background-color: var(--pill-badge-bg);
+  color: var(--pill-badge-text);
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+/* Quick Delete Button bei Hover/Selektion */
+.flow-pill-btn-delete {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background-color: #ef4444;
+  color: #ffffff;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  border: 1.5px solid var(--vscode-editor-background);
+  z-index: 10;
+  cursor: pointer;
+  transition: transform 0.1s ease;
+}
+.flow-node-pill:hover .flow-pill-btn-delete,
+.flow-node-pill.is-selected .flow-pill-btn-delete {
+  display: flex;
+}
+.flow-pill-btn-delete:hover {
+  transform: scale(1.2);
+}
+
+/* Port-Nubs (Kleine runde Anschlüsse an den Kanten) */
+.flow-node-port {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background-color: #64748b;
+  border: 2px solid var(--vscode-editor-background);
+  box-shadow: 0 0 2px rgba(0, 0, 0, 0.5);
+  z-index: 5;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+.flow-node-port:hover {
+  background-color: var(--view-accent-color, #14b8a6) !important;
+  transform: scale(1.3);
+}
+
+/* Ports bei horizontalem Layout (Links = In, Rechts = Out) */
+.flow-node-port--in {
+  left: -5px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.flow-node-port--out {
+  right: -5px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+/* Ports bei vertikalem Layout (Oben = In, Unten = Out) */
+.flow-canvas--vertical .flow-node-port--in {
+  left: 50% !important;
+  right: auto !important;
+  top: -5px !important;
+  bottom: auto !important;
+  transform: translateX(-50%) !important;
+}
+.flow-canvas--vertical .flow-node-port--out {
+  left: 50% !important;
+  right: auto !important;
+  top: auto !important;
+  bottom: -5px !important;
+  transform: translateX(-50%) !important;
+}
+
+/* SVG Bezier Verbindungs-Wires */
+.flow-wire-connector {
+  z-index: 1;
+}
+.flow-wire-path {
+  stroke: var(--flow-wire-stroke, #64748b);
+  transition: stroke 0.15s ease;
+}
+.flow-wire-arrowhead {
+  fill: var(--flow-wire-stroke, #64748b);
+  transition: fill 0.15s ease;
+}
+.flow-wire-connector:hover .flow-wire-path {
+  stroke: var(--view-accent-color, #14b8a6);
+}
+.flow-wire-connector:hover .flow-wire-arrowhead {
+  fill: var(--view-accent-color, #14b8a6);
+}
+
+/* Palette Pills (Werkzeugleiste links) - Kompakt & schlank */
+.flow-palette-group.is-collapsed .flow-palette-cat-items {
+  display: none !important;
+}
+.flow-palette-group.is-collapsed .flow-cat-chevron {
+  transform: rotate(-90deg);
+}
+
+/* ==========================================================================
+   n8n-Style Tool Palette / Sidebar
+   ========================================================================== */
+
+.flow-palette-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 7px;
+  margin-bottom: 2px;
+  border-radius: 7px;
+  background-color: transparent !important;
+  border: 1px solid transparent !important;
+  cursor: grab;
+  user-select: none;
+  transition: all 0.15s ease;
+  box-shadow: none !important;
+  height: auto !important;
+}
+
+.flow-palette-item:hover {
+  background-color: rgba(255, 255, 255, 0.05) !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  transform: translateX(2px);
+}
+
+html.light .flow-palette-item:hover {
+  background-color: rgba(0, 0, 0, 0.04) !important;
+  border-color: rgba(0, 0, 0, 0.08) !important;
+}
+
+.flow-palette-item:active {
+  cursor: grabbing;
+  opacity: 0.7;
+}
+
+.flow-palette-item-icon {
+  width: 28px;
+  height: 28px;
+  min-width: 28px;
+  border-radius: 7px;
+  background-color: #27272a;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: transform 0.15s ease;
+}
+
+html.light .flow-palette-item-icon {
+  background-color: #f1f5f9;
+  border-color: #e2e8f0;
+}
+
+.flow-palette-item:hover .flow-palette-item-icon {
+  transform: scale(1.08);
+}
+
+/* Category / Role Icon Accents */
+.flow-palette-item-icon.flow-icon--http {
+  color: #818cf8;
+  border-color: rgba(129, 140, 248, 0.35);
+  background-color: rgba(129, 140, 248, 0.12);
+}
+.flow-palette-item-icon.flow-icon--start {
+  color: #10b981;
+  border-color: rgba(16, 185, 129, 0.35);
+  background-color: rgba(16, 185, 129, 0.12);
+}
+.flow-palette-item-icon.flow-icon--stop {
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.35);
+  background-color: rgba(239, 68, 68, 0.12);
+}
+.flow-palette-item-icon.flow-icon--if {
+  color: #f59e0b;
+  border-color: rgba(245, 158, 11, 0.35);
+  background-color: rgba(245, 158, 11, 0.12);
+}
+.flow-palette-item-icon.flow-icon--transaction {
+  color: #a855f7;
+  border-color: rgba(168, 85, 247, 0.35);
+  background-color: rgba(168, 85, 247, 0.12);
+}
+.flow-palette-item-icon.flow-icon--timing {
+  color: #06b6d4;
+  border-color: rgba(6, 182, 212, 0.35);
+  background-color: rgba(6, 182, 212, 0.12);
+}
+.flow-palette-item-icon.flow-icon--extractor {
+  color: #2dd4bf;
+  border-color: rgba(45, 212, 191, 0.35);
+  background-color: rgba(45, 212, 191, 0.12);
+}
+.flow-palette-item-icon.flow-icon--check {
+  color: #10b981;
+  border-color: rgba(16, 185, 129, 0.35);
+  background-color: rgba(16, 185, 129, 0.12);
+}
+.flow-palette-item-icon.flow-icon--data {
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.35);
+  background-color: rgba(56, 189, 248, 0.12);
+}
+
+.flow-palette-item-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.flow-palette-item-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-main, #f1f5f9);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.3;
+}
+
+.flow-palette-item-desc {
+  font-size: 10px;
+  color: var(--text-muted, #94a3b8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.3;
+  margin-top: 1px;
+}
+
+.flow-palette-item-arrow {
+  color: var(--text-muted, #64748b);
+  opacity: 0.35;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.flow-palette-item:hover .flow-palette-item-arrow {
+  opacity: 1;
+  color: var(--text-main, #cbd5e1);
+  transform: translateX(2px);
+}
+
+.flow-palette-group-row {
+  cursor: pointer !important;
+}
+
+.flow-palette-node {
+  cursor: grab !important;
+}
+
+.flow-palette-node:active {
+  cursor: grabbing !important;
+}
+
+.flow-palette-item-icon.flow-icon--group {
+  color: #a855f7;
+  border-color: rgba(168, 85, 247, 0.35);
+  background-color: rgba(168, 85, 247, 0.12);
+}
+
+/* ==========================================================================
+   POSTMAN FLOWS ARCHITEKTUR: INTERAKTIVE KARTEN MIT INLINE-PROPERTIES
+   ========================================================================== */
+
+.flow-canvas-plane {
+  background-color: var(--vscode-editor-background);
+  background-image: radial-gradient(circle, rgba(255, 255, 255, 0.08) 1.2px, transparent 1.2px);
+  background-size: 24px 24px;
+  position: relative;
+  min-width: 2600px;
+  min-height: 1800px;
+  user-select: none;
+}
+html.light .flow-canvas-plane {
+  background-image: radial-gradient(circle, rgba(0, 0, 0, 0.1) 1.2px, transparent 1.2px);
+}
+
+.flow-wires-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Wires Interaktion */
+.flow-wire-group {
+  pointer-events: auto;
+  cursor: pointer;
+}
+.flow-wire-line {
+  stroke: #10b981;
+  stroke-width: 2;
+  fill: none;
+  transition: stroke 0.15s ease, stroke-width 0.15s ease;
+}
+.flow-wire-attachment-line {
+  stroke: #10b981;
+  stroke-width: 2;
+  stroke-dasharray: 5 4;
+  fill: none;
+  transition: stroke 0.15s ease, stroke-width 0.15s ease;
+}
+.flow-wire-group:hover .flow-wire-line,
+.flow-wire-group:hover .flow-wire-attachment-line {
+  stroke: #ef4444 !important;
+  stroke-width: 3;
+}
+.flow-wire-hitbox {
+  stroke: transparent;
+  stroke-width: 16;
+  fill: none;
+}
+.flow-wire-pill-bg {
+  fill: #18181b;
+  stroke: #27272a;
+  stroke-width: 1px;
+  transition: opacity 0.15s ease;
+}
+.flow-wire-pill-text {
+  font-size: 8.5px;
+  font-family: monospace;
+  font-weight: 600;
+  fill: #94a3b8;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+/* Wire Trash Button: Erscheint mittig auf dem Draht bei Hover zum sicheren Löschen */
+.flow-wire-trash-btn {
+  opacity: 0;
+  pointer-events: none;
+  cursor: pointer;
+  transition: opacity 0.15s ease;
+}
+
+.flow-wire-trash-circle {
+  fill: #18181b;
+  stroke: #ef4444;
+  stroke-width: 1.5;
+  transition: fill 0.12s ease, stroke 0.12s ease;
+}
+
+.flow-wire-trash-icon {
+  stroke: #ef4444;
+  stroke-width: 1.25;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+  transition: stroke 0.12s ease;
+}
+
+.flow-wire-group:hover .flow-wire-trash-btn {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.flow-wire-group:hover .flow-wire-pill-text,
+.flow-wire-group:hover .flow-wire-pill-bg {
+  opacity: 0;
+}
+
+.flow-wire-trash-btn:hover .flow-wire-trash-circle {
+  fill: #ef4444;
+  stroke: #fca5a5;
+}
+
+.flow-wire-trash-btn:hover .flow-wire-trash-icon {
+  stroke: #ffffff;
+}
+
+/* Postman Flow Card - n8n AI Agent Style (Abgerundet, dunkler Kern, grüner Glow) */
+/* ========================================================
+   n8n Professional Node System (Harmonische Formen & Farben)
+   ======================================================== */
+
+.postman-flow-card {
+  position: absolute;
+  width: 215px;
+  min-height: 56px;
+  border-radius: 12px;
+  background-color: #1e2028;
+  border: 1.5px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  transition: box-shadow 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+  user-select: none;
+  cursor: grab;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+html.light .postman-flow-card {
+  background-color: #ffffff;
+  border: 1.5px solid rgba(0, 0, 0, 0.12);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+}
+
+.postman-flow-card:active {
+  cursor: grabbing;
+}
+
+.postman-flow-card:hover {
+  border-color: var(--node-accent-color, #10b981);
+  box-shadow: 0 0 16px var(--node-glow-color, rgba(16, 185, 129, 0.25)), 0 6px 20px rgba(0, 0, 0, 0.5);
+}
+
+.postman-flow-card.is-selected {
+  border-color: #38bdf8 !important;
+  box-shadow: 0 0 0 2.5px rgba(56, 189, 248, 0.4), 0 8px 24px rgba(0, 0, 0, 0.6) !important;
+}
+
+/* Aufgabenspezifische Rollen & Formen */
+
+/* 1. HTTP Request (Warmes n8n-Orange) */
+.flow-node--http {
+  --node-accent-color: #ff6d5a;
+  --node-glow-color: rgba(255, 109, 90, 0.28);
+  border-radius: 12px;
+}
+.flow-node--http .flow-card-icon-box {
+  background: rgba(255, 109, 90, 0.16);
+  border: 1px solid rgba(255, 109, 90, 0.35);
+  color: #ff6d5a;
+}
+
+/* 2. Wenn/Dann Logik (Bernstein / Gold) */
+.flow-node--if {
+  --node-accent-color: #f59e0b;
+  --node-glow-color: rgba(245, 158, 11, 0.28);
+  border-radius: 12px;
+}
+.flow-node--if .flow-card-icon-box {
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fbbf24;
+}
+
+/* 3. Denkzeit / Timer (Kapsel / Pille in Cyan/Teal) */
+.flow-node--timing {
+  --node-accent-color: #06b6d4;
+  --node-glow-color: rgba(6, 182, 212, 0.28);
+  border-radius: 26px !important;
+  width: 180px !important;
+  min-height: 46px !important;
+}
+.flow-node--timing .flow-card-icon-box {
+  background: rgba(6, 182, 212, 0.16);
+  border: 1px solid rgba(6, 182, 212, 0.35);
+  color: #22d3ee;
+  border-radius: 50% !important;
+}
+
+/* 4. Transaktion / Gruppe (Violett) */
+.flow-node--transaction {
+  --node-accent-color: #a855f7;
+  --node-glow-color: rgba(168, 85, 247, 0.28);
+  border-radius: 12px;
+}
+.flow-node--transaction .flow-card-icon-box {
+  background: rgba(168, 85, 247, 0.16);
+  border: 1px solid rgba(168, 85, 247, 0.35);
+  color: #c084fc;
+}
+
+/* 5. Start & Stop (Kompakte Pillen) */
+.flow-node--start {
+  --node-accent-color: #10b981;
+  --node-glow-color: rgba(16, 185, 129, 0.28);
+  border-radius: 22px !important;
+  width: 145px !important;
+  min-height: 42px !important;
+}
+.flow-node--start .flow-card-icon-box {
+  background: rgba(16, 185, 129, 0.2);
+  border: 1px solid rgba(16, 185, 129, 0.4);
+  color: #34d399;
+  border-radius: 50% !important;
+}
+
+.flow-node--stop {
+  --node-accent-color: #64748b;
+  --node-glow-color: rgba(100, 116, 139, 0.28);
+  border-radius: 22px !important;
+  width: 135px !important;
+  min-height: 42px !important;
+}
+.flow-node--stop .flow-card-icon-box {
+  background: rgba(100, 116, 139, 0.2);
+  border: 1px solid rgba(100, 116, 139, 0.4);
+  color: #94a3b8;
+  border-radius: 50% !important;
+}
+
+/* Karten-Inhalt: Horizontale Aufteilung (Icon links, 2-Zeiler rechts) */
+.flow-card-inner {
+  display: flex;
+  align-items: center;
+  padding: 8px 10px;
+  gap: 10px;
+  width: 100%;
+  cursor: grab;
+}
+.flow-card-inner:active {
+  cursor: grabbing;
+}
+
+.flow-card-icon-box {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.flow-card-content {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  flex: 1;
+  gap: 2.5px;
+}
+
+.flow-card-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.flow-card-title-text {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-main, #f1f5f9);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  letter-spacing: -0.01em;
+}
+
+.flow-card-subtitle-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9.5px;
+  color: var(--text-muted, #94a3b8);
+  min-width: 0;
+}
+
+.flow-card-subtitle-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: inherit;
+}
+
+/* Floating Hover Toolbar (über der Karte) */
+.flow-card-hover-toolbar {
+  position: absolute;
+  top: -36px;
+  left: 50%;
+  transform: translateX(-50%) translateY(4px);
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  background-color: #25262c;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 2px 6px;
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  z-index: 50;
+}
+
+/* Unsichtbare Hover-Brücke schließt die Lücke zwischen Karte und schwebender Toolbar */
+.flow-card-hover-toolbar::after {
+  content: '';
+  position: absolute;
+  left: -12px;
+  right: -12px;
+  top: 100%;
+  height: 18px;
+  background: transparent;
+  pointer-events: auto;
+}
+
+.postman-flow-card:hover .flow-card-hover-toolbar,
+.postman-flow-card.is-selected .flow-card-hover-toolbar,
+.flow-satellite-node:hover .flow-card-hover-toolbar,
+.flow-satellite-node.is-selected .flow-card-hover-toolbar {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0);
+}
+
+.postman-flow-card-check {
+  position: absolute;
+  bottom: 3px;
+  right: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #10b981;
+  pointer-events: none;
+}
+.postman-flow-card.is-expanded {
+  z-index: 60 !important;
+}
+
+/* Rauten-Ports an der Unterseite mit Labels */
+.flow-card-bottom-attachments {
+  position: absolute;
+  bottom: -18px;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: space-around;
+  pointer-events: auto;
+  z-index: 10;
+}
+.flow-card-attachment-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.flow-card-attachment-label {
+  font-size: 8.5px;
+  color: #94a3b8;
+  font-family: inherit;
+  margin-top: 10px;
+  white-space: nowrap;
+  pointer-events: none;
+  font-weight: 500;
+}
+
+/* Deaktivierte / Auskommentierte Knoten (Bypass) */
+.postman-flow-card.is-disabled {
+  opacity: 0.55;
+  filter: grayscale(0.85);
+  border-style: dashed !important;
+  border-color: #f59e0b !important;
+}
+html.light .postman-flow-card.is-disabled {
+  opacity: 0.65;
+  background-color: #f8fafc;
+  border-color: #d97706 !important;
+}
+.postman-flow-card.is-disabled::before {
+  content: 'BYPASS';
+  position: absolute;
+  top: -8px;
+  right: 28px;
+  background: #78350f;
+  color: #fef3c7;
+  font-size: 8px;
+  font-weight: 800;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 3px;
+  letter-spacing: 0.5px;
+  pointer-events: none;
+  z-index: 5;
+}
+html.light .postman-flow-card.is-disabled::before {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fde68a;
+}
+
+
+.flow-card-title {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-main);
+  letter-spacing: -0.01em;
+}
+
+.flow-card-method {
+  font-size: 8.5px;
+  font-weight: 700;
+  padding: 0.5px 3px;
+  border-radius: 3px;
+  font-family: monospace;
+  background: rgba(20, 184, 166, 0.15);
+  color: #2dd4bf;
+  border: 1px solid rgba(20, 184, 166, 0.3);
+}
+
+select.flow-card-method-select {
+  font-size: 8.5px;
+  font-weight: 700;
+  padding: 0 3px;
+  height: 16px;
+  line-height: 14px;
+  border-radius: 3px;
+  font-family: monospace;
+  cursor: pointer;
+  outline: none;
+  border-width: 1px;
+  border-style: solid;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  text-align: center;
+  transition: opacity 0.15s ease;
+}
+select.flow-card-method-select:hover {
+  opacity: 0.9;
+}
+select.flow-card-method-select option {
+  background: var(--vscode-editor-background, #1e1e1e);
+  color: var(--text-main, #d4d4d4);
+  font-weight: 600;
+}
+
+.flow-card-method--get {
+  background: rgba(16, 185, 129, 0.15);
+  color: #34d399;
+  border-color: rgba(16, 185, 129, 0.35);
+}
+.flow-card-method--post {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fbbf24;
+  border-color: rgba(245, 158, 11, 0.35);
+}
+.flow-card-method--put {
+  background: rgba(59, 130, 246, 0.15);
+  color: #60a5fa;
+  border-color: rgba(59, 130, 246, 0.35);
+}
+.flow-card-method--delete {
+  background: rgba(239, 68, 68, 0.15);
+  color: #f87171;
+  border-color: rgba(239, 68, 68, 0.35);
+}
+.flow-card-method--patch {
+  background: rgba(168, 85, 247, 0.15);
+  color: #c084fc;
+  border-color: rgba(168, 85, 247, 0.35);
+}
+.flow-card-method--head {
+  background: rgba(100, 116, 139, 0.15);
+  color: #94a3b8;
+  border-color: rgba(100, 116, 139, 0.35);
+}
+
+.flow-card-badge {
+  font-size: 8.5px;
+  font-weight: 600;
+  padding: 0.5px 3.5px;
+  border-radius: 3px;
+  background-color: var(--bg-hover, rgba(255, 255, 255, 0.06));
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.flow-card-btn-action {
+  padding: 2px;
+  border-radius: 3px;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.flow-card-btn-action:hover {
+  background-color: var(--bg-hover, rgba(255, 255, 255, 0.1));
+  color: var(--text-main);
+}
+
+/* Popup-Editor unterhalb der Karte (100% blickdicht, frei resizable) */
+.flow-card-popup-editor {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  width: 380px;
+  min-width: 320px;
+  max-width: 850px;
+  min-height: 220px;
+  max-height: 85vh;
+  background-color: var(--bg-elevated, #27272f) !important;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.75), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  padding: 12px;
+  z-index: 1000;
+  cursor: default;
+  display: flex;
+  flex-direction: column;
+}
+.flow-card-inline-form {
+  overflow-y: auto;
+  overflow-x: hidden;
+  flex: 1;
+  min-height: 0;
+  padding-right: 4px;
+}
+.flow-card-popup-resizer {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  user-select: none;
+  z-index: 10;
+  border-radius: 2px;
+}
+.flow-card-popup-resizer:hover {
+  color: #14b8a6;
+  background-color: var(--bg-hover, rgba(255, 255, 255, 0.05));
+}
+/* Apple macOS-Style Window Header & Traffic Lights */
+.flow-card-popup-header {
+  user-select: none;
+}
+.flow-card-apple-close {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background-color: #ff5f56;
+  border: 1px solid #e0443e;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  outline: none;
+  transition: transform 0.1s ease, filter 0.15s ease;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+.flow-card-apple-close:hover {
+  filter: brightness(1.08);
+  transform: scale(1.1);
+}
+.flow-card-apple-close:active {
+  filter: brightness(0.9);
+  transform: scale(0.94);
+}
+.flow-card-apple-close svg {
+  width: 6.5px;
+  height: 6.5px;
+  stroke: #4d0000;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  opacity: 0.85;
+  transition: opacity 0.15s ease;
+}
+.flow-card-apple-close:hover svg {
+  opacity: 1;
+}
+.flow-apple-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  display: inline-block;
+  cursor: pointer;
+  transition: transform 0.1s ease, filter 0.15s ease;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+.flow-apple-dot:hover {
+  filter: brightness(1.08);
+  transform: scale(1.1);
+}
+.flow-apple-dot:active {
+  transform: scale(0.94);
+}
+.flow-apple-dot--yellow {
+  background-color: #ffbd2e;
+  border: 1px solid #dea123;
+}
+.flow-apple-dot--green {
+  background-color: #27c93f;
+  border: 1px solid #1aab29;
+}
+html.light .flow-card-popup-editor {
+  background-color: #ffffff !important;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.15), 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+.flow-card-popup-editor input,
+.flow-card-popup-editor select,
+.flow-card-popup-editor textarea {
+  background-color: var(--field-bg, #141418) !important;
+  color: var(--text-main) !important;
+}
+html.light .flow-card-popup-editor input,
+html.light .flow-card-popup-editor select,
+html.light .flow-card-popup-editor textarea {
+  background-color: #f1f5f9 !important;
+  color: var(--text-main) !important;
+}
+.flow-card-popup-editor label.cursor-pointer {
+  background-color: var(--bg-surface, #1e1e24) !important;
+}
+html.light .flow-card-popup-editor label.cursor-pointer {
+  background-color: #f8fafc !important;
+}
+
+/* Ports an den Karten */
+.flow-card-port {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #64748b;
+  border: 1.5px solid var(--vscode-editor-background);
+  z-index: 5;
+  cursor: crosshair;
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+.flow-card-port:hover {
+  background-color: var(--view-accent-color, #14b8a6) !important;
+  transform: scale(1.3);
+}
+
+.flow-card-port--in {
+  left: -4px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.flow-card-port--out {
+  right: -4px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+/* Dual-Ports für Wenn/Sonst (flow.if) */
+.flow-dual-ports-wrap {
+  position: absolute;
+  right: -4px;
+  top: 0;
+  bottom: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  z-index: 5;
+}
+.flow-port-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.flow-card-port--then {
+  position: static !important;
+  background-color: #22c55e !important;
+}
+.flow-card-port--else {
+  position: static !important;
+  background-color: #f97316 !important;
+}
+.flow-port-tag-then {
+  position: absolute;
+  right: 12px;
+  font-size: 7.5px;
+  font-weight: 700;
+  color: #22c55e;
+  pointer-events: none;
+  text-transform: uppercase;
+}
+.flow-port-tag-else {
+  position: absolute;
+  right: 12px;
+  font-size: 7.5px;
+  font-weight: 700;
+  color: #f97316;
+  pointer-events: none;
+  text-transform: uppercase;
+}
+
+/* ==========================================================================
+   Transaktions-Subschritte im Inline-Editor (Kompakt & Vollwertig)
+   ========================================================================== */
+
+.flow-tx-substep-card {
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  overflow: hidden;
+  background-color: var(--vscode-sidebar, #1e1e24);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.flow-tx-substep-card:hover {
+  border-color: rgba(168, 85, 247, 0.4);
+}
+.flow-tx-substep-form {
+  border-top: 1px solid var(--border-color);
+  padding: 10px;
+  background-color: var(--vscode-editor-background, #1e1e1e);
+}
+

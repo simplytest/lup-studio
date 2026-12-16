@@ -1296,7 +1296,7 @@ export function renderLoadtestControllerMainTemplate({
         <!-- Dynamischer Inspector Splitter (User Rule 4) -->
         ${isInspectorOpen ? `
           <div id="loadtest-inspector-splitter" class="w-1.5 h-full cursor-col-resize hover-tone-info-bg-strong bg-[var(--border-color)] transition-colors shrink-0 z-10" title="Inspector-Breite anpassen"></div>
-          <div id="loadtest-inspector-container" class="h-full bg-[var(--bg-main)] border-l border-[var(--border-color)] flex flex-col overflow-hidden shrink-0" style="width: ${inspectorWidth}px; min-width: 260px; max-width: 600px;">
+          <div id="loadtest-inspector-container" class="loadtest-inspector-pane h-full bg-[var(--bg-main)] border-l border-[var(--border-color)] flex flex-col overflow-hidden shrink-0" style="width: ${inspectorWidth}px;">
             ${renderLoadtestControllerInspectorTemplate({ scenario, capacityPreview, isLoading: isLoadingCapacity })}
           </div>
         ` : ''}

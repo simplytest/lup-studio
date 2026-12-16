@@ -1,0 +1,550 @@
+/* --------------------------------------------------------------------------
+   10. APP LAYOUT INTEGRATION (Header, Activity Bar, Sidebar, Editor, Panel, Status)
+   -------------------------------------------------------------------------- */
+#explorer-header,
+#backlog-sidebar-wrap > div:first-of-type {
+  background-color: var(--explorer-header-bg) !important;
+  border-bottom: 1px solid var(--border-color) !important;
+}
+html.light #explorer-header,
+html.light #backlog-sidebar-wrap > div:first-of-type {
+  background-color: var(--explorer-header-bg) !important;
+  border-bottom: 1px solid #cbd5e1 !important;
+}
+
+#activity-bar-mount > div {
+  background-color: var(--vscode-activitybar) !important;
+  border-color: var(--border-color) !important;
+}
+
+#sidebar-mount {
+  position: relative;
+  z-index: 20;
+}
+
+#sidebar-mount > div,
+#explorer-panel-wrap {
+  background-color: var(--vscode-sidebar) !important;
+  border-color: var(--border-color) !important;
+  overflow-x: clip;
+}
+
+/* Vertikale Beschriftung für eingeklappte Docks (z. B. Eigenschaften-Tab rechts) */
+.dock-vertical-label {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+#tab-bar-mount {
+  position: relative;
+  z-index: 10;
+}
+
+#tab-bar-mount > div {
+  background-color: var(--vscode-tab-inactive-bg) !important;
+  border-color: var(--border-color) !important;
+  position: relative;
+  z-index: 10;
+}
+
+.tab.editor-tab {
+  position: relative;
+  z-index: 10;
+}
+
+.tab.editor-tab.is-active,
+.tab.editor-tab.tab-active {
+  background-color: var(--vscode-tab-active-bg) !important;
+  color: var(--text-main) !important;
+  border-top: 2px solid var(--color-primary) !important;
+  border-bottom: 1px solid var(--vscode-tab-active-bg) !important;
+  position: relative;
+  z-index: 10;
+}
+
+#debug-toolbar > div {
+  background-color: var(--bg-surface) !important;
+  border-color: var(--border-color) !important;
+}
+
+/* VS Code Debug Toolbar Buttons (Farben nach VS Code Standard) */
+#debug-toolbar .btn-debug-run {
+  color: #10b981 !important; /* Grün für Run / Continue */
+}
+#debug-toolbar .btn-debug-run:hover {
+  color: #059669 !important;
+  background-color: rgba(16, 185, 129, 0.15) !important;
+}
+
+#debug-toolbar .btn-debug-pause {
+  color: #f59e0b !important; /* Gelb / Amber für Pause */
+}
+#debug-toolbar .btn-debug-pause:hover {
+  color: #d97706 !important;
+  background-color: rgba(245, 158, 11, 0.15) !important;
+}
+
+#debug-toolbar .btn-debug-step {
+  color: #38bdf8 !important; /* Hellblau für Step Over */
+}
+#debug-toolbar .btn-debug-step:hover {
+  color: #0284c7 !important;
+  background-color: rgba(56, 189, 248, 0.15) !important;
+}
+
+#debug-toolbar .btn-debug-stop {
+  color: #f43f5e !important; /* Rot für Stop */
+}
+#debug-toolbar .btn-debug-stop:hover {
+  color: #e11d48 !important;
+  background-color: rgba(244, 63, 94, 0.15) !important;
+}
+
+/* Feinabstimmung im Light Mode für optimalen Kontrast */
+html.light #debug-toolbar .btn-debug-run {
+  color: #059669 !important;
+}
+html.light #debug-toolbar .btn-debug-pause {
+  color: #d97706 !important;
+}
+html.light #debug-toolbar .btn-debug-step {
+  color: #0284c7 !important;
+}
+html.light #debug-toolbar .btn-debug-stop {
+  color: #e11d48 !important;
+}
+
+#output-panel-mount > div,
+#bottom-panel-wrap {
+  background-color: var(--vscode-panel-bg) !important;
+  border-color: var(--border-color) !important;
+}
+
+#bottom-panel-wrap > div:nth-child(2) {
+  background-color: var(--bg-subtle) !important;
+  border-color: var(--border-color) !important;
+}
+
+#status-bar-mount > footer {
+  background-color: var(--vscode-sidebar) !important;
+  border-color: var(--border-color) !important;
+  color: var(--text-muted) !important;
+}
+
+/* HAR Studio Shell */
+#har-studio-mount,
+#har-studio-view-wrap {
+  background-color: var(--bg-app) !important;
+}
+
+.har-studio-header {
+  background-color: var(--bg-surface) !important;
+  border-color: var(--border-color) !important;
+}
+
+#har-studio-view-wrap > div:nth-child(2) {
+  background-color: var(--bg-subtle) !important;
+  border-color: var(--border-color) !important;
+}
+
+#har-studio-content-body {
+  background-color: var(--bg-app) !important;
+}
+
+#har-studio-view-wrap > div:last-child {
+  background-color: var(--bg-subtle) !important;
+  border-color: var(--border-color) !important;
+}
+
+/* --------------------------------------------------------------------------
+   11. LIGHT THEME REFINEMENTS (Verhindert Kontrastverluste ohne Redundanz)
+   -------------------------------------------------------------------------- */
+html.light .text-slate-100,
+html.light .text-slate-200 {
+  color: var(--text-main) !important;
+}
+html.light .text-slate-300 {
+  color: #1e293b !important;
+}
+html.light .text-slate-400 {
+  color: #475569 !important;
+}
+html.light .text-slate-500 {
+  color: #64748b !important;
+}
+html.light .text-slate-600 {
+  color: #94a3b8 !important;
+}
+
+/* Dunkle Tailwind Hex-Hintergründe im Light Mode */
+html.light .bg-\[\#18181b\],
+html.light .bg-\[\#16161b\],
+html.light .bg-\[\#16161c\],
+html.light .bg-\[\#141418\],
+html.light .bg-\[\#141419\],
+html.light .bg-\[\#121216\],
+html.light .bg-\[\#101014\],
+html.light .bg-\[\#1a1a20\],
+html.light .bg-\[\#111115\],
+html.light .bg-\[\#0e0e12\],
+html.light .bg-\[\#0e0e13\],
+html.light .bg-\[\#0a0a0e\],
+html.light .bg-\[\#0a0a0d\],
+html.light .bg-\[\#131317\],
+html.light .bg-\[\#131318\],
+html.light .bg-\[\#18181f\],
+html.light .bg-\[\#181820\],
+html.light .bg-\[\#1a1a24\],
+html.light .bg-\[\#1e1e24\],
+html.light .bg-\[\#1e1e26\],
+html.light .bg-\[\#0c0c10\],
+html.light .bg-\[\#16161d\] {
+  background-color: var(--bg-surface) !important;
+}
+
+/* Hover-Zustände */
+html.light .hover\:bg-\[\#16161d\]:hover,
+html.light .hover\:bg-slate-800:hover,
+html.light .hover\:bg-\[\#2e2e38\]:hover {
+  background-color: var(--bg-hover) !important;
+}
+
+/* Dunkle Tailwind Rahmen im Light Mode */
+html.light .border-\[\#27272a\],
+html.light .border-\[\#222227\],
+html.light .border-\[\#1e1e24\],
+html.light .border-\[\#1f1f26\],
+html.light .border-\[\#2e2e38\],
+html.light .border-\[\#383846\],
+html.light .border-\[\#1b1b22\],
+html.light .border-slate-800,
+html.light .border-slate-700 {
+  border-color: var(--border-color) !important;
+}
+
+html.light .divide-\[\#1e1e24\] > * + *,
+html.light .divide-\[\#27272a\] > * + *,
+html.light .divide-slate-800 > * + * {
+  border-color: var(--border-color) !important;
+}
+
+/* Pastellfarbige Badges im Light Mode */
+html.light .badge-indigo {
+  background-color: #e0e7ff !important;
+  color: #3730a3 !important;
+  border-color: #c7d2fe !important;
+}
+html.light .badge-teal {
+  background-color: #ccfbf1 !important;
+  color: #0f766e !important;
+  border-color: #99f6e4 !important;
+}
+html.light .badge-emerald {
+  background-color: #d1fae5 !important;
+  color: #065f46 !important;
+  border-color: #a7f3d0 !important;
+}
+html.light .badge-amber {
+  background-color: #fef3c7 !important;
+  color: #92400e !important;
+  border-color: #fde68a !important;
+}
+html.light .badge-rose {
+  background-color: #ffe4e6 !important;
+  color: #9f1239 !important;
+  border-color: #fecdd3 !important;
+}
+html.light .badge-slate {
+  background-color: #f1f5f9 !important;
+  color: #334155 !important;
+  border-color: #cbd5e1 !important;
+}
+
+/* ==============================================================================
+   INTERAKTIVE LASTKURVE (TIMELINE CHART)
+   ============================================================================== */
+.curve-point-group {
+  cursor: grab;
+}
+.curve-point-group:active {
+  cursor: grabbing;
+}
+.curve-point-group .point-circle {
+  transition: r 0.15s ease, fill 0.15s ease, stroke 0.15s ease;
+}
+.curve-point-group:hover .point-circle {
+  r: 8;
+  fill: #fbbf24;
+  stroke: #ffffff;
+}
+.curve-point-group:hover .point-label {
+  fill: #fbbf24;
+  font-weight: 800;
+}
+.curve-point-group .point-label-wrap {
+  transition: opacity 0.15s ease;
+}
+.curve-point-group .point-label-wrap.is-collapsed {
+  opacity: 0;
+}
+.curve-point-group:hover .point-label-wrap,
+.curve-point-group:active .point-label-wrap,
+.sum-point-group:hover .point-label-wrap {
+  opacity: 1;
+}
+.sum-point-group .point-label-wrap {
+  transition: opacity 0.15s ease;
+}
+.sum-point-group .point-label-wrap.is-collapsed {
+  opacity: 0;
+}
+#curve-add-point-surface {
+  cursor: crosshair;
+}
+
+/* ==========================================================================
+   Utility Classes & Tree View Collapse
+   ========================================================================== */
+.hidden {
+  display: none !important;
+}
+
+.tree-cat-body.collapsed {
+  display: none !important;
+}
+
+.tree-cat-chevron {
+  transition: transform 0.2s ease-in-out;
+  display: inline-block;
+}
+
+.tree-cat-chevron.collapsed,
+.tree-cat-chevron.-rotate-90 {
+  transform: rotate(-90deg) !important;
+}
+
+.tree-cat-header.sticky {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.tree-item.has-collision {
+  background-color: rgba(244, 63, 94, 0.12) !important;
+  border-left: 3px solid #f43f5e !important;
+}
+
+.tree-item.has-collision:hover {
+  background-color: rgba(244, 63, 94, 0.2) !important;
+}
+
+/* ==============================================================================
+   VS CODE COMMAND PALETTE & QUICK OPEN
+   ============================================================================== */
+#command-palette-modal {
+  background-color: var(--bg-surface) !important;
+  border-color: var(--border-color) !important;
+  color: var(--text-main) !important;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.4), 0 10px 10px -5px rgba(0, 0, 0, 0.2);
+}
+
+html.light #command-palette-modal {
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.15), 0 10px 10px -5px rgba(0, 0, 0, 0.08);
+}
+
+/* ==== TONE SCALE (auto-generiert, Single Source of Truth) ==== */
+/* Semantische Farb-Töne – ersetzt willkürliche Tailwind-Farb-Utilities.
+   Mapping: indigo=primary, emerald|green=success, rose|red=danger,
+   amber|yellow|orange=warning, sky|cyan|blue|teal=info,
+   purple|violet|pink=accent, slate|zinc|gray=neutral.
+   Rollen: fg(text) bg(Tint 12%) bg-strong(Tint 24%) solid(Vollton).
+   bd ring fill stroke accent deco divide placeholder shadow.
+   Zustände: hover- focus- active- group-hover- dark- Präfix. */
+:root {
+  --tone-primary-fg: #818cf8;
+  --tone-primary-rgb: 129,140,248;
+  --tone-primary-solid: #4f46e5;
+  --tone-primary-on-solid: #ffffff;
+  --tone-success-fg: #34d399;
+  --tone-success-rgb: 52,211,153;
+  --tone-success-solid: #059669;
+  --tone-success-on-solid: #ffffff;
+  --tone-danger-fg: #fb7185;
+  --tone-danger-rgb: 251,113,133;
+  --tone-danger-solid: #e11d48;
+  --tone-danger-on-solid: #ffffff;
+  --tone-warning-fg: #fbbf24;
+  --tone-warning-rgb: 251,191,36;
+  --tone-warning-solid: #d97706;
+  --tone-warning-on-solid: #ffffff;
+  --tone-info-fg: #38bdf8;
+  --tone-info-rgb: 56,189,248;
+  --tone-info-solid: #0284c7;
+  --tone-info-on-solid: #ffffff;
+  --tone-accent-fg: #c084fc;
+  --tone-accent-rgb: 192,132,252;
+  --tone-accent-solid: #9333ea;
+  --tone-accent-on-solid: #ffffff;
+  --tone-neutral-fg: #94a3b8;
+  --tone-neutral-rgb: 148,163,184;
+  --tone-neutral-solid: #334155;
+  --tone-neutral-on-solid: #ffffff;
+  --tone-neutral-fg-strong: #e2e8f0;
+  --tone-neutral-fg-subtle: #64748b;
+}
+
+html.light {
+  --tone-primary-fg: #4f46e5;
+  --tone-primary-rgb: 79,70,229;
+  --tone-primary-solid: #4f46e5;
+  --tone-primary-on-solid: #ffffff;
+  --tone-success-fg: #059669;
+  --tone-success-rgb: 5,150,105;
+  --tone-success-solid: #059669;
+  --tone-success-on-solid: #ffffff;
+  --tone-danger-fg: #e11d48;
+  --tone-danger-rgb: 225,29,72;
+  --tone-danger-solid: #e11d48;
+  --tone-danger-on-solid: #ffffff;
+  --tone-warning-fg: #b45309;
+  --tone-warning-rgb: 180,83,9;
+  --tone-warning-solid: #d97706;
+  --tone-warning-on-solid: #ffffff;
+  --tone-info-fg: #0284c7;
+  --tone-info-rgb: 2,132,199;
+  --tone-info-solid: #0284c7;
+  --tone-info-on-solid: #ffffff;
+  --tone-accent-fg: #7e22ce;
+  --tone-accent-rgb: 126,34,206;
+  --tone-accent-solid: #9333ea;
+  --tone-accent-on-solid: #ffffff;
+  --tone-neutral-fg: #475569;
+  --tone-neutral-rgb: 71,85,105;
+  --tone-neutral-solid: #cbd5e1;
+  --tone-neutral-on-solid: #0f172a;
+  --tone-neutral-fg-strong: #0f172a;
+  --tone-neutral-fg-subtle: #64748b;
+}
+
+.active-tone-warning-solid:active { background-color: var(--tone-warning-solid); color: var(--tone-warning-on-solid); }
+html:not(.light) .group:hover .dark-group-hover-tone-primary-fg:hover { color: var(--tone-primary-fg); }
+html:not(.light) .dark-hover-tone-primary-fg:hover { color: var(--tone-primary-fg); }
+html:not(.light) .dark-tone-accent-fg { color: var(--tone-accent-fg); }
+html:not(.light) .dark-tone-danger-bd { border-color: rgba(var(--tone-danger-rgb), 0.45); }
+html:not(.light) .dark-tone-danger-bg-strong { background-color: rgba(var(--tone-danger-rgb), 0.24); }
+html:not(.light) .dark-tone-danger-fg { color: var(--tone-danger-fg); }
+html:not(.light) .dark-tone-info-fg { color: var(--tone-info-fg); }
+html:not(.light) .dark-tone-primary-bd { border-color: rgba(var(--tone-primary-rgb), 0.45); }
+html:not(.light) .dark-tone-primary-bg-strong { background-color: rgba(var(--tone-primary-rgb), 0.24); }
+html:not(.light) .dark-tone-primary-fg { color: var(--tone-primary-fg); }
+html:not(.light) .dark-tone-success-bd { border-color: rgba(var(--tone-success-rgb), 0.45); }
+html:not(.light) .dark-tone-success-bg-strong { background-color: rgba(var(--tone-success-rgb), 0.24); }
+html:not(.light) .dark-tone-success-fg { color: var(--tone-success-fg); }
+html:not(.light) .dark-tone-warning-bd { border-color: rgba(var(--tone-warning-rgb), 0.45); }
+html:not(.light) .dark-tone-warning-bg-strong { background-color: rgba(var(--tone-warning-rgb), 0.24); }
+html:not(.light) .dark-tone-warning-fg { color: var(--tone-warning-fg); }
+.focus-tone-accent-bd:focus { border-color: rgba(var(--tone-accent-rgb), 0.45); }
+.focus-tone-danger-bd:focus { border-color: rgba(var(--tone-danger-rgb), 0.45); }
+.focus-tone-info-bd:focus { border-color: rgba(var(--tone-info-rgb), 0.45); }
+.focus-tone-primary-bd:focus { border-color: rgba(var(--tone-primary-rgb), 0.45); }
+.focus-tone-primary-ring:focus { --tw-ring-color: rgba(var(--tone-primary-rgb), 0.55); }
+.focus-tone-success-bd:focus { border-color: rgba(var(--tone-success-rgb), 0.45); }
+.focus-tone-warning-bd:focus { border-color: rgba(var(--tone-warning-rgb), 0.45); }
+.focus-within-tone-primary-bd:focus-within { border-color: rgba(var(--tone-primary-rgb), 0.45); }
+.focus-within-tone-warning-bd:focus-within { border-color: rgba(var(--tone-warning-rgb), 0.45); }
+.focus-within-tone-warning-ring:focus-within { --tw-ring-color: rgba(var(--tone-warning-rgb), 0.55); }
+.group\/match:hover .group-hover-match-tone-info-fg { color: var(--tone-info-fg); }
+.group\/step:hover .group-hover-step-tone-success-fg { color: var(--tone-success-fg); }
+.group:hover .group-hover-tone-info-fg:hover { color: var(--tone-info-fg); }
+.group:hover .group-hover-tone-primary-fg:hover { color: var(--tone-primary-fg); }
+.group:hover .group-hover-tone-success-fg:hover { color: var(--tone-success-fg); }
+.group:hover .group-hover-tone-warning-fg:hover { color: var(--tone-warning-fg); }
+.hover-tone-accent-bd:hover { border-color: rgba(var(--tone-accent-rgb), 0.45); }
+.hover-tone-accent-bg-strong:hover { background-color: rgba(var(--tone-accent-rgb), 0.24); }
+.hover-tone-accent-fg:hover { color: var(--tone-accent-fg); }
+.hover-tone-accent-solid:hover { background-color: var(--tone-accent-solid); color: var(--tone-accent-on-solid); }
+.hover-tone-danger-bd:hover { border-color: rgba(var(--tone-danger-rgb), 0.45); }
+.hover-tone-danger-bg:hover { background-color: rgba(var(--tone-danger-rgb), 0.12); }
+.hover-tone-danger-bg-strong:hover { background-color: rgba(var(--tone-danger-rgb), 0.24); }
+.hover-tone-danger-fg:hover { color: var(--tone-danger-fg); }
+.hover-tone-danger-solid:hover { background-color: var(--tone-danger-solid); color: var(--tone-danger-on-solid); }
+.hover-tone-info-bd:hover { border-color: rgba(var(--tone-info-rgb), 0.45); }
+.hover-tone-info-bg:hover { background-color: rgba(var(--tone-info-rgb), 0.12); }
+.hover-tone-info-bg-strong:hover { background-color: rgba(var(--tone-info-rgb), 0.24); }
+.hover-tone-info-fg:hover { color: var(--tone-info-fg); }
+.hover-tone-info-solid:hover { background-color: var(--tone-info-solid); color: var(--tone-info-on-solid); }
+.hover-tone-neutral-bd:hover { border-color: rgba(var(--tone-neutral-rgb), 0.45); }
+.hover-tone-neutral-bg-strong:hover { background-color: rgba(var(--tone-neutral-rgb), 0.24); }
+.hover-tone-neutral-fg-strong:hover { color: var(--tone-neutral-fg-strong); }
+.hover-tone-neutral-solid:hover { background-color: var(--tone-neutral-solid); color: var(--tone-neutral-on-solid); }
+.hover-tone-primary-bd:hover { border-color: rgba(var(--tone-primary-rgb), 0.45); }
+.hover-tone-primary-bg:hover { background-color: rgba(var(--tone-primary-rgb), 0.12); }
+.hover-tone-primary-bg-strong:hover { background-color: rgba(var(--tone-primary-rgb), 0.24); }
+.hover-tone-primary-fg:hover { color: var(--tone-primary-fg); }
+.hover-tone-primary-solid:hover { background-color: var(--tone-primary-solid); color: var(--tone-primary-on-solid); }
+.hover-tone-success-bd:hover { border-color: rgba(var(--tone-success-rgb), 0.45); }
+.hover-tone-success-bg:hover { background-color: rgba(var(--tone-success-rgb), 0.12); }
+.hover-tone-success-bg-strong:hover { background-color: rgba(var(--tone-success-rgb), 0.24); }
+.hover-tone-success-fg:hover { color: var(--tone-success-fg); }
+.hover-tone-success-solid:hover { background-color: var(--tone-success-solid); color: var(--tone-success-on-solid); }
+.hover-tone-warning-bd:hover { border-color: rgba(var(--tone-warning-rgb), 0.45); }
+.hover-tone-warning-bg:hover { background-color: rgba(var(--tone-warning-rgb), 0.12); }
+.hover-tone-warning-bg-strong:hover { background-color: rgba(var(--tone-warning-rgb), 0.24); }
+.hover-tone-warning-fg:hover { color: var(--tone-warning-fg); }
+.hover-tone-warning-fill:hover { fill: var(--tone-warning-fg); }
+.hover-tone-warning-solid:hover { background-color: var(--tone-warning-solid); color: var(--tone-warning-on-solid); }
+.placeholder-tone-neutral-fg::placeholder { color: var(--tone-neutral-fg); }
+.tone-accent-bd { border-color: rgba(var(--tone-accent-rgb), 0.45); }
+.tone-accent-bg { background-color: rgba(var(--tone-accent-rgb), 0.12); }
+.tone-accent-bg-strong { background-color: rgba(var(--tone-accent-rgb), 0.24); }
+.tone-accent-fg { color: var(--tone-accent-fg); }
+.tone-accent-ring { --tw-ring-color: rgba(var(--tone-accent-rgb), 0.55); }
+.tone-accent-solid { background-color: var(--tone-accent-solid); color: var(--tone-accent-on-solid); }
+.tone-danger-accent { accent-color: var(--tone-danger-fg); }
+.tone-danger-bd { border-color: rgba(var(--tone-danger-rgb), 0.45); }
+.tone-danger-bg { background-color: rgba(var(--tone-danger-rgb), 0.12); }
+.tone-danger-bg-strong { background-color: rgba(var(--tone-danger-rgb), 0.24); }
+.tone-danger-fg { color: var(--tone-danger-fg); }
+.tone-danger-shadow { --tw-shadow-color: rgba(var(--tone-danger-rgb), 0.5); }
+.tone-danger-solid { background-color: var(--tone-danger-solid); color: var(--tone-danger-on-solid); }
+.tone-info-accent { accent-color: var(--tone-info-fg); }
+.tone-info-bd { border-color: rgba(var(--tone-info-rgb), 0.45); }
+.tone-info-bg { background-color: rgba(var(--tone-info-rgb), 0.12); }
+.tone-info-bg-strong { background-color: rgba(var(--tone-info-rgb), 0.24); }
+.tone-info-fg { color: var(--tone-info-fg); }
+.tone-info-ring { --tw-ring-color: rgba(var(--tone-info-rgb), 0.55); }
+.tone-info-solid { background-color: var(--tone-info-solid); color: var(--tone-info-on-solid); }
+/* Teal-Ton (Flows) – eigenständige semantische Farbe, theme-aware */
+.tone-teal-fg { color: #2dd4bf; }
+html.light .tone-teal-fg { color: #0d9488; }
+.tone-neutral-bd { border-color: rgba(var(--tone-neutral-rgb), 0.45); }
+.tone-neutral-bg { background-color: rgba(var(--tone-neutral-rgb), 0.12); }
+.tone-neutral-bg-strong { background-color: rgba(var(--tone-neutral-rgb), 0.24); }
+.tone-neutral-fg { color: var(--tone-neutral-fg); }
+.tone-neutral-fg-strong { color: var(--tone-neutral-fg-strong); }
+.tone-neutral-fg-subtle { color: var(--tone-neutral-fg-subtle); }
+.tone-neutral-placeholder { color: rgba(var(--tone-neutral-rgb), 0.55) !important; }
+.tone-neutral-solid { background-color: var(--tone-neutral-solid); color: var(--tone-neutral-on-solid); }
+.tone-primary-bd { border-color: rgba(var(--tone-primary-rgb), 0.45); }
+.tone-primary-bg { background-color: rgba(var(--tone-primary-rgb), 0.12); }
+.tone-primary-bg-strong { background-color: rgba(var(--tone-primary-rgb), 0.24); }
+.tone-primary-fg { color: var(--tone-primary-fg); }
+.tone-primary-ring { --tw-ring-color: rgba(var(--tone-primary-rgb), 0.55); }
+.tone-primary-shadow { --tw-shadow-color: rgba(var(--tone-primary-rgb), 0.5); }
+.tone-primary-solid { background-color: var(--tone-primary-solid); color: var(--tone-primary-on-solid); }
+.tone-success-accent { accent-color: var(--tone-success-fg); }
+.tone-success-bd { border-color: rgba(var(--tone-success-rgb), 0.45); }
+.tone-success-bg { background-color: rgba(var(--tone-success-rgb), 0.12); }
+.tone-success-bg-strong { background-color: rgba(var(--tone-success-rgb), 0.24); }
+.tone-success-deco { text-decoration-color: rgba(var(--tone-success-rgb), 0.6); }
+.tone-success-fg { color: var(--tone-success-fg); }
+.tone-success-shadow { --tw-shadow-color: rgba(var(--tone-success-rgb), 0.5); }
+.tone-success-solid { background-color: var(--tone-success-solid); color: var(--tone-success-on-solid); }
+.tone-warning-accent { accent-color: var(--tone-warning-fg); }
+.tone-warning-bd { border-color: rgba(var(--tone-warning-rgb), 0.45); }
+.tone-warning-bg { background-color: rgba(var(--tone-warning-rgb), 0.12); }
+.tone-warning-bg-strong { background-color: rgba(var(--tone-warning-rgb), 0.24); }
+.tone-warning-fg { color: var(--tone-warning-fg); }
+.tone-warning-solid { background-color: var(--tone-warning-solid); color: var(--tone-warning-on-solid); }
+/* ==== END TONE SCALE ==== */
+

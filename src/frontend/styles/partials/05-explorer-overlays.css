@@ -1,0 +1,501 @@
+/* Explorer Tree Items */
+.folder-header,
+.script-node {
+  color: var(--text-main);
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.open-editors-section {
+  margin-bottom: 0.35rem;
+  border-bottom: 1px solid var(--vscode-border);
+  padding-bottom: 0.35rem;
+}
+
+.open-editors-header {
+  width: 100%;
+  min-height: 22px;
+  padding: 2px 6px;
+  justify-content: space-between;
+  background: var(--explorer-header-bg);
+  border-color: var(--vscode-border);
+  color: var(--text-main);
+  font-size: 11px;
+}
+
+.open-editors-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.open-editors-list {
+  display: grid;
+  gap: 1px;
+  padding: 2px 0 0 4px;
+}
+
+.open-editor-node {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 20px;
+  gap: 0.35rem;
+  padding: 2px 4px !important;
+  color: var(--text-main);
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.open-editor-node:hover {
+  background-color: var(--bg-hover);
+}
+
+.open-editor-node.is-active {
+  background-color: var(--color-primary-ring);
+  border: 1px solid var(--color-primary);
+  color: var(--text-main);
+}
+
+.open-editor-node:focus-visible,
+.open-editors-header:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.open-editors-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.open-editors-dirty {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--color-warning);
+}
+
+.open-editor-node .badge {
+  padding: 0 5px;
+  font-size: 9.5px;
+  line-height: 1.3;
+}
+
+.open-editor-node [data-import-open-editor-tab-id] {
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  min-height: 22px;
+  padding: 2px;
+}
+
+.folder-header:hover,
+.script-node:hover {
+  background-color: var(--bg-hover) !important;
+}
+/* Pastellfarbige Hintergründe für ausgewählte Einträge im Explorer & Backlog */
+.folder-header.is-active,
+.folder-header.folder-active,
+.script-node.is-active,
+.script-node.script-active,
+.sidebar-sla-item.is-active,
+.sidebar-criteria-item.is-active,
+.sidebar-task-item.is-active {
+  background-color: rgba(99, 102, 241, 0.22) !important;
+  color: #c7d2fe !important;
+  border: 1px solid rgba(99, 102, 241, 0.45) !important;
+  font-weight: 600;
+  border-radius: 6px;
+}
+
+html.light .folder-header.is-active,
+html.light .folder-header.folder-active,
+html.light .script-node.is-active,
+html.light .script-node.script-active,
+html.light .sidebar-sla-item.is-active,
+html.light .sidebar-criteria-item.is-active,
+html.light .sidebar-task-item.is-active {
+  background-color: #e0e7ff !important;
+  color: #3730a3 !important;
+  border: 1px solid #c7d2fe !important;
+  font-weight: 600;
+  border-radius: 6px;
+}
+
+.script-node.is-multi-selected {
+  background-color: rgba(var(--tone-primary-rgb), 0.12);
+  outline: 1px solid rgba(var(--tone-primary-rgb), 0.38);
+}
+
+.folder-header.is-drop-target {
+  outline: 1px solid rgba(var(--tone-primary-rgb), 0.55);
+  background-color: rgba(var(--tone-primary-rgb), 0.14);
+}
+
+.script-node.is-dragging {
+  opacity: 0.5;
+}
+
+.explorer-inline-confirmation,
+.explorer-inline-prompt,
+.explorer-operation-notice {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0.5rem;
+  padding: 0.625rem;
+  font-size: 11px;
+}
+
+.explorer-inline-confirmation p {
+  margin: 0;
+  color: var(--text-muted);
+}
+
+.explorer-inline-prompt .field {
+  margin-top: 0.125rem;
+}
+
+.explorer-inline-prompt-hint {
+  margin: 0;
+  color: var(--text-muted);
+  white-space: pre-line;
+}
+
+.explorer-inline-confirmation-actions,
+.explorer-operation-notice {
+  align-items: center;
+}
+
+.explorer-inline-confirmation-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.375rem;
+  margin-top: 0.25rem;
+}
+
+.explorer-operation-notice {
+  flex-direction: row;
+  justify-content: space-between;
+  border-color: var(--vscode-border);
+  color: var(--text-main);
+}
+
+.explorer-operation-notice.is-error {
+  border-color: rgba(var(--tone-danger-rgb), 0.5);
+  color: var(--tone-danger-fg);
+}
+
+.explorer-operation-notice.is-success {
+  border-color: rgba(var(--tone-success-rgb), 0.5);
+  color: var(--tone-success-fg);
+}
+
+/* Papierkorb als Baum: gelöschte Elemente in Flows/Requests/Skripte/Assets */
+.trash-section-header {
+  cursor: pointer;
+  color: var(--text-main);
+}
+
+.trash-section-header:hover {
+  background: var(--bg-hover);
+}
+
+.trash-node {
+  min-width: 0;
+  color: var(--text-main);
+}
+
+.trash-node:hover {
+  background: var(--bg-hover);
+}
+
+.trash-node-path {
+  color: var(--text-subtle);
+  font-size: 0.65rem;
+}
+
+.explorer-trash-state {
+  padding: 0.75rem 0.5rem;
+  color: var(--text-muted);
+  font-size: 0.7rem;
+}
+
+.explorer-trash-state.is-error {
+  color: var(--tone-danger-fg);
+}
+
+#explorer-panel-wrap[data-showing-trash="true"] #btn-add-object-trigger,
+#explorer-panel-wrap[data-showing-trash="true"] #btn-save-project,
+#explorer-panel-wrap[data-showing-trash="true"] #btn-sync-project,
+#explorer-panel-wrap[data-showing-trash="true"] #btn-toggle-follow-in-tree {
+  display: none;
+}
+
+/* =========================================================================
+   KOMPAKTES EXPLORER- & INSPECTOR-LAYOUT (für immer)
+   Einheitliche Schriftgrößen/Stärken, minimale Abstände, kleine Icons,
+   damit auch 100+ Skripte ohne Dauerscrollen nutzbar sind.
+   ========================================================================= */
+
+/* --- Explorer: Ordner- & Root-Header (Flows, Recordings, Skripte, Unterordner) --- */
+.folder-header {
+  min-height: 19px !important;
+  padding: 1px 6px !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  line-height: 1.15 !important;
+}
+.folder-header .folder-name {
+  font-size: 12px !important;
+  font-weight: 500 !important;
+}
+/* Keep the disclosure control compact; the global icon-button padding is larger. */
+.folder-header .btn-toggle-folder {
+  width: 14px !important;
+  height: 14px !important;
+  min-width: 14px !important;
+  min-height: 14px !important;
+  padding: 0 !important;
+  border-radius: 3px !important;
+}
+/* Chevron- & Ordner-Icons etwas kleiner */
+.folder-header svg {
+  width: 12px !important;
+  height: 12px !important;
+}
+/* Badge im Ordner-Header kompakt */
+.folder-header .badge {
+  font-size: 9px !important;
+  padding: 0 4px !important;
+  line-height: 1.15 !important;
+}
+
+/* --- Explorer: Skript-Einträge --- */
+.script-node {
+  padding: 1px 5px !important;
+  font-size: 11.5px !important;
+  font-weight: 400 !important;
+  line-height: 1.2 !important;
+}
+.script-node .script-name,
+.script-node .font-mono {
+  font-size: 11.5px !important;
+}
+/* Icons in Skript-Zeilen */
+.script-node svg {
+  width: 12px !important;
+  height: 12px !important;
+}
+/* Badges in Skript-Zeilen (FLOW, HAR, Events etc.) */
+.script-node .badge {
+  font-size: 9.5px !important;
+  padding: 0 5px !important;
+  line-height: 1.3 !important;
+}
+
+/* --- Explorer: Abstände zwischen Baum-Elementen --- */
+#explorer-tree-content > :not([hidden]) ~ :not([hidden]),
+.folder-children > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 1px !important;
+}
+/* Override space-y utilities on the wrapper and keep indentation stable when collapsed. */
+.folder-node > .folder-children {
+  margin-top: 1px !important;
+  margin-left: 6px !important;
+  padding-left: 12px !important;
+}
+
+/* =========================================================================
+   KOMPAKTES RECHTES DOCK (Properties & Helper/Snippets)
+   ========================================================================= */
+
+/* Properties-Panel: Body kompakter */
+#explorer-properties-body {
+  padding: 10px !important;             /* statt p-2.5 (10px) – nahezu gleich, nur Feldabstände */
+}
+#explorer-properties-body > div {
+  margin-bottom: 8px !important;        /* statt space-y-2 (8px) */
+}
+/* Labels */
+#explorer-properties-body label {
+  font-size: 10px !important;
+  font-weight: 600 !important;
+  margin-bottom: 2px !important;
+}
+/* Eingabefelder kompakt */
+#explorer-properties-body input,
+#explorer-properties-body select,
+#explorer-properties-body textarea {
+  font-size: 11.5px !important;
+  padding: 3px 8px !important;          /* statt px-2 py-1 (8px 4px) */
+}
+/* Read-only Datei-Details */
+#explorer-properties-body .font-mono {
+  font-size: 10px !important;
+}
+
+/* Helper/Snippets-Panel: kompakte Einträge */
+#editor-helper-panel {
+  font-size: 11.5px !important;
+  line-height: 1.3 !important;
+}
+/* Snippet-Funktionseinträge */
+#editor-helper-panel [data-snippet-tree-item] {
+  font-size: 11.5px !important;
+  padding: 2px 8px !important;        /* statt px-2 py-1 (8px 4px) */
+  line-height: 1.3 !important;
+}
+#editor-helper-panel [data-snippet-tree-item] svg {
+  width: 12px !important;
+  height: 12px !important;
+}
+/* Kategorie-Header im Helper nutzen bereits .folder-header → werden mit kompaktiert */
+#editor-helper-panel .badge {
+  font-size: 9.5px !important;
+  padding: 0 5px !important;
+}
+
+/* Backlog & SLA Sidebar Tree Items */
+.sidebar-sla-item,
+.sidebar-criteria-item,
+.sidebar-task-item {
+  color: var(--text-main);
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.sidebar-sla-item:hover,
+.sidebar-criteria-item:hover,
+.sidebar-task-item:hover {
+  background-color: var(--bg-hover) !important;
+}
+
+/* Backlog Accordion Splitters */
+.sec-splitter {
+  height: 4px;
+  cursor: ns-resize;
+  background-color: transparent;
+  border-bottom: 1px solid var(--border-color);
+  transition: background-color 0.15s ease;
+  position: relative;
+  z-index: 10;
+}
+.sec-splitter:hover,
+.sec-splitter.is-dragging {
+  background-color: var(--color-primary) !important;
+}
+
+/* Kontext-Menü & Dropdowns */
+.context-menu-item,
+.dropdown-item {
+  width: 100%;
+  padding: 0.35rem 0.65rem;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 11px;
+  text-align: left;
+  color: var(--text-main);
+  background-color: transparent;
+  border: none;
+  cursor: pointer;
+  transition: background-color 0.1s ease;
+}
+.context-menu-item:hover,
+.dropdown-item:hover {
+  background-color: var(--bg-hover);
+}
+.context-menu-item:disabled,
+.context-menu-item.is-disabled {
+  color: var(--text-subtle);
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+.context-menu-item:disabled:hover,
+.context-menu-item.is-disabled:hover {
+  background-color: transparent;
+}
+.context-menu-section {
+  padding: 0.35rem 0.65rem 0.15rem;
+  color: var(--text-subtle);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  pointer-events: none;
+}
+.context-menu-item.is-error,
+.context-menu-item.item-danger {
+  color: var(--color-error-fg);
+}
+.context-menu-item {
+  justify-content: space-between;
+}
+.context-menu-separator {
+  margin: 0.25rem 0.25rem;
+  border-top: 1px solid var(--border-color);
+  opacity: 0.4;
+}
+.context-menu-shortcut {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  color: var(--text-subtle);
+}
+
+/* Zentraler Kontextmenü-Container (Position wird dynamisch per JS gesetzt) */
+.context-menu {
+  position: fixed;
+  z-index: 2147483647;
+  min-width: min(190px, calc(100vw - 16px));
+  max-width: min(320px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  padding: 0.375rem 0.25rem;
+  font-size: 11px;
+  user-select: none;
+  background-color: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+html.light .context-menu {
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+}
+
+/* Zentrales Modal-Overlay (ersetzt Ad-hoc-Overlay-Ketten in Controllern) */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background-color: rgba(0, 0, 0, 0.72);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+
+/* Tastaturkürzel-Hinweis (inline kbd) */
+.kbd {
+  display: inline-block;
+  padding: 0.05rem 0.3rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  border-radius: 3px;
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+}
+
+/* Monaco Editor Container */
+#monaco-container, #monaco-host {
+  width: 100%;
+  height: 100%;
+}
+

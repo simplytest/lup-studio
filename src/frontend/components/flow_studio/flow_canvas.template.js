@@ -13,6 +13,29 @@ import { escapeHtml } from '../../utils/html.js';
 import { pluginRegistry } from '@shared/flow/plugins/plugin_registry.js';
 import { renderNodeInspectorForm } from './inspectors/flow_inspectors.template.js';
 
+const ALLOWED_MARKDOWN_URL_RE = /^(https?:|mailto:)/i;
+const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/;
+
+/**
+ * Coerces a layout coordinate or dimension to a finite number to prevent CSS style injection.
+ */
+function toFiniteNumber(value, fallback = 0) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+/**
+ * Decodes basic HTML entities produced by escapeHtml so URL schemes can be validated accurately.
+ */
+function decodeBasicHtmlEntities(value) {
+  return String(value)
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&');
+}
+
 export function renderFlowCanvasLanesTemplate({ 
   flow, 
   selectedNodeId = null, 
@@ -39,20 +62,22 @@ export function renderFlowCanvasLanesTemplate({
   const groups = (flow.groups || []).filter(g => (g.section || 'action') === currentPhase.id);
   const groupMap = new Map(groups.map(g => [g.id, g]));
 
-  // Maximale Ausdehnung der Knoten ermitteln für dynamische SVG- und Canvas-Größe
+  // Determine maximum node extent for dynamic SVG and canvas sizing
   let maxCoordX = 80;
   let maxCoordY = 140;
   for (let i = 0; i < nodes.length; i++) {
     const n = nodes[i];
-    const nx = n.position?.x ?? (60 + (i % 6) * 160);
-    const ny = n.position?.y ?? (80 + Math.floor(i / 6) * 110);
+    const defaultX = 60 + (i % 6) * 160;
+    const defaultY = 80 + Math.floor(i / 6) * 110;
+    const nx = toFiniteNumber(n.position?.x ?? defaultX, defaultX);
+    const ny = toFiniteNumber(n.position?.y ?? defaultY, defaultY);
     const nw = 42;
     const nh = 80;
     if (nx + nw > maxCoordX) maxCoordX = nx + nw;
     if (ny + nh > maxCoordY) maxCoordY = ny + nh;
   }
-  const planeWidth = Math.max(2000, maxCoordX + 400);
-  const planeHeight = Math.max(1400, maxCoordY + 400);
+  const planeWidth = toFiniteNumber(Math.max(2000, maxCoordX + 400), 2000);
+  const planeHeight = toFiniteNumber(Math.max(1400, maxCoordY + 400), 1400);
 
   // Berechne Wires für SVG
   const nodeMap = new Map(nodes.map(n => [n.id, n]));
@@ -63,12 +88,30 @@ export function renderFlowCanvasLanesTemplate({
     const memberNodes = nodes.filter(n => n.groupId === group.id);
     if (memberNodes.length === 0) return '';
 
-    const minX = Math.min(...memberNodes.map((n, i) => n.position?.x ?? (80 + nodes.indexOf(n) * 360))) - 24;
-    const minY = Math.min(...memberNodes.map(n => n.position?.y ?? 140)) - 38;
-    const maxX = Math.max(...memberNodes.map((n, i) => (n.position?.x ?? (80 + nodes.indexOf(n) * 360)) + (n.width || 42) + 30)) + 24;
-    const maxY = Math.max(...memberNodes.map(n => (n.position?.y ?? 140) + (n.height || 42) + 40)) + 24;
-    const frameW = Math.max(maxX - minX, 220);
-    const frameH = Math.max(maxY - minY, 90);
+    const minX = toFiniteNumber(
+      Math.min(...memberNodes.map(n => {
+        const fallbackX = 80 + nodes.indexOf(n) * 360;
+        return toFiniteNumber(n.position?.x ?? fallbackX, fallbackX);
+      })) - 24,
+      0
+    );
+    const minY = toFiniteNumber(
+      Math.min(...memberNodes.map(n => toFiniteNumber(n.position?.y ?? 140, 140))) - 38,
+      0
+    );
+    const maxX = toFiniteNumber(
+      Math.max(...memberNodes.map(n => {
+        const fallbackX = 80 + nodes.indexOf(n) * 360;
+        return toFiniteNumber(n.position?.x ?? fallbackX, fallbackX) + toFiniteNumber(n.width || 42, 42) + 30;
+      })) + 24,
+      220
+    );
+    const maxY = toFiniteNumber(
+      Math.max(...memberNodes.map(n => toFiniteNumber(n.position?.y ?? 140, 140) + toFiniteNumber(n.height || 42, 42) + 40)) + 24,
+      90
+    );
+    const frameW = toFiniteNumber(Math.max(maxX - minX, 220), 220);
+    const frameH = toFiniteNumber(Math.max(maxY - minY, 90), 90);
 
     return `
       <div class="flow-visual-group-frame" data-group-id="${escapeHtml(group.id)}" style="left: ${minX}px; top: ${minY}px; width: ${frameW}px; height: ${frameH}px;">
@@ -180,7 +223,7 @@ export function renderFlowCanvasLanesTemplate({
             <g id="flow-wires-container">
               ${wiresSvgContent}
             </g>
-            <path id="flow-draft-wire" d="" fill="none" stroke="#10b981" stroke-width="2.5" stroke-dasharray="5 4" style="display: none; pointer-events: none;"/>
+            <path id="flow-draft-wire" class="flow-draft-wire" d="" fill="none" stroke="#10b981" stroke-width="2.5" stroke-dasharray="5 4"/>
           </svg>
 
           <!-- Farbig hervorgehobene Gruppen-Rahmen (Z-Index 1, hinter den Karten) -->
@@ -342,10 +385,13 @@ export function renderCircularSatelliteNodeTemplate({
   }
 
   const borderClass = isExtractor ? 'flow-satellite-circle--extractor' : 'flow-satellite-circle--check';
+  const safePosX = toFiniteNumber(posX, 0);
+  const safePosY = toFiniteNumber(posY, 0);
+  const zIndex = toFiniteNumber(openNoteNodeId === node.id ? 80 : (isSelected ? 20 : 2), 2);
 
   return `
     <div class="flow-satellite-node flow-node--squircle ${isSelected ? 'is-selected' : ''} ${isMarked ? 'is-marked' : ''} ${isRunning ? 'is-active' : ''} ${node.disabled ? 'is-disabled' : ''} ${openNoteNodeId === node.id ? 'has-open-note' : ''}"
-         style="position: absolute; left: ${posX}px; top: ${posY}px; width: 42px; height: 42px; z-index: ${openNoteNodeId === node.id ? 80 : (isSelected ? 20 : 2)};"
+         style="position: absolute; left: ${safePosX}px; top: ${safePosY}px; width: 42px; height: 42px; z-index: ${zIndex};"
          data-node-id="${escapeHtml(node.id)}"
          data-node-category="tools">
       
@@ -510,9 +556,11 @@ export function renderPostmanFlowCardTemplate({
   const extractList = node.config?.extract || [];
   const checkList = node.config?.checks || [];
   
-  // Koordinaten mit Default-Fallback (Kompaktes 6-Spalten Raster: colSpacing 160, rowSpacing 110)
-  const posX = node.position?.x ?? (60 + (index % 6) * 160);
-  const posY = node.position?.y ?? (80 + Math.floor(index / 6) * 110);
+  // Coordinates with default fallback (compact 6-column grid: colSpacing 160, rowSpacing 110)
+  const defaultPosX = 60 + (index % 6) * 160;
+  const defaultPosY = 80 + Math.floor(index / 6) * 110;
+  const posX = toFiniteNumber(node.position?.x ?? defaultPosX, defaultPosX);
+  const posY = toFiniteNumber(node.position?.y ?? defaultPosY, defaultPosY);
 
   // Wenn es sich um ein Tool / Satellit handelt -> Rendere kompakten 42x42 Satellit-Knoten!
   if (isTool) {
@@ -525,7 +573,6 @@ export function renderPostmanFlowCardTemplate({
       openNoteNodeId,
       editingNoteNodeId,
       isRunning: runningNodeId === node.id
-    });
     });
   }
 
@@ -576,10 +623,13 @@ export function renderPostmanFlowCardTemplate({
 
   const cardWidth = 42;
   const cardHeight = 42;
+  const zIndex = toFiniteNumber(openNoteNodeId === node.id ? 80 : (isSelected ? 20 : 2), 2);
+  const extractorsTitle = escapeHtml(extractList.map(e => e.var || e.name || 'var').join(', '));
+  const slaMsLabel = node.config?.sla_ms ? escapeHtml(`${node.config.sla_ms}ms`) : '';
 
   return `
     <div class="postman-flow-card flow-node--squircle ${roleClass} ${isSelected ? 'is-selected' : ''} ${isMarked ? 'is-marked' : ''} ${runningNodeId === node.id ? 'is-active' : ''} ${node.disabled ? 'is-disabled' : ''} ${openNoteNodeId === node.id ? 'has-open-note' : ''}"
-         style="position: absolute; left: ${posX}px; top: ${posY}px; width: ${cardWidth}px; height: ${cardHeight}px; z-index: ${openNoteNodeId === node.id ? 80 : (isSelected ? 20 : 2)};"
+         style="position: absolute; left: ${posX}px; top: ${posY}px; width: ${cardWidth}px; height: ${cardHeight}px; z-index: ${zIndex};"
          data-node-id="${escapeHtml(node.id)}"
          data-node-category="${escapeHtml(category)}">
 
@@ -598,7 +648,7 @@ export function renderPostmanFlowCardTemplate({
         <div class="flow-node-extractor-badge" 
              data-action="open-workbench" 
              data-node-id="${escapeHtml(node.id)}" 
-             title="${extractList.length} Extraktor(en): ${extractList.map(e => e.var || e.name || 'var').join(', ')}">
+             title="${extractList.length} Extraktor(en): ${extractorsTitle}">
           <i data-lucide="search" class="w-2.5 h-2.5 text-teal-300"></i>
           ${extractList.length > 1 ? `<span class="text-[8px] font-bold font-mono text-teal-300">${extractList.length}</span>` : ''}
         </div>
@@ -620,7 +670,7 @@ export function renderPostmanFlowCardTemplate({
         <div class="flow-node-sla-badge" 
              data-action="open-workbench" 
              data-node-id="${escapeHtml(node.id)}" 
-             title="SLA: ${escapeHtml(node.config.sla_class || '')} ${node.config.sla_ms ? node.config.sla_ms + 'ms' : ''}">
+             title="SLA: ${escapeHtml(node.config.sla_class || '')} ${slaMsLabel}">
           <i data-lucide="clock" class="w-2.5 h-2.5 text-purple-200"></i>
         </div>
       ` : ''}
@@ -702,7 +752,7 @@ export function renderPostmanFlowCardTemplate({
         ` : ''}
         ${(node.config?.sla_ms || node.config?.sla_class) ? `
           <div class="flex items-center justify-center gap-1 mt-0.5">
-            <span class="inline-flex items-center px-1 py-0.2 rounded text-[8px] font-mono bg-purple-500/20 text-purple-300 border border-purple-500/30 truncate max-w-[110px]" title="SLA-Ziel: ${escapeHtml(node.config.sla_class || '')} ${node.config.sla_ms ? node.config.sla_ms + 'ms' : ''}">
+            <span class="inline-flex items-center px-1 py-0.2 rounded text-[8px] font-mono bg-purple-500/20 text-purple-300 border border-purple-500/30 truncate max-w-[110px]" title="SLA-Ziel: ${escapeHtml(node.config.sla_class || '')} ${slaMsLabel}">
               ⏱️ ${escapeHtml(node.config.sla_class ? node.config.sla_class : (node.config.sla_ms + 'ms'))}
             </span>
           </div>
@@ -801,12 +851,16 @@ export function renderCollapsedGroupProxyCardTemplate({
   index = 0,
   isSelected = false
 }) {
-  const minX = Math.min(...memberNodes.map((n, i) => n.position?.x ?? (80 + i * 360)));
-  const minY = Math.min(...memberNodes.map(n => n.position?.y ?? 140));
-  const posX = group.position?.x ?? minX;
-  const posY = group.position?.y ?? minY;
+  const minX = memberNodes.length
+    ? Math.min(...memberNodes.map((n, i) => toFiniteNumber(n.position?.x ?? (80 + i * 360), 80 + i * 360)))
+    : 80;
+  const minY = memberNodes.length
+    ? Math.min(...memberNodes.map(n => toFiniteNumber(n.position?.y ?? 140, 140)))
+    : 140;
+  const posX = toFiniteNumber(group.position?.x ?? minX, minX);
+  const posY = toFiniteNumber(group.position?.y ?? minY, minY);
 
-  const groupWidth = group.width || 190;
+  const groupWidth = toFiniteNumber(group.width || 190, 190);
 
   return `
     <div class="postman-flow-card flow-group-collapsed-card ${isSelected ? 'is-selected' : ''}" 
@@ -862,10 +916,17 @@ export function renderWiresSvgContent(nodes, nodeMap, groups = []) {
     const group = node.groupId ? groupMap.get(node.groupId) : null;
     if (group && group.collapsed) {
       const memberNodes = nodes.filter(n => n.groupId === group.id);
-      const minX = Math.min(...memberNodes.map((n, i) => n.position?.x ?? (80 + nodes.indexOf(n) * 360)));
-      const minY = Math.min(...memberNodes.map(n => n.position?.y ?? 140));
-      const posX = group.position?.x ?? minX;
-      const posY = group.position?.y ?? minY;
+      const minX = memberNodes.length
+        ? Math.min(...memberNodes.map(n => {
+            const fallbackX = 80 + nodes.indexOf(n) * 360;
+            return toFiniteNumber(n.position?.x ?? fallbackX, fallbackX);
+          }))
+        : 80;
+      const minY = memberNodes.length
+        ? Math.min(...memberNodes.map(n => toFiniteNumber(n.position?.y ?? 140, 140)))
+        : 140;
+      const posX = toFiniteNumber(group.position?.x ?? minX, minX);
+      const posY = toFiniteNumber(group.position?.y ?? minY, minY);
 
       if (isSource) {
         return {
@@ -885,8 +946,10 @@ export function renderWiresSvgContent(nodes, nodeMap, groups = []) {
     }
 
     const idx = nodes.indexOf(node);
-    const srcX = node.position?.x ?? (60 + (idx % 6) * 160);
-    const srcY = node.position?.y ?? (80 + Math.floor(idx / 6) * 110);
+    const defaultSrcX = 60 + (idx % 6) * 160;
+    const defaultSrcY = 80 + Math.floor(idx / 6) * 110;
+    const srcX = toFiniteNumber(node.position?.x ?? defaultSrcX, defaultSrcX);
+    const srcY = toFiniteNumber(node.position?.y ?? defaultSrcY, defaultSrcY);
     const isIfNode = node.type === 'flow.if';
     const isTool = node.type.startsWith('extractor.') || node.type.startsWith('check.') || node.category === 'tools';
     const effectiveW = 42;
@@ -1032,9 +1095,11 @@ export function renderNodeContextMenuTemplate({ node, posX, posY, isMac = true, 
   const shiftKey = isMac ? '⇧' : 'Shift';
   const isDeactivated = Boolean(node.disabled);
   const multi = selectedCount > 1;
+  const safePosX = toFiniteNumber(posX, 0);
+  const safePosY = toFiniteNumber(posY, 0);
 
   return `
-    <div class="flow-node-context-menu" id="flow-node-context-menu" style="left: ${posX}px; top: ${posY}px;" data-node-id="${escapeHtml(node.id)}">
+    <div class="flow-node-context-menu" id="flow-node-context-menu" style="left: ${safePosX}px; top: ${safePosY}px;" data-node-id="${escapeHtml(node.id)}">
       
       <!-- In Transaktion gruppieren -->
       <button type="button" class="flow-context-item" data-menu-action="group-node" data-node-id="${escapeHtml(node.id)}">
@@ -1205,8 +1270,10 @@ export function renderNodeContextMenuTemplate({ node, posX, posY, isMac = true, 
  * Rendert das Auswahl-Menü für den nächsten Schritt nach Klick auf '+'
  */
 export function renderQuickAddPickerTemplate({ nodeId, posX, posY, isInTransaction = false, groupName = '', activeScope = 'inside' }) {
+  const safePosX = toFiniteNumber(posX, 0);
+  const safePosY = toFiniteNumber(posY, 0);
   return `
-    <div class="flow-quick-add-picker" id="flow-quick-add-picker" style="left: ${posX}px; top: ${posY}px;" data-source-node-id="${escapeHtml(nodeId)}">
+    <div class="flow-quick-add-picker" id="flow-quick-add-picker" style="left: ${safePosX}px; top: ${safePosY}px;" data-source-node-id="${escapeHtml(nodeId)}">
       <div class="flow-quick-picker-header">
         <span>Nächsten Schritt auswählen</span>
         <button type="button" class="flow-quick-picker-close" data-action="close-quick-picker" title="Schließen">
@@ -1306,8 +1373,14 @@ export function renderMarkdownHtml(mdText) {
   html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   html = html.replace(/\*([^*]+)\*/g, '<em>$1</em>');
 
-  // 9. Links [text](url)
-  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" class="flow-note-link">$1</a>');
+  // 9. Links [text](url) with strict protocol allowlist
+  html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_match, label, rawHref) => {
+    const normalizedUrl = decodeBasicHtmlEntities(rawHref).trim();
+    if (!ALLOWED_MARKDOWN_URL_RE.test(normalizedUrl) || CONTROL_CHAR_RE.test(normalizedUrl)) {
+      return label;
+    }
+    return `<a href="${escapeHtml(normalizedUrl)}" target="_blank" rel="noopener noreferrer" class="flow-note-link">${label}</a>`;
+  });
 
   // 10. Zeilenumbrüche
   html = html.replace(/\n/g, '<br>');
@@ -1331,15 +1404,20 @@ export function renderNoteCardTemplate({ node, isSelected = false, isMarked = fa
   const title = node.name || node.config?.title || 'Notiz';
   const text = node.config?.text || '';
 
-  const posX = node.position?.x ?? (80 + (index % 4) * 280);
-  const posY = node.position?.y ?? (100 + Math.floor(index / 4) * 160);
-  const cardWidth = isCollapsed ? (node.width || 230) : (node.width || 320);
-  const cardHeight = isCollapsed ? 38 : (node.height || 220);
+  const defaultPosX = 80 + (index % 4) * 280;
+  const defaultPosY = 100 + Math.floor(index / 4) * 160;
+  const posX = toFiniteNumber(node.position?.x ?? defaultPosX, defaultPosX);
+  const posY = toFiniteNumber(node.position?.y ?? defaultPosY, defaultPosY);
+  const cardWidth = isCollapsed
+    ? toFiniteNumber(node.width || 230, 230)
+    : toFiniteNumber(node.width || 320, 320);
+  const cardHeight = isCollapsed ? 38 : toFiniteNumber(node.height || 220, 220);
+  const zIndex = toFiniteNumber(isSelected ? 25 : 3, 3);
 
   if (isCollapsed) {
     return `
       <div class="flow-note-card flow-note-card--${escapeHtml(color)} is-collapsed ${isSelected ? 'is-selected' : ''} ${isMarked ? 'is-marked' : ''}"
-           style="position: absolute; left: ${posX}px; top: ${posY}px; width: ${cardWidth}px; height: 38px; z-index: ${isSelected ? 25 : 3};"
+           style="position: absolute; left: ${posX}px; top: ${posY}px; width: ${cardWidth}px; height: 38px; z-index: ${zIndex};"
            data-node-id="${escapeHtml(node.id)}"
            data-is-note="true">
         <div class="flow-note-header flow-note-drag-handle">
@@ -1362,7 +1440,7 @@ export function renderNoteCardTemplate({ node, isSelected = false, isMarked = fa
 
   return `
     <div class="flow-note-card flow-note-card--${escapeHtml(color)} ${isSelected ? 'is-selected' : ''} ${isMarked ? 'is-marked' : ''}"
-         style="position: absolute; left: ${posX}px; top: ${posY}px; width: ${cardWidth}px; height: ${cardHeight}px; z-index: ${isSelected ? 25 : 3};"
+         style="position: absolute; left: ${posX}px; top: ${posY}px; width: ${cardWidth}px; height: ${cardHeight}px; z-index: ${zIndex};"
          data-node-id="${escapeHtml(node.id)}"
          data-is-note="true">
       
@@ -1405,3 +1483,29 @@ export function renderNoteCardTemplate({ node, isSelected = false, isMarked = fa
     </div>
   `;
 }
+
+/**
+ * Renders the 42x42 squircle drag-ghost element with role styling, ports, and icon.
+ */
+export function renderSquircleDragGhostTemplate({
+  icon = 'box',
+  roleClass = '',
+  showInPort = false,
+  showOutPort = false,
+  showBottomDiamond = false,
+  showTopDiamond = false
+} = {}) {
+  const safeRoleClass = roleClass ? ` ${escapeHtml(roleClass)}` : '';
+  return `
+    <div class="flow-drag-ghost-squircle${safeRoleClass}">
+      ${showInPort ? '<span class="flow-drag-ghost-port flow-drag-ghost-port--in"></span>' : ''}
+      ${showOutPort ? '<span class="flow-drag-ghost-port flow-drag-ghost-port--out"></span>' : ''}
+      ${showBottomDiamond ? '<span class="flow-drag-ghost-port flow-drag-ghost-port--bottom-diamond"></span>' : ''}
+      ${showTopDiamond ? '<span class="flow-drag-ghost-port flow-drag-ghost-port--top-diamond"></span>' : ''}
+      <div class="flow-drag-ghost-icon">
+        ${renderFlowIconTemplate(icon, 'w-5 h-5')}
+      </div>
+    </div>
+  `;
+}
+

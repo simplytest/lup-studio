@@ -1,0 +1,433 @@
+/* --------------------------------------------------------------------------
+   2. BASIS-TYPOGRAFIE & LAYOUT-RESET
+   -------------------------------------------------------------------------- */
+* {
+  box-sizing: border-box;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  background-color: var(--bg-app);
+  color: var(--text-main);
+  overflow: hidden;
+  user-select: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+/* Scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--text-subtle);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+/* --------------------------------------------------------------------------
+   3. VERBINDLICHE KOMPONENTE: .btn (AKTIONEN & BUTTONS)
+   -------------------------------------------------------------------------- */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
+  border-radius: 6px;
+  padding: 0.35rem 0.65rem;
+  transition: all 0.15s ease-in-out;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  border: 1px solid var(--btn-border);
+  background-color: var(--btn-bg);
+  color: var(--btn-fg);
+  outline: none;
+  text-decoration: none;
+}
+.btn:hover:not(:disabled):not(.is-disabled) {
+  background-color: var(--btn-hover-bg);
+  color: var(--btn-hover-fg);
+  border-color: var(--btn-hover-border);
+}
+.btn:focus-visible {
+  box-shadow: 0 0 0 2px var(--color-primary-ring);
+}
+.btn:disabled, .btn[disabled], .btn.is-disabled {
+  opacity: 0.5;
+  pointer-events: none;
+  cursor: not-allowed;
+}
+
+/* Button Varianten (Semantisch) */
+.btn.btn-primary {
+  background-color: var(--color-primary);
+  color: var(--color-primary-fg);
+  border-color: var(--color-primary-hover);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+.btn.btn-primary:hover:not(:disabled):not(.is-disabled) {
+  background-color: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
+}
+
+.btn.btn-danger {
+  background-color: var(--color-error-bg);
+  color: var(--color-error-fg);
+  border-color: var(--color-error-border);
+  font-weight: 600;
+}
+.btn.btn-danger:hover:not(:disabled):not(.is-disabled) {
+  background-color: var(--color-error-border);
+  color: #fff;
+  border-color: var(--color-error);
+}
+
+.btn.btn-secondary {
+  /* Default Button Styling */
+  background-color: var(--btn-bg);
+  color: var(--btn-fg);
+  border-color: var(--btn-border);
+}
+
+.btn.btn-ghost {
+  background-color: transparent;
+  color: var(--text-muted);
+  border-color: transparent;
+}
+.btn.btn-ghost:hover:not(:disabled):not(.is-disabled) {
+  background-color: var(--bg-hover);
+  color: var(--text-main);
+}
+
+.btn.btn-icon {
+  padding: 0.35rem;
+  line-height: 1;
+  background-color: transparent;
+  border-color: transparent;
+  color: var(--text-muted);
+  border-radius: 6px;
+}
+.btn.btn-icon:hover:not(:disabled):not(.is-disabled) {
+  background-color: var(--bg-hover);
+  color: var(--text-main);
+  border-color: var(--border-subtle);
+}
+
+/* Button Größen */
+.btn.btn-sm {
+  padding: 0.2rem 0.5rem;
+  font-size: 10px;
+  gap: 0.25rem;
+}
+.btn.btn-lg {
+  padding: 0.5rem 1rem;
+  font-size: 13px;
+  gap: 0.5rem;
+}
+
+/* --------------------------------------------------------------------------
+   4. VERBINDLICHE KOMPONENTE: .tab (ALLE TAB-STEUERUNGEN)
+   -------------------------------------------------------------------------- */
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.25;
+  padding: 0.2rem 0.55rem;
+  border-radius: 4px;
+  color: var(--tab-fg);
+  background-color: var(--tab-bg);
+  border: 1px solid transparent;
+  box-sizing: border-box;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  transition: all 0.15s ease-in-out;
+  outline: none;
+}
+.tab:hover:not(.is-disabled):not(:disabled) {
+  color: var(--tab-hover-fg);
+  background-color: var(--tab-hover-bg);
+}
+.tab.is-active,
+.tab.active {
+  color: var(--tab-active-fg);
+  background-color: var(--tab-active-bg);
+  border-color: var(--tab-active-border);
+  font-weight: 600;
+}
+.tab.is-disabled, .tab:disabled {
+  opacity: 0.5;
+  pointer-events: none;
+  cursor: not-allowed;
+}
+
+/* Close-Buttons innerhalb von Tabs kompakt und ohne eigenen Rahmen halten */
+.tab .btn-close-term,
+.tab .btn-close-tab {
+  border: none !important;
+  background: transparent !important;
+  padding: 1px !important;
+  line-height: 1 !important;
+  border-radius: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: none !important;
+}
+.tab .btn-close-term:hover,
+.tab .btn-close-tab:hover {
+  background-color: rgba(255, 255, 255, 0.15) !important;
+  color: var(--color-error-fg) !important;
+}
+
+/* Editor Tab Spezifisch */
+.editor-tab {
+  height: 35px;
+  padding: 0 12px;
+  border-radius: 0;
+  border-right: 1px solid var(--vscode-tab-border);
+  border-top: 2px solid transparent;
+  background-color: var(--vscode-tab-inactive-bg);
+  color: var(--text-muted);
+}
+.editor-tab:hover {
+  background-color: var(--bg-hover);
+  color: var(--text-main);
+}
+.editor-tab.is-active,
+.editor-tab.active {
+  background-color: var(--vscode-tab-active-bg);
+  color: var(--text-main);
+  border-top: 2px solid var(--color-primary);
+}
+.editor-tab.editor-tab-recorder {
+  background-color: transparent !important;
+  padding: 0 10px;
+}
+.editor-tab.editor-tab-recorder:hover {
+  background-color: rgba(255, 255, 255, 0.05) !important;
+}
+.editor-tab.editor-tab-recorder.is-active {
+  background-color: rgba(244, 63, 94, 0.08) !important;
+  border-top: 2px solid #f43f5e !important;
+}
+
+/* --------------------------------------------------------------------------
+   5. VERBINDLICHE KOMPONENTE: .field (FORMULARE, INPUTS, SELECTS, TEXTAREAS)
+   -------------------------------------------------------------------------- */
+.field {
+  width: 100%;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--field-fg);
+  background-color: var(--field-bg);
+  border: 1px solid var(--field-border);
+  border-radius: 6px;
+  padding: 0.4rem 0.65rem;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.field::placeholder {
+  color: var(--field-placeholder);
+}
+.field:focus {
+  border-color: var(--field-focus-border);
+  box-shadow: 0 0 0 1px var(--field-focus-border);
+}
+.field:disabled, .field.is-disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  background-color: var(--bg-subtle);
+}
+
+/* --------------------------------------------------------------------------
+   6. VERBINDLICHE KOMPONENTE: .panel (GERAHMTE INHALTSBEREICHE & MODALS)
+   -------------------------------------------------------------------------- */
+.panel {
+  background-color: var(--panel-bg);
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.panel-header {
+  padding: 0.75rem 1rem;
+  background-color: var(--panel-header-bg);
+  border-bottom: 1px solid var(--panel-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.panel-body {
+  padding: 1rem;
+}
+.panel-footer {
+  padding: 0.75rem 1rem;
+  background-color: var(--panel-header-bg);
+  border-top: 1px solid var(--panel-border);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+/* Info-Boxen & Callouts in Modals */
+.info-box-git {
+  background-color: rgba(99, 102, 241, 0.1);
+  border: 1px solid rgba(99, 102, 241, 0.3);
+  color: #cbd5e1;
+}
+.info-box-git .info-box-git-title {
+  color: #818cf8;
+}
+.info-box-git code {
+  background-color: rgba(0, 0, 0, 0.35);
+  color: #e2e8f0;
+  padding: 0.1rem 0.35rem;
+  border-radius: 3px;
+  font-size: 10.5px;
+}
+
+html.light .info-box-git {
+  background-color: rgba(79, 70, 229, 0.08) !important;
+  border-color: rgba(79, 70, 229, 0.25) !important;
+  color: #1e293b !important;
+}
+html.light .info-box-git .info-box-git-title {
+  color: #4338ca !important;
+}
+html.light .info-box-git .info-box-git-desc {
+  color: #334155 !important;
+}
+html.light .info-box-git code {
+  background-color: rgba(79, 70, 229, 0.12) !important;
+  color: #312e81 !important;
+}
+.disabled-engine-box {
+  background-color: var(--bg-hover);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  color: var(--text-muted);
+}
+.git-path-display {
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  color: var(--text-main);
+}
+
+html.light .disabled-engine-box {
+  background-color: var(--bg-hover) !important;
+  border-color: var(--border-color) !important;
+  color: var(--text-muted) !important;
+}
+html.light .git-path-display {
+  background-color: var(--bg-subtle) !important;
+  border-color: var(--border-color) !important;
+  color: var(--text-main) !important;
+}
+
+/* --------------------------------------------------------------------------
+   7. VERBINDLICHE KOMPONENTE: .badge (STATUS, BADGES & ZÄHLER)
+   -------------------------------------------------------------------------- */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.45rem;
+  border-radius: 4px;
+  font-size: 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-weight: 600;
+  line-height: 1.2;
+  border: 1px solid var(--badge-border);
+  background-color: var(--badge-bg);
+  color: var(--badge-fg);
+  white-space: nowrap;
+}
+
+/* Semantische Farb-Badges */
+.badge-indigo {
+  background-color: rgba(99, 102, 241, 0.2);
+  color: #a5b4fc;
+  border-color: rgba(99, 102, 241, 0.4);
+}
+.badge-teal {
+  background-color: rgba(20, 184, 166, 0.2);
+  color: #2dd4bf;
+  border-color: rgba(20, 184, 166, 0.4);
+}
+.badge-emerald, .badge.is-success {
+  background-color: var(--color-success-bg);
+  color: var(--color-success-fg);
+  border-color: var(--color-success-border);
+}
+.badge-amber, .badge.is-warning {
+  background-color: var(--color-warning-bg);
+  color: var(--color-warning-fg);
+  border-color: var(--color-warning-border);
+}
+.badge-rose, .badge.is-error {
+  background-color: var(--color-error-bg);
+  color: var(--color-error-fg);
+  border-color: var(--color-error-border);
+}
+.badge-slate {
+  background-color: var(--badge-bg);
+  color: var(--badge-fg);
+  border-color: var(--badge-border);
+}
+
+/* --------------------------------------------------------------------------
+   8. GEMEINSAME ZUSTÄNDE (STATES: is-active, is-disabled, is-success, is-warning, is-error)
+   -------------------------------------------------------------------------- */
+.is-disabled {
+  opacity: 0.5 !important;
+  pointer-events: none !important;
+  cursor: not-allowed !important;
+}
+
+.is-success {
+  color: var(--color-success-fg) !important;
+  background-color: var(--color-success-bg) !important;
+  border-color: var(--color-success-border) !important;
+}
+
+.is-warning {
+  color: var(--color-warning-fg) !important;
+  background-color: var(--color-warning-bg) !important;
+  border-color: var(--color-warning-border) !important;
+}
+
+.is-error {
+  color: var(--color-error-fg) !important;
+  background-color: var(--color-error-bg) !important;
+  border-color: var(--color-error-border) !important;
+}
+
+/* Toggle-Button im aktiven Zustand (z. B. „Freigaben" der Request-Werkbank) */
+.btn[aria-pressed="true"] {
+  background-color: var(--bg-hover);
+  border-color: var(--color-primary);
+  color: var(--text-main);
+}
+.btn[aria-pressed="true"]:hover:not(:disabled):not(.is-disabled) {
+  background-color: var(--bg-hover);
+  border-color: var(--color-primary);
+  color: var(--text-main);
+}
+

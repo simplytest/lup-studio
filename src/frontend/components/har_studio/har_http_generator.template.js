@@ -342,10 +342,11 @@ function renderSequentialEntriesWithTransactions({
         // Liste möglicher Parents für Dropdown (darf nicht sich selbst oder eigene Kinder sein)
         const possibleParents = transactions.filter(p => p.id !== tx.id && p.parentId !== tx.id);
 
+        const safeTxId = escapeHtml(tx.id);
         output.push(`
-          <div class="tx-header-bar px-3 py-1.5 my-1.5 rounded bg-[var(--bg-surface)] border ${indentClass} flex items-center justify-between select-none cursor-pointer transition shadow-xs hover-tone-accent-bd" data-tx-id="${tx.id}">
+          <div class="tx-header-bar px-3 py-1.5 my-1.5 rounded bg-[var(--bg-surface)] border ${indentClass} flex items-center justify-between select-none cursor-pointer transition shadow-xs hover-tone-accent-bd" data-tx-id="${safeTxId}">
             <div class="flex items-center space-x-2 min-w-0">
-              <button class="btn btn-icon btn-xs btn-toggle-collapse-tx text-[var(--text-muted)] hover:text-[var(--text-main)] p-0.5 rounded shrink-0" data-tx-id="${tx.id}" title="${isCollapsed ? 'Aufklappen' : 'Einklappen'}">
+              <button class="btn btn-icon btn-xs btn-toggle-collapse-tx text-[var(--text-muted)] hover:text-[var(--text-main)] p-0.5 rounded shrink-0" data-tx-id="${safeTxId}" title="${isCollapsed ? 'Aufklappen' : 'Einklappen'}">
                 <i data-lucide="${isCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-4 h-4 tone-neutral-fg"></i>
               </button>
               <i data-lucide="${isSub ? 'git-commit' : 'layers'}" class="w-3.5 h-3.5 ${isSub ? 'tone-accent-fg' : 'tone-primary-fg'} shrink-0"></i>
@@ -380,18 +381,19 @@ function renderSequentialEntriesWithTransactions({
       const noteText = (e.note || e.comment || '').trim();
       const curTx = targetStack[targetStack.length - 1];
 
+      const safeEntryId = escapeHtml(e.id);
       output.push(`
-        <div class="gen-req-row px-2.5 py-1.5 flex items-center gap-2 hover:bg-[var(--bg-hover)] cursor-pointer transition select-text rounded border border-transparent ${reqIndentClass} ${isSelected ? 'bg-[var(--bg-hover)]' : ''} ${isMarked ? 'tone-primary-bg-strong border-l-2 tone-primary-bd font-semibold' : ''} ${isExcluded ? 'opacity-40 line-through bg-[var(--bg-subtle)]/40' : ''}" data-entry-id="${e.id}">
+        <div class="gen-req-row px-2.5 py-1.5 flex items-center gap-2 hover:bg-[var(--bg-hover)] cursor-pointer transition select-text rounded border border-transparent ${reqIndentClass} ${isSelected ? 'bg-[var(--bg-hover)]' : ''} ${isMarked ? 'tone-primary-bg-strong border-l-2 tone-primary-bd font-semibold' : ''} ${isExcluded ? 'opacity-40 line-through bg-[var(--bg-subtle)]/40' : ''}" data-entry-id="${safeEntryId}">
           <div class="w-7 shrink-0 flex items-center justify-center" onclick="event.stopPropagation()">
-            <input type="checkbox" class="gen-entry-chk rounded text-[var(--color-primary)] focus:ring-0 cursor-pointer" data-entry-id="${e.id}" ${isExcluded ? '' : 'checked'} title="${isExcluded ? 'Request einschließen' : 'Request abwählen'}">
+            <input type="checkbox" class="gen-entry-chk rounded text-[var(--color-primary)] focus:ring-0 cursor-pointer" data-entry-id="${safeEntryId}" ${isExcluded ? '' : 'checked'} title="${isExcluded ? 'Request einschließen' : 'Request abwählen'}">
           </div>
           <!-- SEQUENZIELLES MARKIER-BADGE -->
           <div class="w-10 shrink-0 flex items-center justify-center" onclick="event.stopPropagation()">
-            <button class="btn-mark-req badge ${isMarked ? 'badge-indigo ring-2 tone-primary-ring font-bold' : 'badge-slate hover-tone-primary-bd'} font-mono text-[10px] cursor-pointer px-1 py-0.5" data-entry-id="${e.id}" title="Klicken für sequenzielle Bereichsauswahl (#${e.id})">#${e.id}</button>
+            <button class="btn-mark-req badge ${isMarked ? 'badge-indigo ring-2 tone-primary-ring font-bold' : 'badge-slate hover-tone-primary-bd'} font-mono text-[10px] cursor-pointer px-1 py-0.5" data-entry-id="${safeEntryId}" title="Klicken für sequenzielle Bereichsauswahl (#${safeEntryId})">#${safeEntryId}</button>
           </div>
-          <div class="w-12 shrink-0"><span class="badge ${methodBadge} w-11 justify-center text-[10px]">${e.method}</span></div>
-          <div class="w-12 shrink-0"><span class="badge ${statusBadge} text-[10px]">${e.status || '-'}</span></div>
-          <div class="w-14 shrink-0 text-[var(--text-muted)] text-[10px] truncate">${e.category || 'fetch'}</div>
+          <div class="w-12 shrink-0"><span class="badge ${methodBadge} w-11 justify-center text-[10px]">${escapeHtml(e.method)}</span></div>
+          <div class="w-12 shrink-0"><span class="badge ${statusBadge} text-[10px]">${escapeHtml(e.status || '-')}</span></div>
+          <div class="w-14 shrink-0 text-[var(--text-muted)] text-[10px] truncate">${escapeHtml(e.category || 'fetch')}</div>
           <div class="w-24 min-w-0 flex-1 text-[var(--text-main)] font-medium truncate" title="${escapeHtml(e.domain || '')}">${escapeHtml(e.domain || '')}</div>
           <div class="w-28 min-w-0 flex-1 text-[var(--text-muted)] truncate flex items-center gap-1" title="${escapeHtml(e.path || '/')}">
             <span class="truncate">${escapeHtml(e.path || '/')}</span>
@@ -399,28 +401,28 @@ function renderSequentialEntriesWithTransactions({
           </div>
           <!-- TRANSAKTION-DROPDOWN -->
           <div class="w-28 shrink-0 flex items-center justify-center" onclick="event.stopPropagation()">
-            <select class="gen-entry-tx-select bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] text-[10px] rounded px-1.5 py-0.5 focus:outline-none focus-tone-accent-bd font-sans cursor-pointer max-w-[110px] truncate" data-entry-id="${e.id}" title="Transaktionsgruppe für diesen Request ändern">
+            <select class="gen-entry-tx-select bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] text-[10px] rounded px-1.5 py-0.5 focus:outline-none focus-tone-accent-bd font-sans cursor-pointer max-w-[110px] truncate" data-entry-id="${safeEntryId}" title="Transaktionsgruppe für diesen Request ändern">
               ${transactions.map(t => {
                 const isSelected = curTx && curTx.id === t.id;
-                return `<option value="${t.id}" ${isSelected ? 'selected' : ''}>${t.parentId ? '↳ ' : ''}${escapeHtml(t.name)}</option>`;
+                return `<option value="${escapeHtml(t.id)}" ${isSelected ? 'selected' : ''}>${t.parentId ? '↳ ' : ''}${escapeHtml(t.name)}</option>`;
               }).join('')}
             </select>
           </div>
           <!-- SLA-DROPDOWN -->
           <div class="w-24 shrink-0 flex items-center justify-center" onclick="event.stopPropagation()">
-            <select class="gen-entry-sla-select bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] text-[10px] rounded px-1.5 py-0.5 focus:outline-none focus-tone-warning-bd font-sans cursor-pointer max-w-[95px] truncate" data-entry-id="${e.id}" title="SLA-Klasse zuweisen">
+            <select class="gen-entry-sla-select bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] text-[10px] rounded px-1.5 py-0.5 focus:outline-none focus-tone-warning-bd font-sans cursor-pointer max-w-[95px] truncate" data-entry-id="${safeEntryId}" title="SLA-Klasse zuweisen">
               <option value="">– SLA –</option>
               ${slaClasses.map(s => {
                 const isAssigned = (slaAssignments[e.id] || '') === s.name;
                 const shortName = s.name.split(' ')[0];
-                const p95Str = s.metrics?.p95_ms ? ` (${s.metrics.p95_ms}ms)` : '';
+                const p95Str = s.metrics?.p95_ms ? ` (${escapeHtml(s.metrics.p95_ms)}ms)` : '';
                 return `<option value="${escapeHtml(s.name)}" ${isAssigned ? 'selected' : ''}>${escapeHtml(shortName)}${p95Str}</option>`;
               }).join('')}
             </select>
           </div>
           <!-- LÖSCHEN-BUTTON -->
           <div class="w-8 shrink-0 flex items-center justify-center" onclick="event.stopPropagation()">
-            <button class="btn btn-icon btn-sm btn-delete-gen-entry text-[var(--text-muted)] hover-tone-danger-fg hover-tone-danger-bg p-1 rounded" data-entry-id="${e.id}" title="Request löschen">
+            <button class="btn btn-icon btn-sm btn-delete-gen-entry text-[var(--text-muted)] hover-tone-danger-fg hover-tone-danger-bg p-1 rounded" data-entry-id="${safeEntryId}" title="Request löschen">
               <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
             </button>
           </div>
@@ -434,7 +436,7 @@ function renderSequentialEntriesWithTransactions({
   if (emptyTransactions.length > 0) {
     emptyTransactions.forEach(etx => {
       output.push(`
-        <div class="tx-header-bar px-3 py-1.5 my-2 rounded bg-[var(--bg-subtle)] border border-dashed border-[var(--border-color)] flex items-center justify-between select-none opacity-80" data-tx-id="${etx.id}">
+        <div class="tx-header-bar px-3 py-1.5 my-2 rounded bg-[var(--bg-subtle)] border border-dashed border-[var(--border-color)] flex items-center justify-between select-none opacity-80" data-tx-id="${escapeHtml(etx.id)}">
           <div class="flex items-center space-x-2">
             <i data-lucide="layers" class="w-3.5 h-3.5 tone-neutral-fg"></i>
             <span class="text-xs font-bold text-[var(--text-main)] font-sans">${escapeHtml(etx.name)}</span>
@@ -471,7 +473,7 @@ function renderGeneratorRequestsSplitView({
   const allSelected = entries.length > 0 && entries.every(e => !excludedEntryIds.has(e.id));
 
   return `
-    <div class="flex-1 flex w-full overflow-hidden" style="min-height: 0;">
+    <div class="flex-1 flex w-full min-h-0 overflow-hidden">
       <!-- LINKE SPALTE: REQUESTS TABELLE + TEST RULES PANEL (58%) -->
       <div class="w-[58%] min-w-0 border-r border-[var(--border-color)] flex flex-col overflow-hidden bg-[var(--bg-app)]">
         
@@ -559,7 +561,7 @@ function renderGeneratorRequestsSplitView({
                 </button>
                 <select id="select-move-marked-to-tx" class="bg-[var(--field-bg)] border tone-primary-bd text-[var(--field-fg)] text-[10px] rounded px-2 py-0.5 focus:outline-none focus-tone-primary-bd font-sans cursor-pointer max-w-[150px] truncate" title="Markierte Requests in bestehende Transaktion verschieben">
                   <option value="">– In Transaktion... –</option>
-                  ${transactions.map(t => `<option value="${t.id}">${t.parentId ? '  ↳ ' : ''}${escapeHtml(t.name)}</option>`).join('')}
+                  ${transactions.map(t => `<option value="${escapeHtml(t.id)}">${t.parentId ? '  ↳ ' : ''}${escapeHtml(t.name)}</option>`).join('')}
                 </select>
                 <button id="btn-clear-marked" class="btn btn-secondary btn-xs text-[var(--text-muted)] hover:text-white" title="Markierung aufheben">
                   Auswahl aufheben
@@ -755,21 +757,22 @@ function renderTransactionsTreeView({
     // Gültige Parents für Dropdown (ohne sich selbst und ohne Nachkommen)
     const descendants = getDescendantIds(tx.id);
     const validParentOptions = transactions.filter(t => !descendants.has(t.id));
+    const safeTxId = escapeHtml(tx.id);
 
     return `
-      <div class="tree-node relative ${depth > 0 ? 'mt-2.5' : 'mb-3'}" data-tx-id="${tx.id}">
+      <div class="tree-node relative ${depth > 0 ? 'mt-2.5' : 'mb-3'}" data-tx-id="${safeTxId}">
         ${depth > 0 ? `
           <!-- Tree Branch Connector Linie -->
           <div class="absolute -left-3.5 top-4 w-3.5 h-2.5 border-b-2 tone-accent-bd rounded-bl-sm pointer-events-none"></div>
         ` : ''}
 
-        <div class="tree-tx-block rounded-xl border ${depth === 0 ? 'border-[var(--border-color)] bg-[var(--bg-surface)]' : 'tone-accent-bd tone-accent-bg-strong'} overflow-hidden shadow-xs transition" data-tx-id="${tx.id}">
+        <div class="tree-tx-block rounded-xl border ${depth === 0 ? 'border-[var(--border-color)] bg-[var(--bg-surface)]' : 'tone-accent-bd tone-accent-bg-strong'} overflow-hidden shadow-xs transition" data-tx-id="${safeTxId}">
           <!-- Header -->
-          <div class="tree-tx-header px-3.5 py-2.5 ${depth === 0 ? 'bg-[var(--bg-subtle)]' : 'tone-accent-bg-strong'} border-b border-[var(--border-color)] flex items-center justify-between gap-2 select-none cursor-pointer" data-tx-id="${tx.id}">
+          <div class="tree-tx-header px-3.5 py-2.5 ${depth === 0 ? 'bg-[var(--bg-subtle)]' : 'tone-accent-bg-strong'} border-b border-[var(--border-color)] flex items-center justify-between gap-2 select-none cursor-pointer" data-tx-id="${safeTxId}">
             <div class="flex items-center space-x-2.5 min-w-0 flex-1">
-              <input type="checkbox" class="tree-tx-chk rounded tone-accent-fg focus:ring-0 cursor-pointer w-4 h-4 shrink-0" data-tx-id="${tx.id}" ${isSelected ? 'checked' : ''} title="Transaktion für Aktionen auswählen">
+              <input type="checkbox" class="tree-tx-chk rounded tone-accent-fg focus:ring-0 cursor-pointer w-4 h-4 shrink-0" data-tx-id="${safeTxId}" ${isSelected ? 'checked' : ''} title="Transaktion für Aktionen auswählen">
               
-              <button class="btn-toggle-tree-tx text-[var(--text-muted)] hover:text-[var(--text-main)] p-0.5 rounded cursor-pointer shrink-0" data-tx-id="${tx.id}" title="${isCollapsed ? 'Aufklappen' : 'Einklappen'}">
+              <button class="btn-toggle-tree-tx text-[var(--text-muted)] hover:text-[var(--text-main)] p-0.5 rounded cursor-pointer shrink-0" data-tx-id="${safeTxId}" title="${isCollapsed ? 'Aufklappen' : 'Einklappen'}">
                 <i data-lucide="${isCollapsed ? 'chevron-right' : 'chevron-down'}" class="w-4 h-4"></i>
               </button>
 
@@ -795,7 +798,7 @@ function renderTransactionsTreeView({
               
               <!-- Einrücken (unter vorherige Gruppe schachteln) -->
               ${canIndent ? `
-                <button class="btn btn-secondary btn-xs btn-tree-indent tone-primary-fg hover-tone-primary-fg flex items-center gap-1 text-[11px] px-2 py-1 font-sans" data-tx-id="${tx.id}" title="Unter die darüber liegende Gruppe schachteln (Einrücken)">
+                <button class="btn btn-secondary btn-xs btn-tree-indent tone-primary-fg hover-tone-primary-fg flex items-center gap-1 text-[11px] px-2 py-1 font-sans" data-tx-id="${safeTxId}" title="Unter die darüber liegende Gruppe schachteln (Einrücken)">
                   <i data-lucide="corner-down-right" class="w-3.5 h-3.5"></i>
                   <span class="hidden sm:inline">Einrücken</span>
                 </button>
@@ -803,43 +806,43 @@ function renderTransactionsTreeView({
 
               <!-- Ausrücken (eine Ebene nach oben) -->
               ${canOutdent ? `
-                <button class="btn btn-secondary btn-xs btn-tree-outdent tone-warning-fg hover-tone-warning-fg flex items-center gap-1 text-[11px] px-2 py-1 font-sans" data-tx-id="${tx.id}" title="Eine Hierarchie-Stufe nach oben rücken (Ausrücken)">
+                <button class="btn btn-secondary btn-xs btn-tree-outdent tone-warning-fg hover-tone-warning-fg flex items-center gap-1 text-[11px] px-2 py-1 font-sans" data-tx-id="${safeTxId}" title="Eine Hierarchie-Stufe nach oben rücken (Ausrücken)">
                   <i data-lucide="corner-up-left" class="w-3.5 h-3.5"></i>
                   <span class="hidden sm:inline">Ausrücken</span>
                 </button>
               ` : ''}
 
               <!-- Parent-Dropdown -->
-              <select class="select-tx-parent bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] text-[11px] rounded px-1.5 py-1 max-w-[120px] truncate focus:outline-none focus-tone-accent-bd cursor-pointer" data-tx-id="${tx.id}" title="Übergeordnete Gruppe direkt ändern">
+              <select class="select-tx-parent bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] text-[11px] rounded px-1.5 py-1 max-w-[120px] truncate focus:outline-none focus-tone-accent-bd cursor-pointer" data-tx-id="${safeTxId}" title="Übergeordnete Gruppe direkt ändern">
                 <option value="">↳ Ebene: Root</option>
                 ${validParentOptions.map(p => `
-                  <option value="${p.id}" ${tx.parentId === p.id ? 'selected' : ''}>
+                  <option value="${escapeHtml(p.id)}" ${tx.parentId === p.id ? 'selected' : ''}>
                     ↳ in "${escapeHtml(p.name)}"
                   </option>
                 `).join('')}
               </select>
 
               <!-- + Sub -->
-              <button class="btn btn-secondary btn-xs btn-tree-add-sub-tx flex items-center gap-1 text-[11px] tone-accent-fg hover-tone-accent-fg font-semibold px-2 py-1" data-tx-id="${tx.id}" title="Neue Sub-Transaktion in '${escapeHtml(tx.name)}' erstellen">
+              <button class="btn btn-secondary btn-xs btn-tree-add-sub-tx flex items-center gap-1 text-[11px] tone-accent-fg hover-tone-accent-fg font-semibold px-2 py-1" data-tx-id="${safeTxId}" title="Neue Sub-Transaktion in '${escapeHtml(tx.name)}' erstellen">
                 <i data-lucide="folder-plus" class="w-3 h-3"></i>
                 <span>+ Sub</span>
               </button>
 
               <!-- Rename -->
-              <button class="btn btn-icon btn-xs btn-tree-rename-tx text-[var(--text-muted)] hover:text-white p-1 rounded" data-tx-id="${tx.id}" data-tx-name="${escapeHtml(tx.name)}" title="Transaktion umbenennen">
+              <button class="btn btn-icon btn-xs btn-tree-rename-tx text-[var(--text-muted)] hover:text-white p-1 rounded" data-tx-id="${safeTxId}" data-tx-name="${escapeHtml(tx.name)}" title="Transaktion umbenennen">
                 <i data-lucide="edit-2" class="w-3.5 h-3.5"></i>
               </button>
 
               <!-- Move Up / Down -->
-              <button class="btn btn-icon btn-xs btn-tree-move-up text-[var(--text-muted)] hover:text-white p-1 rounded" data-tx-id="${tx.id}" title="Nach oben verschieben">
+              <button class="btn btn-icon btn-xs btn-tree-move-up text-[var(--text-muted)] hover:text-white p-1 rounded" data-tx-id="${safeTxId}" title="Nach oben verschieben">
                 <i data-lucide="arrow-up" class="w-3.5 h-3.5"></i>
               </button>
-              <button class="btn btn-icon btn-xs btn-tree-move-down text-[var(--text-muted)] hover:text-white p-1 rounded" data-tx-id="${tx.id}" title="Nach unten verschieben">
+              <button class="btn btn-icon btn-xs btn-tree-move-down text-[var(--text-muted)] hover:text-white p-1 rounded" data-tx-id="${safeTxId}" title="Nach unten verschieben">
                 <i data-lucide="arrow-down" class="w-3.5 h-3.5"></i>
               </button>
 
               <!-- Delete -->
-              <button class="btn btn-icon btn-xs btn-tree-delete-tx text-[var(--text-muted)] hover-tone-danger-fg p-1 rounded" data-tx-id="${tx.id}" title="Transaktion löschen">
+              <button class="btn btn-icon btn-xs btn-tree-delete-tx text-[var(--text-muted)] hover-tone-danger-fg p-1 rounded" data-tx-id="${safeTxId}" title="Transaktion löschen">
                 <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
               </button>
             </div>
@@ -870,23 +873,24 @@ function renderTransactionsTreeView({
                   const methodBadge = e.method === 'GET' ? 'badge-emerald' : 'badge-amber';
                   const statusBadge = (e.status >= 200 && e.status < 300) ? 'badge-emerald' : 'badge-slate';
 
+                  const safeEntryId = escapeHtml(e.id);
                   return `
-                    <div class="tree-req-row relative px-3 py-1.5 rounded flex items-center justify-between gap-2.5 transition text-xs font-mono select-none cursor-pointer ${isReqSelected ? 'tone-accent-bg-strong border tone-accent-bd shadow-xs' : 'bg-[var(--bg-surface)] border border-[var(--border-color)]/50 hover:bg-[var(--bg-hover)]'}" data-entry-id="${e.id}">
+                    <div class="tree-req-row relative px-3 py-1.5 rounded flex items-center justify-between gap-2.5 transition text-xs font-mono select-none cursor-pointer ${isReqSelected ? 'tone-accent-bg-strong border tone-accent-bd shadow-xs' : 'bg-[var(--bg-surface)] border border-[var(--border-color)]/50 hover:bg-[var(--bg-hover)]'}" data-entry-id="${safeEntryId}">
                       <!-- Elbow Connector -->
                       <div class="absolute -left-4 top-3.5 w-3.5 h-px tone-primary-bg-strong pointer-events-none"></div>
 
                       <div class="flex items-center space-x-2.5 min-w-0 flex-1">
-                        <input type="checkbox" class="tree-req-chk rounded tone-accent-fg focus:ring-0 cursor-pointer w-4 h-4 shrink-0" data-entry-id="${e.id}" ${isReqSelected ? 'checked' : ''} title="Diesen Request für Aktionen auswählen">
-                        <span class="badge ${isReqSelected ? 'badge-indigo ring-1 tone-primary-ring font-bold' : 'badge-slate'} text-[10px] font-mono shrink-0">#${e.id}</span>
-                        <span class="badge ${methodBadge} text-[10px] w-11 justify-center shrink-0">${e.method}</span>
-                        <span class="badge ${statusBadge} text-[10px] shrink-0">${e.status || '-'}</span>
-                        <span class="badge badge-slate text-[9px] uppercase font-mono shrink-0">${e.category || 'fetch'}</span>
+                        <input type="checkbox" class="tree-req-chk rounded tone-accent-fg focus:ring-0 cursor-pointer w-4 h-4 shrink-0" data-entry-id="${safeEntryId}" ${isReqSelected ? 'checked' : ''} title="Diesen Request für Aktionen auswählen">
+                        <span class="badge ${isReqSelected ? 'badge-indigo ring-1 tone-primary-ring font-bold' : 'badge-slate'} text-[10px] font-mono shrink-0">#${safeEntryId}</span>
+                        <span class="badge ${methodBadge} text-[10px] w-11 justify-center shrink-0">${escapeHtml(e.method)}</span>
+                        <span class="badge ${statusBadge} text-[10px] shrink-0">${escapeHtml(e.status || '-')}</span>
+                        <span class="badge badge-slate text-[9px] uppercase font-mono shrink-0">${escapeHtml(e.category || 'fetch')}</span>
                         <span class="text-[var(--text-main)] font-semibold truncate max-w-[150px] font-sans shrink-0" title="${escapeHtml(e.domain || '')}">${escapeHtml(e.domain || '')}</span>
                         <span class="text-[var(--text-muted)] truncate flex-1 font-mono text-[11px]" title="${escapeHtml(e.path || '/')}">${escapeHtml(e.path || '/')}</span>
                       </div>
 
                       <div class="flex items-center space-x-1 shrink-0" onclick="event.stopPropagation()">
-                        <button class="btn btn-icon btn-xs btn-tree-remove-req text-[var(--text-muted)] hover-tone-danger-fg p-1 rounded" data-entry-id="${e.id}" title="Aus dieser Transaktion entfernen">
+                        <button class="btn btn-icon btn-xs btn-tree-remove-req text-[var(--text-muted)] hover-tone-danger-fg p-1 rounded" data-entry-id="${safeEntryId}" title="Aus dieser Transaktion entfernen">
                           <i data-lucide="x" class="w-3.5 h-3.5"></i>
                         </button>
                       </div>
@@ -951,7 +955,7 @@ function renderTransactionsTreeView({
               <select id="select-tree-new-tx-parent" class="bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] text-xs rounded-md px-2.5 py-1.5 focus:outline-none focus-tone-accent-bd cursor-pointer max-w-[200px] truncate" title="Wo soll die neue Gruppe angelegt werden?">
                 <option value="">Ebene: Hauptgruppe (Root)</option>
                 ${transactions.map(t => `
-                  <option value="${t.id}" ${effectiveNewTxParentId === t.id ? 'selected' : ''}>
+                  <option value="${escapeHtml(t.id)}" ${effectiveNewTxParentId === t.id ? 'selected' : ''}>
                     ${t.parentId ? '↳ ' : ''}Unter "${escapeHtml(t.name)}"
                   </option>
                 `).join('')}
@@ -970,7 +974,7 @@ function renderTransactionsTreeView({
               <span class="text-[11px] text-[var(--text-muted)]">In Gruppe verschieben:</span>
               <select id="select-tree-move-to-tx" class="bg-[var(--field-bg)] border border-[var(--field-border)] text-[var(--field-fg)] text-xs rounded-md px-2 py-1 focus:outline-none focus-tone-accent-bd cursor-pointer max-w-[160px] truncate">
                 <option value="">– Ziel wählen –</option>
-                ${transactions.map(t => `<option value="${t.id}">${t.parentId ? '  ↳ ' : ''}${escapeHtml(t.name)}</option>`).join('')}
+                ${transactions.map(t => `<option value="${escapeHtml(t.id)}">${t.parentId ? '  ↳ ' : ''}${escapeHtml(t.name)}</option>`).join('')}
               </select>
             </div>
           ` : ''}
@@ -998,14 +1002,15 @@ function renderTransactionsTreeView({
                   const methodBadge = e.method === 'GET' ? 'badge-emerald' : 'badge-amber';
                   const statusBadge = (e.status >= 200 && e.status < 300) ? 'badge-emerald' : 'badge-slate';
 
+                  const safeEntryId = escapeHtml(e.id);
                   return `
-                    <div class="tree-req-row px-3 py-1.5 rounded flex items-center justify-between gap-2.5 transition text-xs font-mono select-none cursor-pointer ${isReqSelected ? 'tone-accent-bg-strong border tone-accent-bd' : 'bg-[var(--bg-surface)] border border-[var(--border-color)]/50 hover:bg-[var(--bg-hover)]'}" data-entry-id="${e.id}">
+                    <div class="tree-req-row px-3 py-1.5 rounded flex items-center justify-between gap-2.5 transition text-xs font-mono select-none cursor-pointer ${isReqSelected ? 'tone-accent-bg-strong border tone-accent-bd' : 'bg-[var(--bg-surface)] border border-[var(--border-color)]/50 hover:bg-[var(--bg-hover)]'}" data-entry-id="${safeEntryId}">
                       <div class="flex items-center space-x-2.5 min-w-0 flex-1">
-                        <input type="checkbox" class="tree-req-chk rounded tone-accent-fg focus:ring-0 cursor-pointer w-4 h-4 shrink-0" data-entry-id="${e.id}" ${isReqSelected ? 'checked' : ''}>
-                        <span class="badge ${isReqSelected ? 'badge-indigo ring-1 tone-primary-ring font-bold' : 'badge-slate'} text-[10px] font-mono shrink-0">#${e.id}</span>
-                        <span class="badge ${methodBadge} text-[10px] w-11 justify-center shrink-0">${e.method}</span>
-                        <span class="badge ${statusBadge} text-[10px] shrink-0">${e.status || '-'}</span>
-                        <span class="badge badge-slate text-[9px] uppercase font-mono shrink-0">${e.category || 'fetch'}</span>
+                        <input type="checkbox" class="tree-req-chk rounded tone-accent-fg focus:ring-0 cursor-pointer w-4 h-4 shrink-0" data-entry-id="${safeEntryId}" ${isReqSelected ? 'checked' : ''}>
+                        <span class="badge ${isReqSelected ? 'badge-indigo ring-1 tone-primary-ring font-bold' : 'badge-slate'} text-[10px] font-mono shrink-0">#${safeEntryId}</span>
+                        <span class="badge ${methodBadge} text-[10px] w-11 justify-center shrink-0">${escapeHtml(e.method)}</span>
+                        <span class="badge ${statusBadge} text-[10px] shrink-0">${escapeHtml(e.status || '-')}</span>
+                        <span class="badge badge-slate text-[9px] uppercase font-mono shrink-0">${escapeHtml(e.category || 'fetch')}</span>
                         <span class="text-[var(--text-main)] font-semibold truncate max-w-[150px] font-sans shrink-0" title="${escapeHtml(e.domain || '')}">${escapeHtml(e.domain || '')}</span>
                         <span class="text-[var(--text-muted)] truncate flex-1 font-mono text-[11px]">${escapeHtml(e.path || '/')}</span>
                       </div>
@@ -1423,8 +1428,8 @@ function renderGenResTabContent(entry, tab, mode) {
     <div class="space-y-3">
       <div class="panel p-3 space-y-1.5 text-xs">
         <div class="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1">General</div>
-        <div class="flex items-baseline gap-2"><span class="text-[var(--text-muted)] w-28 shrink-0">Status code:</span> <span class="text-[var(--text-main)] font-bold">${entry.status || 0}</span></div>
-        <div class="flex items-baseline gap-2"><span class="text-[var(--text-muted)] w-28 shrink-0">Duration:</span> <span class="text-[var(--text-main)]">${entry.time_ms || 0} ms</span></div>
+        <div class="flex items-baseline gap-2"><span class="text-[var(--text-muted)] w-28 shrink-0">Status code:</span> <span class="text-[var(--text-main)] font-bold">${escapeHtml(entry.status || 0)}</span></div>
+        <div class="flex items-baseline gap-2"><span class="text-[var(--text-muted)] w-28 shrink-0">Duration:</span> <span class="text-[var(--text-main)]">${escapeHtml(entry.time_ms || 0)} ms</span></div>
       </div>
       <div class="space-y-1">
         <div class="text-[10px] font-bold text-[var(--text-muted)] uppercase tracking-wider mb-1">Headers (${resHeaders.length})</div>

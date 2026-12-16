@@ -216,3 +216,16 @@ export function renderTerminalTabTemplate({
   `;
 }
 
+/**
+ * Renders transient clipboard-copy confirmation markup for output panel buttons.
+ */
+export function renderCopyFeedbackTemplate({
+  icon = 'check',
+  label = 'Kopiert!',
+  iconClass = 'w-3 h-3 tone-success-fg',
+  labelClass = 'tone-success-fg'
+} = {}) {
+  return `<i data-lucide="${escapeHtml(icon)}" class="${escapeHtml(iconClass)}"></i><span class="${escapeHtml(labelClass)}">${escapeHtml(label)}</span>`;
+}
+
+

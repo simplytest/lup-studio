@@ -1,0 +1,1301 @@
+/* ========================================================
+   n8n Compact Squircle Nodes (42x42px mit Text darunter)
+   ======================================================== */
+
+.postman-flow-card.flow-node--squircle {
+  width: 42px !important;
+  height: 42px !important;
+  min-height: 42px !important;
+  border-radius: 10px !important;
+  background-color: #222328;
+  border: 2px solid #3f3f46;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+html.light .postman-flow-card.flow-node--squircle {
+  background-color: #ffffff;
+  border: 2px solid #cbd5e1;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.08);
+}
+
+.postman-flow-card.flow-node--squircle:hover {
+  transform: scale(1.06);
+  border-color: var(--node-accent-color, #818cf8);
+  box-shadow: 0 0 14px var(--node-glow-color, rgba(129, 140, 248, 0.35));
+}
+
+.postman-flow-card.flow-node--squircle.is-selected {
+  border-color: #38bdf8 !important;
+  box-shadow: 0 0 0 2.5px rgba(56, 189, 248, 0.4), 0 6px 18px rgba(0, 0, 0, 0.5) !important;
+}
+
+/* Satelliten-Knoten (Checks, Extraktoren): Rein kreisförmig ohne rechteckigen Hintergrund */
+.flow-satellite-node.flow-node--squircle {
+  width: 42px !important;
+  height: 42px !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 50% !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: transform 0.15s ease;
+}
+
+.flow-satellite-node.flow-node--squircle:hover {
+  transform: scale(1.06);
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.flow-satellite-node.flow-node--squircle.is-selected {
+  border: none !important;
+  box-shadow: none !important;
+}
+
+
+/* Ports on 42x42 Squircle */
+.flow-node--squircle .flow-card-port--in {
+  position: absolute;
+  left: -5px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #64748b;
+  border: 1.5px solid #18181b;
+  z-index: 10;
+  cursor: crosshair;
+}
+
+.flow-node--squircle .flow-card-port--out {
+  position: absolute;
+  right: -5px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: #64748b;
+  border: 1.5px solid #18181b;
+  z-index: 10;
+  cursor: crosshair;
+}
+
+.flow-node--squircle .flow-card-port--then {
+  top: 30% !important;
+}
+.flow-node--squircle .flow-card-port--else {
+  top: 70% !important;
+}
+
+.flow-node--squircle .flow-card-port--bottom-diamond {
+  position: absolute;
+  bottom: -5px;
+  left: 50%;
+  transform: translateX(-50%) rotate(45deg);
+  width: 8px;
+  height: 8px;
+  border-radius: 1.5px;
+  background-color: #10b981;
+  border: 1.5px solid #18181b;
+  z-index: 10;
+  cursor: crosshair;
+}
+
+.flow-node--squircle .flow-satellite-port--top {
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  transform: translateX(-50%) rotate(45deg);
+  width: 8px;
+  height: 8px;
+  border-radius: 1.5px;
+  background-color: #10b981;
+  border: 1.5px solid #18181b;
+  z-index: 10;
+  cursor: crosshair;
+}
+
+/* n8n '+' Quick Add Button */
+.flow-card-quick-add {
+  position: absolute;
+  right: -22px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 15px;
+  height: 15px;
+  border-radius: 4px;
+  background: #27272a;
+  border: 1px solid #52525b;
+  color: #a1a1aa;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  z-index: 12;
+  padding: 0;
+}
+.flow-card-quick-add:hover {
+  background: #3f3f46;
+  color: #ffffff;
+  border-color: #71717a;
+  transform: translateY(-50%) scale(1.18);
+}
+html.light .flow-card-quick-add {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #475569;
+}
+html.light .flow-card-quick-add:hover {
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+/* Centered icon inside squircle */
+.flow-node--squircle .flow-card-icon-box {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent !important;
+  border: none !important;
+}
+
+/* Role Icon Colors */
+.flow-node--squircle.flow-node--http .flow-card-icon-box {
+  color: #818cf8; /* Soft n8n indigo globe */
+}
+.flow-node--squircle.flow-node--if .flow-card-icon-box {
+  color: #f59e0b; /* Amber */
+}
+.flow-node--squircle.flow-node--timing .flow-card-icon-box {
+  color: #06b6d4; /* Cyan */
+}
+.flow-node--squircle.flow-node--transaction .flow-card-icon-box {
+  color: #a855f7; /* Purple */
+}
+.flow-node--squircle.flow-node--start .flow-card-icon-box {
+  color: #10b981; /* Emerald */
+}
+.flow-node--squircle.flow-node--stop .flow-card-icon-box {
+  color: #94a3b8; /* Slate */
+}
+.flow-node--squircle.flow-node--extractor .flow-card-icon-box {
+  color: #2dd4bf; /* Teal */
+}
+.flow-node--squircle.flow-node--check .flow-card-icon-box {
+  color: #10b981; /* Emerald */
+}
+
+/* Text labels underneath 42x42 squircle */
+.flow-node-labels {
+  position: absolute;
+  top: 45px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 140px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  text-align: center;
+}
+
+.flow-node-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-main, #f8fafc);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 135px;
+  line-height: 1.25;
+}
+
+.flow-node-subtitle {
+  font-size: 9.5px;
+  color: var(--text-muted, #94a3b8);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 135px;
+  line-height: 1.25;
+  margin-top: 2px;
+}
+
+/* Subtiles Notiz-Badge am oberen rechten Rand des Knotens */
+.flow-node-note-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background-color: #27272a;
+  border: 1px solid rgba(245, 158, 11, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.flow-node-note-badge:hover {
+  transform: scale(1.2);
+  border-color: #f59e0b;
+  background-color: #3f3f46;
+}
+
+html.light .flow-node-note-badge {
+  background-color: #ffffff;
+  border-color: #d97706;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+}
+
+/* Subtiles Extraktor-Badge am Knoten */
+.flow-node-extractor-badge {
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 2px;
+  border-radius: 8px;
+  background-color: #132d2c;
+  border: 1px solid rgba(20, 184, 166, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  z-index: 10;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.flow-node-extractor-badge:hover {
+  transform: scale(1.15);
+  border-color: #14b8a6;
+}
+
+html.light .flow-node-extractor-badge {
+  background-color: #f0fdfa;
+  border-color: #0d9488;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+}
+
+/* Subtiles Check-/Validator-Badge am Knoten */
+.flow-node-check-badge {
+  position: absolute;
+  bottom: -5px;
+  right: -5px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 2px;
+  border-radius: 8px;
+  background-color: #064e3b;
+  border: 1px solid rgba(16, 185, 129, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  z-index: 10;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.flow-node-check-badge:hover {
+  transform: scale(1.15);
+  border-color: #10b981;
+}
+
+html.light .flow-node-check-badge {
+  background-color: #ecfdf5;
+  border-color: #059669;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+}
+
+/* Subtiles SLA & Performance-Goal Badge am Knoten (unten links) */
+.flow-node-sla-badge {
+  position: absolute;
+  bottom: -5px;
+  left: -5px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 2px;
+  border-radius: 8px;
+  background-color: #581c87;
+  border: 1px solid rgba(168, 85, 247, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  z-index: 10;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.flow-node-sla-badge:hover {
+  transform: scale(1.15);
+  border-color: #c084fc;
+}
+
+html.light .flow-node-sla-badge {
+  background-color: #f3e8ff;
+  border-color: #9333ea;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+}
+
+/* Inline Sticky-Note Popover am Knoten */
+.flow-node-note-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 250px;
+  max-width: 300px;
+  z-index: 120;
+  pointer-events: auto;
+}
+
+.flow-node-note-box {
+  background: #1c1917;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  border-radius: 8px;
+  padding: 8px 10px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.6), 0 0 12px rgba(245, 158, 11, 0.15);
+  color: #fef3c7;
+}
+
+html.light .flow-node-note-box {
+  background: #fffbeb;
+  border-color: rgba(217, 119, 6, 0.4);
+  color: #78350f;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15);
+}
+
+.flow-node-note-textarea {
+  width: 100%;
+  margin-top: 6px;
+  padding: 6px 8px;
+  font-size: 11px;
+  line-height: 1.4;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(245, 158, 11, 0.25);
+  border-radius: 6px;
+  color: #fef3c7;
+  resize: vertical;
+  outline: none;
+  font-family: inherit;
+}
+
+html.light .flow-node-note-textarea {
+  background: #ffffff;
+  border-color: rgba(217, 119, 6, 0.3);
+  color: #78350f;
+}
+
+.flow-node-note-textarea:focus {
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.3);
+}
+
+/* Inline KI-Analyse Popover am Knoten */
+.flow-node-ai-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  min-width: 290px;
+  max-width: 350px;
+  z-index: 130;
+  pointer-events: auto;
+}
+
+.flow-node-ai-box {
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 10px 12px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.25);
+  color: var(--text-main);
+}
+
+.flow-node-ai-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.flow-node-ai-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.flow-node-ai-title i {
+  color: var(--color-primary);
+}
+
+.flow-node-ai-content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 6px;
+}
+
+.flow-node-ai-meta,
+.flow-node-ai-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.flow-node-ai-meta {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.flow-node-ai-source {
+  padding: 2px 6px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background-color: var(--bg-surface);
+  color: var(--text-main);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  overflow-wrap: anywhere;
+}
+
+.flow-node-ai-text {
+  max-height: 12rem;
+  overflow-y: auto;
+  padding: 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background-color: var(--bg-surface);
+  color: var(--text-main);
+  font-size: 14px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.flow-node-ai-actions {
+  padding-top: 6px;
+  border-top: 1px solid var(--border-color);
+}
+
+.flow-node-ai-loading,
+.flow-node-ai-empty {
+  padding: 12px 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.flow-node-ai-loading p {
+  margin: 0;
+  color: var(--text-subtle);
+  font-size: 11px;
+}
+
+.flow-node-ai-spinner {
+  width: 20px;
+  height: 20px;
+  margin: 0 auto 8px;
+  border: 2px solid var(--color-primary);
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: flow-node-ai-spin 0.9s linear infinite;
+}
+
+@keyframes flow-node-ai-spin {
+  to { transform: rotate(360deg); }
+}
+
+.flow-ai-node-action {
+  color: var(--color-primary);
+}
+
+.flow-ai-node-action:hover {
+  color: var(--color-primary-hover);
+}
+
+/* Schwebendes Select-to-Extract / Select-to-Check Mini-Menü in der Workbench */
+.flow-selection-popover {
+  position: absolute;
+  z-index: 1000;
+  pointer-events: auto;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+  animation: fadeIn 0.12s ease-out;
+}
+
+html.light .flow-node-action-btn:hover {
+  background: #f1f5f9;
+}
+
+/* ========================================================
+   n8n Node Context / Action Menu
+   ======================================================== */
+.flow-node-context-menu {
+  position: absolute;
+  width: 235px;
+  background-color: #222226;
+  border: 1px solid #38383e;
+  border-radius: 8px;
+  padding: 5px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65), 0 2px 8px rgba(0, 0, 0, 0.35);
+  z-index: 1000;
+  user-select: none;
+  animation: flowMenuFadeIn 0.1s ease-out;
+}
+
+@keyframes flowMenuFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.96) translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+html.light .flow-node-context-menu {
+  background-color: #ffffff;
+  border-color: #e2e8f0;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+
+.flow-context-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5.5px 8px;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  color: #e2e8f0;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.1s ease, color 0.1s ease;
+}
+
+.flow-context-item:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+html.light .flow-context-item {
+  color: #1e293b;
+}
+
+html.light .flow-context-item:hover {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+.flow-context-item--ai:hover {
+  background-color: rgba(168, 85, 247, 0.15) !important;
+  color: #c084fc !important;
+}
+
+.flow-context-item--danger:hover {
+  background-color: rgba(239, 68, 68, 0.15) !important;
+  color: #f87171 !important;
+}
+
+.flow-context-shortcut {
+  display: flex;
+  align-items: center;
+  gap: 2.5px;
+  font-size: 10px;
+  font-family: monospace;
+  color: #94a3b8;
+}
+
+.flow-context-shortcut span {
+  background: rgba(255, 255, 255, 0.07);
+  border-radius: 3px;
+  padding: 1px 4px;
+  min-width: 15px;
+  text-align: center;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  line-height: 1.2;
+}
+
+html.light .flow-context-shortcut span {
+  background: #f1f5f9;
+  border-color: #e2e8f0;
+  color: #64748b;
+}
+
+.flow-context-divider {
+  height: 1px;
+  background-color: rgba(255, 255, 255, 0.08);
+  margin: 3.5px 2px;
+}
+
+html.light .flow-context-divider {
+  background-color: #e2e8f0;
+}
+
+/* ========================================================
+   n8n Floating Canvas Navigation Pill (unten links)
+   ======================================================== */
+.flow-canvas-bottom-nav {
+  position: absolute;
+  bottom: 16px;
+  left: 16px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background-color: #222226;
+  border: 1px solid #38383e;
+  border-radius: 8px;
+  padding: 4px 6px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.3);
+  z-index: 45;
+  user-select: none;
+}
+
+html.light .flow-canvas-bottom-nav {
+  background-color: #ffffff;
+  border-color: #e2e8f0;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08), 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.flow-nav-btn {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  background: transparent;
+  border: none;
+  color: #a1a1aa;
+  cursor: pointer;
+  transition: all 0.12s ease;
+  padding: 0;
+}
+
+.flow-nav-btn:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  transform: scale(1.08);
+}
+
+.flow-nav-btn:active {
+  transform: scale(0.95);
+}
+
+html.light .flow-nav-btn {
+  color: #64748b;
+}
+
+html.light .flow-nav-btn:hover {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+.flow-nav-btn--broom:hover {
+  color: #818cf8 !important;
+}
+
+/* Quick Add Node Picker Dialog */
+.flow-quick-add-picker {
+  position: absolute;
+  width: 250px;
+  background-color: #222226;
+  border: 1px solid #38383e;
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.4);
+  z-index: 1000;
+  user-select: none;
+  animation: flowMenuFadeIn 0.12s ease-out;
+  overflow: hidden;
+}
+
+html.light .flow-quick-add-picker {
+  background-color: #ffffff;
+  border-color: #e2e8f0;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.12);
+}
+
+.flow-quick-picker-scope-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  margin: 6px 8px 2px 8px;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+}
+
+html.light .flow-quick-picker-scope-toggle {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+}
+
+.flow-picker-scope-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  border: none;
+  background: transparent;
+  color: var(--text-muted, #94a3b8);
+  cursor: pointer;
+  transition: all 0.12s ease;
+  white-space: nowrap;
+}
+
+.flow-picker-scope-btn:hover {
+  color: var(--text-main, #ffffff);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.flow-picker-scope-btn.is-active {
+  background: rgba(99, 102, 241, 0.25);
+  color: #a5b4fc;
+  font-weight: 600;
+}
+
+.flow-picker-scope-btn[data-scope="outside"].is-active {
+  background: rgba(16, 185, 129, 0.25);
+  color: #6ee7b7;
+}
+
+html.light .flow-picker-scope-btn.is-active {
+  background: #e0e7ff;
+  color: #4338ca;
+}
+
+html.light .flow-picker-scope-btn[data-scope="outside"].is-active {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.flow-quick-picker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+  font-weight: 600;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+html.light .flow-quick-picker-header {
+  border-bottom-color: #e2e8f0;
+  color: #64748b;
+}
+
+.flow-quick-picker-close {
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 2px;
+  border-radius: 4px;
+}
+
+.flow-quick-picker-close:hover {
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.flow-quick-picker-list {
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+.flow-quick-picker-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.1s ease;
+}
+
+.flow-quick-picker-item:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
+html.light .flow-quick-picker-item:hover {
+  background-color: #f1f5f9;
+}
+
+.flow-quick-picker-icon {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background-color: rgba(255, 255, 255, 0.05);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+html.light .flow-quick-picker-icon {
+  background-color: #f1f5f9;
+}
+
+.flow-quick-picker-info {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.flow-quick-picker-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: #f1f5f9;
+  line-height: 1.25;
+}
+
+html.light .flow-quick-picker-title {
+  color: #1e293b;
+}
+
+.flow-quick-picker-desc {
+  font-size: 10px;
+  color: #94a3b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 1px;
+}
+
+/* ========================================================
+   Flow Note Card (Sticky Notes / Markdown Dokumentation)
+   ======================================================== */
+.flow-note-card {
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+  user-select: none;
+}
+
+.flow-note-card.is-selected {
+  outline: 2px solid #38bdf8 !important;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.35), 0 8px 24px rgba(0, 0, 0, 0.6) !important;
+}
+
+/* Farben-Varianten */
+.flow-note-card--amber {
+  background-color: #262015;
+  border: 1px solid #78350f;
+}
+html.light .flow-note-card--amber {
+  background-color: #fffbeb;
+  border: 1px solid #fde68a;
+  box-shadow: 0 4px 14px rgba(245, 158, 11, 0.12);
+}
+
+.flow-note-card--sky {
+  background-color: #122130;
+  border: 1px solid #0369a1;
+}
+html.light .flow-note-card--sky {
+  background-color: #f0f9ff;
+  border: 1px solid #bae6fd;
+}
+
+.flow-note-card--emerald {
+  background-color: #11281e;
+  border: 1px solid #047857;
+}
+html.light .flow-note-card--emerald {
+  background-color: #ecfdf5;
+  border: 1px solid #a7f3d0;
+}
+
+.flow-note-card--purple {
+  background-color: #241635;
+  border: 1px solid #7e22ce;
+}
+html.light .flow-note-card--purple {
+  background-color: #faf5ff;
+  border: 1px solid #e9d5ff;
+}
+
+.flow-note-card--rose {
+  background-color: #2b141e;
+  border: 1px solid #be123c;
+}
+html.light .flow-note-card--rose {
+  background-color: #fff1f2;
+  border: 1px solid #fecdd3;
+}
+
+/* Header & Drag Handle */
+.flow-note-header {
+  height: 38px;
+  padding: 0 8px 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  cursor: grab;
+  flex-shrink: 0;
+  gap: 6px;
+}
+.flow-note-header:active {
+  cursor: grabbing;
+}
+.flow-note-card.is-collapsed .flow-note-header {
+  border-bottom: none;
+}
+
+.flow-note-title-input {
+  color: inherit;
+}
+
+.flow-note-btn {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  background: transparent;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 0;
+  transition: all 0.1s ease;
+}
+.flow-note-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+}
+html.light .flow-note-btn:hover {
+  background: rgba(0, 0, 0, 0.08);
+  color: #0f172a;
+}
+
+/* Body & Content */
+.flow-note-body {
+  flex: 1;
+  padding: 8px 12px;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.flow-note-textarea {
+  width: 100%;
+  height: 100%;
+  min-height: 120px;
+  background: transparent;
+  border: none;
+  outline: none;
+  resize: none;
+  color: inherit;
+  line-height: 1.5;
+}
+
+/* Markdown Rendering */
+.flow-note-markdown {
+  font-size: 12px;
+  line-height: 1.6;
+  color: #e2e8f0;
+}
+html.light .flow-note-markdown {
+  color: #334155;
+}
+
+.flow-note-h2 {
+  font-size: 14px;
+  font-weight: 700;
+  margin: 4px 0 6px 0;
+  color: #fef08a;
+}
+.flow-note-h3 {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 3px 0 5px 0;
+  color: #fde047;
+}
+.flow-note-h4 {
+  font-size: 12px;
+  font-weight: 600;
+  margin: 2px 0 4px 0;
+  color: #facc15;
+}
+html.light .flow-note-h2,
+html.light .flow-note-h3,
+html.light .flow-note-h4 {
+  color: #854d0e;
+}
+
+.flow-note-code-inline {
+  background: rgba(0, 0, 0, 0.35);
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-family: monospace;
+  font-size: 11px;
+  color: #fef08a;
+}
+html.light .flow-note-code-inline {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.flow-note-code-block {
+  background: rgba(0, 0, 0, 0.45);
+  padding: 8px;
+  border-radius: 5px;
+  font-family: monospace;
+  font-size: 11px;
+  overflow-x: auto;
+  margin: 6px 0;
+  color: #fef08a;
+}
+html.light .flow-note-code-block {
+  background: #fef9c3;
+  color: #854d0e;
+}
+
+.flow-note-quote {
+  border-left: 3px solid #f59e0b;
+  padding-left: 8px;
+  margin: 6px 0;
+  color: #cbd5e1;
+  font-style: italic;
+}
+html.light .flow-note-quote {
+  color: #64748b;
+}
+
+.flow-note-task {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0;
+}
+.flow-note-task.is-checked {
+  color: #86efac;
+}
+.flow-note-check {
+  font-weight: bold;
+}
+.flow-note-box {
+  width: 11px;
+  height: 11px;
+  border: 1px solid #94a3b8;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.flow-note-li {
+  margin-left: 14px;
+  list-style-type: disc;
+}
+
+.flow-note-link {
+  color: #38bdf8;
+  text-decoration: underline;
+}
+
+/* Node Note Bubble (Über dem Knoten schwebend) */
+.flow-node-note-bubble {
+  position: absolute;
+  top: -10px;
+  right: -8px;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: #f59e0b;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4), 0 0 0 1.5px rgba(255, 255, 255, 0.2);
+  cursor: pointer;
+  z-index: 25;
+  transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.flow-node-note-bubble:hover {
+  transform: scale(1.15);
+  background: #fbbf24;
+  box-shadow: 0 3px 8px rgba(245, 158, 11, 0.5), 0 0 0 2px rgba(255, 255, 255, 0.4);
+}
+
+.flow-node-note-bubble.is-active {
+  background: #fbbf24;
+  box-shadow: 0 0 0 2px #38bdf8;
+}
+
+/* Bei geöffneter Notiz Hover-Toolbar komplett ausblenden, damit sie den Text nicht überdeckt */
+.postman-flow-card.has-open-note .flow-card-hover-toolbar,
+.flow-satellite-node.has-open-note .flow-card-hover-toolbar {
+  display: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Draft wire shown dynamically while dragging connections between ports */
+.flow-draft-wire {
+  display: none;
+  pointer-events: none;
+}
+
+/* ========================================================
+   Squircle Drag Ghost (42x42 Drag Image Preview)
+   ======================================================== */
+.flow-drag-ghost-squircle {
+  position: fixed;
+  top: -1000px;
+  left: -1000px;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background-color: #222328;
+  border: 2px solid var(--flow-ghost-border, #3f3f46);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--flow-ghost-icon, #94a3b8);
+  z-index: 99999;
+  pointer-events: none;
+}
+
+html.light .flow-drag-ghost-squircle {
+  background-color: #ffffff;
+}
+
+.flow-drag-ghost--http {
+  --flow-ghost-border: #818cf8;
+  --flow-ghost-icon: #818cf8;
+}
+
+.flow-drag-ghost--if {
+  --flow-ghost-border: #f59e0b;
+  --flow-ghost-icon: #f59e0b;
+}
+
+.flow-drag-ghost--start {
+  --flow-ghost-border: #10b981;
+  --flow-ghost-icon: #10b981;
+}
+
+.flow-drag-ghost--stop {
+  --flow-ghost-border: #94a3b8;
+  --flow-ghost-icon: #dc2626;
+}
+
+.flow-drag-ghost--timing {
+  --flow-ghost-border: #06b6d4;
+  --flow-ghost-icon: #06b6d4;
+}
+
+.flow-drag-ghost--transaction {
+  --flow-ghost-border: #a855f7;
+  --flow-ghost-icon: #a855f7;
+}
+
+.flow-drag-ghost--extractor {
+  --flow-ghost-border: #2dd4bf;
+  --flow-ghost-icon: #2dd4bf;
+}
+
+.flow-drag-ghost--check {
+  --flow-ghost-border: #10b981;
+  --flow-ghost-icon: #10b981;
+}
+
+.flow-drag-ghost-icon {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.flow-drag-ghost-port {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+}
+
+.flow-drag-ghost-port--in {
+  left: -4px;
+  top: 17px;
+  border-radius: 50%;
+  background: #27272a;
+  border: 1.5px solid #71717a;
+}
+
+.flow-drag-ghost-port--out {
+  right: -4px;
+  top: 17px;
+  border-radius: 50%;
+  background: #27272a;
+  border: 1.5px solid #71717a;
+}
+
+.flow-drag-ghost-port--bottom-diamond {
+  bottom: -4px;
+  left: 17px;
+  transform: rotate(45deg);
+  background: #10b981;
+  border: 1px solid #059669;
+}
+
+.flow-drag-ghost-port--top-diamond {
+  top: -4px;
+  left: 17px;
+  transform: rotate(45deg);
+  background: #10b981;
+  border: 1px solid #059669;
+}
+
+

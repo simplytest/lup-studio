@@ -1,0 +1,187 @@
+/* Flow Studio: Lesbarkeit in Canvas und Node-Workbench */
+#flow-studio-root [class~="text-[9px]"] {
+  font-size: 11px;
+}
+
+#flow-studio-root [class~="text-[10px]"] {
+  font-size: 12px;
+}
+
+#flow-studio-root [class~="text-[11px]"],
+#flow-studio-root [class~="text-xs"] {
+  font-size: 13px;
+}
+
+.flow-workbench-overlay {
+  font-size: 14px;
+}
+
+.flow-workbench-header {
+  min-height: 48px;
+}
+
+.flow-workbench-body {
+  grid-template-columns: minmax(260px, 0.92fr) minmax(360px, 1.16fr) minmax(360px, 1.16fr);
+}
+
+.flow-workbench-col-header {
+  height: auto;
+  min-height: 42px;
+  padding: 0 16px;
+}
+
+.flow-workbench-col-content {
+  padding: 18px;
+  line-height: 1.5;
+}
+
+.flow-workbench-input,
+.flow-workbench-textarea {
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.flow-workbench-select {
+  font-size: 13px;
+  min-height: 36px;
+}
+
+.flow-workbench-summary {
+  font-size: 13px;
+}
+
+.flow-workbench-btn-action,
+.flow-workbench-btn-back {
+  font-size: 13px;
+  min-height: 34px;
+}
+
+.flow-ai-analysis {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--border-color);
+  border-left: 3px solid var(--color-primary);
+  border-radius: 8px;
+  background-color: var(--bg-surface);
+  color: var(--text-main);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+.flow-ai-analysis-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.flow-ai-analysis-minimized {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--border-color);
+  border-left: 3px solid var(--color-primary);
+  border-radius: 6px;
+  background-color: var(--bg-surface);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.flow-ai-analysis-heading,
+.flow-ai-analysis-title {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.flow-ai-analysis-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.flow-ai-analysis-title {
+  color: var(--text-main);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.flow-ai-analysis-title i {
+  width: 1rem;
+  height: 1rem;
+  color: var(--color-primary);
+  flex: 0 0 auto;
+}
+
+.flow-ai-analysis-model {
+  color: var(--text-muted);
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.flow-ai-analysis-text {
+  color: var(--text-main);
+  font-size: 14px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.postman-flow-card.flow-node--squircle.is-active {
+  border-color: var(--color-warning) !important;
+  box-shadow: 0 0 0 3px var(--color-warning-bg), 0 0 18px var(--color-warning-border) !important;
+}
+
+.flow-satellite-node.is-active .flow-satellite-circle {
+  border-color: var(--color-warning) !important;
+  box-shadow: 0 0 0 3px var(--color-warning-bg), 0 0 18px var(--color-warning-border) !important;
+}
+
+@media (max-width: 1100px) {
+  .flow-workbench-body {
+    grid-template-columns: repeat(3, minmax(340px, 1fr));
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+}
+
+/* Auth modal splash background image */
+.auth-splash-bg {
+  background-image: url("../../assets/splash.png");
+}
+
+/* Collapsed right-dock vertical tab label */
+.editor-vertical-label {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+}
+
+/* Rendered HTML response preview frame in traffic tab */
+.traffic-html-preview-frame {
+  height: 560px;
+}
+
+/* Static width bounds for resizable sidebar and inspector panes */
+.loadtest-inspector-pane {
+  min-width: 260px;
+  max-width: 600px;
+}
+
+.datapools-inspector-pane {
+  min-width: 250px;
+  max-width: 600px;
+}
+
+.datapools-sidebar-pane {
+  min-width: 240px;
+  max-width: 500px;
+}
+
+.git-sidebar-pane {
+  min-width: 250px;
+  max-width: 650px;
+}

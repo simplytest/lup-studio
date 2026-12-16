@@ -1951,3 +1951,23 @@ export function renderCorrelationRulesEditor(state) {
     </div>
   `;
 }
+
+/**
+ * Renders loading button content while testing an LLM provider connection.
+ */
+export function renderConnectionTestLoadingTemplate({
+  icon = 'loader',
+  label = 'Prüfe Verbindung...'
+} = {}) {
+  return `<i data-lucide="${escapeHtml(icon)}" class="w-3.5 h-3.5 animate-spin"></i><span>${escapeHtml(label)}</span>`;
+}
+
+/**
+ * Renders escaped <option> elements for an LLM provider model <datalist>.
+ */
+export function renderModelDatalistOptionsTemplate(models = []) {
+  return (models || [])
+    .map(model => `<option value="${escapeHtml(model)}"></option>`)
+    .join('');
+}
+

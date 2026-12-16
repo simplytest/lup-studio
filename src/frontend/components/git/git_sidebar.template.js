@@ -38,7 +38,7 @@ export function renderGitSidebarTemplate({
   const stashesCount = stashes.length;
 
   return `
-    <div id="git-sidebar-wrap" class="h-full flex flex-row select-none bg-[var(--bg-app)] relative" style="width: ${sidebarWidth}px; min-width: 250px; max-width: 650px;">
+    <div id="git-sidebar-wrap" class="git-sidebar-pane h-full flex flex-row select-none bg-[var(--bg-app)] relative" style="width: ${sidebarWidth}px;">
       
       <!-- HAUPTINHALT DER GIT SIDEBAR -->
       <div class="flex-1 flex flex-col h-full overflow-hidden border-r border-[var(--border-color)]">

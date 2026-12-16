@@ -71,7 +71,7 @@ export function renderAuthModalTemplate({ mode }) {
 
   return `
     <!-- SPLASH SCREEN HINTERGRUND -->
-    <div class="absolute inset-0 bg-cover bg-center bg-no-repeat" style="background-image: url('./assets/splash.png');"></div>
+    <div class="auth-splash-bg absolute inset-0 bg-cover bg-center bg-no-repeat"></div>
     <!-- KONTRAST-OVERLAY MIT SUBTILEM BLUR -->
     <div class="absolute inset-0 bg-black/65 backdrop-blur-[2px]"></div>
 

@@ -4,6 +4,7 @@
  */
 
 import { logService } from '../../services/log_service.js';
+import { renderCopyFeedbackTemplate } from './output_panel.template.js';
 
 export const outputPanelEventsMixin = {
   bindEvents() {
@@ -179,7 +180,7 @@ export const outputPanelEventsMixin = {
           try {
             await navigator.clipboard.writeText(text);
             const origHtml = btn.innerHTML;
-            btn.innerHTML = '<i data-lucide="check" class="w-3 h-3 tone-success-fg"></i><span class="tone-success-fg">Kopiert!</span>';
+            btn.innerHTML = renderCopyFeedbackTemplate();
             if (window.lucide) window.lucide.createIcons();
             setTimeout(() => {
               btn.innerHTML = origHtml;
@@ -223,7 +224,7 @@ export const outputPanelEventsMixin = {
           try {
             await navigator.clipboard.writeText(this.currentResponseRawBody);
             const orig = copyRespBtn.innerHTML;
-            copyRespBtn.innerHTML = '<i data-lucide="check" class="w-3 h-3 tone-success-fg"></i><span class="tone-success-fg">Kopiert!</span>';
+            copyRespBtn.innerHTML = renderCopyFeedbackTemplate();
             if (window.lucide) window.lucide.createIcons();
             setTimeout(() => {
               copyRespBtn.innerHTML = orig;
@@ -241,7 +242,7 @@ export const outputPanelEventsMixin = {
           try {
             await navigator.clipboard.writeText(this.currentRequestRawBody);
             const orig = copyReqBtn.innerHTML;
-            copyReqBtn.innerHTML = '<i data-lucide="check" class="w-3 h-3 tone-success-fg"></i><span class="tone-success-fg">Kopiert!</span>';
+            copyReqBtn.innerHTML = renderCopyFeedbackTemplate();
             if (window.lucide) window.lucide.createIcons();
             setTimeout(() => {
               copyReqBtn.innerHTML = orig;

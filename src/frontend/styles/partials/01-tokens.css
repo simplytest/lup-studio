@@ -1,0 +1,181 @@
+/* --------------------------------------------------------------------------
+   1. THEME TOKENS & CSS VARIABLEN (Dark & Light)
+   -------------------------------------------------------------------------- */
+:root {
+  /* Surfaces & Backgrounds */
+  --bg-app: #18181b;
+  --bg-sidebar: #1e1e24;
+  --bg-subtle: #141418;
+  --bg-surface: #1e1e24;
+  --bg-elevated: #27272f;
+  --bg-hover: rgba(255, 255, 255, 0.06);
+
+  /* Borders */
+  --border-color: #27272a;
+  --border-subtle: #222227;
+
+  /* Typography */
+  --text-main: #f4f4f5;
+  --text-muted: #a1a1aa;
+  --text-subtle: #71717a;
+
+  /* Primary Accent (Indigo) */
+  --color-primary: #6366f1;
+  --color-primary-hover: #4f46e5;
+  --color-primary-fg: #ffffff;
+  --color-primary-ring: rgba(99, 102, 241, 0.4);
+
+  /* Semantic States */
+  --color-success: #10b981;
+  --color-success-bg: rgba(16, 185, 129, 0.15);
+  --color-success-border: rgba(16, 185, 129, 0.35);
+  --color-success-fg: #34d399;
+
+  --color-warning: #f59e0b;
+  --color-warning-bg: rgba(245, 158, 11, 0.15);
+  --color-warning-border: rgba(245, 158, 11, 0.35);
+  --color-warning-fg: #fbbf24;
+
+  --color-error: #f43f5e;
+  --color-error-bg: rgba(244, 63, 94, 0.15);
+  --color-error-border: rgba(244, 63, 94, 0.35);
+  --color-error-fg: #fb7185;
+
+  /* Buttons */
+  --btn-bg: #22222a;
+  --btn-border: #383846;
+  --btn-fg: #f1f5f9;
+  --btn-hover-bg: #2e2e38;
+  --btn-hover-fg: #ffffff;
+  --btn-hover-border: #4a4a58;
+
+  /* Tabs */
+  --tab-bg: transparent;
+  --tab-fg: #a1a1aa;
+  --tab-hover-bg: #1a1a20;
+  --tab-hover-fg: #f4f4f5;
+  --tab-active-bg: #18181b;
+  --tab-active-fg: #6366f1;
+  --tab-active-border: #6366f1;
+
+  /* Form Fields */
+  --field-bg: #141418;
+  --field-border: #27272a;
+  --field-fg: #f4f4f5;
+  --field-placeholder: #52525b;
+  --field-focus-border: #6366f1;
+
+  /* Panels & Cards */
+  --panel-bg: #141419;
+  --panel-border: #27272a;
+  --panel-header-bg: #121216;
+  --header-neutral-bg: #121216;
+
+  /* Badges */
+  --badge-bg: #27272a;
+  --badge-border: #3f3f46;
+  --badge-fg: #cbd5e1;
+
+  /* VS Code Chrome Specifics */
+  --vscode-bg: var(--bg-app);
+  --vscode-sidebar: var(--bg-sidebar);
+  --vscode-activitybar: #121216;
+  --vscode-activitybar-active: var(--color-primary);
+  --vscode-tab-active-bg: var(--bg-app);
+  --vscode-tab-inactive-bg: #121216;
+  --vscode-tab-border: var(--border-color);
+  --vscode-panel-bg: #111115;
+  --vscode-border: var(--border-color);
+  --vscode-editor-background: var(--bg-surface);
+  --explorer-header-bg: #121216;
+}
+
+html.light {
+  /* Surfaces & Backgrounds */
+  --bg-app: #f8fafc;
+  --bg-sidebar: #f1f5f9;
+  --bg-subtle: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-elevated: #ffffff;
+  --bg-hover: rgba(0, 0, 0, 0.05);
+
+  /* Borders */
+  --border-color: #e2e8f0;
+  --border-subtle: #cbd5e1;
+
+  /* Typography */
+  --text-main: #0f172a;
+  --text-muted: #475569;
+  --text-subtle: #64748b;
+
+  /* Primary Accent (Indigo) */
+  --color-primary: #4f46e5;
+  --color-primary-hover: #4338ca;
+  --color-primary-fg: #ffffff;
+  --color-primary-ring: rgba(79, 70, 229, 0.35);
+
+  /* Semantic States */
+  --color-success: #059669;
+  --color-success-bg: rgba(5, 150, 105, 0.12);
+  --color-success-border: rgba(5, 150, 105, 0.3);
+  --color-success-fg: #047857;
+
+  --color-warning: #d97706;
+  --color-warning-bg: rgba(217, 119, 6, 0.12);
+  --color-warning-border: rgba(217, 119, 6, 0.3);
+  --color-warning-fg: #b45309;
+
+  --color-error: #e11d48;
+  --color-error-bg: rgba(225, 29, 72, 0.12);
+  --color-error-border: rgba(225, 29, 72, 0.3);
+  --color-error-fg: #be123c;
+
+  /* Buttons */
+  --btn-bg: #ffffff;
+  --btn-border: #cbd5e1;
+  --btn-fg: #1e293b;
+  --btn-hover-bg: #f1f5f9;
+  --btn-hover-fg: #0f172a;
+  --btn-hover-border: #94a3b8;
+
+  /* Tabs */
+  --tab-bg: transparent;
+  --tab-fg: #64748b;
+  --tab-hover-bg: #e2e8f0;
+  --tab-hover-fg: #0f172a;
+  --tab-active-bg: #ffffff;
+  --tab-active-fg: #4f46e5;
+  --tab-active-border: #4f46e5;
+
+  /* Form Fields */
+  --field-bg: #ffffff;
+  --field-border: #cbd5e1;
+  --field-fg: #0f172a;
+  --field-placeholder: #94a3b8;
+  --field-focus-border: #4f46e5;
+
+  /* Panels & Cards */
+  --panel-bg: #ffffff;
+  --panel-border: #e2e8f0;
+  --panel-header-bg: #e5e7eb;
+  --header-neutral-bg: #e5e7eb;
+
+  /* Badges */
+  --badge-bg: #e2e8f0;
+  --badge-border: #cbd5e1;
+  --badge-fg: #334155;
+
+  /* VS Code Chrome Specifics */
+  --vscode-bg: var(--bg-app);
+  --vscode-sidebar: var(--bg-sidebar);
+  --vscode-activitybar: #f1f5f9;
+  --vscode-activitybar-active: var(--color-primary);
+  --vscode-tab-active-bg: #ffffff;
+  --vscode-tab-inactive-bg: #e5e7eb;
+  --vscode-tab-border: var(--border-color);
+  --vscode-panel-bg: #ffffff;
+  --vscode-border: var(--border-color);
+  --vscode-editor-background: var(--bg-surface);
+  --explorer-header-bg: #e5e7eb;
+}
+

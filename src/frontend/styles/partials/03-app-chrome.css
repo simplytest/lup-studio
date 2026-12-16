@@ -1,0 +1,461 @@
+/* --------------------------------------------------------------------------
+   9. WORKSPACE & APP CHROME (Activity Bar, Explorer, Editor, Splitter)
+   -------------------------------------------------------------------------- */
+/* Activity Bar: Pastellfarben für ALLE Buttons (selektiert oder nicht) */
+.activity-icon-btn {
+  width: 38px;
+  height: 38px;
+  margin: 3px auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  transition: all 0.15s ease-in-out;
+  cursor: pointer;
+  border-radius: 8px;
+  border: 2px solid transparent;
+}
+.activity-icon-btn:hover {
+  filter: brightness(1.12);
+  transform: scale(1.05);
+}
+
+/* Trennlinie zwischen logischen Gruppen der Activity Bar */
+.activity-group-sep {
+  width: 24px;
+  height: 1px;
+  margin: 5px auto;
+  background-color: var(--border-color);
+  opacity: 0.7;
+}
+
+.activity-badge {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 9999px;
+  background-color: #6366f1;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 9px;
+  line-height: 15px;
+  text-align: center;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+  z-index: 10;
+}
+
+/* Pastellfarben für JEDEN Button im Dark Mode (9 komplett verschiedene Farbnuancen) */
+.activity-icon-btn[data-view="explorer"] {
+  background-color: rgba(99, 102, 241, 0.22) !important;
+  color: #c7d2fe !important; /* Indigo */
+}
+.activity-icon-btn[data-view="search"] {
+  background-color: rgba(245, 158, 11, 0.22) !important;
+  color: #fde68a !important; /* Bernstein / Gelb */
+}
+.activity-icon-btn[data-view="stands"] {
+  background-color: rgba(249, 115, 22, 0.2) !important;
+  color: #fed7aa !important; /* Orange */
+}
+.activity-icon-btn[data-view="flow"] {
+  background-color: rgba(20, 184, 166, 0.22) !important;
+  color: #99f6e4 !important; /* Teal */
+}
+.activity-icon-btn[data-view="controller"] {
+  background-color: rgba(239, 68, 68, 0.2) !important;
+  color: #fca5a5 !important; /* Rot */
+}
+.activity-icon-btn[data-view="datapools"] {
+  background-color: rgba(34, 197, 94, 0.2) !important;
+  color: #86efac !important; /* Grün */
+}
+.activity-icon-btn[data-view="backlog"] {
+  background-color: rgba(168, 85, 247, 0.24) !important;
+  color: #d8b4fe !important; /* Lila / Violett */
+}
+.activity-icon-btn[data-view="goals"] {
+  background-color: rgba(217, 70, 239, 0.22) !important;
+  color: #f0abfc !important; /* Fuchsia / Magenta */
+}
+.activity-icon-btn[data-view="runs"] {
+  background-color: rgba(236, 72, 153, 0.22) !important;
+  color: #f472b6 !important; /* Pink / Rose */
+}
+.activity-icon-btn[data-view="agents"] {
+  background-color: rgba(6, 182, 212, 0.22) !important;
+  color: #67e8f9 !important; /* Türkis / Cyan */
+}
+.activity-icon-btn[data-view="calendar"] {
+  background-color: rgba(14, 165, 233, 0.22) !important;
+  color: #7dd3fc !important; /* Himmelblau / Sky */
+}
+.activity-icon-btn[data-view="settings"] {
+  background-color: rgba(148, 163, 184, 0.2) !important;
+  color: #cbd5e1 !important; /* Neutralgrau */
+}
+#btn-profile {
+  background-color: rgba(99, 102, 241, 0.22) !important;
+  color: #c7d2fe !important;
+}
+
+/* SELEKTIERTER BUTTON: Keine Umrandung, blauer Indikator links reicht (Dark Mode) */
+.activity-icon-btn.is-active,
+.activity-icon-btn.active {
+  border: 2px solid transparent !important;
+  box-shadow: none !important;
+}
+.activity-icon-btn.is-active::before,
+.activity-icon-btn.active::before {
+  content: '';
+  position: absolute;
+  left: -5px;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  background-color: var(--vscode-activitybar-active, #3b82f6);
+  border-radius: 0 3px 3px 0;
+}
+
+/* Pastellfarben für JEDEN Button im Light Mode (9 komplett verschiedene Farbnuancen) */
+html.light .activity-icon-btn[data-view="explorer"] {
+  background-color: #e0e7ff !important;
+  color: #3730a3 !important; /* Indigo */
+}
+html.light .activity-icon-btn[data-view="search"] {
+  background-color: #fef3c7 !important;
+  color: #b45309 !important; /* Bernstein / Gelb */
+}
+html.light .activity-icon-btn[data-view="stands"] {
+  background-color: #ffedd5 !important;
+  color: #c2410c !important; /* Orange */
+}
+html.light .activity-icon-btn[data-view="flow"] {
+  background-color: #ccfbf1 !important;
+  color: #0f766e !important; /* Teal */
+}
+html.light .activity-icon-btn[data-view="controller"] {
+  background-color: #fee2e2 !important;
+  color: #b91c1c !important; /* Rot */
+}
+html.light .activity-icon-btn[data-view="datapools"] {
+  background-color: #dcfce7 !important;
+  color: #15803d !important; /* Frisches Grün */
+}
+html.light .activity-icon-btn[data-view="backlog"] {
+  background-color: #f3e8ff !important;
+  color: #7e22ce !important; /* Lila / Violett */
+}
+html.light .activity-icon-btn[data-view="runs"] {
+  background-color: #fce7f3 !important;
+  color: #be185d !important; /* Pink / Rose */
+}
+html.light .activity-icon-btn[data-view="agents"] {
+  background-color: #cffafe !important;
+  color: #0891b2 !important; /* Türkis / Cyan */
+}
+html.light .activity-icon-btn[data-view="calendar"] {
+  background-color: #e0f2fe !important;
+  color: #0369a1 !important; /* Himmelblau / Sky */
+}
+html.light .activity-icon-btn[data-view="settings"] {
+  background-color: #f1f5f9 !important;
+  color: #334155 !important; /* Neutralgrau */
+}
+html.light #btn-profile {
+  background-color: #e0e7ff !important;
+  color: #3730a3 !important;
+}
+
+/* SELEKTIERTER BUTTON: Keine Umrandung, blauer Indikator links reicht (Light Mode) */
+html.light .activity-icon-btn.is-active,
+html.light .activity-icon-btn.active {
+  border: 2px solid transparent !important;
+  box-shadow: none !important;
+}
+html.light .activity-icon-btn.is-active::before,
+html.light .activity-icon-btn.active::before {
+  background-color: var(--vscode-activitybar-active, #3b82f6);
+}
+
+/* ==========================================================================
+   FARBVERERBUNG: Header (Links, Mitte, Rechts, Unten) übernehmen Button-Farbe
+   ========================================================================== */
+body {
+  --view-accent-color: #818cf8;
+  --view-accent-bg: rgba(99, 102, 241, 0.12);
+  --view-accent-border: rgba(99, 102, 241, 0.28);
+}
+
+body[data-active-view="explorer"] {
+  --view-accent-color: #a5b4fc;
+  --view-accent-bg: rgba(99, 102, 241, 0.14);
+  --view-accent-border: rgba(99, 102, 241, 0.3);
+}
+body[data-active-view="search"] {
+  --view-accent-color: #fde68a;
+  --view-accent-bg: rgba(245, 158, 11, 0.14);
+  --view-accent-border: rgba(245, 158, 11, 0.3);
+}
+body[data-active-view="git"] {
+  --view-accent-color: #fed7aa;
+  --view-accent-bg: rgba(249, 115, 22, 0.14);
+  --view-accent-border: rgba(249, 115, 22, 0.3);
+}
+body[data-active-view="controller"] {
+  --view-accent-color: #fca5a5;
+  --view-accent-bg: rgba(239, 68, 68, 0.14);
+  --view-accent-border: rgba(239, 68, 68, 0.3);
+}
+body[data-active-view="datapools"] {
+  --view-accent-color: #86efac;
+  --view-accent-bg: rgba(34, 197, 94, 0.14);
+  --view-accent-border: rgba(34, 197, 94, 0.3);
+}
+body[data-active-view="backlog"] {
+  --view-accent-color: #d8b4fe;
+  --view-accent-bg: rgba(168, 85, 247, 0.14);
+  --view-accent-border: rgba(168, 85, 247, 0.3);
+}
+body[data-active-view="planung"] {
+  --view-accent-color: #f0abfc;
+  --view-accent-bg: rgba(217, 70, 239, 0.14);
+  --view-accent-border: rgba(217, 70, 239, 0.3);
+}
+body[data-active-view="runs"] {
+  --view-accent-color: #f472b6;
+  --view-accent-bg: rgba(236, 72, 153, 0.14);
+  --view-accent-border: rgba(236, 72, 153, 0.3);
+}
+body[data-active-view="agents"] {
+  --view-accent-color: #67e8f9;
+  --view-accent-bg: rgba(6, 182, 212, 0.14);
+  --view-accent-border: rgba(6, 182, 212, 0.3);
+}
+body[data-active-view="calendar"] {
+  --view-accent-color: #7dd3fc;
+  --view-accent-bg: rgba(14, 165, 233, 0.14);
+  --view-accent-border: rgba(14, 165, 233, 0.3);
+}
+body[data-active-view="flow"] {
+  --view-accent-color: #5eead4;
+  --view-accent-bg: rgba(20, 184, 166, 0.14);
+  --view-accent-border: rgba(20, 184, 166, 0.3);
+}
+body[data-active-view="settings"] {
+  --view-accent-color: #cbd5e1;
+  --view-accent-bg: rgba(148, 163, 184, 0.14);
+  --view-accent-border: rgba(148, 163, 184, 0.3);
+}
+body[data-active-view="trash"] {
+  --view-accent-color: #fda4af;
+  --view-accent-bg: rgba(244, 63, 94, 0.14);
+  --view-accent-border: rgba(244, 63, 94, 0.3);
+}
+
+/* Light Mode Varianten */
+html.light body[data-active-view="explorer"] {
+  --view-accent-color: #3730a3;
+  --view-accent-bg: #e0e7ff;
+  --view-accent-border: #c7d2fe;
+}
+html.light body[data-active-view="search"] {
+  --view-accent-color: #b45309;
+  --view-accent-bg: #fef3c7;
+  --view-accent-border: #fde68a;
+}
+html.light body[data-active-view="git"] {
+  --view-accent-color: #c2410c;
+  --view-accent-bg: #ffedd5;
+  --view-accent-border: #fed7aa;
+}
+html.light body[data-active-view="flow"] {
+  --view-accent-color: #0f766e;
+  --view-accent-bg: #ccfbf1;
+  --view-accent-border: #99f6e4;
+}
+html.light body[data-active-view="controller"] {
+  --view-accent-color: #b91c1c;
+  --view-accent-bg: #fee2e2;
+  --view-accent-border: #fca5a5;
+}
+html.light body[data-active-view="datapools"] {
+  --view-accent-color: #15803d;
+  --view-accent-bg: #dcfce7;
+  --view-accent-border: #bbf7d0;
+}
+html.light body[data-active-view="backlog"] {
+  --view-accent-color: #7e22ce;
+  --view-accent-bg: #f3e8ff;
+  --view-accent-border: #e9d5ff;
+}
+html.light body[data-active-view="planung"] {
+  --view-accent-color: #a21caf;
+  --view-accent-bg: #fae8ff;
+  --view-accent-border: #f5d0fe;
+}
+html.light body[data-active-view="runs"] {
+  --view-accent-color: #be185d;
+  --view-accent-bg: #fce7f3;
+  --view-accent-border: #fbcfe8;
+}
+html.light body[data-active-view="agents"] {
+  --view-accent-color: #0891b2;
+  --view-accent-bg: #cffafe;
+  --view-accent-border: #a5f3fc;
+}
+html.light body[data-active-view="calendar"] {
+  --view-accent-color: #0284c7;
+  --view-accent-bg: #e0f2fe;
+  --view-accent-border: #bae6fd;
+}
+html.light body[data-active-view="settings"] {
+  --view-accent-color: #334155;
+  --view-accent-bg: #f1f5f9;
+  --view-accent-border: #e2e8f0;
+}
+html.light body[data-active-view="trash"] {
+  --view-accent-color: #be123c;
+  --view-accent-bg: #ffe4e6;
+  --view-accent-border: #fecdd3;
+}
+
+/* ==========================================================================
+   OBERSTER APP-HEADER: Übernimmt als EINZIGER die Pastell-/Hintergrundfarbe des aktiven Buttons
+   ========================================================================== */
+.app-header {
+  background-color: var(--view-accent-bg) !important;
+  border-bottom: 1px solid var(--view-accent-border, var(--border-color)) !important;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+html.light .app-header {
+  background-color: var(--view-accent-bg) !important;
+  border-bottom: 1px solid var(--view-accent-border, #cbd5e1) !important;
+}
+
+/* ==========================================================================
+   NEUTRALE HEADER: Alle Teilbereichs-Header sind neutral & etwas dunkler als die Inhalte
+   ========================================================================== */
+.view-header-colored,
+.view-header-neutral,
+.panel-header,
+.har-studio-header,
+.explorer-header,
+#explorer-header,
+#tab-bar-mount,
+#tab-bar-mount > div,
+#output-panel-mount > div > div:first-child,
+#cluster-sidebar-root > div:first-child,
+#cluster-monitor-header,
+#datapools-sidebar-root > div:first-child,
+#datapools-main-header,
+#datapools-wizard-header,
+#datapools-inspector-container > div > div:first-child,
+#backlog-sidebar-view > div > div:first-child,
+#backlog-sidebar-wrap > div:first-of-type,
+#search-sidebar-view > div > div:first-child,
+#git-sidebar-view > div > div:first-child,
+#controller-sidebar-view > div > div:first-child,
+#loadtest-sidebar-root > div:first-child,
+#loadtest-main-header,
+#loadtest-inspector-header,
+#loadtest-inspector-container > div > div:first-child,
+#explorer-sidebar-view .explorer-header {
+  border-top: none !important;
+  background-color: var(--header-neutral-bg, var(--panel-header-bg)) !important;
+  border-bottom: 1px solid var(--border-color) !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+html.light .view-header-colored,
+html.light .view-header-neutral,
+html.light .panel-header,
+html.light .har-studio-header,
+html.light .explorer-header,
+html.light #explorer-header,
+html.light #tab-bar-mount,
+html.light #tab-bar-mount > div,
+html.light #output-panel-mount > div > div:first-child,
+html.light #cluster-sidebar-root > div:first-child,
+html.light #cluster-monitor-header,
+html.light #datapools-sidebar-root > div:first-child,
+html.light #datapools-main-header,
+html.light #datapools-wizard-header,
+html.light #datapools-inspector-container > div > div:first-child,
+html.light #backlog-sidebar-view > div > div:first-child,
+html.light #backlog-sidebar-wrap > div:first-of-type,
+html.light #search-sidebar-view > div > div:first-child,
+html.light #git-sidebar-view > div > div:first-child,
+html.light #controller-sidebar-view > div > div:first-child,
+html.light #loadtest-sidebar-root > div:first-child,
+html.light #loadtest-main-header,
+html.light #loadtest-inspector-header,
+html.light #loadtest-inspector-container > div > div:first-child,
+html.light #explorer-sidebar-view .explorer-header {
+  border-top: none !important;
+  background-color: var(--header-neutral-bg, #e5e7eb) !important;
+  border-bottom: 1px solid #cbd5e1 !important;
+}
+
+/* Splitter / Resizers */
+#sidebar-splitter, #panel-splitter, #proto-col-splitter, #editor-helper-splitter, #search-sidebar-splitter, #git-sidebar-splitter, #loadtest-sidebar-splitter, #loadtest-inspector-splitter, #backlog-sidebar-splitter, #backlog-inspector-splitter {
+  transition: background-color 0.15s ease;
+}
+#sidebar-splitter:hover, #sidebar-splitter.dragging,
+#panel-splitter:hover, #panel-splitter.dragging,
+#proto-col-splitter:hover, #proto-col-splitter.dragging,
+#editor-helper-splitter:hover, #editor-helper-splitter.dragging,
+#loadtest-sidebar-splitter:hover, #loadtest-sidebar-splitter.dragging,
+#loadtest-inspector-splitter:hover, #loadtest-inspector-splitter.dragging,
+#backlog-sidebar-splitter:hover, #backlog-sidebar-splitter.dragging,
+#backlog-inspector-splitter:hover, #backlog-inspector-splitter.dragging {
+  background-color: var(--color-primary) !important;
+}
+
+.har-recording-requests-pane {
+  width: var(--har-recording-list-width, 50%);
+  flex: 0 0 var(--har-recording-list-width, 50%);
+}
+
+.har-recording-details-pane {
+  flex: 1 1 0;
+}
+
+.har-recording-request-detail {
+  flex: 0 0 var(--har-recording-request-height, 50%);
+  min-height: 72px;
+}
+
+.har-recording-response-detail {
+  flex: 1 1 0;
+  min-height: 72px;
+}
+
+.har-recording-splitter {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 6px;
+  background-color: var(--vscode-border);
+  touch-action: none;
+  user-select: none;
+}
+
+.har-recording-splitter-horizontal {
+  width: 6px;
+  cursor: col-resize;
+}
+
+.har-recording-splitter-vertical {
+  height: 6px;
+  cursor: row-resize;
+}
+
+.har-recording-splitter:hover,
+.har-recording-splitter.is-dragging {
+  background-color: var(--color-primary);
+}
+

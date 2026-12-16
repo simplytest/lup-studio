@@ -128,31 +128,74 @@ export function renderMarkdown(md) {
   return html.join('\n');
 }
 
+const ALLOWED_MARKDOWN_URL_RE = /^(?:https?:|mailto:|#|\/(?!\/))/i;
+const CONTROL_CHAR_RE = /[\u0000-\u001F\u007F]/;
+
 /**
- * Rendert Inline-Elemente: **fett**, *kursiv*, `code`, [link](url).
+ * Decode basic HTML entities so obfuscated URI schemes cannot bypass allowlist checks.
+ */
+function decodeBasicHtmlEntities(value) {
+  return String(value ?? '')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/&#x([0-9a-f]+);?/gi, (_, hex) => {
+      const code = Number.parseInt(hex, 16);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&#([0-9]+);?/g, (_, dec) => {
+      const code = Number.parseInt(dec, 10);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : '';
+    });
+}
+
+/**
+ * Validate a markdown link target against an explicit safe-scheme allowlist.
+ * Returns an escaped href string or null when the scheme is rejected.
+ */
+function sanitizeMarkdownUrl(escapedUrl) {
+  const decoded = decodeBasicHtmlEntities(escapedUrl).trim();
+  if (!decoded || CONTROL_CHAR_RE.test(decoded)) return null;
+  if (!ALLOWED_MARKDOWN_URL_RE.test(decoded)) return null;
+  return escapeHtml(decoded);
+}
+
+/**
+ * Render inline markdown elements: **bold**, *italic*, `code`, and safe [link](url).
  */
 function renderInline(text) {
   let out = escapeHtml(text);
+  const protectedTokens = [];
+  const stashToken = (html) => {
+    const idx = protectedTokens.push(html) - 1;
+    return `\u0000TOK${idx}\u0000`;
+  };
 
-  // Inline-Code `code` (zuerst, damit darin nichts geparst wird)
-  out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
+  // Inline code `code` (protected first so nothing inside is parsed)
+  out = out.replace(/`([^`]+)`/g, (_, code) => stashToken(`<code>${code}</code>`));
 
-  // Links [text](url)
-  out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (m, label, url) => {
-    const safeUrl = url.replace(/"/g, '&quot;');
-    return `<a href="${safeUrl}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+  // Links [text](url) validated against safe URL allowlist and protected from emphasis regexes
+  out = out.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, url) => {
+    const safeHref = sanitizeMarkdownUrl(url);
+    if (!safeHref) return label;
+    return stashToken(`<a href="${safeHref}" target="_blank" rel="noopener noreferrer">${label}</a>`);
   });
 
-  // Fett **text** oder __text__
+  // Bold **text** or __text__
   out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   out = out.replace(/__([^_]+)__/g, '<strong>$1</strong>');
 
-  // Kursiv *text* oder _text_
+  // Italic *text* or _text_
   out = out.replace(/\*([^*]+)\*/g, '<em>$1</em>');
   out = out.replace(/(?<!\w)_([^_]+)_(?!\w)/g, '<em>$1</em>');
 
-  // Zeilenumbruch (zwei Leerzeichen am Zeilenende)
+  // Hard line break (two trailing spaces)
   out = out.replace(/\s{2}$/gm, '<br>');
+
+  // Restore protected inline code and sanitized links
+  out = out.replace(/\u0000TOK(\d+)\u0000/g, (_, idx) => protectedTokens[Number(idx)] ?? '');
 
   return out;
 }

@@ -59,7 +59,7 @@ export function renderBrowserStudioTemplate({
       </div>
 
       <!-- 2. SPLIT LAYOUT: LINKS PREVIEW/SCRIPT (60%), RECHTS ACTIONS (40%) -->
-      <div class="flex-1 flex w-full overflow-hidden" style="min-height: 0;">
+      <div class="flex-1 flex w-full min-h-0 overflow-hidden">
         
         <!-- LINKS: PREVIEW & SCRIPT TABS + CANVAS + DEVTOOLS (60% BREITE, MIN-W-0) -->
         <div class="w-[60%] min-w-0 border-r border-[var(--border-color)] flex flex-col overflow-hidden bg-[var(--bg-app)]">

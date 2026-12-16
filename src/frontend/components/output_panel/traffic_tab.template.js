@@ -6,6 +6,14 @@
 
 import { escapeHtml } from '../../utils/html.js';
 
+/**
+ * Coerces a layout dimension to a finite number to prevent CSS style breakout.
+ */
+function toFiniteNumber(value, fallback = 0) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
 export function highlightSearch(text, query) {
   if (!text) return '';
   const escapedText = escapeHtml(text);
@@ -103,7 +111,7 @@ export function render1VuTabTemplate({
             Zeiten & Metriken (TTFB / TTR)
           </button>
           <button class="tab ${vuSubTab === 'console' ? 'is-active' : ''}" data-subtab="console">
-            ${engineName} Konsole (${vuLogs.length} Zeilen)
+            ${escapeHtml(engineName)} Konsole (${vuLogs.length} Zeilen)
           </button>
         </div>
 
@@ -111,7 +119,7 @@ export function render1VuTabTemplate({
           ${is1VuRunning ? `
             <span class="flex items-center tone-warning-fg dark-tone-warning-fg font-bold mr-1">
               <span class="w-2 h-2 rounded-full tone-warning-bg-strong animate-ping mr-1.5"></span>
-              ${engineName} 1-VU aktiv...
+              ${escapeHtml(engineName)} 1-VU aktiv...
             </span>
             <button id="btn-stop-vu-inline" class="btn btn-sm is-error" title="Testlauf sofort abbrechen (Shift+F5)">
               <i data-lucide="square" class="w-2.5 h-2.5 fill-current"></i>
@@ -201,7 +209,7 @@ export function renderProtocolViewTemplate({
   return `
     <div class="flex-1 flex overflow-hidden w-full h-full bg-[var(--bg-app)]">
       <!-- 1. LINKE SPALTE: CALLS LISTE -->
-      <div id="proto-calls-col" class="proto-calls-col flex flex-col overflow-hidden shrink-0 border-r border-[var(--border-color)] bg-[var(--bg-subtle)]" style="width: ${protoListWidth}px;">
+      <div id="proto-calls-col" class="proto-calls-col flex flex-col overflow-hidden shrink-0 border-r border-[var(--border-color)] bg-[var(--bg-subtle)]" style="width: ${toFiniteNumber(protoListWidth, 260)}px;">
         <div class="px-2.5 py-1.5 border-b border-[var(--border-color)] text-[10px] font-bold flex items-center justify-between shrink-0 bg-[var(--bg-subtle)] text-[var(--text-main)]">
           <span class="flex items-center gap-1.5">
             <i data-lucide="radio" class="w-3 h-3 tone-primary-fg"></i>
@@ -219,19 +227,20 @@ export function renderProtocolViewTemplate({
             const cMethodColor = cMethod === 'GET' ? 'tone-info-fg dark-tone-info-fg' : cMethod === 'POST' ? 'tone-success-fg dark-tone-success-fg' : cMethod === 'DELETE' ? 'tone-danger-fg dark-tone-danger-fg' : (cMethod === 'TX' || cMethod === 'CALL') ? 'tone-accent-fg dark-tone-accent-fg' : 'tone-warning-fg dark-tone-warning-fg';
             const rawUrl = c.request?.url;
             const displayUrl = (rawUrl && rawUrl !== 'null' && rawUrl !== 'None') ? rawUrl : (c.request?.label || '/');
+            const safeCallIndex = escapeHtml(c.call_index);
 
             return `
-              <div class="call-row px-2.5 py-1.5 flex items-center justify-between cursor-pointer transition select-none ${isSelected ? 'active tone-primary-bg-strong border-l-2 tone-primary-bd text-[var(--text-main)] font-semibold' : 'hover:bg-[var(--bg-hover)] text-[var(--text-muted)]'}" data-call-idx="${c.call_index}">
+              <div class="call-row px-2.5 py-1.5 flex items-center justify-between cursor-pointer transition select-none ${isSelected ? 'active tone-primary-bg-strong border-l-2 tone-primary-bd text-[var(--text-main)] font-semibold' : 'hover:bg-[var(--bg-hover)] text-[var(--text-muted)]'}" data-call-idx="${safeCallIndex}">
                 <div class="flex items-center space-x-2 truncate min-w-0 pr-2">
-                  <span class="text-[var(--text-subtle)] font-mono text-[9px] w-4 shrink-0">${c.call_index}</span>
-                  <span class="font-bold text-[10px] shrink-0 ${cMethodColor}">${cMethod}</span>
+                  <span class="text-[var(--text-subtle)] font-mono text-[9px] w-4 shrink-0">${safeCallIndex}</span>
+                  <span class="font-bold text-[10px] shrink-0 ${cMethodColor}">${escapeHtml(cMethod)}</span>
                   <span class="truncate text-[11px] font-mono text-[var(--text-main)]" title="${escapeHtml(displayUrl)}">${escapeHtml(displayUrl)}</span>
                 </div>
                 <div class="flex items-center space-x-1.5 shrink-0 text-[10px] font-mono">
                   <span class="badge ${cIsOk ? 'badge-emerald' : 'badge-rose'} font-bold">
-                    ${cStatus || 'ERR'}
+                    ${escapeHtml(cStatus || 'ERR')}
                   </span>
-                  <span class="text-[var(--text-subtle)]">${c.duration_ms}ms</span>
+                  <span class="text-[var(--text-subtle)]">${escapeHtml(c.duration_ms)}ms</span>
                 </div>
               </div>
             `;
@@ -248,17 +257,17 @@ export function renderProtocolViewTemplate({
           <!-- CALL HEADER BAR (URL, METHOD, STATUS, DAUER) -->
           <div class="h-8 px-3 border-b border-[var(--border-color)] bg-[var(--bg-subtle)] flex items-center justify-between text-xs shrink-0 text-[var(--text-main)]">
             <div class="flex items-center space-x-2 truncate min-w-0 mr-2">
-              <span class="text-[var(--text-subtle)] font-mono text-[10px]">#${currentCall.call_index}</span>
-              <span class="font-bold text-[11px] ${methodColor}">${method}</span>
+              <span class="text-[var(--text-subtle)] font-mono text-[10px]">#${escapeHtml(currentCall.call_index)}</span>
+              <span class="font-bold text-[11px] ${methodColor}">${escapeHtml(method)}</span>
               <span class="truncate text-[11px] font-mono select-all text-[var(--text-main)]" title="${escapeHtml(displayCurrentUrl)}">${escapeHtml(displayCurrentUrl)}</span>
               <button class="btn-copy-content p-0.5 hover:opacity-100 opacity-60 rounded transition shrink-0 cursor-pointer" data-copy-text="${escapeHtml(displayCurrentUrl)}" title="URL kopieren">
                 <i data-lucide="copy" class="w-3 h-3"></i>
               </button>
             </div>
             <div class="flex items-center space-x-2 shrink-0 font-mono text-[10px]">
-              <span class="badge ${isOk ? 'badge-emerald' : 'badge-rose'} font-bold">${status || 'ERR'}</span>
-              <span class="text-[var(--text-muted)]">${currentCall.duration_ms}ms</span>
-              <span class="text-[var(--text-subtle)]">${currentCall.response?.proto || currentCall.request?.proto || 'HTTP/1.1'}</span>
+              <span class="badge ${isOk ? 'badge-emerald' : 'badge-rose'} font-bold">${escapeHtml(status || 'ERR')}</span>
+              <span class="text-[var(--text-muted)]">${escapeHtml(currentCall.duration_ms)}ms</span>
+              <span class="text-[var(--text-subtle)]">${escapeHtml(currentCall.response?.proto || currentCall.request?.proto || 'HTTP/1.1')}</span>
             </div>
           </div>
 
@@ -274,7 +283,7 @@ export function renderProtocolViewTemplate({
               <button class="tab ${callDetailTab === 'response' ? 'is-active' : ''}" data-call-tab="response">
                 <i data-lucide="arrow-down-left" class="w-3.5 h-3.5"></i>
                 <span>Response</span>
-                <span class="badge ${isOk ? 'is-success' : 'is-error'} text-[9px] py-0">${status || 'ERR'}</span>
+                <span class="badge ${isOk ? 'is-success' : 'is-error'} text-[9px] py-0">${escapeHtml(status || 'ERR')}</span>
               </button>
             </div>
 
@@ -422,7 +431,7 @@ export function renderResponsePreviewTemplate({
       </div>
 
       ${isHtml && previewMode === 'rendered' ? `
-        <div class="bg-white rounded-lg border border-[var(--border-color)] overflow-hidden shadow-sm" style="height: 560px;">
+        <div class="traffic-html-preview-frame bg-white rounded-lg border border-[var(--border-color)] overflow-hidden shadow-sm">
           <iframe id="resp-rendered-frame" class="w-full h-full border-0" sandbox="" srcdoc="${escapeHtml(finalPreview)}"></iframe>
         </div>
       ` : `

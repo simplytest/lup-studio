@@ -82,7 +82,7 @@ export function renderEditorTemplate({
         <!-- ICON -->
         <i data-lucide="${collapsedIcon}" class="w-4 h-4 ${isPropertiesTabActive ? 'tone-primary-fg' : (isJmxMode ? 'tone-warning-fg' : 'tone-primary-fg')} shrink-0"></i>
         <!-- VERTIKALER TEXT -->
-        <span class="text-xs font-bold tracking-wide whitespace-nowrap" style="writing-mode: vertical-rl; transform: rotate(180deg);">
+        <span class="editor-vertical-label text-xs font-bold tracking-wide whitespace-nowrap">
           ${collapsedLabel}
         </span>
         ${!isPropertiesTabActive && !isJmxMode && totalSnippetsCount > 0 ? `

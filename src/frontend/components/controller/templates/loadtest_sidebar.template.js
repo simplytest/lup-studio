@@ -20,7 +20,7 @@ export function renderLoadtestControllerSidebarTemplate({
   });
 
   return `
-    <div id="loadtest-sidebar-root" class="h-full flex flex-col bg-[var(--bg-main)] select-none relative" style="width: 100%;">
+    <div id="loadtest-sidebar-root" class="w-full h-full flex flex-col bg-[var(--bg-main)] select-none relative">
       <!-- 1. Header (Dunkler, neutral User Rule 4 via main.css) -->
       <div id="loadtest-sidebar-header" class="h-10 px-3 border-b border-[var(--border-color)] flex items-center justify-between shrink-0">
         <div class="flex items-center gap-2">

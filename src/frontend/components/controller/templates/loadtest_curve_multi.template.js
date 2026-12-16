@@ -3,6 +3,14 @@ import { escapeHtml } from '../../../utils/html.js';
 import { SCRIPT_PALETTE, parseOffsetSeconds, formatSecondsToDuration } from './loadtest_curve_single.template.js?v=20261022f';
 
 /**
+ * Coerces numeric SVG coordinates, dimensions, and opacities to finite numbers.
+ */
+function toFiniteNumber(value, fallback = 0) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+/**
  * Erzeugt einen simultanen SVG-Multikurven-Graphen für alle zugewiesenen Skripte mit Start-Offsets
  */
 export function renderSvgMultiScriptLoadCurve({
@@ -300,23 +308,26 @@ export function renderSvgMultiScriptLoadCurve({
 
   const scriptSvgRenderings = orderedCurves.map(sc => {
     if (sc.isHidden) return '';
+    const safeScriptId = escapeHtml(sc.script_id);
+    const safeStroke = escapeHtml(sc.palette.stroke);
+    const safeFill = escapeHtml(sc.palette.fill);
     const isSelected = selectedScriptId === sc.script_id;
     const isAnySelected = Boolean(selectedScriptId);
-    const groupOpacity = isAnySelected ? (isSelected ? '1' : '0.35') : '1';
+    const groupOpacity = toFiniteNumber(isAnySelected ? (isSelected ? 1 : 0.35) : 1, 1);
     const strokeWidth = isSelected ? '3.8' : '2.8';
 
     const pts = sc.keyframes.map(k => ({
-      x: toX(k.timeSec),
-      y: toY(k.vus),
-      sec: k.timeSec,
-      vus: k.vus
+      x: toFiniteNumber(toX(k.timeSec), padLeft),
+      y: toFiniteNumber(toY(k.vus), padTop + graphHeight),
+      sec: toFiniteNumber(k.timeSec, 0),
+      vus: toFiniteNumber(k.vus, 0)
     }));
 
     if (sc.endSec < totalTimelineSec) {
       pts.push({
-        x: toX(totalTimelineSec),
-        y: toY(0),
-        sec: totalTimelineSec,
+        x: toFiniteNumber(toX(totalTimelineSec), padLeft + graphWidth),
+        y: toFiniteNumber(toY(0), padTop + graphHeight),
+        sec: toFiniteNumber(totalTimelineSec, 0),
         vus: 0
       });
     }
@@ -326,25 +337,25 @@ export function renderSvgMultiScriptLoadCurve({
 
     const delayLine = sc.offsetSec > 0 ? `
       <line 
-        x1="${toX(0).toFixed(1)}" 
+        x1="${toFiniteNumber(toX(0), padLeft).toFixed(1)}" 
         y1="${(padTop + graphHeight).toFixed(1)}" 
-        x2="${toX(sc.offsetSec).toFixed(1)}" 
+        x2="${toFiniteNumber(toX(sc.offsetSec), padLeft).toFixed(1)}" 
         y2="${(padTop + graphHeight).toFixed(1)}" 
-        stroke="${sc.palette.stroke}" 
+        stroke="${safeStroke}" 
         stroke-width="${isSelected ? '3.5' : '2.5'}" 
         stroke-dasharray="4,4" 
         stroke-opacity="${isSelected ? '0.9' : '0.6'}" 
       />
       <text 
-        x="${((toX(0) + toX(sc.offsetSec)) / 2).toFixed(1)}" 
+        x="${((toFiniteNumber(toX(0), padLeft) + toFiniteNumber(toX(sc.offsetSec), padLeft)) / 2).toFixed(1)}" 
         y="${(padTop + graphHeight - 6).toFixed(1)}" 
-        fill="${sc.palette.stroke}" 
+        fill="${safeStroke}" 
         font-size="9" 
         font-weight="bold" 
         text-anchor="middle" 
         opacity="0.85"
       >
-        +${formatSecondsToDuration(sc.offsetSec)}
+        +${escapeHtml(formatSecondsToDuration(sc.offsetSec))}
       </text>
     ` : '';
 
@@ -352,16 +363,16 @@ export function renderSvgMultiScriptLoadCurve({
     const isEditedInStageEditor = curveScope === sc.script_id;
     const showDots = isScriptsMode && isSelected && !isEditedInStageEditor;
     const dots = !showDots ? '' : pts.filter(p => p.sec >= sc.offsetSec).map((p) => `
-      <g class="script-curve-point cursor-ns-resize select-none" data-script-id="${sc.script_id}" transform="translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})" title="Last an diesem Stützpunkt anpassen (↕)">
+      <g class="script-curve-point cursor-ns-resize select-none" data-script-id="${safeScriptId}" transform="translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})" title="Last an diesem Stützpunkt anpassen (↕)">
         <circle cx="0" cy="0" r="${isSelected ? 12 : 10}" fill="transparent" class="cursor-ns-resize" />
-        <circle cx="0" cy="0" r="${isSelected ? 5 : 4}" fill="${sc.palette.stroke}" stroke="${isSelected ? '#ffffff' : '#0f172a'}" stroke-width="${isSelected ? 2 : 1.5}" class="cursor-ns-resize pointer-events-none" />
+        <circle cx="0" cy="0" r="${isSelected ? 5 : 4}" fill="${safeStroke}" stroke="${isSelected ? '#ffffff' : '#0f172a'}" stroke-width="${isSelected ? 2 : 1.5}" class="cursor-ns-resize pointer-events-none" />
       </g>
     `).join('');
 
     const offsetHandle = isScriptsMode ? `
-      <g class="script-offset-handle-group cursor-ew-resize select-none" data-script-id="${sc.script_id}" transform="translate(${toX(sc.offsetSec).toFixed(1)}, ${(padTop + graphHeight).toFixed(1)})" title="Start-Offset per Drag &amp; Drop verschieben (↔)">
+      <g class="script-offset-handle-group cursor-ew-resize select-none" data-script-id="${safeScriptId}" transform="translate(${toFiniteNumber(toX(sc.offsetSec), padLeft).toFixed(1)}, ${(padTop + graphHeight).toFixed(1)})" title="Start-Offset per Drag &amp; Drop verschieben (↔)">
         <circle cx="0" cy="0" r="${isSelected ? 22 : 16}" fill="transparent" class="cursor-ew-resize" />
-        <rect x="${isSelected ? -9 : -7.5}" y="${isSelected ? -9 : -7.5}" width="${isSelected ? 18 : 15}" height="${isSelected ? 18 : 15}" rx="3.5" transform="rotate(45)" fill="${sc.palette.stroke}" stroke="${isSelected ? '#ffffff' : '#0f172a'}" stroke-width="${isSelected ? 2.5 : 2}" class="cursor-ew-resize transition-transform hover:scale-125 shadow-lg ${isSelected ? 'animate-pulse' : ''}" />
+        <rect x="${isSelected ? -9 : -7.5}" y="${isSelected ? -9 : -7.5}" width="${isSelected ? 18 : 15}" height="${isSelected ? 18 : 15}" rx="3.5" transform="rotate(45)" fill="${safeStroke}" stroke="${isSelected ? '#ffffff' : '#0f172a'}" stroke-width="${isSelected ? 2.5 : 2}" class="cursor-ew-resize transition-transform hover:scale-125 shadow-lg ${isSelected ? 'animate-pulse' : ''}" />
         <text x="0" y="${isSelected ? 3.5 : 3}" fill="${isSelected ? '#ffffff' : '#0f172a'}" font-size="${isSelected ? 10 : 9}" font-weight="900" text-anchor="middle" class="pointer-events-none select-none">↔</text>
       </g>
     ` : '';
@@ -372,33 +383,34 @@ export function renderSvgMultiScriptLoadCurve({
     if (!primaryPeak) {
       const midSec = sc.offsetSec + Math.max(10, Math.round((sc.scriptDurationSec || 60) / 2));
       primaryPeak = {
-        x: toX(Math.min(midSec, totalTimelineSec)),
-        y: toY(0),
+        x: toFiniteNumber(toX(Math.min(midSec, totalTimelineSec)), padLeft),
+        y: toFiniteNumber(toY(0), padTop + graphHeight),
         sec: midSec,
         vus: 0
       };
     }
 
+    const rawAllocWeight = scriptsDist.find(d => d.script_id === sc.script_id)?.weight_percent;
     const allocPercent = sc.allocation_mode === 'percent'
-      ? ` (${(scriptsDist.find(d => d.script_id === sc.script_id)?.weight_percent) || 0}%)`
+      ? ` (${toFiniteNumber(rawAllocWeight, 0)}%)`
       : '';
 
     const peakHandle = isScriptsMode ? `
-      <g class="script-peak-handle-group cursor-ns-resize select-none" data-script-id="${sc.script_id}" transform="translate(${primaryPeak.x.toFixed(1)}, ${primaryPeak.y.toFixed(1)})" title="Ziel-Last / Anteil per Drag &amp; Drop anpassen (↕)">
+      <g class="script-peak-handle-group cursor-ns-resize select-none" data-script-id="${safeScriptId}" transform="translate(${toFiniteNumber(primaryPeak.x, padLeft).toFixed(1)}, ${toFiniteNumber(primaryPeak.y, padTop + graphHeight).toFixed(1)})" title="Ziel-Last / Anteil per Drag &amp; Drop anpassen (↕)">
         <circle cx="0" cy="0" r="${isSelected ? 20 : 16}" fill="transparent" class="cursor-ns-resize" />
-        <circle cx="0" cy="0" r="${isSelected ? 7.5 : 6}" fill="${sc.palette.stroke}" stroke="#ffffff" stroke-width="2" class="cursor-ns-resize transition-transform hover:scale-125 shadow" />
+        <circle cx="0" cy="0" r="${isSelected ? 7.5 : 6}" fill="${safeStroke}" stroke="#ffffff" stroke-width="2" class="cursor-ns-resize transition-transform hover:scale-125 shadow" />
         ${(isSelected && !isEditedInStageEditor) ? `
-        <text x="0" y="-10" fill="${sc.palette.stroke}" font-size="${isSelected ? 11 : 10}" font-weight="bold" text-anchor="middle" class="pointer-events-none drop-shadow">
-          ${primaryPeak.vus} ${isTps ? 'TPS' : 'VUs'}${allocPercent}
+        <text x="0" y="-10" fill="${safeStroke}" font-size="${isSelected ? 11 : 10}" font-weight="bold" text-anchor="middle" class="pointer-events-none drop-shadow">
+          ${toFiniteNumber(primaryPeak.vus, 0)} ${isTps ? 'TPS' : 'VUs'}${escapeHtml(allocPercent)}
         </text>` : ''}
       </g>
     ` : '';
 
     return `
-      <g class="script-curve-group transition-all duration-200" data-script-id="${sc.script_id}" style="opacity: ${groupOpacity};">
+      <g class="script-curve-group transition-all duration-200" data-script-id="${safeScriptId}" style="opacity: ${groupOpacity};">
         ${delayLine}
-        <path d="${areaD}" fill="${sc.palette.fill}" />
-        <path class="script-curve-line ${isScriptsMode ? 'cursor-ns-resize' : ''}" data-script-id="${sc.script_id}" d="${pathD}" fill="none" stroke="${sc.palette.stroke}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round" title="${isScriptsMode ? 'Kurve nach oben/unten ziehen zur Lastanpassung (↕)' : 'Im Phasen-Modell ist die Skriptkurve aus dem globalen Profil abgeleitet.'}" />
+        <path d="${areaD}" fill="${safeFill}" />
+        <path class="script-curve-line ${isScriptsMode ? 'cursor-ns-resize' : ''}" data-script-id="${safeScriptId}" d="${pathD}" fill="none" stroke="${safeStroke}" stroke-width="${strokeWidth}" stroke-linecap="round" stroke-linejoin="round" title="${isScriptsMode ? 'Kurve nach oben/unten ziehen zur Lastanpassung (↕)' : 'Im Phasen-Modell ist die Skriptkurve aus dem globalen Profil abgeleitet.'}" />
         ${dots}
         ${offsetHandle}
         ${isEditedInStageEditor ? '' : peakHandle}
@@ -463,6 +475,8 @@ export function renderSvgMultiScriptLoadCurve({
         </div>
         ${scriptCurves.map(sc => {
           const isSelected = selectedScriptId === sc.script_id;
+          const safeScriptId = escapeHtml(sc.script_id);
+          const safeStroke = escapeHtml(sc.palette.stroke);
           return `
           <div 
             class="multi-curve-legend-item flex items-center gap-1 px-2 py-0.5 rounded text-[11px] transition-all border cursor-pointer select-none ${
@@ -470,19 +484,19 @@ export function renderSvgMultiScriptLoadCurve({
                 ? 'opacity-40 bg-[var(--bg-card)] border-[var(--border-color)] text-[var(--text-muted)]' 
                 : `${sc.palette.bg} ${sc.palette.text} ${sc.palette.border} ${isSelected ? 'ring-2 tone-info-ring font-bold shadow-sm' : 'hover:opacity-90'}`
             }"
-            data-script-id="${sc.script_id}"
+            data-script-id="${safeScriptId}"
             title="Klicken zum Fokussieren dieses Skripts im Graphen"
           >
             <button 
               type="button" 
               class="btn-toggle-script-curve-visibility p-0.5 hover:bg-black/10 rounded transition-colors mr-0.5"
-              data-script-id="${sc.script_id}"
+              data-script-id="${safeScriptId}"
               title="${sc.isHidden ? 'Kurve im Graphen einblenden' : 'Kurve im Graphen ausblenden'}"
             >
-              <span class="w-2.5 h-2.5 rounded-full inline-block ${sc.isHidden ? 'border border-current bg-transparent' : ''}" style="${sc.isHidden ? '' : `background-color: ${sc.palette.stroke};`}"></span>
+              <span class="w-2.5 h-2.5 rounded-full inline-block ${sc.isHidden ? 'border border-current bg-transparent' : ''}" style="${sc.isHidden ? '' : `background-color: ${safeStroke};`}"></span>
             </button>
             <span class="script-legend-name ${sc.isHidden ? 'line-through text-[var(--text-muted)]' : ''}">${escapeHtml(sc.script_name)}</span>
-            <span class="text-[10px] opacity-80 font-mono">(${sc.offsetSec > 0 ? `+${formatSecondsToDuration(sc.offsetSec)}, ` : ''}${sc.effectivePeakVus} ${isTps ? 'TPS' : 'VUs'})</span>
+            <span class="text-[10px] opacity-80 font-mono">(${sc.offsetSec > 0 ? `+${escapeHtml(formatSecondsToDuration(sc.offsetSec))}, ` : ''}${toFiniteNumber(sc.effectivePeakVus, 0)} ${isTps ? 'TPS' : 'VUs'})</span>
           </div>
         `;
         }).join('')}
@@ -528,13 +542,13 @@ export function renderSvgMultiScriptLoadCurve({
           ${showReadonlySumMarkers ? `
             <g id="multi-curve-sum-markers" class="pointer-events-auto">
               ${sumMarkersWithLabels.map(p => `
-                <g class="sum-point-group" transform="translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})">
-                  <title>Summe bei ${formatSecondsToDuration(Math.round(p.timeSec))}: ${Math.round(p.vus)} ${isTps ? 'TPS' : 'VUs'}</title>
+                <g class="sum-point-group" transform="translate(${toFiniteNumber(p.x, padLeft).toFixed(1)}, ${toFiniteNumber(p.y, padTop + graphHeight).toFixed(1)})">
+                  <title>Summe bei ${escapeHtml(formatSecondsToDuration(Math.round(toFiniteNumber(p.timeSec, 0))))}: ${Math.round(toFiniteNumber(p.vus, 0))} ${isTps ? 'TPS' : 'VUs'}</title>
                   <circle cx="0" cy="0" r="10" fill="transparent" />
                   <circle cx="0" cy="0" r="3" fill="#38bdf8" stroke="#ffffff" stroke-width="1" />
                   <g class="point-label-wrap pointer-events-none ${p.showLabel ? '' : 'is-collapsed'}">
                     <rect x="-26" y="-22" width="52" height="13" rx="3" fill="#0f172a" fill-opacity="0.85" stroke="#38bdf8" stroke-width="0.6" />
-                    <text x="0" y="-12.5" fill="#38bdf8" font-size="8.5" font-weight="bold" font-family="monospace" text-anchor="middle">${Math.round(p.vus)} ${isTps ? 'TPS' : 'VUs'}</text>
+                    <text x="0" y="-12.5" fill="#38bdf8" font-size="8.5" font-weight="bold" font-family="monospace" text-anchor="middle">${Math.round(toFiniteNumber(p.vus, 0))} ${isTps ? 'TPS' : 'VUs'}</text>
                   </g>
                 </g>
               `).join('')}
@@ -546,22 +560,29 @@ export function renderSvgMultiScriptLoadCurve({
 
           <!-- Interaktive Stufen-Punkte der aktiven Kurve (modellabhängig editierbar) -->
           <g id="multi-curve-active-stage-dots">
-            ${activeStagePointsWithLabels.map(p => `
+            ${activeStagePointsWithLabels.map(p => {
+              const safeStageIdx = toFiniteNumber(p.idx, 0);
+              const safeStageVus = toFiniteNumber(p.vus, 0);
+              const safeScope = escapeHtml(curveScope);
+              const safeDurationLabel = escapeHtml(p.stage.duration_str || formatSecondsToDuration(parseSec(p.stage)));
+              const safeActiveColor = escapeHtml(activeStrokeColor);
+              return `
               <g class="curve-point-group cursor-grab active:cursor-grabbing select-none" 
-                 data-stage-index="${p.idx}" 
-                 data-scope="${curveScope}" 
-                 transform="translate(${p.x.toFixed(1)}, ${p.y.toFixed(1)})" 
-                 title="Stufe ${p.idx + 1}: ${p.vus} ${isTps ? 'TPS' : 'VUs'} (${p.stage.duration_str || formatSecondsToDuration(parseSec(p.stage))}) • Ziehen: ↕ Last / ↔ Dauer">
+                 data-stage-index="${safeStageIdx}" 
+                 data-scope="${safeScope}" 
+                 transform="translate(${toFiniteNumber(p.x, padLeft).toFixed(1)}, ${toFiniteNumber(p.y, padTop + graphHeight).toFixed(1)})" 
+                 title="Stufe ${safeStageIdx + 1}: ${safeStageVus} ${isTps ? 'TPS' : 'VUs'} (${safeDurationLabel}) • Ziehen: ↕ Last / ↔ Dauer">
                 <circle cx="0" cy="0" r="14" fill="transparent" class="cursor-grab active:cursor-grabbing" />
-                <circle cx="0" cy="0" r="4.5" fill="${activeStrokeColor}" stroke="#ffffff" stroke-width="1.5" class="point-circle" />
+                <circle cx="0" cy="0" r="4.5" fill="${safeActiveColor}" stroke="#ffffff" stroke-width="1.5" class="point-circle" />
                 <g class="point-label-wrap pointer-events-none ${p.showLabel ? '' : 'is-collapsed'}">
-                  <rect x="-26" y="-22" width="52" height="13" rx="3" fill="#0f172a" fill-opacity="0.85" stroke="${activeStrokeColor}" stroke-width="0.6" />
-                  <text x="0" y="-12.5" fill="${activeStrokeColor}" font-size="8.5" font-weight="bold" font-family="monospace" text-anchor="middle" class="point-label select-none">
-                    ${p.vus} ${isTps ? 'TPS' : 'VUs'}
+                  <rect x="-26" y="-22" width="52" height="13" rx="3" fill="#0f172a" fill-opacity="0.85" stroke="${safeActiveColor}" stroke-width="0.6" />
+                  <text x="0" y="-12.5" fill="${safeActiveColor}" font-size="8.5" font-weight="bold" font-family="monospace" text-anchor="middle" class="point-label select-none">
+                    ${safeStageVus} ${isTps ? 'TPS' : 'VUs'}
                   </text>
                 </g>
               </g>
-            `).join('')}
+            `;
+            }).join('')}
           </g>
 
           <!-- Dynamischer Hover/Drag Indicator mit Fadenkreuz & Tooltip -->
