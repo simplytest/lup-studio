@@ -54,6 +54,8 @@ RUN pip install --no-cache-dir \
 # Agenten- & Logging-Code kopieren
 COPY src/logging_setup.py /app/src/logging_setup.py
 COPY src/loki_handler.py /app/src/loki_handler.py
+COPY src/backend/services/browser_service.py /app/src/backend/services/browser_service.py
+COPY config/chromium.manifest.json /app/config/chromium.manifest.json
 COPY src/agent /app/src/agent
 
 # Verzeichnisse für Testläufe
