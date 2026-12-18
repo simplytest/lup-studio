@@ -181,7 +181,12 @@ So ist direkt sichtbar, welche Aufrufe ein Knoten tatsaechlich ausfuehrt, und de
 
 Hier werden aus dem Flow konkrete Skripte: `k6 Code` und `JMeter (JMX)` sind getrennte Ziele derselben Modellierung.
 Verfuegbar sind `Speichern`, `Speichern unter`, `Autokorrelation`, `HAR importieren` und ein schneller `1-VU Test`.
-Der Hinweis `Ollama aktiv (qwen2.5-coder:7b)` zeigt, dass die lokale KI-Unterstuetzung fuer die Autokorrelation bereitsteht.
+
+**Visueller JMeter JMX-Editor (Testplan-Baum & Komponenten-Palette)**
+
+![Visueller JMeter JMX-Editor](assets/images/jmx-editor-tree.png)
+
+Fuer Apache JMeter (`.jmx`) steht zusaetzlich zur XML-Code-Ansicht ein visueller Testplan-Baum mit Thread-Gruppen, HTTP-Samplern, JSON-Extraktoren, Assertions und einer 106 Elemente umfassenden Komponenten-Palette zur Verfuegung.
 
 **Globale Suche mit Suchbereichen**
 
@@ -264,11 +269,13 @@ Diese Ansicht definiert die fachlichen Zielgroessen: SLA-Klassen wie `Gold` (≤
 Dazu kommen Testziele und Profile wie `LOAD` (500 VUs), `STRESS` (2500 VUs), `SPIKE` (5000 VUs), `SOAK` (200 VUs) und `SCALABILITY` (3000 VUs).
 Ein Kanban-Bereich verbindet diese Ziele mit konkreten Aufgaben.
 
-**Planung & Testplan-Assistent (Anforderungen → Flows & Tasks)**
+**Planung & Testplan-Assistent (Anforderungen & Swagger-Analyse → Flows & Tasks)**
+
+![Dokumenten- und OpenAPI/Swagger-Analyse](assets/images/planning-swagger-analysis.png)
+
+Der Testplan-Assistent analysiert Anforderungsdokumente (Markdown, Text, PDF, DOCX, OpenAPI/Swagger, HAR) direkt in einer integrierten Vorschau, klaert offene Rueckfragen persistent pro Projekt und generiert daraus gepruefte Flow-Entwuerfe (`.flow.json`) sowie Kanban-Backlog-Tasks.
 
 ![Planung & Testplan-Assistent](assets/images/planning-assistant.png)
-
-Der Testplan-Assistent analysiert Anforderungsdokumente (Markdown, Text, PDF, DOCX, OpenAPI/Swagger, HAR), klaert offene Rueckfragen persistent pro Projekt und generiert daraus gepruefte Flow-Entwuerfe (`.flow.json`) sowie Kanban-Backlog-Tasks.
 
 ### Cluster, Agenten und Ressourcen
 

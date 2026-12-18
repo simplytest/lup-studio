@@ -243,7 +243,14 @@ Features:
 - **TDM-Integration** – Direkter Zugriff auf Testdaten-Pools aus dem Editor
   (Code-Snippets für den Pool-Zugriff einfügen).
 - **JMeter-Baumansicht** – Für ``.jmx``-Dateien gibt es eine visuelle
-  Baumansicht neben dem XML-Editor.
+  Baumansicht (TestPlan, Thread-Gruppen, HTTP-Sampler, Extraktoren,
+  Assertions) mit direkter Komponenten-Palette neben dem XML-Code.
+
+.. figure:: ../../assets/images/jmx-editor-tree.png
+   :alt: Visueller JMeter JMX-Editor mit Testplan-Baum, Thread-Eigenschaften und Komponenten-Palette
+   :width: 100%
+
+   Visueller JMeter JMX-Editor mit Testplan-Baum links, Eigenschaften-Editor in der Mitte und JMeter-Komponenten-Palette rechts.
 
 Request-Werkbank
 ----------------
@@ -800,11 +807,17 @@ Der Bereich **Planung & Anforderungen** (Testplan-Assistent) unterstützt
 dich dabei, Anforderungsdokumente auszuwerten und daraus automatisiert
 Test-Szenarien und Backlog-Aufgaben als Review-Vorschläge abzuleiten.
 
+.. figure:: ../../assets/images/planning-swagger-analysis.png
+   :alt: Dokumenten- und OpenAPI/Swagger-Analyse im Testplan-Assistenten
+   :width: 100%
+
+   Dokumenten- und OpenAPI/Swagger-Analyse mit strukturierter Spezifikations-Vorschau vor der Flow- und Task-Generierung.
+
 .. figure:: ../../assets/images/planning-assistant.png
    :alt: Planung & Anforderungen (Testplan-Assistent) mit Dokumentenliste und Review-Bereich
    :width: 100%
 
-   Testplan-Assistent mit Anforderungsdokumenten links und generierten Szenario-/Task-Vorschlägen rechts.
+   Testplan-Assistent mit Anforderungsdokumenten links, beantworteten Rueckfragen und uebernommenen Flows/Tasks rechts.
 
 Arbeitsablauf
 ~~~~~~~~~~~~~
