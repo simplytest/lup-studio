@@ -9,6 +9,7 @@
   <title>Benutzeranleitung &mdash; luprunner 2.0.0 Dokumentation</title>
       <link rel="stylesheet" type="text/css" href="../_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="../_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="../_static/mermaid-custom.css?v=9a397bc0" />
 
   
       <script src="../_static/jquery.js?v=5d32c60e"></script>
@@ -17,6 +18,8 @@
       <script src="../_static/doctools.js?v=fd6eb6e6"></script>
       <script src="../_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script src="../_static/translations.js?v=9bf55d28"></script>
+      <script defer="defer" src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+      <script src="../_static/mermaid-init.js?v=1e94e5c0"></script>
     <script src="../_static/js/theme.js"></script>
     <link rel="index" title="Stichwortverzeichnis" href="../genindex.html" />
     <link rel="search" title="Suche" href="../search.html" />
@@ -214,19 +217,21 @@ Team-Server an oder registrierst einen neuen Zugang.</p>
 <h2>Überblick über die Oberfläche<a class="headerlink" href="#uberblick-uber-die-oberflache" title="Link to this heading"></a></h2>
 <p>luprunner Studio folgt einer 4-Bereiche-Architektur im VS-Code-Stil. Jeder
 Bereich hat eine klar definierte Aufgabe:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>+-------------------------------------------------------------------+
-|  APP HEADER  (Navigation, Command Center, Theme, Hilfe)          |
-+----+--------------------------------------------------------------+
-| A  |  SIDEBAR (links)   |  EDITOR (mitte)  | INSPECTOR (rechts) |
-| K  |  Baum-/Listenansicht |  Arbeitsbereich |  Details (optional)|
-| T  |                                                              |
-| I  +--------------------------------------------------------------+
-| V  |  OUTPUT PANEL (unten) – Logs, Runs, Traffic, Agenten        |
-| I  +--------------------------------------------------------------+
-| T  |  STATUS BAR (unten) – Verbindungen, Version                 |
-+----+--------------------------------------------------------------+
+<div class="mermaid-diagram"><pre class="mermaid">
+flowchart TB
+   Header["APP HEADER (Navigation, Command Center, Theme, Hilfe)"]
+   subgraph Workspace["Arbeitsbereich"]
+      direction LR
+      Act["Aktivitätsleiste (ganz links)"]
+      Side["Sidebar (links: Explorer, Suche, Pools)"]
+      Ed["Arbeitsbereich (Mitte: Editor, Flow-Canvas, Wizard)"]
+      Insp["Inspector (rechts, optional: Details &amp; Snippets)"]
+      Act --&gt; Side --&gt; Ed --&gt; Insp
+   end
+   Out["OUTPUT PANEL (unten: 1-VU Output, Logs, Verlauf, Läufe, Cluster, Terminal)"]
+   Stat["STATUS BAR (unten: Verbindung, Branch, Engine, Version)"]
+   Header --&gt; Workspace --&gt; Out --&gt; Stat
 </pre></div>
-</div>
 <p><strong>Aktivitätsleiste (ganz links):</strong> Die Schnelltasten wechseln zwischen den
 Arbeitsbereichen. Ein zweiter Klick auf die aktive Taste blendet die linke
 Sidebar ein oder aus. Badges auf den Icons zeigen z. B. die Anzahl laufender
@@ -506,12 +511,13 @@ einen Flow im Projekt-Explorer über <strong>Öffnen</strong> oder <strong>Im Fl
 dadurch bleibt der visuelle Editor erreichbar.</p>
 <section id="aufbau">
 <h3>Aufbau<a class="headerlink" href="#aufbau" title="Link to this heading"></a></h3>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="o">+-------------+--------------------------+-------------+</span>
-<span class="o">|</span>  <span class="n">Palette</span>    <span class="o">|</span>   <span class="n">Canvas</span> <span class="p">(</span><span class="n">Arbeitsfläche</span><span class="p">)</span>  <span class="o">|</span>  <span class="n">Inspector</span>  <span class="o">|</span>
-<span class="o">|</span>  <span class="p">(</span><span class="n">links</span><span class="p">)</span>    <span class="o">|</span>   <span class="n">mit</span> <span class="n">Nodes</span> <span class="o">&amp;</span> <span class="n">Verbindungen</span><span class="o">|</span>  <span class="p">(</span><span class="n">rechts</span><span class="p">)</span>   <span class="o">|</span>
-<span class="o">+-------------+--------------------------+-------------+</span>
+<div class="mermaid-diagram"><pre class="mermaid">
+flowchart LR
+   Palette["Toolbox / Palette (links: Knoten &amp; Plugins)"]
+   Canvas["Canvas (Mitte: Init / Run / Teardown &amp; Nodes)"]
+   Workbench["Node-Workbench / Inspector (rechts: Input, Request, Response)"]
+   Palette --&gt; Canvas --&gt; Workbench
 </pre></div>
-</div>
 <ul class="simple">
 <li><p><strong>Palette (links):</strong> Alle verfügbaren Node-Typen, gruppiert nach
 Kategorien (HTTP &amp; Protokolle, Prüfungen, Testdaten, Timing, etc.).
@@ -748,12 +754,13 @@ an. Der Inhalts-Hash wird automatisch neu berechnet.</p>
 sie lokal oder auf einem Cluster aus.</p>
 <section id="id1">
 <h3>Aufbau<a class="headerlink" href="#id1" title="Link to this heading"></a></h3>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="o">+-------------+--------------------------+-------------+</span>
-<span class="o">|</span> <span class="n">Szenarien</span>   <span class="o">|</span>   <span class="n">Szenario</span><span class="o">-</span><span class="n">Editor</span>         <span class="o">|</span>  <span class="n">Inspector</span>  <span class="o">|</span>
-<span class="o">|</span>  <span class="p">(</span><span class="n">links</span><span class="p">)</span>    <span class="o">|</span>   <span class="p">(</span><span class="n">Mitte</span><span class="p">)</span>                 <span class="o">|</span>  <span class="p">(</span><span class="n">rechts</span><span class="p">)</span>   <span class="o">|</span>
-<span class="o">+-------------+--------------------------+-------------+</span>
+<div class="mermaid-diagram"><pre class="mermaid">
+flowchart LR
+   Scen["Szenarien-Sidebar (links: Vorlagen &amp; Projekt-Szenarien)"]
+   Editor["Szenario-Editor (Mitte: Lastprofil, Timeline, Mix, Cluster, SLAs)"]
+   Calc["Kapazitäts-Rechner &amp; Testdaten-Budget (rechts)"]
+   Scen --&gt; Editor --&gt; Calc
 </pre></div>
-</div>
 <ul class="simple">
 <li><p><strong>Sidebar (links):</strong> Liste aller Szenarien des Projekts. Neue Szenarien
 anlegen, duplizieren, löschen.</p></li>

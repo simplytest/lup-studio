@@ -1,0 +1,17 @@
+.mermaid-diagram {
+  margin: 1.25rem 0;
+  padding: 1rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  overflow-x: auto;
+  text-align: center;
+}
+
+.mermaid-diagram pre.mermaid {
+  background: transparent;
+  border: none;
+  margin: 0;
+  padding: 0;
+  font-family: inherit;
+}

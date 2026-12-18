@@ -66,19 +66,21 @@ Layout
 
 Die App folgt der 4-Bereiche-Architektur:
 
-::
+.. mermaid::
 
-   +-------------------------------------------------------------------+
-   |  APP HEADER (aktive Bereichsfarbe)                               |
-   +----+--------------------------------------------------------------+
-   | A  |  SIDEBAR (links)   |  EDITOR (mitte)  | INSPECTOR (rechts) |
-   | K  |  neutral, dunkler  |  neutral         |  neutral, dunkler  |
-   | T  |  als Inhalt        |                  |  als Inhalt        |
-   | I  +--------------------------------------------------------------+
-   | V  |  OUTPUT PANEL (unten) – neutral, dunkler als Inhalt        |
-   | I  +--------------------------------------------------------------+
-   | T  |  STATUS BAR (unten)                                         |
-   +----+--------------------------------------------------------------+
+   flowchart TB
+      H["APP HEADER (übernimmt aktive Bereichsfarbe)"]
+      subgraph Areas["4-Bereiche-Struktur"]
+         direction LR
+         A["Activity Bar (Pastell-Icons)"]
+         S["Sidebar links (neutral, dunkler als Inhalt)"]
+         E["Editor / Arbeitsfläche Mitte (neutral)"]
+         I["Inspector rechts (neutral, dunkler als Inhalt)"]
+         A --> S --> E --> I
+      end
+      O["Output Panel unten (neutral, dunkler als Inhalt)"]
+      B["Status Bar unten"]
+      H --> Areas --> O --> B
 
 - Der **App-Header** übernimmt ausschließlich die Hintergrundfarbe des
   aktiven Arbeitsbereichs (pastellfarben).

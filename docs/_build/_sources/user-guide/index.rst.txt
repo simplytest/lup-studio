@@ -23,19 +23,21 @@ Team-Server an oder registrierst einen neuen Zugang.
 luprunner Studio folgt einer 4-Bereiche-Architektur im VS-Code-Stil. Jeder
 Bereich hat eine klar definierte Aufgabe:
 
-::
+.. mermaid::
 
-   +-------------------------------------------------------------------+
-   |  APP HEADER  (Navigation, Command Center, Theme, Hilfe)          |
-   +----+--------------------------------------------------------------+
-   | A  |  SIDEBAR (links)   |  EDITOR (mitte)  | INSPECTOR (rechts) |
-   | K  |  Baum-/Listenansicht |  Arbeitsbereich |  Details (optional)|
-   | T  |                                                              |
-   | I  +--------------------------------------------------------------+
-   | V  |  OUTPUT PANEL (unten) – Logs, Runs, Traffic, Agenten        |
-   | I  +--------------------------------------------------------------+
-   | T  |  STATUS BAR (unten) – Verbindungen, Version                 |
-   +----+--------------------------------------------------------------+
+   flowchart TB
+      Header["APP HEADER (Navigation, Command Center, Theme, Hilfe)"]
+      subgraph Workspace["Arbeitsbereich"]
+         direction LR
+         Act["Aktivitätsleiste (ganz links)"]
+         Side["Sidebar (links: Explorer, Suche, Pools)"]
+         Ed["Arbeitsbereich (Mitte: Editor, Flow-Canvas, Wizard)"]
+         Insp["Inspector (rechts, optional: Details & Snippets)"]
+         Act --> Side --> Ed --> Insp
+      end
+      Out["OUTPUT PANEL (unten: 1-VU Output, Logs, Verlauf, Läufe, Cluster, Terminal)"]
+      Stat["STATUS BAR (unten: Verbindung, Branch, Engine, Version)"]
+      Header --> Workspace --> Out --> Stat
 
 **Aktivitätsleiste (ganz links):** Die Schnelltasten wechseln zwischen den
 Arbeitsbereichen. Ein zweiter Klick auf die aktive Taste blendet die linke
@@ -297,12 +299,13 @@ dadurch bleibt der visuelle Editor erreichbar.
 Aufbau
 ~~~~~~
 
-::
+.. mermaid::
 
-   +-------------+--------------------------+-------------+
-   |  Palette    |   Canvas (Arbeitsfläche)  |  Inspector  |
-   |  (links)    |   mit Nodes & Verbindungen|  (rechts)   |
-   +-------------+--------------------------+-------------+
+   flowchart LR
+      Palette["Toolbox / Palette (links: Knoten & Plugins)"]
+      Canvas["Canvas (Mitte: Init / Run / Teardown & Nodes)"]
+      Workbench["Node-Workbench / Inspector (rechts: Input, Request, Response)"]
+      Palette --> Canvas --> Workbench
 
 - **Palette (links):** Alle verfügbaren Node-Typen, gruppiert nach
   Kategorien (HTTP & Protokolle, Prüfungen, Testdaten, Timing, etc.).
@@ -517,12 +520,13 @@ sie lokal oder auf einem Cluster aus.
 Aufbau
 ~~~~~~
 
-::
+.. mermaid::
 
-   +-------------+--------------------------+-------------+
-   | Szenarien   |   Szenario-Editor         |  Inspector  |
-   |  (links)    |   (Mitte)                 |  (rechts)   |
-   +-------------+--------------------------+-------------+
+   flowchart LR
+      Scen["Szenarien-Sidebar (links: Vorlagen & Projekt-Szenarien)"]
+      Editor["Szenario-Editor (Mitte: Lastprofil, Timeline, Mix, Cluster, SLAs)"]
+      Calc["Kapazitäts-Rechner & Testdaten-Budget (rechts)"]
+      Scen --> Editor --> Calc
 
 - **Sidebar (links):** Liste aller Szenarien des Projekts. Neue Szenarien
   anlegen, duplizieren, löschen.

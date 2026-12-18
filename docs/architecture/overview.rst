@@ -18,43 +18,38 @@ Diese Trennung hat mehrere Vorteile:
 Systemübersicht
 ---------------
 
-::
+.. mermaid::
 
-   +--------------------+      REST + SSE       +----------------------+
-   | Electron Desktop   | <-------------------> | Backend (FastAPI)     |
-   | Frontend SPA       |                        | Orchestrator          |
-   |                    |                        |                       |
-   | - Projekt-Explorer |                        | - Auth (JWT)          |
-   | - Flow Studio      |                        | - Projekte/Skripte    |
-   | - HAR Studio       |                        | - Run-Historie        |
-   | - Editor           |                        | - TDM (Redis)         |
-   | - Output-Panel     |                        | - Agent-Buchung       |
-   +---------+----------+                        +-----------+----------+
-             |                                           |
-             | Electron IPC                              | REST
-             | (lokal)                                   |
-             v                                           v
-   +--------------------+                        +----------------------+
-   | Lokaler Agent      |                        | Remote Agenten        |
-   | (on-demand)        |                        | (Cluster)             |
-   |                    |                        |                       |
-   | - 1-VU-Validierung |                        | - Cluster-Lasttests   |
-   | - Shell-Exec       |                        | - k6 / jmeter         |
-   | - Git-Operationen  |                        | - 10.000+ VUs         |
-   +---------+----------+                        +-----------+----------+
-             |                                           |
-             | Metriken (direkt)                          | Metriken (direkt)
-             v                                           v
-   +---------------------------------------------------------------+
-   | InfluxDB (Zeitreihen-Metriken)                                 |
-   +---------------------------------------------------------------+
+   flowchart TB
+      FE["Electron Desktop / Studio SPA (Explorer, Flow & HAR Studio, Planung, Werkbank)"]
+      BE["Backend FastAPI Orchestrator (Auth JWT, Projekte, TDM, Cluster, KI-Gateway)"]
+      LA["Lokaler Agent (1-VU-Validierung, Shell/CDP, Browser-Recording)"]
+      RA["Remote-Agenten im Cluster (k6 / JMeter, 10.000+ VUs)"]
 
-   Backend-Datenhaltung:
-   +------------------+    +------------------+
-   | PostgreSQL       |    | Redis            |
-   | Projekte, Runs,  |    | TDM-Zähler,      |
-   | Nutzer, TDM-Meta |    | Cache            |
-   +------------------+    +------------------+
+      subgraph Storage["Backend-Datenhaltung"]
+         PG["PostgreSQL (Projekte, Runs, Nutzer, TDM-Meta)"]
+         RD["Redis Master & Prod (TDM-Datenpools, Zähler)"]
+      end
+
+      subgraph Obs["Observability-Stack (OrbStack / Docker)"]
+         INF["InfluxDB 2.7 (:8086, k6-Metriken)"]
+         LOK["Loki 3.1 (:3100, korrelierte App- & Run-Logs)"]
+         GRF["Grafana (:3001, Korrelations-Dashboard)"]
+         INF --> GRF
+         LOK --> GRF
+      end
+
+      FE <-->|"REST + SSE (JWT)"| BE
+      FE <-->|"Electron IPC / localhost:9115"| LA
+      BE <-->|"REST (Heartbeat, Deploy, Run)"| RA
+      BE <--> PG
+      BE <--> RD
+      LA -->|"Metriken"| INF
+      RA -->|"Metriken"| INF
+      FE -->|"UI-Logs"| LOK
+      BE -->|"Backend-Logs"| LOK
+      LA -->|"Agent- & Executor-Logs (run_id)"| LOK
+      RA -->|"Executor-Logs (run_id)"| LOK
 
 Kernprinzipien
 --------------

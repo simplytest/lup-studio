@@ -9,6 +9,7 @@
   <title>Design-System &mdash; luprunner 2.0.0 Dokumentation</title>
       <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=b86133f3" />
       <link rel="stylesheet" type="text/css" href="_static/css/theme.css?v=9edc463e" />
+      <link rel="stylesheet" type="text/css" href="_static/mermaid-custom.css?v=9a397bc0" />
 
   
       <script src="_static/jquery.js?v=5d32c60e"></script>
@@ -17,6 +18,8 @@
       <script src="_static/doctools.js?v=fd6eb6e6"></script>
       <script src="_static/sphinx_highlight.js?v=6ffebe34"></script>
       <script src="_static/translations.js?v=9bf55d28"></script>
+      <script defer="defer" src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+      <script src="_static/mermaid-init.js?v=1e94e5c0"></script>
     <script src="_static/js/theme.js"></script>
     <link rel="index" title="Stichwortverzeichnis" href="genindex.html" />
     <link rel="search" title="Suche" href="search.html" />
@@ -198,19 +201,21 @@ Electron-<code class="docutils literal notranslate"><span class="pre">app://</sp
 <section id="layout">
 <h2>Layout<a class="headerlink" href="#layout" title="Link to this heading"></a></h2>
 <p>Die App folgt der 4-Bereiche-Architektur:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span>+-------------------------------------------------------------------+
-|  APP HEADER (aktive Bereichsfarbe)                               |
-+----+--------------------------------------------------------------+
-| A  |  SIDEBAR (links)   |  EDITOR (mitte)  | INSPECTOR (rechts) |
-| K  |  neutral, dunkler  |  neutral         |  neutral, dunkler  |
-| T  |  als Inhalt        |                  |  als Inhalt        |
-| I  +--------------------------------------------------------------+
-| V  |  OUTPUT PANEL (unten) – neutral, dunkler als Inhalt        |
-| I  +--------------------------------------------------------------+
-| T  |  STATUS BAR (unten)                                         |
-+----+--------------------------------------------------------------+
+<div class="mermaid-diagram"><pre class="mermaid">
+flowchart TB
+   H["APP HEADER (übernimmt aktive Bereichsfarbe)"]
+   subgraph Areas["4-Bereiche-Struktur"]
+      direction LR
+      A["Activity Bar (Pastell-Icons)"]
+      S["Sidebar links (neutral, dunkler als Inhalt)"]
+      E["Editor / Arbeitsfläche Mitte (neutral)"]
+      I["Inspector rechts (neutral, dunkler als Inhalt)"]
+      A --&gt; S --&gt; E --&gt; I
+   end
+   O["Output Panel unten (neutral, dunkler als Inhalt)"]
+   B["Status Bar unten"]
+   H --&gt; Areas --&gt; O --&gt; B
 </pre></div>
-</div>
 <ul class="simple">
 <li><p>Der <strong>App-Header</strong> übernimmt ausschließlich die Hintergrundfarbe des
 aktiven Arbeitsbereichs (pastellfarben).</p></li>
