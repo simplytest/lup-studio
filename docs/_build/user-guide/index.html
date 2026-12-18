@@ -46,6 +46,7 @@
               <p class="caption" role="heading"><span class="caption-text">Für Endanwender</span></p>
 <ul class="current">
 <li class="toctree-l1 current"><a class="current reference internal" href="#">Benutzeranleitung</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#anmeldung">Anmeldung</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#uberblick-uber-die-oberflache">Überblick über die Oberfläche</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#die-aktivitatsleiste-und-ihre-arbeitsbereiche">Die Aktivitätsleiste und ihre Arbeitsbereiche</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#der-app-header">Der App-Header</a></li>
@@ -57,6 +58,8 @@
 </ul>
 </li>
 <li class="toctree-l2"><a class="reference internal" href="#der-editor">Der Editor</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#request-werkbank">Request-Werkbank</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#papierkorb">Papierkorb</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#flow-studio">Flow Studio</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#aufbau">Aufbau</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#die-drei-phasen-eines-flows">Die drei Phasen eines Flows</a></li>
@@ -68,6 +71,7 @@
 </li>
 <li class="toctree-l2"><a class="reference internal" href="#har-studio-aufzeichnung">HAR Studio &amp; Aufzeichnung</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#aufnahme-starten">Aufnahme starten</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#recording-flow-wizard">Recording → Flow Wizard</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#das-har-studio-offnen">Das HAR Studio öffnen</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#die-vier-tabs-des-har-studios">Die vier Tabs des HAR Studios</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#ein-skript-generieren">Ein Skript generieren</a></li>
@@ -104,8 +108,12 @@
 <li class="toctree-l3"><a class="reference internal" href="#sla-kriterien">SLA-Kriterien</a></li>
 </ul>
 </li>
+<li class="toctree-l2"><a class="reference internal" href="#planung-anforderungen-testplan-assistent">Planung &amp; Anforderungen (Testplan-Assistent)</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#arbeitsablauf">Arbeitsablauf</a></li>
+</ul>
+</li>
 <li class="toctree-l2"><a class="reference internal" href="#kalender-reservierungen">Kalender &amp; Reservierungen</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#stande">Stände</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="#stande-team">Stände &amp; Team</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#ubersicht-lesen">Übersicht lesen</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#stande-anlegen-fixieren-und-vergleichen">Stände anlegen, fixieren und vergleichen</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#team-stand-veroffentlichen-und-aktualisieren">Team-Stand veröffentlichen und aktualisieren</a></li>
@@ -190,6 +198,18 @@
 <p>Diese Anleitung führt dich ausführlich durch alle Arbeitsbereiche und
 Arbeitsabläufe in luprunner Studio. Sie ist sowohl für Einsteiger als auch
 für erfahrene Nutzer gedacht.</p>
+<section id="anmeldung">
+<h2>Anmeldung<a class="headerlink" href="#anmeldung" title="Link to this heading"></a></h2>
+<p>Beim Start von luprunner Studio meldest du dich mit deinem Benutzerkonto am
+Team-Server an oder registrierst einen neuen Zugang.</p>
+<figure class="align-default" id="id2">
+<a class="reference internal image-reference" href="../_images/login-screen.png"><img alt="Anmeldebildschirm von luprunner Studio im Light Mode" src="../_images/login-screen.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Anmeldebildschirm von luprunner Studio für Login und Kontoregistrierung.</span><a class="headerlink" href="#id2" title="Link to this image"></a></p>
+</figcaption>
+</figure>
+</section>
 <section id="uberblick-uber-die-oberflache">
 <h2>Überblick über die Oberfläche<a class="headerlink" href="#uberblick-uber-die-oberflache" title="Link to this heading"></a></h2>
 <p>luprunner Studio folgt einer 4-Bereiche-Architektur im VS-Code-Stil. Jeder
@@ -256,7 +276,7 @@ Engine-Typ und Version.</p>
 <td><p>Projektweite Volltextsuche in Skripten und Flows</p></td>
 </tr>
 <tr class="row-even"><td><p>🗂️</p></td>
-<td><p>Stände</p></td>
+<td><p>Stände &amp; Team</p></td>
 <td><p>Arbeiten</p></td>
 <td><p>Teststände, Referenzstände &amp; Team-Arbeitskopien</p></td>
 </tr>
@@ -265,30 +285,40 @@ Engine-Typ und Version.</p>
 <td><p>Arbeiten</p></td>
 <td><p>Anforderungen, Tasks &amp; SLA-Kriterien (pro Projekt)</p></td>
 </tr>
-<tr class="row-even"><td><p>📅</p></td>
+<tr class="row-even"><td><p>📋</p></td>
+<td><p>Planung &amp; Anforderungen</p></td>
+<td><p>Arbeiten</p></td>
+<td><p>Testplan-Assistent: Anforderungsdokumente analysieren &amp; Vorschläge erzeugen</p></td>
+</tr>
+<tr class="row-odd"><td><p>📅</p></td>
 <td><p>Kalender</p></td>
 <td><p>Test-Betrieb</p></td>
 <td><p>Ressourcen- &amp; SUT-Reservierungen</p></td>
 </tr>
-<tr class="row-odd"><td><p>🎯</p></td>
+<tr class="row-even"><td><p>🎯</p></td>
 <td><p>Controller</p></td>
 <td><p>Test-Betrieb</p></td>
 <td><p>Lasttest-Szenarien konfigurieren &amp; ausführen</p></td>
 </tr>
-<tr class="row-even"><td><p>🛡️</p></td>
+<tr class="row-odd"><td><p>🛡️</p></td>
 <td><p>SLAs</p></td>
 <td><p>Verwaltung</p></td>
 <td><p>Globale SLA-Klassen &amp; Testziele</p></td>
 </tr>
-<tr class="row-odd"><td><p>🗄️</p></td>
+<tr class="row-even"><td><p>🗄️</p></td>
 <td><p>Testdaten</p></td>
 <td><p>Verwaltung</p></td>
 <td><p>Datenpools (Redis), CSV, SQL, Lua</p></td>
 </tr>
-<tr class="row-even"><td><p>🖥️</p></td>
+<tr class="row-odd"><td><p>🖥️</p></td>
 <td><p>Agenten</p></td>
 <td><p>Verwaltung</p></td>
 <td><p>Cluster &amp; Remote-Agenten verwalten</p></td>
+</tr>
+<tr class="row-even"><td><p>🗑️</p></td>
+<td><p>Papierkorb</p></td>
+<td><p>System</p></td>
+<td><p>Gelöschte Workspace-Elemente wiederherstellen oder endgültig löschen</p></td>
 </tr>
 <tr class="row-odd"><td><p>⚙️</p></td>
 <td><p>Einstellungen</p></td>
@@ -322,6 +352,13 @@ und verschwinden automatisch; ein Klick darauf öffnet das Log-Panel.</p>
 <h2>Projekt-Explorer<a class="headerlink" href="#projekt-explorer" title="Link to this heading"></a></h2>
 <p>Der Projekt-Explorer ist der zentrale Einstiegspunkt. Hier verwaltest du
 Projekte, Skripte, Ordner und Aufzeichnungen.</p>
+<figure class="align-default" id="id3">
+<a class="reference internal image-reference" href="../_images/studio-shell-explorer.png"><img alt="luprunner Studio mit geöffnetem Projekt-Explorer im Light Mode" src="../_images/studio-shell-explorer.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Studio-Oberfläche mit Aktivitätsleiste, Projekt-Explorer, Editor und Output-Panel.</span><a class="headerlink" href="#id3" title="Link to this image"></a></p>
+</figcaption>
+</figure>
 <section id="projekte-anlegen-und-wechseln">
 <h3>Projekte anlegen und wechseln<a class="headerlink" href="#projekte-anlegen-und-wechseln" title="Link to this heading"></a></h3>
 <ol class="arabic simple">
@@ -417,6 +454,49 @@ Gruppe, etc.) über das Snippets-Panel rechts.</p></li>
 Baumansicht neben dem XML-Editor.</p></li>
 </ul>
 </section>
+<section id="request-werkbank">
+<h2>Request-Werkbank<a class="headerlink" href="#request-werkbank" title="Link to this heading"></a></h2>
+<p>Die <strong>Request-Werkbank</strong> bietet eine dreispaltige Oberfläche für
+Request-Sammlungen (vergleichbar mit Postman) – direkt im Studio und ohne
+separate Anwendung. Öffne eine Request-Sammlung aus dem Projekt-Explorer, um
+Anfragen zu testen, Variablen zu teilen und daraus Flows abzuleiten.</p>
+<figure class="align-default" id="id4">
+<a class="reference internal image-reference" href="../_images/request-workbench.png"><img alt="Request-Werkbank mit Sammlung, Request-Editor und Antwortvorschau" src="../_images/request-workbench.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Request-Werkbank mit Sammlungsliste links, Request-Editor in der Mitte und Antwortvorschau rechts.</span><a class="headerlink" href="#id4" title="Link to this image"></a></p>
+</figcaption>
+</figure>
+<ul class="simple">
+<li><p><strong>Sammlung (links):</strong> Listet alle Requests der Sammlung. Über das
+Stapel-Symbol legst du Requests auf den <strong>Stapel</strong> oder nimmst sie wieder
+herunter; Statuspunkte zeigen das Ergebnis des letzten Laufs.</p></li>
+<li><p><strong>Request (Mitte):</strong> Bearbeitet Methode, URL, Header, Query-Parameter,
+Body und Testdaten-Verknüpfung. Mit <strong>Ausführen</strong> sendest du den Request
+einmalig zur Prüfung.</p></li>
+<li><p><strong>Antwort &amp; Vorschau (rechts):</strong> Zeigt HTTP-Statuscode, Laufzeit in ms,
+Antwort-Header und Body. Per Rechtsklick auf Antwortwerte lassen sich
+Tokens direkt als <code class="docutils literal notranslate"><span class="pre">Authorization</span></code>-Header oder als Variable sichern.</p></li>
+<li><p><strong>Freigaben:</strong> Über <strong>Freigaben</strong> definierst du sammlungsweite Header,
+Cookies, Query-Parameter und Variablen und übernimmst sie gezielt in
+einzelne oder alle Requests.</p></li>
+<li><p><strong>Flow aus Stapel:</strong> Sobald mindestens ein Request auf dem Stapel liegt,
+erzeugt <strong>Flow aus Stapel</strong> daraus eine <code class="docutils literal notranslate"><span class="pre">.flow.json</span></code>-Datei für das Flow
+Studio.</p></li>
+</ul>
+</section>
+<section id="papierkorb">
+<h2>Papierkorb<a class="headerlink" href="#papierkorb" title="Link to this heading"></a></h2>
+<p>Der <strong>Papierkorb</strong> in der Aktivitätsleiste (Gruppe <em>System</em>) sammelt
+gelöschte Workspace-Elemente (Flows, Requests, Skripte, Assets) sowie in den
+Papierkorb verschobene Workspaces.</p>
+<ul class="simple">
+<li><p><strong>Wiederherstellen:</strong> Einzelne gelöschte Dateien oder Workspaces lassen
+sich mit einem Klick an ihrem ursprünglichen Ort wiederherstellen.</p></li>
+<li><p><strong>Endgültig löschen:</strong> Entfernt ausgewählte Elemente oder den gesamten
+Workspace-Papierkorb dauerhaft von der Festplatte.</p></li>
+</ul>
+</section>
 <section id="flow-studio">
 <h2>Flow Studio<a class="headerlink" href="#flow-studio" title="Link to this heading"></a></h2>
 <p>Das Flow Studio erlaubt es, Lasttests visuell als Flussdiagramm zu
@@ -441,6 +521,13 @@ Drag-and-Drop aus der Palette gezogen und über ihre Ports verbunden.</p></li>
 <li><p><strong>Inspector (rechts):</strong> Konfiguriert den ausgewählten Node (URL,
 Methode, Header, etc.).</p></li>
 </ul>
+<figure class="align-default" id="id5">
+<a class="reference internal image-reference" href="../_images/flow-editor-canvas.png"><img alt="Flow Studio mit Node-Palette, Canvas und Phasen-Tabs" src="../_images/flow-editor-canvas.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Flow Studio mit Node-Palette links, visuellem Flow-Canvas in der Mitte und Phasen-Tabs (Init, Run, Teardown).</span><a class="headerlink" href="#id5" title="Link to this image"></a></p>
+</figcaption>
+</figure>
 </section>
 <section id="die-drei-phasen-eines-flows">
 <h3>Die drei Phasen eines Flows<a class="headerlink" href="#die-drei-phasen-eines-flows" title="Link to this heading"></a></h3>
@@ -469,6 +556,13 @@ Warnungen werden als Badge in der Toolbar angezeigt.</p></li>
 um den generierten Code zu sehen. Mit <strong>Speichern</strong> wird der Flow als
 Skript im Workspace abgelegt.</p></li>
 </ol>
+<figure class="align-default" id="id6">
+<a class="reference internal image-reference" href="../_images/flow-request-node-detail.png"><img alt="Detailkonfiguration eines HTTP-Request-Nodes im Flow Studio" src="../_images/flow-request-node-detail.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Detailkonfiguration eines HTTP-Request-Nodes im Inspector rechts (URL, Methode, Header, SLA-Klasse).</span><a class="headerlink" href="#id6" title="Link to this image"></a></p>
+</figcaption>
+</figure>
 </section>
 <section id="wichtige-node-typen">
 <h3>Wichtige Node-Typen<a class="headerlink" href="#wichtige-node-typen" title="Link to this heading"></a></h3>
@@ -553,6 +647,13 @@ und korrelieren. Es stehen mehrere Strategien zur Verfügung:</p>
 <li><p><strong>LLM</strong> – Nutzt KI, um dynamische Werte zu erkennen.</p></li>
 <li><p><strong>Heuristik</strong> – Regelbasierte Erkennung (z. B. <code class="docutils literal notranslate"><span class="pre">token</span></code>, <code class="docutils literal notranslate"><span class="pre">session</span></code>).</p></li>
 </ul>
+<figure class="align-default" id="id7">
+<a class="reference internal image-reference" href="../_images/script-studio-k6-jmeter-autocorrelation.png"><img alt="Generierter k6- und JMeter-Code mit Autokorrelation im Studio" src="../_images/script-studio-k6-jmeter-autocorrelation.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Code-Ansicht für k6 und JMeter (JMX) mit Autokorrelations-Ergebnissen im Studio.</span><a class="headerlink" href="#id7" title="Link to this image"></a></p>
+</figcaption>
+</figure>
 </section>
 <section id="har-import">
 <h3>HAR-Import<a class="headerlink" href="#har-import" title="Link to this heading"></a></h3>
@@ -574,6 +675,27 @@ zu filtern und in k6- oder JMeter-Skripte umzuwandeln.</p>
 <li><p>Die Aufnahme wird im Projekt gespeichert und kann im HAR Studio geöffnet
 werden.</p></li>
 </ol>
+<figure class="align-default" id="id8">
+<a class="reference internal image-reference" href="../_images/recorder-start.png"><img alt="Startansicht der Browser-Aufzeichnung im Studio" src="../_images/recorder-start.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Browser-Aufzeichnung starten, Ziel-URL konfigurieren und Recorder-Steuerung aufrufen.</span><a class="headerlink" href="#id8" title="Link to this image"></a></p>
+</figcaption>
+</figure>
+</section>
+<section id="recording-flow-wizard">
+<h3>Recording → Flow Wizard<a class="headerlink" href="#recording-flow-wizard" title="Link to this heading"></a></h3>
+<p>Über <strong>+ Objekt hinzufügen</strong> → <strong>Recording → Flow Wizard</strong> wandelst du eine
+Aufzeichnung schrittweise (6 Stufen: Auswahl, Bereinigung, Event-Replay,
+Bearbeitung, Transpilierung, Flow &amp; Korrelation) in einen ausführbaren Flow
+um.</p>
+<figure class="align-default" id="id9">
+<a class="reference internal image-reference" href="../_images/recording-to-flow-wizard-step1.png"><img alt="Schritt 1 des Recording-to-Flow-Wizards" src="../_images/recording-to-flow-wizard-step1.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Schritt 1 des Recording → Flow Wizards zur Auswahl und Vorbereitung einer Aufzeichnung.</span><a class="headerlink" href="#id9" title="Link to this image"></a></p>
+</figcaption>
+</figure>
 </section>
 <section id="das-har-studio-offnen">
 <h3>Das HAR Studio öffnen<a class="headerlink" href="#das-har-studio-offnen" title="Link to this heading"></a></h3>
@@ -639,6 +761,13 @@ anlegen, duplizieren, löschen.</p></li>
 <li><p><strong>Inspector (rechts):</strong> Detail-Einstellungen (Circuit Breaker,
 erweiterte Optionen).</p></li>
 </ul>
+<figure class="align-default" id="id10">
+<a class="reference internal image-reference" href="../_images/scenarios-library.png"><img alt="Szenarien-Bibliothek im Lasttest-Controller" src="../_images/scenarios-library.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Szenarien-Bibliothek im Lasttest-Controller mit allen projektspezifischen Lasttest-Szenarien.</span><a class="headerlink" href="#id10" title="Link to this image"></a></p>
+</figcaption>
+</figure>
 </section>
 <section id="ein-szenario-erstellen">
 <h3>Ein Szenario erstellen<a class="headerlink" href="#ein-szenario-erstellen" title="Link to this heading"></a></h3>
@@ -650,6 +779,13 @@ erweiterte Optionen).</p></li>
 <li><p>Weise Skripte und SLA-Klassen zu.</p></li>
 <li><p>Speichere das Szenario.</p></li>
 </ol>
+<figure class="align-default" id="id11">
+<a class="reference internal image-reference" href="../_images/scenario-editor.png"><img alt="Szenario-Editor mit Lastkurve, Skript-Verteilung und Stages" src="../_images/scenario-editor.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Szenario-Editor im Lasttest-Controller mit grafischer Lastkurve, Stages und Skript-Verteilung.</span><a class="headerlink" href="#id11" title="Link to this image"></a></p>
+</figcaption>
+</figure>
 </section>
 <section id="lastkurven-stages">
 <h3>Lastkurven (Stages)<a class="headerlink" href="#lastkurven-stages" title="Link to this heading"></a></h3>
@@ -795,6 +931,13 @@ manuell eingebracht und mit Lua-Logik verarbeitet werden.</p>
 - <strong>sequential</strong> – Werte werden nacheinander vergeben.
 - <strong>random</strong> – Zufällige Werte aus dem Pool.</p></li>
 </ol>
+<figure class="align-default" id="id12">
+<a class="reference internal image-reference" href="../_images/testdata-pools.png"><img alt="Testdaten-Pools (TDM) mit Redis-Tabellen und Spaltentypen" src="../_images/testdata-pools.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Testdaten-Management (TDM) mit Übersicht der Redis-Datenpools, Zählständen und Spaltenkonfiguration.</span><a class="headerlink" href="#id12" title="Link to this image"></a></p>
+</figcaption>
+</figure>
 </section>
 <section id="daten-importieren">
 <h3>Daten importieren<a class="headerlink" href="#daten-importieren" title="Link to this heading"></a></h3>
@@ -805,6 +948,20 @@ Spaltennamen interpretiert.</p></li>
 Daten per SQL-Abfrage.</p></li>
 <li><p><strong>Manuell</strong> – Füge Zeilen direkt im Grid ein.</p></li>
 </ul>
+<figure class="align-default" id="id13">
+<a class="reference internal image-reference" href="../_images/testdata-csv-import.png"><img alt="CSV-Import in einen Testdaten-Pool" src="../_images/testdata-csv-import.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">CSV-Import-Dialog zum Hochladen und Zuordnen von Testdaten in einen Pool.</span><a class="headerlink" href="#id13" title="Link to this image"></a></p>
+</figcaption>
+</figure>
+<figure class="align-default" id="id14">
+<a class="reference internal image-reference" href="../_images/testdata-sql-connection.png"><img alt="SQL-Verbindungsprofil und Abfrageimport im Testdaten-Management" src="../_images/testdata-sql-connection.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">SQL-Verbindungsprofil und schreibgeschützte Abfrageausführung für den Datenbank-Import.</span><a class="headerlink" href="#id14" title="Link to this image"></a></p>
+</figcaption>
+</figure>
 </section>
 <section id="lua-skripte">
 <h3>Lua-Skripte<a class="headerlink" href="#lua-skripte" title="Link to this heading"></a></h3>
@@ -864,6 +1021,40 @@ Akzeptanzkriterium zu.</p></li>
 <p>Jede Backlog-Aufgabe kann mit SLA-Kriterien verknüpft werden. So stellst
 du sicher, dass eine Anforderung nur dann als „Done“ gilt, wenn die
 zugehörigen Leistungsziele erreicht werden.</p>
+<figure class="align-default" id="id15">
+<a class="reference internal image-reference" href="../_images/backlog-sla-kanban.png"><img alt="Kanban-Board für Backlog, Anforderungen und SLA-Kriterien" src="../_images/backlog-sla-kanban.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Backlog-Ansicht mit Kanban-Spalten und verknüpften SLA-Kriterien.</span><a class="headerlink" href="#id15" title="Link to this image"></a></p>
+</figcaption>
+</figure>
+</section>
+</section>
+<section id="planung-anforderungen-testplan-assistent">
+<h2>Planung &amp; Anforderungen (Testplan-Assistent)<a class="headerlink" href="#planung-anforderungen-testplan-assistent" title="Link to this heading"></a></h2>
+<p>Der Bereich <strong>Planung &amp; Anforderungen</strong> (Testplan-Assistent) unterstützt
+dich dabei, Anforderungsdokumente auszuwerten und daraus automatisiert
+Test-Szenarien und Backlog-Aufgaben als Review-Vorschläge abzuleiten.</p>
+<figure class="align-default" id="id16">
+<a class="reference internal image-reference" href="../_images/planning-assistant.png"><img alt="Planung &amp; Anforderungen (Testplan-Assistent) mit Dokumentenliste und Review-Bereich" src="../_images/planning-assistant.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Testplan-Assistent mit Anforderungsdokumenten links und generierten Szenario-/Task-Vorschlägen rechts.</span><a class="headerlink" href="#id16" title="Link to this image"></a></p>
+</figcaption>
+</figure>
+<section id="arbeitsablauf">
+<h3>Arbeitsablauf<a class="headerlink" href="#arbeitsablauf" title="Link to this heading"></a></h3>
+<ol class="arabic simple">
+<li><p><strong>Anforderungsdokumente hinzufügen</strong> – Lade links Dateien hoch
+(PDF, DOCX, OpenAPI, HAR, TXT, MD) oder füge Text direkt ein.</p></li>
+<li><p><strong>Analysieren</strong> – Prüft die Dokumente auf Vollständigkeit, Detailtiefe
+und offene Fragen; Antworten lassen sich direkt speichern.</p></li>
+<li><p><strong>Szenarien &amp; Tasks generieren</strong> – Erstellt Entwürfe für Lasttest-Szenarien
+(Flows) und Backlog-Tasks im Review-Bereich.</p></li>
+<li><p><strong>Prüfen &amp; Übernehmen</strong> – Markiere geeignete Vorschläge zur Übernahme und
+klicke auf <strong>Übernehmen</strong>, um die Flows im Projekt anzulegen und die
+Aufgaben ins Backlog zu übertragen.</p></li>
+</ol>
 </section>
 </section>
 <section id="kalender-reservierungen">
@@ -877,9 +1068,23 @@ Ressourcen und Zweck ein.</p></li>
 <li><p><strong>Cluster-Buchung</strong> – Bei der Ausführung eines Szenarios prüft das
 Backend, ob die benötigten Agenten im gewählten Zeitraum verfügbar sind.</p></li>
 </ul>
+<figure class="align-default" id="id17">
+<a class="reference internal image-reference" href="../_images/resources-calendar.png"><img alt="Ressourcen- und Reservierungskalender für SUT, Agenten und Tester" src="../_images/resources-calendar.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Kalenderansicht für Ressourcen- und SUT-Reservierungen.</span><a class="headerlink" href="#id17" title="Link to this image"></a></p>
+</figcaption>
+</figure>
+<figure class="align-default" id="id18">
+<a class="reference internal image-reference" href="../_images/resources-overview.png"><img alt="Ressourcen-Übersicht mit Auslastung und Reservierungsstatus" src="../_images/resources-overview.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Ressourcen-Übersicht mit Belegung und Verfügbarkeit von Testumgebungen und Agenten.</span><a class="headerlink" href="#id18" title="Link to this image"></a></p>
+</figcaption>
+</figure>
 </section>
-<section id="stande">
-<h2>Stände<a class="headerlink" href="#stande" title="Link to this heading"></a></h2>
+<section id="stande-team">
+<h2>Stände &amp; Team<a class="headerlink" href="#stande-team" title="Link to this heading"></a></h2>
 <p>Die Ansicht <strong>Stände &amp; Team</strong> verwaltet die Versionen der Workspace-Dateien
 und deren Austausch. Ein Teststand ist dabei kein Satz von SUT-Verbindungsdaten
 wie URL, Zertifikaten oder Zugangsdaten. Er bezeichnet einen fachlich benannten
@@ -915,6 +1120,13 @@ aktiv und zeigt den Branch
 konfiguriert“</strong>. In diesem Zustand kann der Mehrrechner-Sync nichts von einer
 Remote-Quelle abrufen. Der Status „aktiv“ allein bedeutet also noch keine
 funktionierende Synchronisation.</p>
+<figure class="align-default" id="id19">
+<a class="reference internal image-reference" href="../_images/workspace-stands-team.png"><img alt="Ansicht Stände &amp; Team mit aktivem SUT-Stand, Team-Stand und Mehrrechner-Status" src="../_images/workspace-stands-team.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Ansicht „Stände &amp; Team“ mit Testständen, Team-Stand und Mehrrechner-Status (Portable).</span><a class="headerlink" href="#id19" title="Link to this image"></a></p>
+</figcaption>
+</figure>
 </section>
 <section id="stande-anlegen-fixieren-und-vergleichen">
 <h3>Stände anlegen, fixieren und vergleichen<a class="headerlink" href="#stande-anlegen-fixieren-und-vergleichen" title="Link to this heading"></a></h3>
@@ -932,6 +1144,13 @@ Referenzpunkt kann später als Vergleichsbasis dienen.</p></li>
 Vergleich bezieht sich auf deren gespeicherte Referenzen, nicht auf
 ungesicherte Änderungen im Arbeitsverzeichnis.</p></li>
 </ul>
+<figure class="align-default" id="id20">
+<a class="reference internal image-reference" href="../_images/source-control-stand-sichern.png"><img alt="Stand sichern und Versionierung in Stände &amp; Team" src="../_images/source-control-stand-sichern.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Dialog bzw. Ansicht zum Sichern von Änderungen und Verwalten von Testständen.</span><a class="headerlink" href="#id20" title="Link to this image"></a></p>
+</figcaption>
+</figure>
 </section>
 <section id="team-stand-veroffentlichen-und-aktualisieren">
 <h3>Team-Stand veröffentlichen und aktualisieren<a class="headerlink" href="#team-stand-veroffentlichen-und-aktualisieren" title="Link to this heading"></a></h3>
@@ -1020,6 +1239,13 @@ Auslastung und laufende Runs.</p></li>
 <p>Ein Agent läuft auf einer separaten Maschine und stellt folgende
 Fähigkeiten bereit: Engine-Erkennung (k6, JMeter), Deploy/Start/Stop,
 SSE-Log-Stream und Heartbeat an das Backend.</p>
+<figure class="align-default" id="id21">
+<a class="reference internal image-reference" href="../_images/cluster-navigator.png"><img alt="Cluster-Navigator und Agenten-Übersicht" src="../_images/cluster-navigator.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Cluster-Navigator mit registrierten Remote-Agenten, Status und Auslastung.</span><a class="headerlink" href="#id21" title="Link to this image"></a></p>
+</figcaption>
+</figure>
 </section>
 <section id="output-panel">
 <h2>Output-Panel<a class="headerlink" href="#output-panel" title="Link to this heading"></a></h2>
@@ -1054,16 +1280,100 @@ einen Run öffnet die Detailansicht mit:</p>
 <p>Die projektweite Suche durchsucht alle Skripte und Flows nach einem
 Suchbegriff. Die Ergebnisse werden mit Kontext (Datei, Zeile, Fundstelle)
 angezeigt. Ein Klick öffnet die Datei an der entsprechenden Stelle.</p>
+<figure class="align-default" id="id22">
+<a class="reference internal image-reference" href="../_images/global-search-scopes.png"><img alt="Projektweite Suche mit Scope-Auswahl und Trefferliste" src="../_images/global-search-scopes.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Projektweite Volltextsuche mit Bereichsfiltern (Scopes) und Kontextvorschau.</span><a class="headerlink" href="#id22" title="Link to this image"></a></p>
+</figcaption>
+</figure>
 </section>
 <section id="einstellungen">
 <h2>Einstellungen<a class="headerlink" href="#einstellungen" title="Link to this heading"></a></h2>
+<p>In den globalen Einstellungen konfigurierst du Engines, Aufzeichnung, KI,
+Korrelation, Infrastruktur, Design und Benutzerverwaltung:</p>
 <ul class="simple">
-<li><p><strong>Profil</strong> – Name, E-Mail, Passwort ändern.</p></li>
-<li><p><strong>Backend-URL</strong> – Adresse des Team-Servers.</p></li>
-<li><p><strong>Theme</strong> – Dunkel / Hell (auch über den Header umschaltbar).</p></li>
-<li><p><strong>Editor</strong> – Schriftgröße, Tab-Weite, Auto-Save.</p></li>
-<li><p><strong>Agent</strong> – Basis-Verzeichnis für den lokalen Agenten.</p></li>
+<li><p><strong>Lasttest-Engines</strong> – Pfade und Standardoptionen für k6 und JMeter.</p></li>
 </ul>
+<figure class="align-default" id="id23">
+<a class="reference internal image-reference" href="../_images/settings-loadtest-engines.png"><img alt="Einstellungen für Lasttest-Engines (k6 und JMeter)" src="../_images/settings-loadtest-engines.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Konfiguration der Lasttest-Engines (k6 und JMeter).</span><a class="headerlink" href="#id23" title="Link to this image"></a></p>
+</figcaption>
+</figure>
+<ul class="simple">
+<li><p><strong>HAR-Aufzeichnung &amp; Browser</strong> – Browser-Pfad, Proxy- und Aufnahmeoptionen.</p></li>
+</ul>
+<figure class="align-default" id="id24">
+<a class="reference internal image-reference" href="../_images/settings-har-recording-browser.png"><img alt="Einstellungen für HAR-Aufzeichnung und Browser" src="../_images/settings-har-recording-browser.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Einstellungen für den Aufzeichnungs-Browser und HAR-Capture-Parameter.</span><a class="headerlink" href="#id24" title="Link to this image"></a></p>
+</figcaption>
+</figure>
+<ul class="simple">
+<li><p><strong>HAR Auto-Filter</strong> – Standard-Filterregeln für statische Assets und Domains.</p></li>
+</ul>
+<figure class="align-default" id="id25">
+<a class="reference internal image-reference" href="../_images/settings-har-auto-filter.png"><img alt="Einstellungen für HAR Auto-Filter" src="../_images/settings-har-auto-filter.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Konfiguration der automatischen Filterregeln beim HAR-Import.</span><a class="headerlink" href="#id25" title="Link to this image"></a></p>
+</figcaption>
+</figure>
+<ul class="simple">
+<li><p><strong>Korrelationsregeln</strong> – Globale Regeln zur Token- und Session-Erkennung.</p></li>
+</ul>
+<figure class="align-default" id="id26">
+<a class="reference internal image-reference" href="../_images/settings-correlation-rules.png"><img alt="Einstellungen für Korrelationsregeln" src="../_images/settings-correlation-rules.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Globale Korrelationsregeln für die automatische Parametrisierung.</span><a class="headerlink" href="#id26" title="Link to this image"></a></p>
+</figcaption>
+</figure>
+<ul class="simple">
+<li><p><strong>Lokales LLM (Ollama)</strong> – Endpunkt und Modellauswahl für lokale KI-Funktionen.</p></li>
+</ul>
+<figure class="align-default" id="id27">
+<a class="reference internal image-reference" href="../_images/settings-local-ollama.png"><img alt="Einstellungen für lokales Ollama-LLM" src="../_images/settings-local-ollama.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Konfiguration des lokalen Ollama-Endpunkts und der verwendeten Modelle.</span><a class="headerlink" href="#id27" title="Link to this image"></a></p>
+</figcaption>
+</figure>
+<ul class="simple">
+<li><p><strong>Services &amp; Infrastruktur</strong> – Status und Endpunkte von Backend, Redis,
+InfluxDB, Loki und Grafana.</p></li>
+</ul>
+<figure class="align-default" id="id28">
+<a class="reference internal image-reference" href="../_images/settings-services-infrastructure.png"><img alt="Einstellungen für Services und Infrastruktur" src="../_images/settings-services-infrastructure.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Übersicht und Verbindungsstatus der angebundenen Infrastruktur-Dienste.</span><a class="headerlink" href="#id28" title="Link to this image"></a></p>
+</figcaption>
+</figure>
+<ul class="simple">
+<li><p><strong>Design &amp; Theme</strong> – Umschaltung zwischen hellem und dunklem Modus sowie
+Editor-Darstellung.</p></li>
+</ul>
+<figure class="align-default" id="id29">
+<a class="reference internal image-reference" href="../_images/settings-design-theme.png"><img alt="Einstellungen für Design und Theme im Light Mode" src="../_images/settings-design-theme.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Design- und Theme-Einstellungen (Light / Dark Mode).</span><a class="headerlink" href="#id29" title="Link to this image"></a></p>
+</figcaption>
+</figure>
+<ul class="simple">
+<li><p><strong>Benutzerverwaltung</strong> – Profil, Passwort und Benutzerkonten verwalten.</p></li>
+</ul>
+<figure class="align-default" id="id30">
+<a class="reference internal image-reference" href="../_images/settings-user-management.png"><img alt="Einstellungen zur Benutzerverwaltung" src="../_images/settings-user-management.png" style="width: 100%;" />
+</a>
+<figcaption>
+<p><span class="caption-text">Benutzerverwaltung und Profiloptionen im Einstellungsbereich.</span><a class="headerlink" href="#id30" title="Link to this image"></a></p>
+</figcaption>
+</figure>
 </section>
 <section id="command-palette-befehlspalette">
 <h2>Command Palette (Befehlspalette)<a class="headerlink" href="#command-palette-befehlspalette" title="Link to this heading"></a></h2>

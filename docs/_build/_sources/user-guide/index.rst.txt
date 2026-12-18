@@ -5,6 +5,18 @@ Diese Anleitung führt dich ausführlich durch alle Arbeitsbereiche und
 Arbeitsabläufe in luprunner Studio. Sie ist sowohl für Einsteiger als auch
 für erfahrene Nutzer gedacht.
 
+Anmeldung
+---------
+
+Beim Start von luprunner Studio meldest du dich mit deinem Benutzerkonto am
+Team-Server an oder registrierst einen neuen Zugang.
+
+.. figure:: ../../assets/images/login-screen.png
+   :alt: Anmeldebildschirm von luprunner Studio im Light Mode
+   :width: 100%
+
+   Anmeldebildschirm von luprunner Studio für Login und Kontoregistrierung.
+
 Überblick über die Oberfläche
 -----------------------------
 
@@ -73,13 +85,17 @@ Die Aktivitätsleiste ist in vier Gruppen unterteilt:
      - Arbeiten
      - Projektweite Volltextsuche in Skripten und Flows
    * - 🗂️
-     - Stände
+     - Stände & Team
      - Arbeiten
      - Teststände, Referenzstände & Team-Arbeitskopien
    * - ✅
      - Backlog
      - Arbeiten
      - Anforderungen, Tasks & SLA-Kriterien (pro Projekt)
+   * - 📋
+     - Planung & Anforderungen
+     - Arbeiten
+     - Testplan-Assistent: Anforderungsdokumente analysieren & Vorschläge erzeugen
    * - 📅
      - Kalender
      - Test-Betrieb
@@ -100,6 +116,10 @@ Die Aktivitätsleiste ist in vier Gruppen unterteilt:
      - Agenten
      - Verwaltung
      - Cluster & Remote-Agenten verwalten
+   * - 🗑️
+     - Papierkorb
+     - System
+     - Gelöschte Workspace-Elemente wiederherstellen oder endgültig löschen
    * - ⚙️
      - Einstellungen
      - System
@@ -132,6 +152,12 @@ Projekt-Explorer
 
 Der Projekt-Explorer ist der zentrale Einstiegspunkt. Hier verwaltest du
 Projekte, Skripte, Ordner und Aufzeichnungen.
+
+.. figure:: ../../assets/images/studio-shell-explorer.png
+   :alt: luprunner Studio mit geöffnetem Projekt-Explorer im Light Mode
+   :width: 100%
+
+   Studio-Oberfläche mit Aktivitätsleiste, Projekt-Explorer, Editor und Output-Panel.
 
 Projekte anlegen und wechseln
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -217,6 +243,48 @@ Features:
 - **JMeter-Baumansicht** – Für ``.jmx``-Dateien gibt es eine visuelle
   Baumansicht neben dem XML-Editor.
 
+Request-Werkbank
+----------------
+
+Die **Request-Werkbank** bietet eine dreispaltige Oberfläche für
+Request-Sammlungen (vergleichbar mit Postman) – direkt im Studio und ohne
+separate Anwendung. Öffne eine Request-Sammlung aus dem Projekt-Explorer, um
+Anfragen zu testen, Variablen zu teilen und daraus Flows abzuleiten.
+
+.. figure:: ../../assets/images/request-workbench.png
+   :alt: Request-Werkbank mit Sammlung, Request-Editor und Antwortvorschau
+   :width: 100%
+
+   Request-Werkbank mit Sammlungsliste links, Request-Editor in der Mitte und Antwortvorschau rechts.
+
+- **Sammlung (links):** Listet alle Requests der Sammlung. Über das
+  Stapel-Symbol legst du Requests auf den **Stapel** oder nimmst sie wieder
+  herunter; Statuspunkte zeigen das Ergebnis des letzten Laufs.
+- **Request (Mitte):** Bearbeitet Methode, URL, Header, Query-Parameter,
+  Body und Testdaten-Verknüpfung. Mit **Ausführen** sendest du den Request
+  einmalig zur Prüfung.
+- **Antwort & Vorschau (rechts):** Zeigt HTTP-Statuscode, Laufzeit in ms,
+  Antwort-Header und Body. Per Rechtsklick auf Antwortwerte lassen sich
+  Tokens direkt als ``Authorization``-Header oder als Variable sichern.
+- **Freigaben:** Über **Freigaben** definierst du sammlungsweite Header,
+  Cookies, Query-Parameter und Variablen und übernimmst sie gezielt in
+  einzelne oder alle Requests.
+- **Flow aus Stapel:** Sobald mindestens ein Request auf dem Stapel liegt,
+  erzeugt **Flow aus Stapel** daraus eine ``.flow.json``-Datei für das Flow
+  Studio.
+
+Papierkorb
+----------
+
+Der **Papierkorb** in der Aktivitätsleiste (Gruppe *System*) sammelt
+gelöschte Workspace-Elemente (Flows, Requests, Skripte, Assets) sowie in den
+Papierkorb verschobene Workspaces.
+
+- **Wiederherstellen:** Einzelne gelöschte Dateien oder Workspaces lassen
+  sich mit einem Klick an ihrem ursprünglichen Ort wiederherstellen.
+- **Endgültig löschen:** Entfernt ausgewählte Elemente oder den gesamten
+  Workspace-Papierkorb dauerhaft von der Festplatte.
+
 Flow Studio
 -----------
 
@@ -244,6 +312,12 @@ Aufbau
 - **Inspector (rechts):** Konfiguriert den ausgewählten Node (URL,
   Methode, Header, etc.).
 
+.. figure:: ../../assets/images/flow-editor-canvas.png
+   :alt: Flow Studio mit Node-Palette, Canvas und Phasen-Tabs
+   :width: 100%
+
+   Flow Studio mit Node-Palette links, visuellem Flow-Canvas in der Mitte und Phasen-Tabs (Init, Run, Teardown).
+
 Die drei Phasen eines Flows
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -270,6 +344,12 @@ Arbeitsablauf im Flow Studio
 6. **Kompilieren** – Wechsle auf den Tab **k6 Code** oder **JMeter (JMX)**,
    um den generierten Code zu sehen. Mit **Speichern** wird der Flow als
    Skript im Workspace abgelegt.
+
+.. figure:: ../../assets/images/flow-request-node-detail.png
+   :alt: Detailkonfiguration eines HTTP-Request-Nodes im Flow Studio
+   :width: 100%
+
+   Detailkonfiguration eines HTTP-Request-Nodes im Inspector rechts (URL, Methode, Header, SLA-Klasse).
 
 Wichtige Node-Typen
 ~~~~~~~~~~~~~~~~~~~
@@ -337,6 +417,12 @@ und korrelieren. Es stehen mehrere Strategien zur Verfügung:
 - **LLM** – Nutzt KI, um dynamische Werte zu erkennen.
 - **Heuristik** – Regelbasierte Erkennung (z. B. ``token``, ``session``).
 
+.. figure:: ../../assets/images/script-studio-k6-jmeter-autocorrelation.png
+   :alt: Generierter k6- und JMeter-Code mit Autokorrelation im Studio
+   :width: 100%
+
+   Code-Ansicht für k6 und JMeter (JMX) mit Autokorrelations-Ergebnissen im Studio.
+
 HAR-Import
 ~~~~~~~~~~
 
@@ -358,6 +444,26 @@ Aufnahme starten
 3. Beende die Aufnahme durch Schließen des Browsers oder **Stopp**.
 4. Die Aufnahme wird im Projekt gespeichert und kann im HAR Studio geöffnet
    werden.
+
+.. figure:: ../../assets/images/recorder-start.png
+   :alt: Startansicht der Browser-Aufzeichnung im Studio
+   :width: 100%
+
+   Browser-Aufzeichnung starten, Ziel-URL konfigurieren und Recorder-Steuerung aufrufen.
+
+Recording → Flow Wizard
+~~~~~~~~~~~~~~~~~~~~~~~
+
+Über **+ Objekt hinzufügen** → **Recording → Flow Wizard** wandelst du eine
+Aufzeichnung schrittweise (6 Stufen: Auswahl, Bereinigung, Event-Replay,
+Bearbeitung, Transpilierung, Flow & Korrelation) in einen ausführbaren Flow
+um.
+
+.. figure:: ../../assets/images/recording-to-flow-wizard-step1.png
+   :alt: Schritt 1 des Recording-to-Flow-Wizards
+   :width: 100%
+
+   Schritt 1 des Recording → Flow Wizards zur Auswahl und Vorbereitung einer Aufzeichnung.
 
 Das HAR Studio öffnen
 ~~~~~~~~~~~~~~~~~~~~~~
@@ -424,6 +530,12 @@ Aufbau
 - **Inspector (rechts):** Detail-Einstellungen (Circuit Breaker,
   erweiterte Optionen).
 
+.. figure:: ../../assets/images/scenarios-library.png
+   :alt: Szenarien-Bibliothek im Lasttest-Controller
+   :width: 100%
+
+   Szenarien-Bibliothek im Lasttest-Controller mit allen projektspezifischen Lasttest-Szenarien.
+
 Ein Szenario erstellen
 ~~~~~~~~~~~~~~~~~~~~~~
 
@@ -433,6 +545,12 @@ Ein Szenario erstellen
 4. Konfiguriere die Lastkurve (siehe unten).
 5. Weise Skripte und SLA-Klassen zu.
 6. Speichere das Szenario.
+
+.. figure:: ../../assets/images/scenario-editor.png
+   :alt: Szenario-Editor mit Lastkurve, Skript-Verteilung und Stages
+   :width: 100%
+
+   Szenario-Editor im Lasttest-Controller mit grafischer Lastkurve, Stages und Skript-Verteilung.
 
 Lastkurven (Stages)
 ~~~~~~~~~~~~~~~~~~~
@@ -575,6 +693,12 @@ Einen Pool anlegen
    - **sequential** – Werte werden nacheinander vergeben.
    - **random** – Zufällige Werte aus dem Pool.
 
+.. figure:: ../../assets/images/testdata-pools.png
+   :alt: Testdaten-Pools (TDM) mit Redis-Tabellen und Spaltentypen
+   :width: 100%
+
+   Testdaten-Management (TDM) mit Übersicht der Redis-Datenpools, Zählständen und Spaltenkonfiguration.
+
 Daten importieren
 ~~~~~~~~~~~~~~~~~
 
@@ -583,6 +707,18 @@ Daten importieren
 - **SQL-Import** – Verbinde dich mit einer externen Datenbank und lade
   Daten per SQL-Abfrage.
 - **Manuell** – Füge Zeilen direkt im Grid ein.
+
+.. figure:: ../../assets/images/testdata-csv-import.png
+   :alt: CSV-Import in einen Testdaten-Pool
+   :width: 100%
+
+   CSV-Import-Dialog zum Hochladen und Zuordnen von Testdaten in einen Pool.
+
+.. figure:: ../../assets/images/testdata-sql-connection.png
+   :alt: SQL-Verbindungsprofil und Abfrageimport im Testdaten-Management
+   :width: 100%
+
+   SQL-Verbindungsprofil und schreibgeschützte Abfrageausführung für den Datenbank-Import.
 
 Lua-Skripte
 ~~~~~~~~~~~~
@@ -647,6 +783,38 @@ Jede Backlog-Aufgabe kann mit SLA-Kriterien verknüpft werden. So stellst
 du sicher, dass eine Anforderung nur dann als "Done" gilt, wenn die
 zugehörigen Leistungsziele erreicht werden.
 
+.. figure:: ../../assets/images/backlog-sla-kanban.png
+   :alt: Kanban-Board für Backlog, Anforderungen und SLA-Kriterien
+   :width: 100%
+
+   Backlog-Ansicht mit Kanban-Spalten und verknüpften SLA-Kriterien.
+
+Planung & Anforderungen (Testplan-Assistent)
+--------------------------------------------
+
+Der Bereich **Planung & Anforderungen** (Testplan-Assistent) unterstützt
+dich dabei, Anforderungsdokumente auszuwerten und daraus automatisiert
+Test-Szenarien und Backlog-Aufgaben als Review-Vorschläge abzuleiten.
+
+.. figure:: ../../assets/images/planning-assistant.png
+   :alt: Planung & Anforderungen (Testplan-Assistent) mit Dokumentenliste und Review-Bereich
+   :width: 100%
+
+   Testplan-Assistent mit Anforderungsdokumenten links und generierten Szenario-/Task-Vorschlägen rechts.
+
+Arbeitsablauf
+~~~~~~~~~~~~~
+
+1. **Anforderungsdokumente hinzufügen** – Lade links Dateien hoch
+   (PDF, DOCX, OpenAPI, HAR, TXT, MD) oder füge Text direkt ein.
+2. **Analysieren** – Prüft die Dokumente auf Vollständigkeit, Detailtiefe
+   und offene Fragen; Antworten lassen sich direkt speichern.
+3. **Szenarien & Tasks generieren** – Erstellt Entwürfe für Lasttest-Szenarien
+   (Flows) und Backlog-Tasks im Review-Bereich.
+4. **Prüfen & Übernehmen** – Markiere geeignete Vorschläge zur Übernahme und
+   klicke auf **Übernehmen**, um die Flows im Projekt anzulegen und die
+   Aufgaben ins Backlog zu übertragen.
+
 Kalender & Reservierungen
 -------------------------
 
@@ -659,8 +827,20 @@ Ressourcen (SUT, Agenten, Tester).
 - **Cluster-Buchung** – Bei der Ausführung eines Szenarios prüft das
   Backend, ob die benötigten Agenten im gewählten Zeitraum verfügbar sind.
 
-Stände
-------
+.. figure:: ../../assets/images/resources-calendar.png
+   :alt: Ressourcen- und Reservierungskalender für SUT, Agenten und Tester
+   :width: 100%
+
+   Kalenderansicht für Ressourcen- und SUT-Reservierungen.
+
+.. figure:: ../../assets/images/resources-overview.png
+   :alt: Ressourcen-Übersicht mit Auslastung und Reservierungsstatus
+   :width: 100%
+
+   Ressourcen-Übersicht mit Belegung und Verfügbarkeit von Testumgebungen und Agenten.
+
+Stände & Team
+-------------
 
 Die Ansicht **Stände & Team** verwaltet die Versionen der Workspace-Dateien
 und deren Austausch. Ein Teststand ist dabei kein Satz von SUT-Verbindungsdaten
@@ -699,6 +879,12 @@ konfiguriert“**. In diesem Zustand kann der Mehrrechner-Sync nichts von einer
 Remote-Quelle abrufen. Der Status „aktiv“ allein bedeutet also noch keine
 funktionierende Synchronisation.
 
+.. figure:: ../../assets/images/workspace-stands-team.png
+   :alt: Ansicht Stände & Team mit aktivem SUT-Stand, Team-Stand und Mehrrechner-Status
+   :width: 100%
+
+   Ansicht „Stände & Team“ mit Testständen, Team-Stand und Mehrrechner-Status (Portable).
+
 Stände anlegen, fixieren und vergleichen
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -714,6 +900,12 @@ Stände anlegen, fixieren und vergleichen
 - **Änderungen vergleichen** vergleicht zwei ausgewählte Teststände. Der
   Vergleich bezieht sich auf deren gespeicherte Referenzen, nicht auf
   ungesicherte Änderungen im Arbeitsverzeichnis.
+
+.. figure:: ../../assets/images/source-control-stand-sichern.png
+   :alt: Stand sichern und Versionierung in Stände & Team
+   :width: 100%
+
+   Dialog bzw. Ansicht zum Sichern von Änderungen und Verwalten von Testständen.
 
 Team-Stand veröffentlichen und aktualisieren
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -781,7 +973,7 @@ Portable darf deshalb nicht mit einer bereits funktionierenden bidirektionalen
 Synchronisation gleichgesetzt werden.
 
 Weitere Bedienelemente
-~~~~~~~~~~~~~~~~~~~~~
+~~~~~~~~~~~~~~~~~~~~~~
 
 - Das Aktualisieren-Symbol am Kopf lädt die Übersicht neu.
 - Der Schalter für den Expertenmodus öffnet die technische Detail- und
@@ -805,6 +997,12 @@ Hier verwaltest du Remote-Agenten für Cluster-Lasttests.
 Ein Agent läuft auf einer separaten Maschine und stellt folgende
 Fähigkeiten bereit: Engine-Erkennung (k6, JMeter), Deploy/Start/Stop,
 SSE-Log-Stream und Heartbeat an das Backend.
+
+.. figure:: ../../assets/images/cluster-navigator.png
+   :alt: Cluster-Navigator und Agenten-Übersicht
+   :width: 100%
+
+   Cluster-Navigator mit registrierten Remote-Agenten, Status und Auslastung.
 
 Output-Panel
 ------------
@@ -842,14 +1040,83 @@ Die projektweite Suche durchsucht alle Skripte und Flows nach einem
 Suchbegriff. Die Ergebnisse werden mit Kontext (Datei, Zeile, Fundstelle)
 angezeigt. Ein Klick öffnet die Datei an der entsprechenden Stelle.
 
+.. figure:: ../../assets/images/global-search-scopes.png
+   :alt: Projektweite Suche mit Scope-Auswahl und Trefferliste
+   :width: 100%
+
+   Projektweite Volltextsuche mit Bereichsfiltern (Scopes) und Kontextvorschau.
+
 Einstellungen
 -------------
 
-- **Profil** – Name, E-Mail, Passwort ändern.
-- **Backend-URL** – Adresse des Team-Servers.
-- **Theme** – Dunkel / Hell (auch über den Header umschaltbar).
-- **Editor** – Schriftgröße, Tab-Weite, Auto-Save.
-- **Agent** – Basis-Verzeichnis für den lokalen Agenten.
+In den globalen Einstellungen konfigurierst du Engines, Aufzeichnung, KI,
+Korrelation, Infrastruktur, Design und Benutzerverwaltung:
+
+- **Lasttest-Engines** – Pfade und Standardoptionen für k6 und JMeter.
+
+.. figure:: ../../assets/images/settings-loadtest-engines.png
+   :alt: Einstellungen für Lasttest-Engines (k6 und JMeter)
+   :width: 100%
+
+   Konfiguration der Lasttest-Engines (k6 und JMeter).
+
+- **HAR-Aufzeichnung & Browser** – Browser-Pfad, Proxy- und Aufnahmeoptionen.
+
+.. figure:: ../../assets/images/settings-har-recording-browser.png
+   :alt: Einstellungen für HAR-Aufzeichnung und Browser
+   :width: 100%
+
+   Einstellungen für den Aufzeichnungs-Browser und HAR-Capture-Parameter.
+
+- **HAR Auto-Filter** – Standard-Filterregeln für statische Assets und Domains.
+
+.. figure:: ../../assets/images/settings-har-auto-filter.png
+   :alt: Einstellungen für HAR Auto-Filter
+   :width: 100%
+
+   Konfiguration der automatischen Filterregeln beim HAR-Import.
+
+- **Korrelationsregeln** – Globale Regeln zur Token- und Session-Erkennung.
+
+.. figure:: ../../assets/images/settings-correlation-rules.png
+   :alt: Einstellungen für Korrelationsregeln
+   :width: 100%
+
+   Globale Korrelationsregeln für die automatische Parametrisierung.
+
+- **Lokales LLM (Ollama)** – Endpunkt und Modellauswahl für lokale KI-Funktionen.
+
+.. figure:: ../../assets/images/settings-local-ollama.png
+   :alt: Einstellungen für lokales Ollama-LLM
+   :width: 100%
+
+   Konfiguration des lokalen Ollama-Endpunkts und der verwendeten Modelle.
+
+- **Services & Infrastruktur** – Status und Endpunkte von Backend, Redis,
+  InfluxDB, Loki und Grafana.
+
+.. figure:: ../../assets/images/settings-services-infrastructure.png
+   :alt: Einstellungen für Services und Infrastruktur
+   :width: 100%
+
+   Übersicht und Verbindungsstatus der angebundenen Infrastruktur-Dienste.
+
+- **Design & Theme** – Umschaltung zwischen hellem und dunklem Modus sowie
+  Editor-Darstellung.
+
+.. figure:: ../../assets/images/settings-design-theme.png
+   :alt: Einstellungen für Design und Theme im Light Mode
+   :width: 100%
+
+   Design- und Theme-Einstellungen (Light / Dark Mode).
+
+- **Benutzerverwaltung** – Profil, Passwort und Benutzerkonten verwalten.
+
+.. figure:: ../../assets/images/settings-user-management.png
+   :alt: Einstellungen zur Benutzerverwaltung
+   :width: 100%
+
+   Benutzerverwaltung und Profiloptionen im Einstellungsbereich.
 
 Command Palette (Befehlspalette)
 --------------------------------
