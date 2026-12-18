@@ -196,8 +196,21 @@ Damit finden Anwender Artefakte, ohne die Ordnerstruktur kennen zu muessen.
 ![Quellenkontrolle: Zwischenstand sichern](assets/images/source-control-stand-sichern.png)
 
 Die Quellenkontrolle ist bewusst in Lasttest-Sprache gehalten.
-Sie zeigt den aktiven Stand (`main`), die Zahl der Aenderungen und Dateien wie `workspace.json`, Flow- und Skript-Dateien.
+Sie zeigt den aktiven Stand (`main`), die Zahl der Aenderungen und Dateien wie `workspace.json` und Flow-Dateien.
 Aktionen wie `Stash sichern` und `Alle festschreiben` entsprechen dem Speichern eines Zwischenstands, ohne dass Anwender Git-Begriffe kennen muessen.
+
+**Stände & Team (SUT-Stand, Arbeitskopien & Mehrrechner-Sync)**
+
+![Stände & Team](assets/images/workspace-stands-team.png)
+
+Der Bereich `Stände & Team` verwaltet den aktiven SUT-Stand, lokale Arbeitskopien, Team-Stände und die optionale Mehrrechner-Synchronisation in einheitlicher Lasttest-Sprache.
+
+**Request-Werkbank (HTTP-Einzelanfragen & Sammlungen)**
+
+![Request-Werkbank](assets/images/request-workbench.png)
+
+Request-Sammlungen (`.requests.json`) buendeln einzelne API-Aufrufe mit geteilten Headern, Cookies, Query-Parametern, Variablen und Extraktoren.
+Sie lassen sich direkt testen und per Flow-Promotion nahtlos in ein Lasttest-Flow-Modell ueberfuehren.
 
 ### Testdaten
 
@@ -250,6 +263,12 @@ Ueber `Kapazitaet pruefen` und `Testlauf starten` wird aus der Konfiguration ein
 Diese Ansicht definiert die fachlichen Zielgroessen: SLA-Klassen wie `Gold` (≤ 500 ms), `Silver` (≤ 1200 ms), `Bronze` (≤ 4000 ms) und `E2E Iteration` (≤ 8000 ms).
 Dazu kommen Testziele und Profile wie `LOAD` (500 VUs), `STRESS` (2500 VUs), `SPIKE` (5000 VUs), `SOAK` (200 VUs) und `SCALABILITY` (3000 VUs).
 Ein Kanban-Bereich verbindet diese Ziele mit konkreten Aufgaben.
+
+**Planung & Testplan-Assistent (Anforderungen → Flows & Tasks)**
+
+![Planung & Testplan-Assistent](assets/images/planning-assistant.png)
+
+Der Testplan-Assistent analysiert Anforderungsdokumente (Markdown, Text, PDF, DOCX, OpenAPI/Swagger, HAR), klaert offene Rueckfragen persistent pro Projekt und generiert daraus gepruefte Flow-Entwuerfe (`.flow.json`) sowie Kanban-Backlog-Tasks.
 
 ### Cluster, Agenten und Ressourcen
 
@@ -329,7 +348,7 @@ Damit ist auf einen Blick erkennbar, ob die Plattform vollstaendig betriebsberei
 
 ![Einstellungen: Design und Theme](assets/images/settings-design-theme.png)
 
-Hier wird das Farbschema der Oberflaeche gewaehlt, unter anderem der Dark Mode.
+Hier wird das Farbschema der Oberflaeche gewaehlt (Light Mode und Dark Mode).
 Die Umschaltung wirkt auf alle Bereiche der Anwendung und ist fuer eine durchgaengig lesbare Oberflaeche verantwortlich.
 
 **Einstellungen: Benutzerverwaltung**
