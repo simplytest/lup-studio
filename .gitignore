@@ -41,5 +41,12 @@ tmp/
 workspaces/
 # Binaries & external runtimes
 bin/__pycache__
+bin/chromium/
+bin/k6
+bin/apache-jmeter-*/
+!bin/jmeter
+!bin/luprun-ci
+!bin/luprun-logs
+!bin/.gitkeep
 testruns/
 
